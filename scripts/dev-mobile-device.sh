@@ -10,6 +10,16 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+build_only=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --build-only) build_only=1; shift ;;
+    --) shift; break ;;
+    *)
+      echo "error: unknown argument $1; usage: dev-mobile-device.sh [--build-only]" >&2
+      exit 2 ;;
+  esac
+done
 
 if [ -n "${MEMRY_IOS_DEVICE:-}" ]; then
   udid="$MEMRY_IOS_DEVICE"
@@ -34,19 +44,34 @@ fi
 echo "Select device:"
 select choice in "${devices[@]}"; do [ -n "${choice:-}" ] && break; done
 udid="${choice%%$'\t'*}"
+rm -f "$json"
+trap - EXIT
 fi
 
-source "$repo_root/scripts/dev-mobile-build.sh" aarch64-apple-ios
-
-cd "$repo_root/apps/ios"
 derived="$repo_root/apps/ios/build/device"
-team_args=()
-[ -n "${MEMRY_IOS_TEAM:-}" ] && team_args=(DEVELOPMENT_TEAM="$MEMRY_IOS_TEAM")
+build_ios_device_app() {
+  source "$repo_root/scripts/dev-mobile-build.sh" aarch64-apple-ios
 
-xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
-  -destination "id=$udid" -derivedDataPath "$derived" \
-  -allowProvisioningUpdates ${team_args[@]+"${team_args[@]}"} build
-exec 9>&-
+  cd "$repo_root/apps/ios"
+  team_args=()
+  [ -n "${MEMRY_IOS_TEAM:-}" ] && team_args=(DEVELOPMENT_TEAM="$MEMRY_IOS_TEAM")
+
+  xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
+    -destination "id=$udid" -derivedDataPath "$derived" \
+    -allowProvisioningUpdates ${team_args[@]+"${team_args[@]}"} build
+  exec 9>&-
+}
+
+if [[ "$build_only" == 1 ]]; then
+  build_ios_device_app
+  exit 0
+fi
+
+if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" && -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+  MEMRY_IOS_DEVICE="$udid" "$MEMRY_IOS_BUILD_RUNNER" "$repo_root/scripts/dev-mobile-device.sh" --build-only
+else
+  build_ios_device_app
+fi
 
 app="$derived/Build/Products/Debug-iphoneos/Memry.app"
 bundle_id="$(defaults read "$app/Info.plist" CFBundleIdentifier)"

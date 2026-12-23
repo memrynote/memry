@@ -25,36 +25,72 @@ lipo -create arm64.a x86_64.a -output "$ort/ios-arm64_x86_64-simulator/onnxrunti
 echo 'void OrtGetApiBase(void) {}' | clang -target arm64-apple-ios26.0 -x c -c - -o device.o
 libtool -static -o "$ort/ios-arm64/onnxruntime.framework/onnxruntime" device.o
 
+echo 1 > "$fixture/rust_rev"
+echo 1 > "$fixture/api_rev"
+
 cat > bin/cargo <<'EOF'
 #!/bin/bash
 set -eu
 if [[ $1 == run ]]; then
+  echo bindgen >> "$fixture/bindgen_calls"
+  if [[ ${FAIL_BINDGEN:-0} == 1 ]]; then
+    echo "simulated bindgen error" >&2
+    exit 19
+  fi
   dir=${!#}
   mkdir -p "$dir"
-  touch "$dir"/{test.swift,memry_coreFFI.h}
+  api_rev="$(<"$fixture/api_rev")"
+  printf '// swift bindings api=%s\n' "$api_rev" > "$dir/test.swift"
+  if [[ "$api_rev" == 2 ]]; then
+    printf '// extra swift bindings api=%s\n' "$api_rev" > "$dir/extra.swift"
+  fi
+  printf '/* ffi header api=%s */\nvoid memry_api_%s(void);\n' "$api_rev" "$api_rev" > "$dir/memry_coreFFI.h"
   echo 'module memry_coreFFI { header "memry_coreFFI.h" }' > "$dir/test.modulemap"
   exit
 fi
 echo "$5" >> "$fixture/targets"
 profile=debug
 [[ $7 == release ]] && profile=release
-dir=target/$5/$profile
+dir="target/$5/$profile"
 mkdir -p "$dir"
+rust_rev="$(<"$fixture/rust_rev")"
+bad_ort="${BAD_ORT:-0}"
+stamp_key="${rust_rev}:${bad_ort}"
+if [[ -f "$dir/libmemry_core.a" && -f "$dir/.rev" && "$(<"$dir/.rev")" == "$stamp_key" ]]; then
+  exit 0
+fi
 if [[ $5 == x86_64-apple-ios ]]; then
-  cp "$fixture/x86_64.a" "$dir/libmemry_core.a"
+  if [[ "$bad_ort" == 1 ]]; then
+    clang -target x86_64-apple-ios26.0-simulator -x c -c /dev/null -o "$dir/core.o"
+    libtool -static -no_warning_for_no_symbols -o "$dir/libmemry_core.a" "$dir/core.o"
+  else
+    printf 'int bp08_impl_rev_%s(void) { return %s; }\n' "$rust_rev" "$rust_rev" | \
+      clang -target x86_64-apple-ios26.0-simulator -x c -c - -o "$dir/core.o"
+    libtool -static -no_warning_for_no_symbols -o "$dir/libmemry_core.a" "$dir/core.o" "$fixture/x86_64.a"
+  fi
 else
   triple=arm64-apple-ios26.0
   [[ $5 == *-sim ]] && triple+=-simulator
-  clang -target "$triple" -x c -c /dev/null -o "$dir/core.o"
+  extra_sym=""
+  if [[ "$bad_ort" == 1 ]]; then
+    extra_sym='void OrtGetApiBase(void) {}'
+  fi
+  printf 'int bp08_impl_rev_%s(void) { return %s; }\n%s\n' "$rust_rev" "$rust_rev" "$extra_sym" | \
+    clang -target "$triple" -x c -c - -o "$dir/core.o"
   libtool -static -no_warning_for_no_symbols -o "$dir/libmemry_core.a" "$dir/core.o"
 fi
+printf '%s' "$stamp_key" > "$dir/.rev"
 EOF
 cat > bin/xcrun <<'EOF'
 #!/bin/bash
 case "$1" in
   clang) exec /usr/bin/xcrun "$@" ;;
-  simctl|devicectl)
-    if [[ $* == *launch* && $role == first ]]; then read -r event < "$fixture/finished"; fi ;;
+  simctl)
+    if [[ -n "${EVENT_LOG:-}" ]]; then echo "simctl:$2:$*" >> "$EVENT_LOG"; fi
+    if [[ $* == *launch* && ${role:-} == first ]]; then read -r event < "$fixture/finished"; fi ;;
+  devicectl)
+    if [[ -n "${EVENT_LOG:-}" ]]; then echo "devicectl:$2:$3:$*" >> "$EVENT_LOG"; fi
+    if [[ $* == *launch* && ${role:-} == first ]]; then read -r event < "$fixture/finished"; fi ;;
   *) exit 1 ;;
 esac
 EOF
@@ -62,15 +98,20 @@ cat > bin/xcodebuild <<'EOF'
 #!/bin/bash
 set -eu
 case "$*" in
-  -create-xcframework*) exec /usr/bin/xcodebuild "$@" ;;
+  -create-xcframework*)
+    echo create >> "$fixture/xcfwk_calls"
+    exec /usr/bin/xcodebuild "$@" ;;
   *-showBuildSettings*) echo ' BUILT_PRODUCTS_DIR = /fixture'; exit ;;
 esac
-case "$role" in
+if [[ -n "${EVENT_LOG:-}" ]]; then echo "xcodebuild:build" >> "$EVENT_LOG"; fi
+case "${role:-}" in
   first) echo ready > "$fixture/ready"; read -r event < "$fixture/resume" ;;
   second) [[ -f "$fixture/blocked" ]] || echo replaced > "$fixture/resume" ;;
   fail) exit 42 ;;
 esac
-[[ $(tail -1 "$fixture/targets") == "$expected" ]] || { echo "framework replaced during $expected build" >&2; exit 1; }
+if [[ -n "${expected:-}" ]]; then
+  [[ $(tail -1 "$fixture/targets") == "$expected" ]] || { echo "framework replaced during $expected build" >&2; exit 1; }
+fi
 EOF
 cat > bin/lockf <<'EOF'
 #!/bin/bash
@@ -83,19 +124,25 @@ exec /usr/bin/lockf "$@"
 EOF
 for cmd in defaults open rustup; do printf '#!/bin/bash\nexit 0\n' > "bin/$cmd"; done
 chmod +x bin/*
+
 build=crates/memry-core/build-xcframework.sh
 device=aarch64-apple-ios
 arm=aarch64-apple-ios-sim
 intel=x86_64-apple-ios
+gen_dir=packages/swift/MemryCore/Sources/MemryCore/Generated
+xcfwk=packages/swift/MemryCore/MemryCoreFFI.xcframework
+stamp=crates/target/xcframework-stamp.txt
 failed=0
 fail() { echo "FAIL: $*" >&2; failed=1; }
+mtime_of() { stat -f '%m' "$1"; }
+
 if "$build" --release "$arm"; then fail 'partial release accepted'; else [[ $? == 2 ]]; fi
 
 for slice in "$device" "$arm" "$intel"; do
   : > targets
   "$build" "$slice"
   [[ $(<targets) == "$slice" ]]
-  sim=(packages/swift/MemryCore/MemryCoreFFI.xcframework/*simulator)
+  sim=("$xcfwk"/*simulator)
   for arch in arm64 x86_64; do
     if ! lipo -verify_arch "$arch" "$sim/libmemry_core.a"; then fail "$slice: no $arch entry"; fi
     if [[ "$slice:$arch" == "$arm:arm64" || "$slice:$arch" == "$intel:x86_64" ]]; then
@@ -113,6 +160,92 @@ for mode in debug release; do
   if [[ $mode == release ]]; then "$build" --release; else "$build"; fi
   [[ $(<targets) == "$(printf '%s\n' "$device" "$arm" "$intel")" ]]
 done
+
+"$build" "$arm"
+swift_mt="$(mtime_of "$gen_dir/test.swift")"
+plist_mt="$(mtime_of "$xcfwk/Info.plist")"
+hdr_mt="$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h")"
+lib_mt="$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/libmemry_core.a")"
+: > targets
+: > bindgen_calls
+: > xcfwk_calls
+sleep 1.1
+"$build" "$arm"
+[[ $(<targets) == "$arm" ]] || fail 'unchanged repeat skipped cargo build'
+[[ ! -s bindgen_calls ]] || fail 'unchanged repeat ran bindgen'
+[[ ! -s xcfwk_calls ]] || fail 'unchanged repeat rebuilt xcframework'
+[[ "$(mtime_of "$gen_dir/test.swift")" == "$swift_mt" ]] || fail 'unchanged repeat changed Generated Swift mtime'
+[[ "$(mtime_of "$xcfwk/Info.plist")" == "$plist_mt" ]] || fail 'unchanged repeat changed Info.plist mtime'
+[[ "$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h")" == "$hdr_mt" ]] || fail 'unchanged repeat changed header mtime'
+[[ "$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/libmemry_core.a")" == "$lib_mt" ]] || fail 'unchanged repeat changed archive mtime'
+
+echo 2 > "$fixture/rust_rev"
+: > bindgen_calls
+: > xcfwk_calls
+sleep 1.1
+"$build" "$arm"
+[[ -s xcfwk_calls ]] || fail 'impl-only change did not rebuild xcframework'
+nm -g "$xcfwk/ios-arm64_x86_64-simulator/libmemry_core.a" | grep -q '_bp08_impl_rev_2' || fail 'impl-only change missing new linked symbol'
+[[ "$(mtime_of "$gen_dir/test.swift")" == "$swift_mt" ]] || fail 'impl-only change rewrote byte-identical Swift binding'
+[[ "$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h")" == "$hdr_mt" ]] || fail 'impl-only change bumped byte-identical header mtime'
+
+echo 3 > "$fixture/rust_rev"
+echo 2 > "$fixture/api_rev"
+sleep 1.1
+"$build" "$arm"
+grep -q 'api=2' "$gen_dir/test.swift" || fail 'API change v2 did not update test.swift'
+[[ -f "$gen_dir/extra.swift" ]] || fail 'API change v2 did not add extra.swift'
+grep -q 'memry_api_2' "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h" || fail 'API change v2 did not update header'
+[[ "$(mtime_of "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h")" != "$hdr_mt" ]] || fail 'API change v2 kept stale header mtime'
+
+echo 4 > "$fixture/rust_rev"
+echo 3 > "$fixture/api_rev"
+"$build" "$arm"
+grep -q 'api=3' "$gen_dir/test.swift" || fail 'API change v3 did not update test.swift'
+[[ ! -e "$gen_dir/extra.swift" ]] || fail 'API change v3 left obsolete extra.swift behind'
+
+rm -f "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h"
+: > xcfwk_calls
+"$build" "$arm"
+[[ -s xcfwk_calls ]] || fail 'deleted xcframework header did not force rebuild'
+[[ -f "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h" ]] || fail 'deleted xcframework header not restored'
+
+echo '// corrupted' >> "$gen_dir/test.swift"
+: > xcfwk_calls
+"$build" "$arm"
+[[ -s xcfwk_calls ]] || fail 'corrupted Generated Swift did not force rebuild'
+if grep -q 'corrupted' "$gen_dir/test.swift"; then fail 'corrupted Generated Swift not restored'; fi
+
+rm -f "$stamp"
+: > xcfwk_calls
+"$build" "$arm"
+[[ -s xcfwk_calls ]] || fail 'missing stamp did not force rebuild'
+[[ -f "$stamp" ]] || fail 'rebuild did not recreate stamp'
+
+echo 5 > "$fixture/rust_rev"
+if FAIL_BINDGEN=1 "$build" "$arm" 2>/dev/null; then fail 'bindgen failure succeeded'; fi
+[[ ! -f "$stamp" ]] || fail 'bindgen failure left valid stamp behind'
+[[ -f "$gen_dir/test.swift" ]] || fail 'bindgen failure wiped prior Generated Swift before staging finished'
+
+echo 6 > "$fixture/rust_rev"
+if BAD_ORT=1 "$build" "$arm" 2>/dev/null; then fail 'duplicate ORT symbol check succeeded'; fi
+[[ ! -f "$stamp" ]] || fail 'ORT failure left valid stamp behind'
+
+"$build" "$arm"
+[[ -f "$stamp" ]] || fail 'recovery build did not recreate stamp'
+nm -g "$xcfwk/ios-arm64_x86_64-simulator/libmemry_core.a" | grep -q '_bp08_impl_rev_6' || fail 'recovery build missing rev 6 symbol'
+
+: > xcfwk_calls
+"$build" "$device"
+[[ -s xcfwk_calls ]] || fail 'sim->device switch falsely reused sim xcframework'
+clang -target arm64-apple-ios26.0 -fsyntax-only -x c "$xcfwk/ios-arm64/Headers/memry_coreFFI.h" || fail 'device slice header invalid after switch'
+: > xcfwk_calls
+"$build" "$arm"
+[[ -s xcfwk_calls ]] || fail 'device->sim switch falsely reused device xcframework'
+clang -target arm64-apple-ios26.0-simulator -fsyntax-only -x c "$xcfwk/ios-arm64_x86_64-simulator/Headers/memry_coreFFI.h" || fail 'sim slice header invalid after switch'
+: > xcfwk_calls
+"$build" "$arm"
+[[ ! -s xcfwk_calls ]] || fail 'repeat after device->sim switch did not reuse'
 
 # Pause the first Xcode build until the second contends or replaces it.
 # Keep the first launch alive until the second build has finished.
@@ -137,5 +270,68 @@ for first in "$host" "$device"; do
   exec 8>&-
 done
 if run fail "$device"; then fail 'Xcode failure swallowed'; else [[ $? == 42 ]]; fi
+
+cat > bin/mock-build-runner <<'EOF'
+#!/bin/bash
+set -euo pipefail
+echo "runner:enter:$*" >> "$EVENT_LOG"
+set +e
+bash "$@"
+rc=$?
+set -e
+echo "runner:exit:$rc" >> "$EVENT_LOG"
+exit "$rc"
+EOF
+chmod +x bin/mock-build-runner
+
+EVENT_LOG="$fixture/events-sim.log"
+: > "$EVENT_LOG"
+EVENT_LOG="$EVENT_LOG" MEMRY_IOS_BUILD_RUNNER="$fixture/bin/mock-build-runner" role= expected="$host" \
+  bash scripts/dev-mobile.sh 'iPhone 17'
+grep -q '^runner:enter:.*--build-only --app-out ' "$EVENT_LOG" || fail 'dev-mobile.sh did not pass --build-only --app-out to runner'
+awk '
+  /^runner:enter:/ { e=NR }
+  /^xcodebuild:build$/ { b=NR }
+  /^runner:exit:0$/ { x=NR }
+  /^simctl:install:/ { i=NR }
+  /^simctl:launch:/ { l=NR }
+  END { exit !(e && b && x && i && l && e < b && b < x && x < i && i < l) }
+' "$EVENT_LOG" || fail "dev-mobile.sh runner did not exit before simctl: $(tr '\n' '|' < "$EVENT_LOG")"
+grep -q 'simctl:install:.* /fixture/Memry.app$' "$EVENT_LOG" || fail 'dev-mobile.sh did not pass resolved app path to simctl install'
+
+EVENT_LOG="$fixture/events-sim-fail.log"
+: > "$EVENT_LOG"
+if EVENT_LOG="$EVENT_LOG" MEMRY_IOS_BUILD_RUNNER="$fixture/bin/mock-build-runner" role=fail expected="$host" \
+  bash scripts/dev-mobile.sh 'iPhone 17'; then
+  fail 'dev-mobile.sh runner swallowed xcodebuild failure'
+else
+  [[ $? == 42 ]] || fail 'dev-mobile.sh runner wrong exit code on xcodebuild failure'
+fi
+if grep -q '^simctl:' "$EVENT_LOG"; then fail 'dev-mobile.sh ran simctl after runner build failure'; fi
+
+EVENT_LOG="$fixture/events-dev.log"
+: > "$EVENT_LOG"
+EVENT_LOG="$EVENT_LOG" MEMRY_IOS_BUILD_RUNNER="$fixture/bin/mock-build-runner" role= expected="$device" \
+  bash scripts/dev-mobile-device.sh
+grep -q '^runner:enter:.*dev-mobile-device.sh --build-only$' "$EVENT_LOG" || fail 'dev-mobile-device.sh did not pass --build-only to runner'
+awk '
+  /^runner:enter:/ { e=NR }
+  /^xcodebuild:build$/ { b=NR }
+  /^runner:exit:0$/ { x=NR }
+  /^devicectl:device:install:/ { i=NR }
+  /^devicectl:device:process:/ { l=NR }
+  END { exit !(e && b && x && i && l && e < b && b < x && x < i && i < l) }
+' "$EVENT_LOG" || fail "dev-mobile-device.sh runner did not exit before devicectl: $(tr '\n' '|' < "$EVENT_LOG")"
+
+EVENT_LOG="$fixture/events-dev-fail.log"
+: > "$EVENT_LOG"
+if EVENT_LOG="$EVENT_LOG" MEMRY_IOS_BUILD_RUNNER="$fixture/bin/mock-build-runner" role=fail expected="$device" \
+  bash scripts/dev-mobile-device.sh; then
+  fail 'dev-mobile-device.sh runner swallowed xcodebuild failure'
+else
+  [[ $? == 42 ]] || fail 'dev-mobile-device.sh runner wrong exit code on xcodebuild failure'
+fi
+if grep -q '^devicectl:' "$EVENT_LOG"; then fail 'dev-mobile-device.sh ran devicectl after runner build failure'; fi
+
 lockf -ks -t 0 crates/target/.xcframework.lock true
 exit "$failed"

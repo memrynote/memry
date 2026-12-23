@@ -32,6 +32,7 @@ repo_root="$(dirname "$workspace_dir")"
 # what CI runs -- expanding an EMPTY array is an unbound-variable error.
 cargo_profile="dev"
 profile="debug"
+features="semantic"
 requested=" "
 for arg in "$@"; do
   case "$arg" in
@@ -73,6 +74,90 @@ swift_pkg="$repo_root/packages/swift/MemryCore"
 generated_dir="$swift_pkg/Sources/MemryCore/Generated"
 xcframework="$swift_pkg/MemryCoreFFI.xcframework"
 staging="$workspace_dir/target/xcframework-staging"
+stamp_file="$workspace_dir/target/xcframework-stamp.txt"
+
+hash_file() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 -r "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+dir_manifest() {
+  local root="$1" prefix="$2" count=0 rel size sha
+  [[ -d "$root" ]] || return 1
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    rel="${rel#./}"
+    count=$((count + 1))
+    if [[ -f "$root/$rel" && ! -L "$root/$rel" ]]; then
+      size="$(stat -f %z "$root/$rel")"
+      sha="$(hash_file "$root/$rel")"
+      printf '%s\t%s\t%s\t%s\n' "$prefix" "$rel" "$size" "$sha"
+    else
+      printf '%s\t%s\tnonfile\n' "$prefix" "$rel"
+    fi
+  done < <(cd "$root" && find . ! -type d | LC_ALL=C sort)
+  [[ "$count" -gt 0 ]]
+}
+
+compute_input_stamp() {
+  local target built size sha path rel
+  printf 'format=1\n'
+  printf 'targets=%s\n' "${targets[*]}"
+  printf 'cargo_profile=%s\n' "$cargo_profile"
+  printf 'profile=%s\n' "$profile"
+  printf 'features=%s\n' "$features"
+  printf 'deployment_target=%s\n' "$IPHONEOS_DEPLOYMENT_TARGET"
+  printf 'rustc=%s\n' "$(rustc -V 2>/dev/null || echo unknown)"
+  printf 'clang=%s\n' "$(xcrun clang --version 2>/dev/null | head -n 1 || echo unknown)"
+  printf 'script_sha=%s\n' "$(hash_file "$crate_dir/build-xcframework.sh")"
+  printf 'ort_lock_sha=%s\n' "$(hash_file "$crate_dir/onnxruntime.lock")"
+  printf 'ort_device_sha=%s\n' "$(hash_file "$ort_device")"
+  printf 'ort_sim_sha=%s\n' "$(hash_file "$ort_sim")"
+  for path in "$workspace_dir/Cargo.toml" "$workspace_dir/Cargo.lock" "$crate_dir/Cargo.toml" "$crate_dir/uniffi.toml"; do
+    rel="${path#"$workspace_dir"/}"
+    if [[ -f "$path" ]]; then
+      printf 'bindgen_input\t%s\t%s\n' "$rel" "$(hash_file "$path")"
+    else
+      printf 'bindgen_input\t%s\tmissing\n' "$rel"
+    fi
+  done
+  if [[ -d "$workspace_dir/uniffi-bindgen-swift" ]]; then
+    while IFS= read -r rel; do
+      [[ -n "$rel" ]] || continue
+      rel="${rel#./}"
+      printf 'bindgen_input\tuniffi-bindgen-swift/%s\t%s\n' "$rel" "$(hash_file "$workspace_dir/uniffi-bindgen-swift/$rel")"
+    done < <(cd "$workspace_dir/uniffi-bindgen-swift" && find . -type f | LC_ALL=C sort)
+  else
+    printf 'bindgen_input\tuniffi-bindgen-swift\tmissing\n'
+  fi
+  for target in "${targets[@]}"; do
+    built="$workspace_dir/target/$target/$profile/libmemry_core.a"
+    if [[ ! -f "$built" ]]; then
+      echo "error: expected built archive $built is missing" >&2
+      return 1
+    fi
+    size="$(stat -f %z "$built")"
+    sha="$(hash_file "$built")"
+    printf 'archive\t%s\t%s\t%s\n' "$target" "$size" "$sha"
+  done
+}
+
+outputs_match_stamp() {
+  local saved_inputs saved_outputs current_outputs
+  [[ -f "$stamp_file" && -d "$xcframework" && -d "$generated_dir" ]] || return 1
+  saved_inputs="$(awk '/^---outputs---$/{exit} {print}' "$stamp_file")"
+  [[ "$saved_inputs" == "$current_inputs" ]] || return 1
+  saved_outputs="$(awk 'found{print} /^---outputs---$/{found=1}' "$stamp_file")"
+  [[ -n "$saved_outputs" ]] || return 1
+  current_outputs="$(
+    dir_manifest "$xcframework" "xcframework_file"
+    dir_manifest "$generated_dir" "generated_file"
+  )" || return 1
+  [[ "$saved_outputs" == "$current_outputs" ]]
+}
 
 lock_value() { sed -n "s/^$1=//p" "$crate_dir/onnxruntime.lock"; }
 ort_url="$(lock_value url)"
@@ -86,7 +171,7 @@ if [[ ! -d "$ort_dir" ]]; then
   trap 'rm -rf "$fetch"' EXIT
   curl --fail --location --silent --show-error --retry 3 -o "$fetch/archive.zip" "$ort_url"
   got_size="$(stat -f %z "$fetch/archive.zip")"
-  got_sha="$(shasum -a 256 "$fetch/archive.zip" | cut -d ' ' -f 1)"
+  got_sha="$(hash_file "$fetch/archive.zip")"
   if [[ "$got_size" != "$ort_size" || "$got_sha" != "$ort_sha" ]]; then
     echo "error: $ort_url is $got_size bytes with sha256 $got_sha; onnxruntime.lock pins $ort_size and $ort_sha" >&2
     exit 1
@@ -119,7 +204,6 @@ for arch in arm64 x86_64; do
   fi
 done
 
-rm -rf "$staging"
 for target in "${targets[@]}"; do
   rustup target add "$target" >/dev/null
   # With the xcframework, ort-sys links ONNX Runtime as a framework and leaves
@@ -127,17 +211,31 @@ for target in "${targets[@]}"; do
   # xcframework only for the arm64 triples; for x86_64 rustc bundles the thin
   # archive itself, and merging would add it a second time.
   case "$target" in
-    aarch64-apple-ios)
-      ort_env=(ORT_IOS_XCFWK_PATH="$ort_xcfwk")
-      ort_lib="$ort_device" ;;
-    aarch64-apple-ios-sim)
-      ort_env=(ORT_IOS_XCFWK_PATH="$ort_xcfwk")
-      ort_lib="$ort_thin/arm64-sim/libonnxruntime.a" ;;
+    aarch64-apple-ios|aarch64-apple-ios-sim)
+      ort_env=(ORT_IOS_XCFWK_PATH="$ort_xcfwk") ;;
     x86_64-apple-ios)
-      ort_env=(ORT_LIB_PATH="$ort_thin/x86_64-sim")
-      ort_lib="" ;;
+      ort_env=(ORT_LIB_PATH="$ort_thin/x86_64-sim") ;;
   esac
-  env "${ort_env[@]}" cargo build -p memry-core --target "$target" --profile "$cargo_profile" --features semantic
+  env "${ort_env[@]}" cargo build -p memry-core --target "$target" --profile "$cargo_profile" --features "$features"
+done
+
+current_inputs="$(compute_input_stamp)"
+if outputs_match_stamp; then
+  echo "reused $xcframework"
+  echo "reused Swift → ${generated_dir#"$repo_root"/}"
+  exit 0
+fi
+
+rm -f "$stamp_file" "$stamp_file.tmp"
+trap 'rm -f "$stamp_file.tmp"' EXIT
+
+rm -rf "$staging"
+for target in "${targets[@]}"; do
+  case "$target" in
+    aarch64-apple-ios) ort_lib="$ort_device" ;;
+    aarch64-apple-ios-sim) ort_lib="$ort_thin/arm64-sim/libonnxruntime.a" ;;
+    x86_64-apple-ios) ort_lib="" ;;
+  esac
   # Merged into a copy: merging into cargo's own output would add ONNX Runtime
   # a second time whenever cargo has nothing to rebuild.
   built="$workspace_dir/target/$target/$profile/libmemry_core.a"
@@ -159,13 +257,21 @@ done
 # CI's drift check reads): the metadata is identical across slices, and running
 # it once keeps the generated Swift from depending on which architecture
 # happened to build last.
-rm -rf "$generated_dir"
-mkdir -p "$generated_dir"
 cargo run -p uniffi-bindgen-swift -- \
   generate \
   --library "$workspace_dir/target/${targets[0]}/$profile/libmemry_core.a" \
   --language swift \
   --out-dir "$staging/bindings"
+
+swift_count=0
+for src in "$staging"/bindings/*.swift; do
+  [[ -f "$src" ]] || continue
+  swift_count=$((swift_count + 1))
+done
+if [[ "$swift_count" -eq 0 ]]; then
+  echo "error: uniffi-bindgen-swift generated no Swift files" >&2
+  exit 1
+fi
 
 # uniffi emits `<module>.modulemap`; an XCFramework headers directory is only
 # picked up when the file is named `module.modulemap` (research R1).
@@ -174,7 +280,6 @@ mkdir -p "$headers"
 mv "$staging"/bindings/*.h "$headers/"
 cat "$staging"/bindings/*.modulemap > "$headers/module.modulemap"
 rm -f "$staging"/bindings/*.modulemap
-mv "$staging"/bindings/*.swift "$generated_dir/"
 
 # Xcode selects the platform and architecture before importing the module.
 # Give each omitted architecture an empty archive so Clang reaches the
@@ -215,10 +320,58 @@ mkdir -p "$(dirname "$sim_fat")"
 lipo -create "$staging/aarch64-apple-ios-sim/libmemry_core.a" \
   "$staging/x86_64-apple-ios/libmemry_core.a" -output "$sim_fat"
 
-rm -rf "$xcframework"
+staged_xcframework="$staging/MemryCoreFFI.xcframework"
 xcodebuild -create-xcframework \
   -library "$staging/aarch64-apple-ios/libmemry_core.a" -headers "$device_headers" \
-  -library "$sim_fat" -headers "$sim_headers" -output "$xcframework"
+  -library "$sim_fat" -headers "$sim_headers" -output "$staged_xcframework"
+
+# Preserve mtime of byte-identical C headers/modulemaps so Rust impl-only
+# rebuilds relink without invalidating the Clang module for downstream Swift.
+if [[ -d "$xcframework" ]]; then
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    rel="${rel#./}"
+    if [[ -f "$xcframework/$rel" && -f "$staged_xcframework/$rel" ]] && \
+       cmp -s "$xcframework/$rel" "$staged_xcframework/$rel"; then
+      touch -r "$xcframework/$rel" "$staged_xcframework/$rel"
+    fi
+  done < <(cd "$staged_xcframework" && find . -path '*/Headers/*' -type f | LC_ALL=C sort)
+fi
+
+mkdir -p "$generated_dir"
+for src in "$staging"/bindings/*.swift; do
+  [[ -f "$src" ]] || continue
+  name="$(basename "$src")"
+  dst="$generated_dir/$name"
+  if [[ ! -f "$dst" ]] || ! cmp -s "$src" "$dst"; then
+    cp "$src" "$dst.tmp"
+    mv "$dst.tmp" "$dst"
+  fi
+done
+for existing in "$generated_dir"/*; do
+  [[ -e "$existing" || -L "$existing" ]] || continue
+  name="$(basename "$existing")"
+  if [[ ! -f "$staging/bindings/$name" ]]; then
+    rm -rf "$existing"
+  fi
+done
+
+old_xcframework="$staging/old-xcframework"
+rm -rf "$old_xcframework"
+if [[ -e "$xcframework" ]]; then
+  mv "$xcframework" "$old_xcframework"
+fi
+mv "$staged_xcframework" "$xcframework"
+rm -rf "$old_xcframework"
+
+{
+  printf '%s\n' "$current_inputs"
+  printf '%s\n' "---outputs---"
+  dir_manifest "$xcframework" "xcframework_file"
+  dir_manifest "$generated_dir" "generated_file"
+} > "$stamp_file.tmp"
+mv "$stamp_file.tmp" "$stamp_file"
+trap - EXIT
 
 echo "built $xcframework"
 echo "generated Swift → ${generated_dir#"$repo_root"/}"

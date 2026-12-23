@@ -12,6 +12,26 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+build_only=0
+app_out=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --build-only) build_only=1; shift ;;
+    --app-out)
+      if [[ $# -lt 2 ]]; then
+        echo "error: --app-out requires a file path" >&2
+        exit 2
+      fi
+      app_out="$2"
+      shift 2 ;;
+    --) shift; break ;;
+    -*)
+      echo "error: unknown argument $1; usage: dev-mobile.sh [--build-only] [--app-out <file>] [device]" >&2
+      exit 2 ;;
+    *) break ;;
+  esac
+done
+
 device="${1:-${MEMRY_IOS_DEVICE:-iPhone 17 Pro}}"
 
 # Only the simulator slice this Mac runs; hw.optional.arm64 holds under Rosetta too.
@@ -20,16 +40,39 @@ if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
 else
   slice=x86_64-apple-ios
 fi
-source "$repo_root/scripts/dev-mobile-build.sh" "$slice"
 
-cd "$repo_root/apps/ios"
-xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
-  -destination "platform=iOS Simulator,name=$device" build
+build_ios_app() {
+  source "$repo_root/scripts/dev-mobile-build.sh" "$slice"
 
-app="$(xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
-  -destination "platform=iOS Simulator,name=$device" -showBuildSettings 2>/dev/null |
-  awk '/ BUILT_PRODUCTS_DIR = /{print $3; exit}')/Memry.app"
-exec 9>&-
+  cd "$repo_root/apps/ios"
+  xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
+    -destination "platform=iOS Simulator,name=$device" build
+
+  app="$(xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
+    -destination "platform=iOS Simulator,name=$device" -showBuildSettings 2>/dev/null |
+    awk '/ BUILT_PRODUCTS_DIR = /{print $3; exit}')/Memry.app"
+  exec 9>&-
+
+  if [[ -n "$app_out" ]]; then
+    printf '%s\n' "$app" > "$app_out"
+  fi
+}
+
+if [[ "$build_only" == 1 ]]; then
+  build_ios_app
+  exit 0
+fi
+
+if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" && -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+  app_file="$(mktemp)"
+  trap 'rm -f "$app_file"' EXIT
+  "$MEMRY_IOS_BUILD_RUNNER" "$repo_root/scripts/dev-mobile.sh" --build-only --app-out "$app_file" -- "$device"
+  app="$(<"$app_file")"
+  rm -f "$app_file"
+  trap - EXIT
+else
+  build_ios_app
+fi
 
 xcrun simctl boot "$device" 2>/dev/null || true
 open "/Applications/Xcode.app/Contents/Applications/DeviceHub.app" 2>/dev/null ||
