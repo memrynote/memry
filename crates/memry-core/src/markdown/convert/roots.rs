@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value as Json;
 use yrs::{Any, Array as _, ArrayRef, Map as _, MapRef, Out, ReadTxn, TransactionMut, WriteTxn};
 
+use super::Env;
+use super::canonical::{BODY_FRAGMENT, serialize_canonical};
 use crate::crdt::comments::anchors::{Layout, generation, has_endpoint};
 use crate::markdown::pm::model::{any_to_json, json_to_any};
 use crate::markdown::shared::critic_markup::{
@@ -197,6 +199,7 @@ pub fn read_critic_marks<T: ReadTxn>(txn: &T) -> Vec<CriticMarkupMark> {
 /// Scan raw generations, including entries hidden by projection deduplication.
 /// A surviving suggestion must keep its array item so a concurrent removal wins.
 pub(super) fn retained_anchors<'a, T: ReadTxn>(
+    env: &Env,
     txn: &T,
     replacement: &'a [CriticMarkupMark],
     held_body: Option<&str>,
@@ -224,7 +227,17 @@ pub(super) fn retained_anchors<'a, T: ReadTxn>(
             continue;
         }
         let slot = u32::try_from(slot).ok()?;
-        let current = || layout.get_or_init(|| Layout::read(txn)).as_ref();
+        let current = || {
+            layout
+                .get_or_init(|| match held_body {
+                    Some(_) => {
+                        let body = serialize_canonical(txn, BODY_FRAGMENT, env, None)?;
+                        Layout::for_markdown(txn, &body, env)
+                    }
+                    None => Layout::read(txn),
+                })
+                .as_ref()
+        };
         let next = if let Some(plain) = held_body {
             // Markdown encodes the offset in a suggestion's fallback id. A window
             // can shift it but cannot change the array's membership through a save.

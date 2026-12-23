@@ -184,8 +184,9 @@ impl Layout {
 
     #[cfg(feature = "markdown")]
     pub fn intact_shift(&self, plain: &str) -> Option<i64> {
-        let start = plain.find(&self.rendered)?;
-        if self.rendered.is_empty() || plain.rfind(&self.rendered)? != start {
+        let needle = self.rendered.strip_suffix('\n').unwrap_or(&self.rendered);
+        let start = plain.find(needle)?;
+        if needle.is_empty() || plain.rfind(needle)? != start {
             return None;
         }
         i64::try_from(plain[..start].encode_utf16().count()).ok()

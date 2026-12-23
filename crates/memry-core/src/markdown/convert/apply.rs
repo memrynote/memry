@@ -232,7 +232,7 @@ pub fn replace_doc_body(
     // Rebuilding the fragment destroys every text identity. Do not leave a
     // retained suggestion pointing into the old tree or overwrite its generation.
     let held_body = (marks == CriticMarks::Kept).then_some(prepared.plain_text.as_str());
-    let Some(retained) = retained_anchors(txn, &prepared.marks, held_body) else {
+    let Some(retained) = retained_anchors(env, txn, &prepared.marks, held_body) else {
         tracing::warn!("cannot prove the identity of a retained suggestion");
         return ReplaceOutcome::Failed;
     };

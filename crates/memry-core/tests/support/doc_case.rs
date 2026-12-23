@@ -21,8 +21,8 @@ use serde_json::{Map, Value as Json, json};
 use yrs::branch::{Branch, BranchID};
 use yrs::types::text::YChange;
 use yrs::{
-    Any, Array as _, Assoc, ClientID, ID, IndexScope, Map as _, Out, ReadTxn, StickyIndex,
-    Text as _, Transact as _, WriteTxn, XmlFragment, XmlOut, XmlTextRef,
+    Any, Array as _, Assoc, ClientID, ID, IndexScope, IndexedSequence as _, Map as _, Out, ReadTxn,
+    StickyIndex, Text as _, Transact as _, WriteTxn, XmlFragment, XmlOut, XmlTextRef,
 };
 
 pub const FRAGMENT: &str = "prosemirror";
@@ -198,13 +198,28 @@ fn plain_of<T: ReadTxn>(txn: &T, text: &XmlTextRef) -> String {
         .collect()
 }
 
-fn anchor_json<T: ReadTxn>(txn: &T, runs: &[XmlTextRef], anchor: &Json, suggestion: bool) -> Json {
+fn anchor_json<T: ReadTxn>(
+    txn: &T,
+    runs: &[XmlTextRef],
+    anchor: &Json,
+    suggestion_assoc: Option<f64>,
+) -> Json {
     let id = |v: &Json| -> Option<ID> {
         Some(ID::new(
             ClientID::new(v["client"].as_f64()? as u64),
             v["clock"].as_f64()? as u32,
         ))
     };
+    if let Some(expected_assoc) = suggestion_assoc {
+        assert!(
+            anchor.get("tname").is_none(),
+            "suggestion anchor must not carry tname: {anchor}"
+        );
+        let actual_assoc = anchor["assoc"]
+            .as_f64()
+            .expect("suggestion anchor must carry explicit assoc");
+        assert_eq!(actual_assoc, expected_assoc, "suggestion anchor assoc");
+    }
     let scope = if let Some(item) = anchor.get("item").and_then(id) {
         IndexScope::Relative(item)
     } else if let Some(name) = anchor.get("tname").and_then(Json::as_str) {
@@ -224,7 +239,7 @@ fn anchor_json<T: ReadTxn>(txn: &T, runs: &[XmlTextRef], anchor: &Json, suggesti
         return Json::Null;
     };
     let branch: &Branch = &offset.branch;
-    if suggestion {
+    if suggestion_assoc.is_some() {
         let owner = id(&anchor["type"]).expect("suggestion anchor owner");
         assert_eq!(branch.id(), BranchID::Nested(owner));
         let item = id(&anchor["item"]).expect("suggestion anchor item");
@@ -258,19 +273,62 @@ pub fn roots_json(document: &Document) -> Json {
             if let Some(fragment) = txn.get_xml_fragment(FRAGMENT) {
                 text_runs(&fragment, txn, &mut runs);
             }
+            let mut remaps = HashMap::new();
+            if let Some(map) = txn.get_map("criticMarkupUndoAnchors") {
+                for (key, value) in map.iter(txn) {
+                    let (client, clock) = key
+                        .split_once(':')
+                        .expect("criticMarkupUndoAnchors generation key");
+                    assert!(
+                        client.parse::<u64>().is_ok() && clock.parse::<u32>().is_ok(),
+                        "invalid generation key: {key}"
+                    );
+                    let json = memry_core::markdown::convert::roots::out_json(value, txn);
+                    let start = anchor_json(txn, &runs, &json["anchorStart"], Some(0.0));
+                    let end = anchor_json(txn, &runs, &json["anchorEnd"], Some(-1.0));
+                    assert!(
+                        !start.is_null() && !end.is_null(),
+                        "remap endpoints must resolve live for {key}"
+                    );
+                    remaps.insert(key.to_owned(), (start, end));
+                }
+            }
             let anchored = |name: &str| -> Json {
+                let array = txn.get_array(name);
                 Json::Array(
                     json_array(txn, name)
                         .into_iter()
-                        .map(|mut record| {
+                        .enumerate()
+                        .map(|(slot, mut record)| {
                             if let Some(map) = record.as_object_mut() {
-                                for key in ["anchorStart", "anchorEnd"] {
+                                let remapped = if name == "criticMarkupMarks" {
+                                    array
+                                        .as_ref()
+                                        .and_then(|arr| {
+                                            arr.sticky_index(txn, slot as u32, Assoc::After)
+                                        })
+                                        .and_then(|pos| pos.id().copied())
+                                        .map(|id| format!("{}:{}", id.client.get(), id.clock))
+                                        .and_then(|key| remaps.get(&key))
+                                } else {
+                                    None
+                                };
+                                for (key, expected_assoc) in
+                                    [("anchorStart", 0.0), ("anchorEnd", -1.0)]
+                                {
                                     if let Some(value) = map.get(key).cloned() {
-                                        let suggestion = name == "criticMarkupMarks";
-                                        map.insert(
-                                            key.into(),
-                                            anchor_json(txn, &runs, &value, suggestion),
-                                        );
+                                        let resolved = match (remapped, key) {
+                                            (Some((start, _)), "anchorStart") => start.clone(),
+                                            (Some((_, end)), "anchorEnd") => end.clone(),
+                                            _ => anchor_json(
+                                                txn,
+                                                &runs,
+                                                &value,
+                                                (name == "criticMarkupMarks")
+                                                    .then_some(expected_assoc),
+                                            ),
+                                        };
+                                        map.insert(key.into(), resolved);
                                     }
                                 }
                             }

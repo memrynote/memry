@@ -726,3 +726,18 @@ it.each([
     { ...live, start: 12, end: 15 }
   ])
 })
+
+it('preserves anchored suggestions when a note combines block syntax with writing ranges', async () => {
+  const initial = '<!--ghost-->Ghost<!--/ghost--> {~~Old~>Alpha~~} end.\n'
+  const withHeading = initial + '\n# Heading\n'
+  const doc = new Y.Doc()
+  expect(await markdownToYFragment(initial, doc.getXmlFragment(CRDT_FRAGMENT_NAME))).toBe(true)
+  expect(readCriticMarkupMarksFromYDoc(doc, Y)[0]).toHaveProperty('anchorStart')
+  expect(await replaceDocBody(doc, NOTE, withHeading)).toBe(true)
+  const body = await serializeNoteBody(doc, {}, { yDocToMarkdown, yDocToMarkdownWithWritingRanges })
+  expect(body).not.toBeNull()
+  expect(body!.criticMarks.unplaced).toEqual([])
+  expect(body!.markdown).toContain('<!--ghost-->Ghost<!--/ghost-->')
+  expect(body!.markdown).toContain('{~~Old~>Alpha~~}')
+  expect(body!.markdown).toContain('# Heading')
+})

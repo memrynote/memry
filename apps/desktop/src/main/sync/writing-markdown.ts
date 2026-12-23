@@ -551,7 +551,23 @@ export async function serializeNoteBody(
   }
 
   const overflow = readWritingOverflowFromYDoc(doc)
+  let offsetsPlain: string | undefined
+  const ensureOffsets = async (plain: string): Promise<void> => {
+    if (layout && ranges.length && !layout.matches(plain) && offsetsPlain !== plain) {
+      offsets = await renderedSuggestionOffsets(
+        doc.getXmlFragment(CRDT_FRAGMENT_NAME),
+        layout,
+        plain,
+        converter.yDocToMarkdown
+      )
+      offsetsPlain = plain
+    }
+  }
   if (hasWritingRanges(doc)) {
+    if (layout && ranges.length) {
+      const canonical = await converter.yDocToMarkdown(doc, CRDT_FRAGMENT_NAME)
+      if (canonical !== null) await ensureOffsets(canonical)
+    }
     const ranged = await converter.yDocToMarkdownWithWritingRanges(
       doc,
       CRDT_FRAGMENT_NAME,
@@ -565,13 +581,6 @@ export async function serializeNoteBody(
   }
   const plain = await converter.yDocToMarkdown(doc, CRDT_FRAGMENT_NAME, options)
   if (plain === null) return null
-  if (layout && ranges.length && !layout.matches(plain)) {
-    offsets = await renderedSuggestionOffsets(
-      doc.getXmlFragment(CRDT_FRAGMENT_NAME),
-      layout,
-      plain,
-      converter.yDocToMarkdown
-    )
-  }
+  await ensureOffsets(plain)
   return body(serializeCriticMarkup(plain, placeMarks(plain)), writingFrontmatterFor([], overflow))
 }
