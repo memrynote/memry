@@ -201,6 +201,18 @@ pub fn read_all_secrets(
     key_source: &dyn ChromiumKeySource,
     keytar: &dyn KeytarSource,
 ) -> Result<SecretsReport, ImportError> {
+    read_secrets_filtered(profile, key_source, keytar, |_, _| true)
+}
+
+/// Like [`read_all_secrets`], except a listed keytar item is read only when `include_keytar`
+/// returns `true`. Excluded items are never passed to [`KeytarSource::read`] (avoiding OS
+/// keychain prompts for unrelated items) and are recorded in [`SecretsReport::skipped_keytar`].
+pub fn read_secrets_filtered(
+    profile: &ElectronProfile,
+    key_source: &dyn ChromiumKeySource,
+    keytar: &dyn KeytarSource,
+    include_keytar: impl FnMut(&str, &str) -> bool,
+) -> Result<SecretsReport, ImportError> {
     let store = SecretStoreFile::read(profile)?.unwrap_or_default();
     let mut keys = Keys {
         source: key_source,
@@ -288,7 +300,7 @@ pub fn read_all_secrets(
             None => failed.push(unreadable(&item.service, &item.account, &item.attempt)),
         }
     }
-    read_keytar(keytar, &mut report, &mut failed);
+    read_keytar(keytar, &mut report, &mut failed, include_keytar);
     report.unreadable = failed
         .into_iter()
         .filter(|u| report.get(&u.service, &u.account).is_none())
@@ -315,12 +327,14 @@ fn unreadable(service: &str, account: &str, attempt: &Attempt) -> UnreadableSecr
 }
 
 /// Fills gaps from keytar. The listing is attributes only; a secret is read only for an item
-/// no safeStorage entry decrypted. A keytar failure never discards the decrypted entries: a
-/// failed listing is recorded on the report, a failed read makes that item unreadable.
+/// no safeStorage entry decrypted and `include_keytar` accepts. A keytar failure never discards
+/// the decrypted entries: a failed listing is recorded on the report, a failed read makes that
+/// item unreadable.
 fn read_keytar(
     keytar: &dyn KeytarSource,
     report: &mut SecretsReport,
     failed: &mut Vec<UnreadableSecret>,
+    mut include_keytar: impl FnMut(&str, &str) -> bool,
 ) {
     let listed = match keytar.list() {
         Ok(listed) => listed,
@@ -332,6 +346,19 @@ fn read_keytar(
     };
     for (service, account) in listed {
         if report.get(&service, &account).is_some() {
+            continue;
+        }
+        if !include_keytar(&service, &account) {
+            if !failed
+                .iter()
+                .any(|u| u.service == service && u.account == account)
+                && !report
+                    .skipped_keytar
+                    .iter()
+                    .any(|(s, a)| s == &service && a == &account)
+            {
+                report.skipped_keytar.push((service, account));
+            }
             continue;
         }
         match keytar.read(&service, &account) {

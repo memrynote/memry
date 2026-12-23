@@ -54,31 +54,21 @@ use super::ImportError;
 use super::secrets::{SecretsReport, UnreadableReason, UnreadableSecret};
 use super::vault_evidence::VaultEvidence;
 use crate::seams::secure_store::{
-    AdoptError, Adoption, DeviceIdentityStore, GenericSecrets, KEYS, KeyringStore, SERVICE,
-    account, device_account,
+    AdoptError, Adoption, DeviceIdentityStore, GenericSecrets, KeyringStore,
 };
 use checks::{check_device, check_master};
+pub use classify::needs_secret;
+use classify::{Target, classify};
 pub use done::forget_secrets_import;
 use done::{DONE_FILE, mark_done};
 use ledger::{Ledger, Written};
 
 mod checks;
+mod classify;
 mod done;
 mod ledger;
 
-/// Electron's service of the five sync secrets (`KEYCHAIN_ENTRIES`).
-const ELECTRON_SYNC: &str = "com.memry.sync";
-/// Electron's other services: `com.memry.<x>` and `memry.<x>`.
-const ELECTRON_PREFIXES: [&str; 2] = ["com.memry.", "memry."];
 const DEVICE_KEY_LEN: usize = 64;
-/// Electron's local provider key: `api-key`, `api-key:<MEMRY_DEVICE>` in a dev run
-/// (`local-provider-keychain.ts:6-9`). Every other account is copied as Electron named it, which
-/// in production is the bare name this app reads. In a dev run Electron's Readwise, voice,
-/// calendar and OneNote accounts end in the raw `-<MEMRY_DEVICE>`, `-dev-<hash>` for a plain
-/// `pnpm dev`, where this app's [`device_account`] names that device `-dev`: such dev secrets
-/// land under an account this app does not read.
-const LOCAL_PROVIDER: &str = "memry.agent.local-provider";
-const LOCAL_PROVIDER_ACCOUNT: &str = "api-key";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretsMode {
@@ -255,27 +245,6 @@ pub(super) fn kind(key: SecureStoreKey) -> &'static str {
     }
 }
 
-/// `com.memry.<x>` / `memry.<x>` to `com.memrynote.memry.<x>`.
-fn generic_target(service: &str) -> Option<String> {
-    let rest = ELECTRON_PREFIXES
-        .iter()
-        .find_map(|prefix| service.strip_prefix(prefix))?;
-    (!rest.is_empty()).then(|| format!("{SERVICE}.{rest}"))
-}
-
-/// This app's account of Electron's generic `account`, `None` for another device's.
-fn generic_account(service: &str, account: &str, suffix: Option<&str>) -> Option<String> {
-    if service != LOCAL_PROVIDER {
-        return Some(account.to_owned());
-    }
-    let electron = match suffix.map(str::trim).filter(|device| !device.is_empty()) {
-        Some(device) => format!("{LOCAL_PROVIDER_ACCOUNT}:{device}"),
-        None => LOCAL_PROVIDER_ACCOUNT.to_owned(),
-    };
-    // `ai/local_provider` names its account `device_account("api-key", MEMRY_DEVICE)`.
-    (account == electron).then(|| device_account(LOCAL_PROVIDER_ACCOUNT, suffix))
-}
-
 fn plan(
     report: &SecretsReport,
     mode: SecretsMode,
@@ -296,54 +265,48 @@ fn plan(
     let mut targets: BTreeMap<(String, String), usize> = BTreeMap::new();
     for entry in &report.entries {
         let (service, account_name) = (entry.service.as_str(), entry.account.as_str());
-        if service == ELECTRON_SYNC {
-            if mode == SecretsMode::SignInAgain {
-                plan.skip(service, account_name, SkipReason::SignInAgain);
-                continue;
-            }
-            let Some(key) = KEYS
-                .into_iter()
-                .find(|key| account(*key, suffix) == account_name)
-            else {
-                plan.skip(service, account_name, SkipReason::OtherDevice);
-                continue;
-            };
-            // Electron stores each of the five as base64 of the bytes (`keychain.ts` `storeKey`).
-            let bytes = Zeroizing::new(
-                STANDARD
-                    .decode(entry.value.as_bytes())
-                    .map_err(|_| SecretsError::Malformed { kind: kind(key) })?,
-            );
-            if key == SecureStoreKey::DeviceSigningKey {
-                if bytes.len() != DEVICE_KEY_LEN {
-                    return Err(SecretsError::Malformed { kind: kind(key) });
+        match classify(service, account_name, mode, suffix) {
+            Target::Skip(reason) => plan.skip(service, account_name, reason),
+            Target::Sync(key) => {
+                // Electron stores each of the five as base64 of the bytes (`keychain.ts` `storeKey`).
+                let bytes = Zeroizing::new(
+                    STANDARD
+                        .decode(entry.value.as_bytes())
+                        .map_err(|_| SecretsError::Malformed { kind: kind(key) })?,
+                );
+                if key == SecureStoreKey::DeviceSigningKey {
+                    if bytes.len() != DEVICE_KEY_LEN {
+                        return Err(SecretsError::Malformed { kind: kind(key) });
+                    }
+                    plan.device = Some(bytes);
+                } else {
+                    plan.sync.push((key, bytes));
                 }
-                plan.device = Some(bytes);
-            } else {
-                plan.sync.push((key, bytes));
             }
-            continue;
+            Target::Generic {
+                service: target,
+                account: target_account,
+            } => {
+                let value = Zeroizing::new(entry.value.as_bytes().to_vec());
+                match targets.get(&(target.clone(), target_account.clone())) {
+                    Some(&index) if plan.generic[index].value == value => {}
+                    Some(_) => plan.skip(service, account_name, SkipReason::Collision),
+                    None => {
+                        targets
+                            .insert((target.clone(), target_account.clone()), plan.generic.len());
+                        plan.generic.push(Generic {
+                            service: target,
+                            account: target_account,
+                            value,
+                        });
+                    }
+                }
+            }
         }
-        let Some(target) = generic_target(service) else {
-            plan.skip(service, account_name, SkipReason::UnknownService);
-            continue;
-        };
-        let Some(target_account) = generic_account(service, account_name, suffix) else {
-            plan.skip(service, account_name, SkipReason::OtherDevice);
-            continue;
-        };
-        let value = Zeroizing::new(entry.value.as_bytes().to_vec());
-        match targets.get(&(target.clone(), target_account.clone())) {
-            Some(&index) if plan.generic[index].value == value => {}
-            Some(_) => plan.skip(service, account_name, SkipReason::Collision),
-            None => {
-                targets.insert((target.clone(), target_account.clone()), plan.generic.len());
-                plan.generic.push(Generic {
-                    service: target,
-                    account: target_account,
-                    value,
-                });
-            }
+    }
+    for (service, account_name) in &report.skipped_keytar {
+        if let Target::Skip(reason) = classify(service, account_name, mode, suffix) {
+            plan.skip(service, account_name, reason);
         }
     }
     Ok(plan)
