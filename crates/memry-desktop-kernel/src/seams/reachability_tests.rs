@@ -221,5 +221,5 @@ async fn the_os_watcher_reports_the_machine_s_addresses() {
     }
     let state = lock(&reachability.shared.state);
     assert!(state.settled, "the watcher reported no address within 5 s");
-    assert_eq!(state.reported, classify(&state.addrs));
+    assert_eq!(state.reported, state.current());
 }
