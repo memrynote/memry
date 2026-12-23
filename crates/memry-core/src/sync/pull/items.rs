@@ -9,6 +9,7 @@ use serde_json::Value as Json;
 use super::{PullError, PullLoop, PullReport, now_ms};
 use crate::api::errors::StorageError;
 use crate::protocol::account::UNKNOWN_SIGNER;
+use crate::protocol::envelope;
 use crate::storage::repositories::sync_items;
 use crate::sync::apply::{self, Pending};
 use crate::sync::changes_page::ChangesPage;
@@ -88,13 +89,21 @@ impl PullLoop {
         Ok(pending)
     }
 
-    /// In a hardened pull, drops every item permanently quarantined
+    /// Validates `cryptoVersion` on every incoming item (chapter 00 §0.2.1),
+    /// then in a hardened pull drops every item permanently quarantined
     /// ([`quarantine::blocked`]) undecoded and counts it skipped.
+    ///
+    /// Checking `cryptoVersion` first ensures a record quarantined by an older
+    /// build for an Ed25519 failure on v2 is never silently skipped once a
+    /// v2 update arrives.
     pub(super) async fn skip_quarantined(
         &self,
         items: Vec<Json>,
         report: &mut PullReport,
     ) -> Result<Vec<Json>, PullError> {
+        for item in &items {
+            envelope::validate_crypto_version(item).map_err(PullError::from)?;
+        }
         if !self.hardened {
             return Ok(items);
         }

@@ -364,9 +364,9 @@ impl SyncDriver {
         let started = super::pull::now_ms();
         let mut pass = self.engine.run_pass(trigger).await;
         pass.bodies_left = self.pull_bodies(&pass).await;
-        self.record_history(&pass, started).await;
         self.settle_misses().await;
-        self.check_manifest(&pass).await;
+        self.check_manifest(&mut pass).await;
+        self.record_history(&pass, started).await;
         Some(pass)
     }
 

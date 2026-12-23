@@ -544,6 +544,24 @@ async fn a_first_sync_the_pause_cut_records_no_failure() {
     assert_ne!(status.status, SyncStatusValue::Error);
 }
 
+/// A first sync refused for an unsupported `cryptoVersion` runs no draining pass after it:
+/// draining would push before pulling and move the cursor past the incomplete first sync.
+#[tokio::test(start_paused = true)]
+async fn an_unsupported_crypto_version_first_sync_runs_no_draining_pass() {
+    let rig = Rig::new();
+    let driver = &rig.backend.driver;
+    driver.fresh.store(true, Ordering::SeqCst);
+    *lock(&driver.first_sync_error) = Some(SyncError::UnsupportedCryptoVersion { version: 2 });
+    let supervisor = rig.start().await;
+    let status = supervisor.status();
+    assert_eq!(rig.passes(), 0);
+    assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(
+        status.error_category,
+        Some(SyncErrorCategory::VersionIncompatible)
+    );
+}
+
 /// The first sync's answer carries every catch-up pass's pushed rows and push time, so
 /// queue-cleared counts what the whole first sync sent; the rest is the last pass's.
 #[test]

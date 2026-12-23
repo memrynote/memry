@@ -153,7 +153,8 @@ async fn pass_on(
 }
 
 /// Whether a pass runs after a first sync that failed with `error`. Not after a pause cut, an
-/// auth refusal, a `429` or offline: the pass would fail the same way.
+/// auth refusal, a `429`, a version incompatibility or offline: the pass would fail the same way
+/// or push ahead of an incomplete pull and advance the cursor.
 fn drains_after(error: &SyncError) -> bool {
     !(error.is_cancelled()
         || is_offline(error)
@@ -163,6 +164,7 @@ fn drains_after(error: &SyncError) -> bool {
             SyncErrorCategory::AuthExpired
                 | SyncErrorCategory::DeviceRevoked
                 | SyncErrorCategory::CertificatePinFailed
+                | SyncErrorCategory::VersionIncompatible
         ))
 }
 

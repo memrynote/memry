@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::driver_fakes::Desktop;
 use crate::http_fakes::{FakeTransport, bytes_response, response};
 use memry_core::api::errors::{ApiError, CryptoError, SyncError};
 use memry_core::crypto::{keys, sodium};
@@ -21,7 +22,9 @@ use memry_core::sync::engine::{PushWave, SyncEngine};
 use memry_core::sync::first_sync::{FirstSync, FirstSyncError, META_FIRST_SYNC_COMPLETED};
 use memry_core::sync::first_sync_store::read_meta;
 use memry_core::sync::hardening::manifest::ManifestCheck;
-use memry_core::sync::pack_bootstrap::{META_RECORD_PACKS_DONE, PackBootstrap};
+use memry_core::sync::pack_bootstrap::{
+    META_RECORD_PACKS_DONE, PackBootstrap, RECORD_CHUNK_ENTRIES,
+};
 use memry_core::sync::pull::{PullError, PullLoop, RecordCipher};
 use memry_core::sync::state::{PassTrigger, SyncState};
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
@@ -718,4 +721,259 @@ async fn socket_items_refetch_and_manifest_ask_reject_unsupported_crypto_version
             PullError::UnsupportedCryptoVersion { version: 2 }
         ));
     }
+}
+
+fn total_sync_items(db: &Db) -> i64 {
+    db.call_blocking(|conn| {
+        conn.query_row("SELECT COUNT(*) FROM sync_items", [], |row| row.get(0))
+            .map_err(|e| memry_core::api::errors::StorageError::Failed {
+                what: e.to_string(),
+            })
+    })
+    .expect("count sync_items")
+}
+
+fn seed_permanent_quarantine(db: &Db, item_type: &str, item_id: &str) {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as i64;
+    let item_type = item_type.to_owned();
+    let item_id = item_id.to_owned();
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "INSERT INTO sync_quarantine
+                (item_type, item_id, signer_device_id, failed_at, attempt_count, last_error)
+             VALUES (?1, ?2, 'device-a', ?3, 3, 'pre-upgrade signature failure')",
+            rusqlite::params![item_type, item_id, now_ms],
+        )
+        .map_err(|e| memry_core::api::errors::StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        Ok(())
+    })
+    .expect("seed permanent quarantine");
+}
+
+#[tokio::test]
+async fn hardened_pull_and_socket_reject_crypto_version_2_even_when_permanently_quarantined() {
+    let (mut v2_item, vault_key, public_key) =
+        signed_v1_envelope("n1", br#"{"title":"Upgraded v2"}"#);
+    v2_item["cryptoVersion"] = json!(2);
+
+    // 1. Hardened inline `/sync/changes?inline=1`
+    {
+        let db = scratch_db("quarantined-inline-v2");
+        db.call_blocking(|conn| store::write_cursor(conn, RECORD_CURSOR_SCOPE, Some("10"), 1000))
+            .expect("seed cursor");
+        seed_permanent_quarantine(&db, "note", "n1");
+        let transport = FakeTransport::new(vec![response(
+            200,
+            &json!({
+                "items": [{"id": "n1", "type": "note"}],
+                "inline": [v2_item.clone()],
+                "deleted": [],
+                "hasMore": false,
+                "nextCursor": "11",
+            })
+            .to_string(),
+        )]);
+        let cipher = RecordingCipher::new(vault_key.clone(), public_key.clone());
+        let pull = pull_for(transport, db.clone(), cipher.clone()).with_hardening();
+
+        let err = pull
+            .pull_first_page()
+            .await
+            .expect_err("quarantined v2 item must not be skipped on inline pull");
+        assert!(
+            matches!(err, PullError::UnsupportedCryptoVersion { version: 2 }),
+            "expected UnsupportedCryptoVersion(2), got {err:?}"
+        );
+        assert_eq!(read_cursor(&db).as_deref(), Some("10"));
+        assert!(cipher.opened().is_empty());
+    }
+
+    // 2. Hardened batch `POST /sync/pull`
+    {
+        let db = scratch_db("quarantined-batch-v2");
+        db.call_blocking(|conn| store::write_cursor(conn, RECORD_CURSOR_SCOPE, Some("10"), 1000))
+            .expect("seed cursor");
+        seed_permanent_quarantine(&db, "note", "n1");
+        let transport = FakeTransport::new(vec![
+            response(
+                200,
+                &json!({
+                    "items": [{"id": "n1", "type": "note"}],
+                    "deleted": [],
+                    "hasMore": false,
+                    "nextCursor": "11",
+                })
+                .to_string(),
+            ),
+            response(200, &json!({ "items": [v2_item.clone()] }).to_string()),
+        ]);
+        let cipher = RecordingCipher::new(vault_key.clone(), public_key.clone());
+        let pull = pull_for(transport, db.clone(), cipher.clone()).with_hardening();
+
+        let err = pull
+            .pull_page()
+            .await
+            .expect_err("quarantined v2 item must not be skipped on batch pull");
+        assert!(
+            matches!(err, PullError::UnsupportedCryptoVersion { version: 2 }),
+            "expected UnsupportedCryptoVersion(2), got {err:?}"
+        );
+        assert_eq!(read_cursor(&db).as_deref(), Some("10"));
+        assert!(cipher.opened().is_empty());
+    }
+
+    // 3. Hardened `apply_socket_items`
+    {
+        let db = scratch_db("quarantined-socket-v2");
+        seed_permanent_quarantine(&db, "note", "n1");
+        let transport = FakeTransport::new(vec![]);
+        let cipher = RecordingCipher::new(vault_key, public_key);
+        let pull = pull_for(transport, db, cipher.clone()).with_hardening();
+
+        let err = pull
+            .apply_socket_items(vec![v2_item])
+            .await
+            .expect_err("quarantined v2 item must not be skipped on socket items");
+        assert!(
+            matches!(err, PullError::UnsupportedCryptoVersion { version: 2 }),
+            "expected UnsupportedCryptoVersion(2), got {err:?}"
+        );
+        assert!(cipher.opened().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn multi_chunk_record_pack_rejects_v2_in_chunk_2_without_partial_chunk_1_writes() {
+    let db = scratch_db("pack-multichunk-v2");
+    let total = RECORD_CHUNK_ENTRIES + 1;
+    let (_, vault_key, public_key) = signed_v1_envelope("seed", br#"{"title":"Seed"}"#);
+
+    let mut owned = Vec::with_capacity(total);
+    for idx in 1..=total {
+        let id = format!("note-{idx}");
+        let body = format!(r#"{{"title":"Note {idx}"}}"#);
+        let (flat, _, _) = signed_v1_envelope(&id, body.as_bytes());
+        let version = if idx == total { json!(2) } else { json!(1) };
+        let (meta, blob) = split_pack_meta_and_blob(flat, version);
+        owned.push((id, idx as i64, meta, blob));
+    }
+    let refs: Vec<(&str, i64, Json, Json)> = owned
+        .iter()
+        .map(|(id, cursor, meta, blob)| (id.as_str(), *cursor, meta.clone(), blob.clone()))
+        .collect();
+    let pack_bytes = record_pack(&refs);
+    let last_cursor = total as i64;
+
+    let transport = FakeTransport::new(vec![
+        response(
+            200,
+            &json!({
+                "packs": [{
+                    "id": "pack-multi",
+                    "itemKind": "record",
+                    "maxCursor": last_cursor,
+                    "itemCount": total,
+                    "byteSize": pack_bytes.len(),
+                    "coverFrom": 0,
+                    "coverThrough": last_cursor,
+                    "url": "https://cdn.example/pack-multi.mpak",
+                    "expiresAt": 9_999_999_999i64,
+                }],
+                "coverage": [{
+                    "itemKind": "record",
+                    "packedThrough": last_cursor,
+                    "coveredThrough": last_cursor,
+                }],
+            })
+            .to_string(),
+        ),
+        bytes_response(pack_bytes),
+    ]);
+    let http = Arc::new(HttpClient::new(
+        transport,
+        "https://sync.example",
+        ClientIdentity::new("desktop", "1.0.0").expect("identity"),
+    ));
+    let cipher = RecordingCipher::new(vault_key, public_key);
+    let pull = Arc::new(PullLoop::new(
+        Arc::clone(&http),
+        db.clone(),
+        Declaration::subscribed(),
+        cipher.clone(),
+    ));
+    let bodies = Arc::new(BodyPull::new(
+        Arc::clone(&http),
+        db.clone(),
+        Declaration::subscribed(),
+        Arc::new(NoBodies),
+    ));
+    let packs = Arc::new(PackBootstrap::new(
+        Arc::clone(&http),
+        db.clone(),
+        Arc::clone(&bodies),
+    ));
+    let first = FirstSync::new(pull, bodies, db.clone()).with_packs(packs);
+
+    let err = first
+        .run(1_700_000_000_000)
+        .await
+        .expect_err("multi-chunk pack with v2 in chunk 2 must fail hard");
+    assert!(
+        matches!(
+            err,
+            FirstSyncError::Pull {
+                source: PullError::UnsupportedCryptoVersion { version: 2 }
+            }
+        ),
+        "expected UnsupportedCryptoVersion(2), got {err:?}"
+    );
+    assert_eq!(
+        total_sync_items(&db),
+        0,
+        "chunk 1 rows must not be partially committed when chunk 2 holds cryptoVersion 2"
+    );
+    assert_eq!(read_cursor(&db), None);
+    assert!(cipher.opened().is_empty());
+}
+
+#[tokio::test]
+async fn sync_driver_surfaces_crypto_version_2_discovered_by_manifest_check_without_throttling() {
+    let desktop = Desktop::open(&["note"], |_| Ok(())).await;
+    desktop.server.put_with_crypto_version(
+        "note",
+        "manifest-v2",
+        json!({ "title": "Future note" }),
+        json!(2),
+    );
+
+    // Pass 1: feed page is empty, manifest check discovers `manifest-v2` as
+    // server-only and pulls it by id -> must fail visibly with UnsupportedCryptoVersion.
+    let pass1 = desktop
+        .driver
+        .run_pass(PassTrigger::Explicit)
+        .await
+        .expect("not paused");
+    assert_eq!(pass1.final_state, SyncState::Failed);
+    assert_eq!(
+        pass1.pull_error,
+        Some(SyncError::UnsupportedCryptoVersion { version: 2 })
+    );
+
+    // Pass 2 immediately after: the 30-minute manifest throttle must NOT hide
+    // the version-incompatible failure and turn the next pass green.
+    let pass2 = desktop
+        .driver
+        .run_pass(PassTrigger::Explicit)
+        .await
+        .expect("not paused");
+    assert_eq!(pass2.final_state, SyncState::Failed);
+    assert_eq!(
+        pass2.pull_error,
+        Some(SyncError::UnsupportedCryptoVersion { version: 2 })
+    );
 }

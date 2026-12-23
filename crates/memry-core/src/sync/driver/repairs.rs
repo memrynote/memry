@@ -4,12 +4,15 @@
 use super::SyncDriver;
 use crate::sync::engine::PassReport;
 use crate::sync::hardening::body_republish;
+use crate::sync::pull::PullError;
+use crate::sync::state::SyncState;
 
 impl SyncDriver {
     /// The manifest check, after a pass whose pull delivered and reached the
-    /// head of the feed (`reuploadLocalOnly`), under the pass gate. A failure
-    /// is logged; the next due pass checks again.
-    pub(super) async fn check_manifest(&self, pass: &PassReport) {
+    /// head of the feed (`reuploadLocalOnly`), under the pass gate. Transient
+    /// failures are logged and retried at the next due pass; a hard
+    /// `cryptoVersion` refusal (chapter 00 §0.2.1) fails the pass visibly.
+    pub(super) async fn check_manifest(&self, pass: &mut PassReport) {
         let pull = &pass.pull;
         if pass.pull_error.is_some() || pull.pages == 0 || pull.refused || pull.has_more {
             return;
@@ -36,6 +39,13 @@ impl SyncDriver {
                 }
             }
             Ok(Some(_) | None) => {}
+            Err(
+                error @ (PullError::UnsupportedCryptoVersion { .. }
+                | PullError::InvalidCryptoVersion { .. }),
+            ) => {
+                pass.pull_error = Some(error.into());
+                pass.final_state = SyncState::Failed;
+            }
             Err(error) => eprintln!("memry-core: the manifest check failed: {error}"),
         }
     }

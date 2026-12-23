@@ -200,6 +200,12 @@ impl ManifestCheck {
         if let Some(last) = asked.last() {
             *self.last_asked() = Some(last.clone());
         }
+        let clear_throttle = || {
+            *self
+                .last_at
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        };
         let mut pulled_all = true;
         if !outcome.server_only.is_empty() {
             let ids: Vec<String> = outcome
@@ -207,7 +213,16 @@ impl ManifestCheck {
                 .iter()
                 .map(|(_, id)| id.clone())
                 .collect();
-            pull.fetch_ids(&ids).await?;
+            if let Err(error) = pull.fetch_ids(&ids).await {
+                if matches!(
+                    error,
+                    PullError::UnsupportedCryptoVersion { .. }
+                        | PullError::InvalidCryptoVersion { .. }
+                ) {
+                    clear_throttle();
+                }
+                return Err(error);
+            }
             let wanted = outcome.server_only.clone();
             let unheld = pull
                 .db()
@@ -279,7 +294,10 @@ impl ManifestCheck {
             Err(
                 error @ (PullError::UnsupportedCryptoVersion { .. }
                 | PullError::InvalidCryptoVersion { .. }),
-            ) => return Err(error),
+            ) => {
+                clear_throttle();
+                return Err(error);
+            }
             Err(error) => eprintln!(
                 "memry-core: asking the server about {} record(s) its manifest lacks failed \
                  ({error}); none is re-uploaded until the next check",
