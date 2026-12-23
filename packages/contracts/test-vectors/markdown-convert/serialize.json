@@ -7617,7 +7617,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "\\![[photo.png]]\n"
+          "markdown": "![[photo.png]]\n"
         }
       }
     },
@@ -7630,7 +7630,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "\\![[photo.png|300]]\n"
+          "markdown": "![[photo.png|300]]\n"
         }
       }
     },
@@ -7643,7 +7643,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "text \\![[photo.png]] more\n"
+          "markdown": "text ![[photo.png]] more\n"
         }
       }
     },
@@ -7656,7 +7656,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "\\![[Some Note]]\n"
+          "markdown": "![[Some Note]]\n"
         }
       }
     },

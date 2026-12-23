@@ -3726,11 +3726,11 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "markdown": "EDIT \\![[photo.png|300]]",
+          "markdown": "EDIT ![[photo.png|300]]",
           "outcome": "house-style-fallback",
-          "canonical": "EDIT \\![[photo.png|300]]",
+          "canonical": "EDIT ![[photo.png|300]]",
           "noteBody": {
-            "markdown": "EDIT \\![[photo.png|300]]",
+            "markdown": "EDIT ![[photo.png|300]]",
             "writing": {
               "alternatives": {},
               "overflow": []
@@ -3758,11 +3758,11 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "markdown": "\\![[Some Note]] tail",
+          "markdown": "! tail[[Some Note]]",
           "outcome": "house-style-fallback",
-          "canonical": "\\![[Some Note]] tail",
+          "canonical": "! tail[[Some Note]]",
           "noteBody": {
-            "markdown": "\\![[Some Note]] tail",
+            "markdown": "! tail[[Some Note]]",
             "writing": {
               "alternatives": {},
               "overflow": []
@@ -6771,11 +6771,11 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "markdown": "See [[Roadmap]] and #tag and  tail((mention:https%3A%2F%2Fx.com)) inline.",
+          "markdown": "See  tail[[Roadmap]] and #tag and ((mention:https%3A%2F%2Fx.com)) inline.",
           "outcome": "no-record",
-          "canonical": "See [[Roadmap]] and #tag and  tail((mention:https%3A%2F%2Fx.com)) inline.",
+          "canonical": "See  tail[[Roadmap]] and #tag and ((mention:https%3A%2F%2Fx.com)) inline.",
           "noteBody": {
-            "markdown": "See [[Roadmap]] and #tag and  tail((mention:https%3A%2F%2Fx.com)) inline.",
+            "markdown": "See  tail[[Roadmap]] and #tag and ((mention:https%3A%2F%2Fx.com)) inline.",
             "writing": {
               "alternatives": {},
               "overflow": []

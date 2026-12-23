@@ -2494,7 +2494,7 @@
           "seeded": true,
           "markdown": "![[photo.png]]\n",
           "outcome": "source",
-          "canonical": "\\![[photo.png]]",
+          "canonical": "![[photo.png]]",
           "noteBody": {
             "markdown": "![[photo.png]]\n",
             "writing": {
@@ -2519,7 +2519,7 @@
           "seeded": true,
           "markdown": "![[photo.png|300]]\n",
           "outcome": "source",
-          "canonical": "\\![[photo.png|300]]",
+          "canonical": "![[photo.png|300]]",
           "noteBody": {
             "markdown": "![[photo.png|300]]\n",
             "writing": {
@@ -2544,7 +2544,7 @@
           "seeded": true,
           "markdown": "text ![[photo.png]] more\n",
           "outcome": "source",
-          "canonical": "text \\![[photo.png]] more",
+          "canonical": "text ![[photo.png]] more",
           "noteBody": {
             "markdown": "text ![[photo.png]] more\n",
             "writing": {
@@ -2569,7 +2569,7 @@
           "seeded": true,
           "markdown": "![[Some Note]]\n",
           "outcome": "source",
-          "canonical": "\\![[Some Note]]",
+          "canonical": "![[Some Note]]",
           "noteBody": {
             "markdown": "![[Some Note]]\n",
             "writing": {

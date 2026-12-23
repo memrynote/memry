@@ -38,7 +38,11 @@ extension KeyWindowSuites {
         }
 
         /// The real palette in a scene's window.
-        private func hostSheet(search: CountedSearch, index: VaultSearchIndex, vault: TasksTestVault) throws -> UIWindow {
+        private func hostSheet(
+            search: CountedSearch,
+            index: VaultSearchIndex,
+            vault: TasksTestVault
+        ) throws -> UIWindow {
             let browse = VaultBrowseViewModel(
                 reader: CoreNotesReader(vault: vault.vault, executor: .shared), search: search
             )
@@ -46,7 +50,11 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
                 rootView: GlobalSearchSheet(
-                    browse: browse, openNote: { _ in }, openTask: { _ in }, openInboxItem: { _ in }, openJournalDay: { _ in }
+                    browse: browse,
+                    openNote: { _ in },
+                    openTask: { _ in },
+                    openInboxItem: { _ in },
+                    openJournalDay: { _ in }
                 )
                 .environment(\.vaultSearchIndex, index)
             )
@@ -64,9 +72,9 @@ extension KeyWindowSuites {
 
             var found: UITextField?
             try await wait { found = field(in: window); return found != nil }
-            let field = try #require(found)
-            field.text = "dune"
-            field.sendActions(for: .editingChanged)
+            let searchField = try #require(found)
+            searchField.text = "dune"
+            searchField.sendActions(for: .editingChanged)
             try await wait { search.queries.withLock { $0 } >= 1 }
             #expect(search.queries.withLock { $0 } == 1, "the typed query never ran")
 

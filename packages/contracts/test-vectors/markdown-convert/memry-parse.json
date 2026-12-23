@@ -4197,9 +4197,11 @@
                         {
                           "content": [
                             {
-                              "styles": {},
-                              "text": "[[Note|alias]]",
-                              "type": "text"
+                              "props": {
+                                "alias": "alias",
+                                "target": "Note"
+                              },
+                              "type": "wikiLink"
                             }
                           ],
                           "props": {
@@ -5281,8 +5283,39 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "See [[Wiki Link]] and [[Target|alias]] and [[A#h]]",
+                    "text": "See ",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "Wiki Link"
+                    },
+                    "type": "wikiLink"
+                  },
+                  {
+                    "styles": {},
+                    "text": " and ",
+                    "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "alias",
+                      "target": "Target"
+                    },
+                    "type": "wikiLink"
+                  },
+                  {
+                    "styles": {},
+                    "text": " and ",
+                    "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "A#h"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -6222,8 +6255,15 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "![[photo.png]]",
+                    "text": "!",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "photo.png"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -6259,8 +6299,15 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "![[photo.png|300]]",
+                    "text": "!",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "300",
+                      "target": "photo.png"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -6296,7 +6343,19 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "text ![[photo.png]] more",
+                    "text": "text !",
+                    "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "photo.png"
+                    },
+                    "type": "wikiLink"
+                  },
+                  {
+                    "styles": {},
+                    "text": " more",
                     "type": "text"
                   }
                 ],
@@ -6333,8 +6392,15 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "![[Some Note]]",
+                    "text": "!",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "Some Note"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -12707,9 +12773,11 @@
                 },
                 "content": [
                   {
-                    "styles": {},
-                    "text": "[[Note]]",
-                    "type": "text"
+                    "props": {
+                      "alias": "",
+                      "target": "Note"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -12775,8 +12843,15 @@
                     "content": [
                       {
                         "styles": {},
-                        "text": "see [[Note]]",
+                        "text": "see ",
                         "type": "text"
+                      },
+                      {
+                        "props": {
+                          "alias": "",
+                          "target": "Note"
+                        },
+                        "type": "wikiLink"
                       }
                     ],
                     "children": []
@@ -17594,9 +17669,11 @@
                         {
                           "content": [
                             {
-                              "styles": {},
-                              "text": "[[Roadmap]]",
-                              "type": "text"
+                              "props": {
+                                "alias": "",
+                                "target": "Roadmap"
+                              },
+                              "type": "wikiLink"
                             }
                           ],
                           "props": {
@@ -17825,9 +17902,11 @@
                         {
                           "content": [
                             {
-                              "styles": {},
-                              "text": "[[Roadmap|the plan]]",
-                              "type": "text"
+                              "props": {
+                                "alias": "the plan",
+                                "target": "Roadmap"
+                              },
+                              "type": "wikiLink"
                             }
                           ],
                           "props": {
@@ -17965,11 +18044,12 @@
                         {
                           "content": [
                             {
-                              "styles": {
-                                "bold": true
+                              "props": {
+                                "alias": "",
+                                "bold": true,
+                                "target": "A"
                               },
-                              "text": "[[A]]",
-                              "type": "text"
+                              "type": "wikiLink"
                             }
                           ],
                           "props": {
@@ -18179,7 +18259,19 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "See [[Roadmap]] and #tag and ",
+                    "text": "See ",
+                    "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "Roadmap"
+                    },
+                    "type": "wikiLink"
+                  },
+                  {
+                    "styles": {},
+                    "text": " and #tag and ",
                     "type": "text"
                   },
                   {
@@ -19162,8 +19254,15 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "Below with [[Arrakis]]",
+                    "text": "Below with ",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "Arrakis"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -23784,8 +23883,15 @@
                   },
                   {
                     "styles": {},
-                    "text": " never closes\nmore [[F]]",
+                    "text": " never closes\nmore ",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "F"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []
@@ -33923,8 +34029,15 @@
                 "content": [
                   {
                     "styles": {},
-                    "text": "a_b_c and 5 * 3 and [[_draft]]",
+                    "text": "a_b_c and 5 * 3 and ",
                     "type": "text"
+                  },
+                  {
+                    "props": {
+                      "alias": "",
+                      "target": "_draft"
+                    },
+                    "type": "wikiLink"
                   }
                 ],
                 "children": []

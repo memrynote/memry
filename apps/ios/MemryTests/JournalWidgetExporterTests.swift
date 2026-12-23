@@ -136,9 +136,9 @@ struct JournalWidgetExporterTests {
         #expect(JournalMonthRowModel(row).state == .notPulled)
         #expect(file.entries[today]?.body == .notPulled)
         #expect(file.days.first?.streak == 2)
-        let page = try #require(page(group))
-        #expect(page.todayState == .notPulled)
-        #expect(page.todayState.text == JournalCopy.notOnThisPhone)
+        let shown = try #require(page(group))
+        #expect(shown.todayState == .notPulled)
+        #expect(shown.todayState.text == JournalCopy.notOnThisPhone)
     }
 
     @Test("before today's entry the widget draws the placeholder; after it, the preview; no read creates a day")

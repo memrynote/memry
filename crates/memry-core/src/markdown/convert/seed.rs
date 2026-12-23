@@ -60,7 +60,7 @@ pub fn prepare_fragment_seed(
     note_path: Option<&str>,
     writing: Option<WritingFrontmatter>,
 ) -> Result<PreparedSeed, ConvertError> {
-    prepare_seed(env, markdown, note_path, writing, SeedTarget::Fragment)
+    prepare_seed(env, markdown, note_path, writing, SeedTarget::NoteBody)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,8 +95,9 @@ pub(super) fn prepare_seed(
         literal_html: env.literal_html,
     };
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
-    // Generic fragments retain Electron's text runs. A note body must already
-    // contain the links when its first update reaches another device.
+    // `[[target]]` becomes a `wikiLink` node in every seed since #6701 / #7917;
+    // `SeedTarget::Fragment` stays only for restoring spelling on legacy docs
+    // seeded by older builds that kept ordinary wiki links as text.
     if target == SeedTarget::NoteBody {
         promote_inline_tokens(&Promoter::WikiLink, &mut blocks);
     }

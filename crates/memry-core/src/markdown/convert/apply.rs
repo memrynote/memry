@@ -197,15 +197,13 @@ pub fn replace_doc_body(
         lossless_blocks: true,
         literal_html: true,
     };
-    let target = if txn
-        .get_xml_fragment(BODY_FRAGMENT)
-        .is_none_or(|fragment| fragment.len(txn) == 0)
-    {
-        SeedTarget::NoteBody
-    } else {
-        SeedTarget::Fragment
-    };
-    let Ok(mut prepared) = prepare_seed(&seed_env, markdown, note_path, writing, target) else {
+    let Ok(mut prepared) = prepare_seed(
+        &seed_env,
+        markdown,
+        note_path,
+        writing,
+        SeedTarget::NoteBody,
+    ) else {
         return ReplaceOutcome::Failed;
     };
     // An open editor always holds at least one block, and its binding stops

@@ -3339,9 +3339,21 @@
                       {
                         "content": [
                           {
-                            "styles": {},
-                            "text": "[[Note|alias]]",
-                            "type": "text"
+                            "props": {
+                              "alias": "alias",
+                              "backgroundColor": "default",
+                              "bold": false,
+                              "code": false,
+                              "cover": false,
+                              "italic": false,
+                              "preview": false,
+                              "size": "none",
+                              "strike": false,
+                              "target": "Note",
+                              "textColor": "default",
+                              "underline": false
+                            },
+                            "type": "wikiLink"
                           }
                         ],
                         "props": {
@@ -4297,8 +4309,69 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "See [[Wiki Link]] and [[Target|alias]] and [[A#h]]",
+                  "text": "See ",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Wiki Link",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
+                },
+                {
+                  "styles": {},
+                  "text": " and ",
+                  "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "alias",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Target",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
+                },
+                {
+                  "styles": {},
+                  "text": " and ",
+                  "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "A#h",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -5178,8 +5251,25 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "![[photo.png]]",
+                  "text": "!",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "photo.png",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -5209,8 +5299,25 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "![[photo.png|300]]",
+                  "text": "!",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "300",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "photo.png",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -5240,7 +5347,29 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "text ![[photo.png]] more",
+                  "text": "text !",
+                  "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "photo.png",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
+                },
+                {
+                  "styles": {},
+                  "text": " more",
                   "type": "text"
                 }
               ],
@@ -5271,8 +5400,25 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "![[Some Note]]",
+                  "text": "!",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Some Note",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -10682,9 +10828,21 @@
               },
               "content": [
                 {
-                  "styles": {},
-                  "text": "[[Note]]",
-                  "type": "text"
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Note",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -10746,8 +10904,25 @@
                   "content": [
                     {
                       "styles": {},
-                      "text": "see [[Note]]",
+                      "text": "see ",
                       "type": "text"
+                    },
+                    {
+                      "props": {
+                        "alias": "",
+                        "backgroundColor": "default",
+                        "bold": false,
+                        "code": false,
+                        "cover": false,
+                        "italic": false,
+                        "preview": false,
+                        "size": "none",
+                        "strike": false,
+                        "target": "Note",
+                        "textColor": "default",
+                        "underline": false
+                      },
+                      "type": "wikiLink"
                     }
                   ],
                   "children": []
@@ -15248,9 +15423,21 @@
                       {
                         "content": [
                           {
-                            "styles": {},
-                            "text": "[[Roadmap]]",
-                            "type": "text"
+                            "props": {
+                              "alias": "",
+                              "backgroundColor": "default",
+                              "bold": false,
+                              "code": false,
+                              "cover": false,
+                              "italic": false,
+                              "preview": false,
+                              "size": "none",
+                              "strike": false,
+                              "target": "Roadmap",
+                              "textColor": "default",
+                              "underline": false
+                            },
+                            "type": "wikiLink"
                           }
                         ],
                         "props": {
@@ -15467,9 +15654,21 @@
                       {
                         "content": [
                           {
-                            "styles": {},
-                            "text": "[[Roadmap|the plan]]",
-                            "type": "text"
+                            "props": {
+                              "alias": "the plan",
+                              "backgroundColor": "default",
+                              "bold": false,
+                              "code": false,
+                              "cover": false,
+                              "italic": false,
+                              "preview": false,
+                              "size": "none",
+                              "strike": false,
+                              "target": "Roadmap",
+                              "textColor": "default",
+                              "underline": false
+                            },
+                            "type": "wikiLink"
                           }
                         ],
                         "props": {
@@ -15601,11 +15800,21 @@
                       {
                         "content": [
                           {
-                            "styles": {
-                              "bold": true
+                            "props": {
+                              "alias": "",
+                              "backgroundColor": "default",
+                              "bold": true,
+                              "code": false,
+                              "cover": false,
+                              "italic": false,
+                              "preview": false,
+                              "size": "none",
+                              "strike": false,
+                              "target": "A",
+                              "textColor": "default",
+                              "underline": false
                             },
-                            "text": "[[A]]",
-                            "type": "text"
+                            "type": "wikiLink"
                           }
                         ],
                         "props": {
@@ -15800,7 +16009,29 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "See [[Roadmap]] and #tag and ",
+                  "text": "See ",
+                  "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Roadmap",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
+                },
+                {
+                  "styles": {},
+                  "text": " and #tag and ",
                   "type": "text"
                 },
                 {
@@ -16715,8 +16946,25 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "Below with [[Arrakis]]",
+                  "text": "Below with ",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "Arrakis",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -20856,8 +21104,25 @@
                 },
                 {
                   "styles": {},
-                  "text": " never closes\nmore [[F]]",
+                  "text": " never closes\nmore ",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "F",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
@@ -29822,8 +30087,25 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "a_b_c and 5 * 3 and [[_draft]]",
+                  "text": "a_b_c and 5 * 3 and ",
                   "type": "text"
+                },
+                {
+                  "props": {
+                    "alias": "",
+                    "backgroundColor": "default",
+                    "bold": false,
+                    "code": false,
+                    "cover": false,
+                    "italic": false,
+                    "preview": false,
+                    "size": "none",
+                    "strike": false,
+                    "target": "_draft",
+                    "textColor": "default",
+                    "underline": false
+                  },
+                  "type": "wikiLink"
                 }
               ],
               "children": []
