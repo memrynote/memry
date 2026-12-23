@@ -44,7 +44,7 @@
     },
     "resources": {
       "../../../crates/memry-desktop/resources/sandbox": "sandbox",
-      "../../cli/src/sandbox/assets": "sandbox-assets"
+      "../../../crates/memry-desktop/tests/fixtures/sandbox-assets": "sandbox-assets"
     }
   }
 }

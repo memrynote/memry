@@ -552,9 +552,6 @@
       "moreTask": "görev daha",
       "task": "görev"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Buraya bırak"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "öncelik: "
     },
@@ -648,10 +645,6 @@
       "is": "eşittir",
       "search": "Ara…",
       "selected": "seçili"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Önceliğe göre filtrele",
-      "priority": "Öncelik"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Hızlı filtreler:"
@@ -905,8 +898,7 @@
       "placeholder": "Bu proje için bir genel bakış yazın…",
       "createError": "Genel bakış notu oluşturulamadı",
       "clearError": "Genel bakış notu temizlenemedi",
-      "loadError": "Genel bakış notu yüklenemedi",
-      "saveError": "Genel bakış notu kaydedilemedi"
+      "loadError": "Genel bakış notu yüklenemedi"
     }
   },
   "itemProjects": {

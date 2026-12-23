@@ -196,8 +196,7 @@
     "fileNotFound": "A fájl nem található: {target}",
     "openLinkedItemFailed": "Nem sikerült megnyitni a hivatkozott elemet",
     "errorPrefix": "Hiba:",
-    "deleteFailed": "Nem sikerült törölni a naplóbejegyzést",
-    "bookmarkFailed": "Nem sikerült frissíteni a könyvjelzőt"
+    "deleteFailed": "Nem sikerült törölni a naplóbejegyzést"
   },
   "export": {
     "noteTitle": "Napló – {year}. {month} {day}."

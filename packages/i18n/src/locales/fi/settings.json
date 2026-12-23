@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Oletus",
       "subscription": "Tilattu",
       "subscriptionCount": "{count, plural, =0 {Ei tilauksia} one {# tilaus} other {# tilausta}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Ladataan laitteita",
     "none": "Ei vielä linkitettyjä laitteita",
     "linkNew": "Linkitä uusi laite",
-    "linkNeedsPlan": {
-      "title": "Linkittäminen vaatii synkronointitilauksen",
-      "description": "Linkitetty laite näkee muistiinpanosi vain, kun synkronointi on päällä. Ilman tilausta kirjaudu sillä sisään palautuslauseellasi, jolloin laite säilyttää oman holvinsa."
-    },
     "thisDevice": "Tämä laite",
     "lastSeen": "Viimeksi nähty {time} sitten",
     "notSyncedYet": "Kirjautunut {time} sitten, ei vielä synkronoitu",
@@ -1433,11 +1400,7 @@
       "failed": "Edellinen ajo epäonnistui ·",
       "retry": "Yritä uudelleen",
       "retryError": "Tiivistystä ei voitu yrittää uudelleen",
-      "agentLabel": "Tiivistelmät kirjoittava agentti",
-      "agentAuto": "Automaattinen",
-      "agentError": "Tiivistysagentin vaihto epäonnistui",
       "noAgent": "Agenttia ei löytynyt ·",
-      "openAgents": "Avaa agentit",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Kielimalli uudelleenkirjoitusta ja yhteenvetoa varten",
       "selectModel": "Valitse malli",
       "apiKey": "API-avain",
-      "apiKeyDescription": "Tallennetaan paikallisesti, lähetetään vain palveluntarjoajalle",
       "apiKeyKeychainDescription": "Tallennetaan käyttöjärjestelmän avainnippuun, lähetetään vain palveluntarjoajalle",
       "apiKeyPlaceholder": "Anna palvelun {provider} API-avain",
       "ollamaUrl": "Ollaman URL-osoite",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API-avain (valinnainen)",
       "customModelPlaceholder": "Mallin tunnus",
       "connection": "Yhteys",
-      "activePort": "Aktiivinen portissa {port}",
       "notConnected": "Ei yhdistetty",
       "test": "Testaa",
       "connected": "Yhdistetty! Palvelin toimii portissa {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Mallit",
-      "agents": "Agentit",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Yhteydet"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Poistetaanko tunniste ”{name}” {count, plural, one {# kohteesta} other {# kohteesta}}? Tätä ei voi kumota.",
       "deleteTasks": "Myös tehtävät, joilla on tunniste #{tag}, menettävät sen.",
       "mergeTitle": "Yhdistä tunniste",
-      "mergeDescription": "Kaikki kohteet, joilla on tunniste ”{source}”, merkitään valitsemallasi tunnisteella. Alkuperäinen tunniste poistetaan.",
       "mergeRetags": "Muistiinpanot, päivät ja tehtävät, joilla on tunniste ”{source}”, saavat sen sijaan kohdetunnisteen.",
       "mergeBodyTagsStay": "Muistiinpanojen tekstiin kirjoitettu #{source} säilyy, joten ne muistiinpanot pitävät sen.",
       "targetPlaceholder": "Valitse tunniste, johon yhdistetään…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Tunnisteen värin päivittäminen epäonnistui",
       "failedToSendVerificationCode": "Vahvistuskoodin lähettäminen epäonnistui",
       "invalidVerificationCode": "Virheellinen vahvistuskoodi",
-      "accountSetupFailed": "Tilin määrittäminen epäonnistui",
       "failedToResendCode": "Koodin uudelleenlähettäminen epäonnistui",
       "failedToSetUpDevice": "Laitteen määrittäminen epäonnistui",
       "failedToConfirmRecoveryPhrase": "Palautuslauseen vahvistaminen epäonnistui",

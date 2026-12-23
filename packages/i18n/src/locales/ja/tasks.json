@@ -552,9 +552,6 @@
       "moreTask": "件",
       "task": "件"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "ここにドロップ"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "優先度："
     },
@@ -648,10 +645,6 @@
       "is": "次のいずれか",
       "search": "検索…",
       "selected": "件を選択中"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "優先度で絞り込み",
-      "priority": "優先度"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "クイックフィルター："
@@ -905,8 +898,7 @@
       "placeholder": "このプロジェクトの概要を書く…",
       "createError": "概要ノートを作成できませんでした",
       "clearError": "概要ノートをクリアできませんでした",
-      "loadError": "概要ノートを読み込めませんでした",
-      "saveError": "概要ノートを保存できませんでした"
+      "loadError": "概要ノートを読み込めませんでした"
     }
   },
   "itemProjects": {

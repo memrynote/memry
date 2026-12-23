@@ -897,7 +897,7 @@
     },
     {
       "name": "photo-istanbul.jpg @140",
-      "path": "apps/cli/src/sandbox/assets/photo-istanbul.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-istanbul.jpg",
       "sha256": "f44067001d00647ef310b1285a4e929c8be8bdc466566c6c14b2797cc6014d2c",
       "softTokens": 140,
       "divergent": "jpeg+icc",
@@ -920,7 +920,7 @@
     },
     {
       "name": "photo-istanbul.jpg @280",
-      "path": "apps/cli/src/sandbox/assets/photo-istanbul.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-istanbul.jpg",
       "sha256": "f44067001d00647ef310b1285a4e929c8be8bdc466566c6c14b2797cc6014d2c",
       "softTokens": 280,
       "divergent": "jpeg+icc",
@@ -943,7 +943,7 @@
     },
     {
       "name": "photo-blue-marble.jpg @140",
-      "path": "apps/cli/src/sandbox/assets/photo-blue-marble.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-blue-marble.jpg",
       "sha256": "ae0189e57d94f55b9f936205c60e75eb4482648b5225461359d4f1051af1f177",
       "softTokens": 140,
       "divergent": "jpeg",
@@ -966,7 +966,7 @@
     },
     {
       "name": "photo-blue-marble.jpg @280",
-      "path": "apps/cli/src/sandbox/assets/photo-blue-marble.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-blue-marble.jpg",
       "sha256": "ae0189e57d94f55b9f936205c60e75eb4482648b5225461359d4f1051af1f177",
       "softTokens": 280,
       "divergent": "jpeg",
@@ -989,7 +989,7 @@
     },
     {
       "name": "photo-romanesco.jpg @140",
-      "path": "apps/cli/src/sandbox/assets/photo-romanesco.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-romanesco.jpg",
       "sha256": "b5504a0cc881b714114e10916ba2b2389932b3376909fb09383ef5b2e63a8df1",
       "softTokens": 140,
       "divergent": "jpeg+icc",
@@ -1012,7 +1012,7 @@
     },
     {
       "name": "photo-romanesco.jpg @280",
-      "path": "apps/cli/src/sandbox/assets/photo-romanesco.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/photo-romanesco.jpg",
       "sha256": "b5504a0cc881b714114e10916ba2b2389932b3376909fb09383ef5b2e63a8df1",
       "softTokens": 280,
       "divergent": "jpeg+icc",
@@ -1035,7 +1035,7 @@
     },
     {
       "name": "ocr-strunk-elements-of-style-p24.jpg @140",
-      "path": "apps/cli/src/sandbox/assets/ocr-strunk-elements-of-style-p24.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/ocr-strunk-elements-of-style-p24.jpg",
       "sha256": "41f7a692349a82fbf132a3036f5e8d01c12bde3ea9bdd7c6467591a6eb36932b",
       "softTokens": 140,
       "divergent": "jpeg",
@@ -1058,7 +1058,7 @@
     },
     {
       "name": "ocr-strunk-elements-of-style-p24.jpg @280",
-      "path": "apps/cli/src/sandbox/assets/ocr-strunk-elements-of-style-p24.jpg",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/ocr-strunk-elements-of-style-p24.jpg",
       "sha256": "41f7a692349a82fbf132a3036f5e8d01c12bde3ea9bdd7c6467591a6eb36932b",
       "softTokens": 280,
       "divergent": "jpeg",
@@ -1081,7 +1081,7 @@
     },
     {
       "name": "ocr-fda-nutrition-facts.png @140",
-      "path": "apps/cli/src/sandbox/assets/ocr-fda-nutrition-facts.png",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/ocr-fda-nutrition-facts.png",
       "sha256": "0f174340851a7db36d19a5dde2e0eb83ccce9367495b3423ac4942bd1351ba97",
       "softTokens": 140,
       "expected": {
@@ -1103,7 +1103,7 @@
     },
     {
       "name": "ocr-fda-nutrition-facts.png @280",
-      "path": "apps/cli/src/sandbox/assets/ocr-fda-nutrition-facts.png",
+      "path": "crates/memry-desktop/tests/fixtures/sandbox-assets/ocr-fda-nutrition-facts.png",
       "sha256": "0f174340851a7db36d19a5dde2e0eb83ccce9367495b3423ac4942bd1351ba97",
       "softTokens": 280,
       "expected": {

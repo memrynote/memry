@@ -203,9 +203,7 @@
     "bodySyncPending": "Eşitleniyor — bu notun içeriği hâlâ yolda olabilir",
     "databaseReadOnly": "Salt okunur. Bu cihaz değişiklikleri kaydedemiyor.",
     "remoteBodyStuck": "Eşitleme bekleniyor — bu notun eşitlenmiş içeriği gelene kadar salt okunur",
-    "remoteBodyOffline": "Çevrimdışı — bu not eşitlenene kadar salt okunur",
     "remoteBodySignedOut": "Oturum kapalı — oturum açıp bu not eşitlenene kadar salt okunur",
-    "remoteBodyVaultLocked": "Bu kasanın şifreleme anahtarı okunamıyor — bu not eşitlenene kadar salt okunur",
     "taskRemoval": {
       "title": "{count, plural, one {Görev bu nottan kaldırıldı} other {# görev bu nottan kaldırıldı}}",
       "description": "{count, plural, one {Görevler sayfasında kalsın mı, yoksa her yerden silinsin mi?} other {Görevler sayfasında kalsınlar mı, yoksa her yerden silinsinler mi?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "{count} öğeyi taşı"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Sil: ",
-      "notes": "not",
       "open": "Aç",
       "openInExternalEditor": "Harici düzenleyicide aç",
       "revealInSidebar": "Kenar çubuğunda göster",
@@ -1354,12 +1350,6 @@
       "taskName": "Görev adı…",
       "taskDeleted": "Görev silindi",
       "loading": "Yükleniyor…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proje",
-      "priority": "Öncelik",
-      "dueDate": "Son tarih",
-      "cancel": "İptal"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Video URL'si yok"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Yer imi durumu değiştirilemedi",
       "failedToRemoveBookmark": "Yer imi kaldırılamadı",
       "failedToReorderBookmarks": "Yer imleri yeniden sıralanamadı",
-      "failedToSave": "Kaydedilemedi",
-      "failedToRename": "Yeniden adlandırılamadı",
-      "failedToUpdateEmoji": "Emoji güncellenemedi",
-      "failedToUpdateTags": "Etiketler güncellenemedi",
       "failedToSnoozeReminder": "Hatırlatıcı ertelenemedi",
       "failedToCreateFolder": "Klasör oluşturulamadı",
       "failedToLoadProperties": "Özellikler yüklenemedi",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} etiketlerinde onu taşıyan her nottan kaldırılacak.",
         "statNotes": "not metnini korur",
         "statValues": "değer özellik olarak kalır",
-        "plainText": "Metninde #{tag} geçen notlar onu düz metin olarak korur.",
         "alsoTasks": "#{tag} etiketi {tasks, plural, one {# görevden} other {# görevden}} de kaldırılır.",
         "bodyTagsStay": "Not metnine yazılan #{tag} kalır, bu yüzden o notlar etiketin altında görünmeye devam eder.",
         "confirm": "Etiketi sil",

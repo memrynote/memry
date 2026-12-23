@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Escreva algo primeiro.",
-      "taskFailed": "Não foi possível criar a tarefa.",
       "tasksOff": "As tarefas estão desativadas em Configurações.",
       "journalOff": "O diário está desativado em Configurações.",
       "sendFailed": "Não foi possível enviar o sticky.",

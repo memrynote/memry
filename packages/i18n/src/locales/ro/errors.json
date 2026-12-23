@@ -43,23 +43,11 @@
     "deleteFailed": "Nu s-a putut șterge această notiță. Verificați permisiunile fișierului.",
     "invalidPath": "Calea notiței este nevalidă.",
     "createFailed": "Nu s-a putut crea notița",
-    "updateFailed": "Nu s-a putut actualiza notița",
     "renameFailed": "Nu s-a putut redenumi notița",
-    "moveFailed": "Nu s-a putut muta notița",
-    "applyTemplateFailed": "Nu s-a putut aplica șablonul",
-    "appendBlocksFailed": "Nu s-a putut muta blocul în acea notiță",
-    "appendIntoCaseTwin": "Acea notiță are același fișier cu o notiță al cărei nume diferă doar prin majuscule și minuscule. Redenumește una dintre ele, apoi mută din nou blocul.",
-    "appendIntoBinary": "Un bloc poate fi mutat doar într-o notiță, nu într-o imagine, un PDF sau un fișier audio ori video.",
     "appendToJournalFailed": "Blocul nu a putut fi mutat în acea zi din jurnal",
     "appendToSameJournalDay": "Blocul este deja în această zi.",
-    "caseTwinMoveRefused": "Această notiță își împarte fișierul cu o notiță al cărei nume diferă doar prin majuscule și minuscule, așa că nu poate fi mutată în acest mod. Redenumește sau mută cealaltă notiță ori șterge copia de care nu ai nevoie.",
     "exportPdfFailed": "Nu s-a putut exporta în PDF",
-    "exportHtmlFailed": "Nu s-a putut exporta în HTML",
-    "restoreVersionFailed": "Nu s-a putut restaura versiunea",
-    "deleteVersionFailed": "Nu s-a putut șterge versiunea",
     "reorderFailed": "Nu s-au putut reordona notițele",
-    "importFilesFailed": "Nu s-au putut importa fișierele",
-    "setLocalOnlyFailed": "Nu s-a putut seta modul doar local",
     "tooLargeToSync": "Această notiță este prea mare pentru sincronizare, așa că rămâne pe acest dispozitiv. Împărțirea ei în notițe mai mici va rezolva problema."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Nu s-a putut salva atașamentul. Verificați spațiul pe disc.",
     "diskFull": "Nu există suficient spațiu pe disc pentru a salva acest atașament. Eliberați spațiu și descărcarea se va finaliza.",
     "deleteFailed": "Nu s-a putut șterge atașamentul.",
-    "uploadFailed": "Nu s-a putut încărca atașamentul",
-    "uploadProgressFailed": "Nu s-a putut prelua progresul încărcării",
-    "downloadFailed": "Nu s-a putut descărca atașamentul",
     "downloadGone": "Acest fișier nu mai este pe serverul de sincronizare. Dacă un alt dispozitiv îl mai are, adăugați-l din nou de pe acel dispozitiv.",
     "downloadMissing": "Acest fișier nu este încă pe serverul de sincronizare. Deschideți-l din nou mâine pentru a verifica.",
     "downloadNeedsSync": "Sincronizarea nu rulează, așa că acest fișier nu poate fi descărcat. Se descarcă automat după ce sincronizarea pornește.",
-    "downloadProgressFailed": "Nu s-a putut prelua progresul descărcării",
     "exceedsMaxSize": "Fișier prea mare: {size} depășește limita de {limit}",
-    "exceedsPlanLimit": "Fișierul este mai mare decât permite planul: {size} depășește {limit}",
     "emptyFile": "Nu se poate încărca un fișier gol",
-    "emptyNotAttached": "Acest fișier este gol, așa că nu a fost atașat. Dacă ați lipit o imagine, copiați-o din nou și lipiți-o.",
     "textInMediaFile": "Acest fișier conține text în loc de conținutul media indicat de nume"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Istoricul editărilor nu este păstrat pe acest dispozitiv",
-    "persistenceDegradedBody": "Notițele sunt în siguranță – se află în seif ca fișiere simple și se deschid și se salvează în continuare normal. Doar istoricul local al editărilor și starea de îmbinare ale acestui dispozitiv sunt păstrate în memorie, așa că pornesc de la zero de fiecare dată când se deschide memrynote.",
     "databaseReadOnlyTitle": "Acest dispozitiv nu poate salva modificările",
     "databaseReadOnlyBody": "memrynote nu poate scrie în dosarul .memry al acestui seif și nici în fișierele din el, așa că notițele se deschid doar pentru citire. Permiteți scrierea în ele, apoi reporniți memrynote.",
     "editsNotSavedTitle": "Ultimele modificări ale acestei note nu au putut fi salvate",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Un element de sincronizare nu a putut fi verificat și a fost pus în carantină pentru securitate.",
     "securityQuarantineRetry": "Verificarea semnăturii unui element de sincronizare a eșuat. Se va reîncerca.",
     "certificatePinPaused": "Conexiunea securizată la serverul de sincronizare nu a putut fi verificată. Sincronizarea a fost întreruptă pentru a vă proteja.",
-    "vaultRecovered": "Cheia seifului a fost restaurată. Sincronizarea se va relua.",
-    "serverUnreachable": "Nu se poate stabili conexiunea cu serverul de sincronizare. Vă rugăm să verificați conexiunea la internet.",
-    "keyPersistenceFailed": "Cheia de criptare nu a putut fi salvată în siguranță. Înregistrarea dispozitivului a fost anulată. Vă rugăm să încercați din nou.",
-    "historyFetchFailed": "Nu s-a putut prelua istoricul sincronizării",
-    "updateSyncedSettingFailed": "Nu s-a putut actualiza setarea sincronizată",
-    "requestTimedOut": "Cererea de sincronizare a expirat. Verificați conexiunea la internet."
+    "vaultRecovered": "Cheia seifului a fost restaurată. Sincronizarea se va relua."
   },
   "googleCalendar": {
     "requestRejected": "Google a respins acest element. Verificați data și ora acestuia, apoi încercați din nou.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar este temporar indisponibil. Vă rugăm să încercați din nou în scurt timp."
   },
   "agent": {
-    "runtimeStarting": "Mediul de execuție al agentului pornește. Încercați din nou.",
-    "conversationBusy": "Conversație ocupată"
+    "runtimeStarting": "Mediul de execuție al agentului pornește. Încercați din nou."
   },
   "ai": {
     "inlineDisabled": "Editarea AI în linie este dezactivată",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Acest cod de asociere nu mai este activ. A fost folosit, anulat sau înlocuit de unul mai nou. Afișează un cod nou pe celălalt dispozitiv și scanează-l.",
     "recoveryPhraseMismatch": "Fraza de recuperare nu se potrivește. Vă rugăm să încercați din nou.",
     "cannotRemoveCurrentDevice": "Dispozitivul curent nu poate fi eliminat",
-    "requestOtpFailed": "Nu s-a putut solicita codul OTP",
-    "verifyOtpFailed": "Nu s-a putut verifica codul OTP",
-    "resendOtpFailed": "Nu s-a putut retrimite codul OTP",
-    "linkDeviceQrFailed": "Nu s-a putut asocia dispozitivul prin QR",
-    "completeLinkingFailed": "Nu s-a putut finaliza asocierea",
-    "finalizeVaultChoiceFailed": "Nu s-a putut finaliza alegerea seifului",
-    "pickFolderFailed": "Nu s-a putut alege dosarul",
-    "linkRecoveryPhraseFailed": "Nu s-a putut asocia prin fraza de recuperare",
-    "approveLinkingFailed": "Nu s-a putut aproba asocierea",
-    "fetchSasCodeFailed": "Nu s-a putut prelua codul SAS",
-    "removeDeviceFailed": "Nu s-a putut elimina dispozitivul",
-    "renameDeviceFailed": "Nu s-a putut redenumi dispozitivul",
     "initiateOAuthFailed": "Nu s-a putut iniția OAuth",
     "retryOAuthFailed": "Nu s-a putut redeschide browserul pentru conectare. Reluați conectarea.",
     "oauthExpired": "Conectarea a expirat. Încercați din nou.",
     "oauthInvalidResponse": "Nu s-a putut obține un link de conectare valid. Încercați din nou.",
     "oauthCancelled": "Conectarea cu Google a fost anulată. Încercați din nou.",
-    "setupFirstDeviceOAuthFailed": "Nu s-a putut configura primul dispozitiv prin OAuth",
-    "confirmRecoveryPhraseFailed": "Nu s-a putut confirma fraza de recuperare"
+    "setupFirstDeviceOAuthFailed": "Nu s-a putut configura primul dispozitiv prin OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Elementul este deja în marcaje",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Doar sursele de calendar pot fi selectate",
     "onlyGoogleSourcesRetryable": "Doar sursele Google Calendar pot fi reîncercate",
     "googleNotConnected": "Google Calendar nu este conectat pe acest dispozitiv",
-    "syncFailed": "Sincronizarea a eșuat",
-    "createEventFailed": "Nu s-a putut crea evenimentul din calendar",
-    "updateEventFailed": "Nu s-a putut actualiza evenimentul din calendar",
-    "deleteEventFailed": "Nu s-a putut șterge evenimentul din calendar",
-    "updateSourceSelectionFailed": "Nu s-a putut actualiza selecția surselor de calendar",
-    "updateSubscriptionFailed": "Nu s-a putut actualiza calendarul la care v-ați abonat",
-    "connectProviderFailed": "Nu s-a putut conecta furnizorul de calendar",
-    "disconnectProviderFailed": "Nu s-a putut deconecta furnizorul de calendar",
-    "refreshProviderFailed": "Nu s-a putut reîmprospăta furnizorul de calendar",
-    "listGoogleCalendarsFailed": "Nu s-au putut lista calendarele Google",
-    "setDefaultGoogleCalendarFailed": "Nu s-a putut seta calendarul Google implicit",
-    "retryGoogleSourceSyncFailed": "Nu s-a putut reîncerca sincronizarea sursei Google Calendar",
-    "promoteExternalEventFailed": "Nu s-a putut promova evenimentul extern din calendar",
-    "onlyCalendarSourcesRetryable": "Doar sursele de calendar pot fi reîncercate",
-    "invalidProviderSettings": "Setări nevalide pentru furnizorul de calendar",
-    "getExternalEventFailed": "Nu s-a putut încărca acest eveniment. Este în continuare în calendar; încercați să-l deschideți din nou.",
-    "listLinkedNotesFailed": "Nu s-au putut încărca notițele legate de acest eveniment.",
-    "getSeriesScopesFailed": "Nu s-a putut verifica la ce apariții se poate aplica modificarea. Evenimentul tău nu a fost modificat."
+    "onlyCalendarSourcesRetryable": "Doar sursele de calendar pot fi reîncercate"
   },
   "canvasFolder": {
     "exists": "Aici există deja un dosar de canvasuri cu acest nume.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Nu s-a putut crea dosarul",
-    "renameFailed": "Nu s-a putut redenumi dosarul",
-    "renameCaseTwins": "Acest folder conține notițe care împart un fișier cu o notiță al cărei nume de folder diferă doar prin majuscule și minuscule. Redenumește sau mută mai întâi acele notițe, apoi redenumește folderul.",
     "deleteFailed": "Nu s-a putut șterge dosarul",
     "keptNotPulled": "Acest dosar conține o notiță al cărei fișier a fost șters în afara memrynote, iar textul ei nu s-a sincronizat încă pe acest dispozitiv, așa că nu poate fi mutată în coșul de gunoi. Nu s-a șters nimic. Așteaptă sincronizarea sau șterge mai întâi separat acea notiță.",
     "keptUnwritable": "Acest dosar conține o notiță al cărei fișier a fost șters în afara memrynote, iar textul ei nu poate fi salvat într-un fișier pentru coșul de gunoi. Nu s-a șters nimic. Șterge mai întâi separat acea notiță.",
     "trashUnavailable": "Acest dosar nu a putut fi mutat în coșul de gunoi. Ce se află încă în el nu a fost șters.",
     "deleteCaseTwins": "Acest folder și un folder cu același nume scris altfel, de exemplu cu alte majuscule și minuscule, sunt un singur folder pe disc, așa că ștergerea lui ar șterge notițele din amândouă. Șterge în schimb, pe rând, notițele de care nu ai nevoie.",
-    "deleteWindowsName": "Numele acestui folder se termină cu un punct sau un spațiu, pe care Windows le ignoră, așa că ștergerea lui ar putea șterge și alt folder. Șterge în schimb, pe rând, notițele din el.",
-    "setConfigFailed": "Nu s-a putut seta configurația dosarului",
     "recoveryUnresolved": "Acest folder nu a putut fi verificat în locația sa de recuperare. Nimic nu a fost șters.",
     "recoveryExpired": "Această confirmare de recuperare a folderului nu mai este validă. Încercați din nou să ștergeți folderul."
   },
-  "folderView": {
-    "setConfigFailed": "Nu s-a putut seta configurația",
-    "setViewFailed": "Nu s-a putut seta vizualizarea",
-    "deleteViewFailed": "Nu s-a putut șterge vizualizarea"
-  },
   "importer": {
-    "fileSelectionFailed": "Nu s-a putut selecta fișierul",
-    "importFailed": "Importul a eșuat",
-    "cancelFailed": "Anularea a eșuat",
-    "previewFailed": "Previzualizarea a eșuat",
-    "listFailed": "Nu s-au putut lista instrumentele de import",
-    "appleNotesFoldersFailed": "Nu s-au putut citi dosarele din Apple Notes",
-    "appleNotesPasswordFailed": "Nu s-a putut verifica parola Notes.",
-    "onenoteStatusFailed": "Nu s-a putut citi starea conexiunii OneNote",
-    "onenoteConnectFailed": "Conectarea la Microsoft a eșuat",
-    "onenoteDisconnectFailed": "Nu s-a putut deconecta contul Microsoft",
-    "onenoteNotebooksFailed": "Nu s-au putut încărca blocnotesurile OneNote",
-    "readwiseStatusFailed": "Nu s-a putut citi starea conexiunii Readwise",
-    "readwiseConnectFailed": "Nu s-a putut face conectarea la Readwise",
     "readwiseInvalidToken": "Readwise nu a acceptat acest token. Copiază-l din nou de la readwise.io/access_token.",
     "readwiseRateLimited": "Readwise limitează acum cererile. Încearcă din nou peste un minut.",
     "readwiseUnreachable": "Nu s-a putut contacta Readwise. Verifică conexiunea și încearcă din nou.",
-    "readwiseDisconnectFailed": "Nu s-a putut deconecta Readwise",
-    "readwiseSyncFailed": "Nu s-a putut porni sincronizarea Readwise",
     "readwiseRunUnavailable": "Readwise nu se sincronizează pe acest dispozitiv.",
     "readwiseRunInProgress": "O importare Readwise rulează deja. Încearcă din nou când se termină.",
-    "readwiseOptionsFailed": "Nu s-au putut salva setările Readwise",
     "readwiseNotConnected": "Readwise nu este conectat. Lipește mai întâi tokenul de acces.",
     "readwiseSyncsElsewhere": "Readwise se sincronizează pe alt dispozitiv. Rulează comanda acolo.",
     "readwiseBookCommandFailed": "Nu s-a putut finaliza comanda Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "alt dispozitiv",
     "readwiseNotReady": "Memry nu a terminat încă sincronizarea cu celelalte dispozitive. Încearcă din nou într-un moment.",
     "readwiseNeedsSync": "Activează sincronizarea pentru a muta Readwise între dispozitive.",
-    "readwiseClaimNotDelivered": "Celelalte dispozitive nu au putut fi anunțate încă. Verifică conexiunea și încearcă din nou.",
-    "readwiseTakeOverFailed": "Nu s-a putut muta Readwise pe acest dispozitiv",
-    "readwiseCancelFailed": "Nu s-a putut anula sincronizarea Readwise"
+    "readwiseClaimNotDelivered": "Celelalte dispozitive nu au putut fi anunțate încă. Verifică conexiunea și încearcă din nou."
   },
   "project": {
     "createFailed": "Nu s-a putut crea proiectul",
-    "updateFailed": "Nu s-a putut actualiza proiectul",
-    "deleteFailed": "Nu s-a putut șterge proiectul",
-    "archiveFailed": "Nu s-a putut arhiva proiectul",
-    "reorderFailed": "Nu s-au putut reordona proiectele",
-    "linkItemFailed": "Nu s-a putut lega elementul",
-    "unlinkItemFailed": "Nu s-a putut elimina legătura cu elementul",
-    "captureLinkFailed": "Nu s-a putut captura linkul",
-    "importFilesFailed": "Nu s-au putut importa fișierele",
-    "updatePinnedFailed": "Nu s-a putut actualiza starea de fixare",
-    "setHomeNoteFailed": "Nu s-a putut seta notița principală",
-    "listForItemFailed": "Nu s-au putut lista proiectele pentru acest element"
+    "reorderFailed": "Nu s-au putut reordona proiectele"
   },
   "property": {
-    "entityNotFound": "Entitatea nu a fost găsită",
     "notFound": "Proprietatea „{name}” nu a fost găsită",
     "alreadyExists": "Proprietatea „{name}” există deja",
     "setFailed": "Nu s-au putut seta proprietățile",
     "renameFailed": "Nu s-a putut redenumi proprietatea",
-    "createDefinitionFailed": "Nu s-a putut crea definiția proprietății",
-    "updateDefinitionFailed": "Nu s-a putut actualiza definiția proprietății",
-    "setCalendarVisibilityFailed": "Nu s-a putut seta vizibilitatea proprietății în calendar",
     "definitionsFileUnreadable": "Modificările proprietăților nu pot fi salvate deoarece .memry/properties.md nu poate fi citit. Repară sau elimină acel fișier, apoi încearcă din nou.",
     "definitionsFileWriteFailed": "Modificările proprietăților nu pot fi salvate deoarece .memry/properties.md nu poate fi scris.",
     "noteChanged": "Această notă s-a schimbat în timp ce i se salvau proprietățile. Încearcă din nou.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Mementoul nu a fost găsit",
-    "createFailed": "Nu s-a putut crea mementoul",
-    "updateFailed": "Nu s-a putut actualiza mementoul",
-    "dismissFailed": "Nu s-a putut închide mementoul",
-    "snoozeFailed": "Nu s-a putut amâna mementoul",
-    "dismissAllFailed": "Nu s-au putut închide mementourile"
+    "createFailed": "Nu s-a putut crea mementoul"
   },
   "savedFilter": {
     "notFound": "Filtrul salvat nu a fost găsit"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Seif necunoscut",
     "modelAlreadyLoading": "Modelul se încarcă deja",
-    "modelLoadFailed": "Nu s-a putut încărca modelul",
-    "voiceModelDownloadFailed": "Nu s-a putut descărca modelul vocal",
-    "terminalCommandInstallFailed": "Nu s-a putut instala comanda de terminal",
-    "terminalCommandUninstallFailed": "Nu s-a putut dezinstala comanda de terminal"
+    "modelLoadFailed": "Nu s-a putut încărca modelul"
   },
   "tag": {
     "renameInProgress": "Redenumirea #{from} în #{to} încă rulează. Încearcă din nou când se termină.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Nu s-a putut fixa notița",
     "unpinNoteFailed": "Nu s-a putut anula fixarea notiței",
     "renameFailed": "Nu s-a putut redenumi eticheta",
-    "updateColorFailed": "Nu s-a putut actualiza culoarea etichetei",
-    "updateIconFailed": "Nu s-a putut actualiza pictograma etichetei",
-    "deleteFailed": "Nu s-a putut șterge eticheta",
-    "removeFromNoteFailed": "Nu s-a putut elimina eticheta din notiță",
-    "mergeFailed": "Nu s-au putut îmbina etichetele",
-    "reorderFailed": "Nu s-au putut reordona etichetele",
-    "listCategoriesFailed": "Nu s-au putut lista categoriile de etichete",
-    "createCategoryFailed": "Nu s-a putut crea categoria de etichete",
-    "renameCategoryFailed": "Nu s-a putut redenumi categoria de etichete",
-    "deleteCategoryFailed": "Nu s-a putut șterge categoria de etichete"
+    "deleteFailed": "Nu s-a putut șterge eticheta"
   },
   "task": {
     "createFailed": "Nu s-a putut crea sarcina",
@@ -386,31 +273,16 @@
     "deleteFailed": "Nu s-a putut șterge sarcina",
     "completeFailed": "Nu s-a putut finaliza sarcina",
     "uncompleteFailed": "Nu s-a putut marca sarcina ca nefinalizată",
-    "archiveFailed": "Nu s-a putut arhiva sarcina",
-    "unarchiveFailed": "Nu s-a putut dezarhiva sarcina",
-    "moveFailed": "Nu s-a putut muta sarcina",
     "reorderFailed": "Nu s-au putut reordona sarcinile",
-    "duplicateFailed": "Nu s-a putut duplica sarcina",
-    "convertToSubtaskFailed": "Nu s-a putut converti în subsarcină",
-    "convertToTaskFailed": "Nu s-a putut converti în sarcină",
-    "completeManyFailed": "Nu s-au putut finaliza sarcinile",
-    "deleteManyFailed": "Nu s-au putut șterge sarcinile",
     "moveManyFailed": "Nu s-au putut muta sarcinile",
-    "archiveManyFailed": "Nu s-au putut arhiva sarcinile",
     "projectMissing": "Proiectul nu mai există",
     "invalidParent": "O sarcină nu poate fi mutată acolo"
   },
   "taskStatus": {
-    "createFailed": "Nu s-a putut crea starea",
-    "updateFailed": "Nu s-a putut actualiza starea",
-    "deleteFailed": "Nu s-a putut șterge starea",
-    "reorderFailed": "Nu s-au putut reordona stările"
+    "createFailed": "Nu s-a putut crea starea"
   },
   "template": {
     "createFailed": "Nu s-a putut crea șablonul",
-    "updateFailed": "Nu s-a putut actualiza șablonul",
-    "deleteFailed": "Nu s-a putut șterge șablonul",
-    "duplicateFailed": "Nu s-a putut duplica șablonul",
     "nameTaken": "Există deja un șablon numit „{name}”. Alege un alt nume."
   },
   "customIcon": {

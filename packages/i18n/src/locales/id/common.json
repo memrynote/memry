@@ -201,17 +201,7 @@
       "tooMany": "Terlalu banyak file yang menunggu untuk diimpor. Jatuhkan lebih sedikit file dan coba lagi.",
       "notAFile": "Folder tidak dapat dijatuhkan di sini. Jatuhkan file di dalamnya saja.",
       "unreadable": "File yang dijatuhkan tidak dapat dibaca. Coba jatuhkan lagi."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Hari ini",
@@ -448,7 +438,6 @@
         "label": "Pencarian web"
       },
       "models": {
-        "default": "Default",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Model",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Kirim masukan",
       "feedbackDescription": "Beri tahu kami apa yang berfungsi, apa yang rusak, atau apa yang Anda harapkan dari MemryNote. Kami membaca setiap pesan.",
       "feedbackPlaceholder": "Masukan Anda…",
-      "feedbackEmailHint": "Kami membalas setiap pesan. Tambahkan email Anda untuk menerima balasan.",
       "feedbackEmailLabel": "Email (opsional)",
       "feedbackReplyExplanation": "Kami membalas setiap pesan. Tambahkan email Anda untuk menerima balasan.",
       "feedbackPrivacyTitle": "Apa yang dikirim",

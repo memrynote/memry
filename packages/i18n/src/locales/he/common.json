@@ -201,17 +201,7 @@
       "tooMany": "יותר מדי קבצים ממתינים לייבוא. גררו פחות קבצים ונסו שוב.",
       "notAFile": "אי אפשר לשחרר תיקיות כאן. שחררו במקום זאת את הקבצים שבתוכן.",
       "unreadable": "לא ניתן היה לקרוא את הקבצים שנגררו. נסו לשחרר אותם שוב."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "היום",
@@ -448,7 +438,6 @@
         "label": "חיפוש באינטרנט"
       },
       "models": {
-        "default": "ברירת מחדל",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "מודל",
@@ -747,7 +736,6 @@
       "feedbackTitle": "שליחת משוב",
       "feedbackDescription": "אפשר לספר לנו מה עובד, מה לא עובד או מה היית רוצה ש-MemryNote יעשה. אנחנו קוראים כל הודעה.",
       "feedbackPlaceholder": "המשוב שלך…",
-      "feedbackEmailHint": "אנחנו עונים על כל הודעה. אפשר להוסיף את כתובת האימייל שלך כדי לקבל תשובה.",
       "feedbackEmailLabel": "אימייל (אופציונלי)",
       "feedbackReplyExplanation": "אנחנו עונים על כל הודעה. אפשר להוסיף את כתובת האימייל שלך כדי לקבל תשובה.",
       "feedbackPrivacyTitle": "מה נשלח",

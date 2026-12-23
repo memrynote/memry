@@ -203,9 +203,7 @@
     "bodySyncPending": "Synchroniseren – de inhoud van deze notitie is mogelijk nog onderweg",
     "databaseReadOnly": "Alleen-lezen. Dit apparaat kan geen wijzigingen opslaan.",
     "remoteBodyStuck": "Wachten op synchronisatie — alleen-lezen tot de gesynchroniseerde inhoud van deze notitie binnen is",
-    "remoteBodyOffline": "Offline — alleen-lezen tot deze notitie is gesynchroniseerd",
     "remoteBodySignedOut": "Afgemeld — alleen-lezen tot je inlogt en deze notitie is gesynchroniseerd",
-    "remoteBodyVaultLocked": "De versleutelingssleutel van deze kluis is niet leesbaar — alleen-lezen tot deze notitie is gesynchroniseerd",
     "taskRemoval": {
       "title": "{count, plural, one {Taak uit deze notitie verwijderd} other {# taken uit deze notitie verwijderd}}",
       "description": "{count, plural, one {Wil je deze taak in Taken houden of overal verwijderen?} other {Wil je deze taken in Taken houden of overal verwijderen?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "{count} items verplaatsen"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Verwijderen: ",
-      "notes": "notities",
       "open": "Openen",
       "openInExternalEditor": "Openen in externe editor",
       "revealInSidebar": "Tonen in zijbalk",
@@ -1354,12 +1350,6 @@
       "taskName": "Taaknaam…",
       "taskDeleted": "Taak verwijderd",
       "loading": "Laden…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Project",
-      "priority": "Prioriteit",
-      "dueDate": "Vervaldatum",
-      "cancel": "Annuleren"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Geen video-URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Kan bladwijzer niet wijzigen",
       "failedToRemoveBookmark": "Kan bladwijzer niet verwijderen",
       "failedToReorderBookmarks": "Kan de bladwijzers niet opnieuw rangschikken",
-      "failedToSave": "Kan niet opslaan",
-      "failedToRename": "Kan de naam niet wijzigen",
-      "failedToUpdateEmoji": "Kan emoji niet bijwerken",
-      "failedToUpdateTags": "Kan tags niet bijwerken",
       "failedToSnoozeReminder": "Kan herinnering niet uitstellen",
       "failedToCreateFolder": "Kan map niet maken",
       "failedToLoadProperties": "Kan eigenschappen niet laden",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} wordt verwijderd van elke notitie met die tag.",
         "statNotes": "notities behouden hun tekst",
         "statValues": "waarden blijven als eigenschappen",
-        "plainText": "Notities die #{tag} in hun tekst noemen, behouden het als gewone tekst.",
         "alsoTasks": "{tasks, plural, one {# taak verliest} other {# taken verliezen}} #{tag} ook.",
         "bodyTagsStay": "#{tag} in de tekst van notities blijft staan, dus die notities verschijnen nog onder de tag.",
         "confirm": "Tag verwijderen",

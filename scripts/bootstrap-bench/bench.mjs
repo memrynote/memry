@@ -4,20 +4,16 @@
 //
 //   pnpm bench:bootstrap core --vault sandboxmobile [--runs 2] [--pass-interval <s>]
 //   pnpm bench:bootstrap core --login --email <address> --phrase-file <path>
-//   pnpm bench:bootstrap electron --vault sandboxmobile
 //   pnpm bench:bootstrap tauri --vault sandboxmobile --tauri-dir <feat/tauri-v2 worktree>
 //   pnpm bench:bootstrap ios --vault sandboxmobile --port 8787 --udid <simulator> --app <Memry.app>
 
 import { execFile, spawn, spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
-import { parseKeychainDump } from '../../apps/desktop/scripts/purge-e2e-keychain.mjs'
-import { electronMarks, followLog, parseMainLog } from './electron-log.mjs'
 import { formatReport, summarize } from './metrics.mjs'
 import { startProxy } from './proxy.mjs'
 import {
@@ -35,7 +31,6 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const OUT_DIR = path.join(ROOT, '.perf/bootstrap-bench')
 const STAGING = 'https://sync-staging.memrynote.com'
 const SIGN_IN_DEADLINE_MS = 20 * 60_000
-const LOG_POLL_MS = 500
 // 25 MB from Cloudflare's speed test, the edge the Worker and R2 sit behind.
 const LINE_PROBE = 'https://speed.cloudflare.com/__down?bytes=25000000'
 
@@ -47,7 +42,6 @@ const { positionals, values } = parseArgs({
     server: { type: 'string', default: STAGING },
     port: { type: 'string', default: '8791' },
     'timeout-min': { type: 'string', default: '40' },
-    'cdp-port': { type: 'string', default: '9334' },
     'pass-interval': { type: 'string', default: '0' },
     'tauri-dir': { type: 'string' },
     udid: { type: 'string' },
@@ -164,105 +158,6 @@ async function runCore(proxy) {
   if (coverage.status === 0) shell.coverage = JSON.parse(coverage.stdout)
   else console.error(`bench:bootstrap: memry bench body-coverage failed: ${coverage.stderr.trim()}`)
   return { marks, sleeps, phases, shell, staleLockReleases: 0 }
-}
-
-// ------------------------------------------------------------- electron (dev)
-
-function purgeBenchKeychain(deviceId) {
-  if (process.platform !== 'darwin') return
-  const dump = spawnSync('security', ['dump-keychain'], {
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024
-  })
-  for (const { service, account } of parseKeychainDump(dump.stdout ?? '')) {
-    const ours =
-      (service === 'com.memry.sync' && account?.endsWith(`-${deviceId}`)) ||
-      service === `memry-${deviceId} Safe Storage`
-    if (ours) {
-      spawnSync('security', ['delete-generic-password', '-s', service, '-a', account], {
-        stdio: 'ignore',
-        timeout: 10_000
-      })
-    }
-  }
-}
-
-async function runElectron(proxy) {
-  const deviceId = `e2e-bench-${randomUUID()}`
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-bench-userdata-'))
-  const logDir = path.join(userDataDir, 'logs')
-  const logPath = path.join(logDir, 'main.log')
-  const env = {
-    ...process.env,
-    MEMRY_ENV: 'staging',
-    MEMRY_DEVICE: deviceId,
-    MEMRY_TEST_LOG_DIR: logDir,
-    SYNC_SERVER_URL: proxy.url
-  }
-  delete env.ELECTRON_RUN_AS_NODE
-  fs.mkdirSync(logDir, { recursive: true })
-  const devLog = fs.openSync(path.join(logDir, 'dev.log'), 'a')
-  const child = spawn(
-    process.execPath,
-    [
-      'scripts/dev.mjs',
-      '--mode=staging',
-      '--remoteDebuggingPort',
-      values['cdp-port'],
-      '--',
-      `--user-data-dir=${userDataDir}`
-    ],
-    // stdin stays open: electron-vite ends its dev session when stdin closes.
-    { cwd: path.join(ROOT, 'apps/desktop'), env, detached: true, stdio: ['pipe', devLog, devLog] }
-  )
-  console.log(
-    `Electron started (device ${deviceId}, CDP ${values['cdp-port']}). Sign in to staging and ` +
-      `download "${values.vault}" from the account vault picker. Timing starts at the download.`
-  )
-
-  let parsed = null
-  const readLog = followLog(logPath, fs)
-  // Ctrl+C ends the wait and still runs the cleanup below.
-  let interrupted = false
-  const interrupt = () => (interrupted = true)
-  process.once('SIGINT', interrupt)
-  process.once('SIGTERM', interrupt)
-  try {
-    const signInDeadline = Date.now() + SIGN_IN_DEADLINE_MS
-    let runDeadline = null
-    for (;;) {
-      await sleep(LOG_POLL_MS)
-      parsed = electronMarks(parseMainLog(readLog().join('\n')))
-      if (parsed?.marks.bodiesMs || interrupted) break
-      if (parsed && runDeadline === null) {
-        runDeadline = Date.now() + Number(values['timeout-min']) * 60_000
-        console.log('Bootstrap window opened; measuring.')
-      }
-      if (runDeadline === null && Date.now() > signInDeadline) fail('no vault download started')
-      if (runDeadline !== null && Date.now() > runDeadline) break
-    }
-  } finally {
-    try {
-      if (child.pid) process.kill(-child.pid, 'SIGTERM')
-    } catch {
-      // already gone
-    }
-    await sleep(3_000)
-    const kept = path.join(OUT_DIR, `electron-main-${deviceId}.log`)
-    fs.mkdirSync(OUT_DIR, { recursive: true })
-    fs.writeFileSync(kept, `${readLog().join('\n')}\n`)
-    for (const dir of [userDataDir, `${userDataDir}-${deviceId}`]) {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-    }
-    purgeBenchKeychain(deviceId)
-    console.log(`main.log lines the benchmark read: ${kept}`)
-    console.log(
-      `Remove the downloaded vault folder (default ~/Documents/Memry/) and the staging device ` +
-        `${deviceId} from another device's settings.`
-    )
-  }
-  if (!parsed) throw new Error('main.log never opened a bootstrap window')
-  return parsed
 }
 
 // ------------------------------------------------- tauri and ios (Rust core)
@@ -542,9 +437,8 @@ async function measureLine(proxy) {
 
 async function main() {
   const shellName = positionals[0]
-  const shells = { core: runCore, electron: runElectron, tauri: runTauri, ios: runIos }
-  if (!Object.hasOwn(shells, shellName))
-    fail('usage: bench.mjs <core|electron|tauri|ios> --vault <name>')
+  const shells = { core: runCore, tauri: runTauri, ios: runIos }
+  if (!Object.hasOwn(shells, shellName)) fail('usage: bench.mjs <core|tauri|ios> --vault <name>')
   if (!values.login && !values.vault) fail('--vault <name or id> is required')
 
   const runs = values.login ? 1 : Number(values.runs)

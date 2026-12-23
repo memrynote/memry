@@ -552,9 +552,6 @@
       "moreTask": "ytterligare uppgift",
       "task": "uppgift"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Släpp här"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
     },
@@ -648,10 +645,6 @@
       "is": "är",
       "search": "Sök…",
       "selected": "valda"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrera efter prioritet",
-      "priority": "Prioritet"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Snabbfilter:"
@@ -905,8 +898,7 @@
       "placeholder": "Skriv en översikt för det här projektet…",
       "createError": "Det gick inte att skapa översiktsanteckningen",
       "clearError": "Det gick inte att rensa översiktsanteckningen",
-      "loadError": "Det gick inte att läsa in översiktsanteckningen",
-      "saveError": "Det gick inte att spara översiktsanteckningen"
+      "loadError": "Det gick inte att läsa in översiktsanteckningen"
     }
   },
   "itemProjects": {

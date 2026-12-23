@@ -203,9 +203,7 @@
     "bodySyncPending": "جارٍ المزامنة — ربما لم يصل محتوى هذه الملاحظة كاملًا بعد",
     "databaseReadOnly": "للقراءة فقط. لا يمكن لهذا الجهاز حفظ التغييرات.",
     "remoteBodyStuck": "بانتظار المزامنة — للقراءة فقط حتى يصل محتوى هذه الملاحظة المتزامن",
-    "remoteBodyOffline": "غير متصل — للقراءة فقط حتى تتم مزامنة هذه الملاحظة",
     "remoteBodySignedOut": "تم تسجيل الخروج — للقراءة فقط حتى تسجّل الدخول وتتم مزامنة هذه الملاحظة",
-    "remoteBodyVaultLocked": "تعذّرت قراءة مفتاح تشفير هذا الخزنة — للقراءة فقط حتى تتم مزامنة هذه الملاحظة",
     "taskRemoval": {
       "title": "{count, plural, zero {تمّت إزالة # مهمة من هذه الملاحظة} one {تمّت إزالة مهمة من هذه الملاحظة} two {تمّت إزالة مهمتين من هذه الملاحظة} few {تمّت إزالة # مهام من هذه الملاحظة} many {تمّت إزالة # مهمة من هذه الملاحظة} other {تمّت إزالة # مهمة من هذه الملاحظة}}",
       "description": "{count, plural, zero {هل تريد الاحتفاظ بها في المهام أم حذفها من كل مكان؟} one {هل تريد الاحتفاظ بها في المهام أم حذفها من كل مكان؟} two {هل تريد الاحتفاظ بهما في المهام أم حذفهما من كل مكان؟} few {هل تريد الاحتفاظ بها في المهام أم حذفها من كل مكان؟} many {هل تريد الاحتفاظ بها في المهام أم حذفها من كل مكان؟} other {هل تريد الاحتفاظ بها في المهام أم حذفها من كل مكان؟}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "نقل العناصر ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "حذف ",
-      "notes": "ملاحظات",
       "open": "فتح",
       "openInExternalEditor": "فتح في المحرر الخارجي",
       "revealInSidebar": "إظهار في الشريط الجانبي",
@@ -1354,12 +1350,6 @@
       "taskName": "اسم المهمة…",
       "taskDeleted": "تم حذف المهمة",
       "loading": "جارٍ التحميل…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "المشروع",
-      "priority": "الأولوية",
-      "dueDate": "تاريخ الاستحقاق",
-      "cancel": "إلغاء"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "لا يوجد عنوان URL للفيديو"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "تعذّر إضافة الإشارة المرجعية أو إزالتها",
       "failedToRemoveBookmark": "تعذّر إزالة الإشارة المرجعية",
       "failedToReorderBookmarks": "تعذّر إعادة ترتيب الإشارات المرجعية",
-      "failedToSave": "تعذّر الحفظ",
-      "failedToRename": "تعذّر إعادة التسمية",
-      "failedToUpdateEmoji": "تعذّر تحديث الرمز التعبيري",
-      "failedToUpdateTags": "تعذّر تحديث الوسوم",
       "failedToSnoozeReminder": "تعذّر تأجيل التذكير",
       "failedToCreateFolder": "تعذّر إنشاء المجلد",
       "failedToLoadProperties": "تعذّر تحميل الخصائص",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "ستتم إزالة #{tag} من كل ملاحظة تحمله في وسومها.",
         "statNotes": "تحتفظ الملاحظات بنصها",
         "statValues": "تبقى القيم كخصائص",
-        "plainText": "الملاحظات التي تذكر #{tag} في نصها تحتفظ به كنص عادي.",
         "alsoTasks": "ستفقد {tasks, plural, zero {# مهمة} one {مهمة واحدة} two {مهمتان} few {# مهام} many {# مهمة} other {# مهمة}} الوسم #{tag} أيضًا.",
         "bodyTagsStay": "يبقى #{tag} المكتوب في نص الملاحظات، لذا تظل تلك الملاحظات ظاهرة تحت الوسم.",
         "confirm": "حذف الوسم",

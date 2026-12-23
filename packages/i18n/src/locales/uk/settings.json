@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "За замовчуванням",
       "subscription": "Підписка",
       "subscriptionCount": "{count, plural, =0 {Немає підписок} one {# підписка} few {# підписки} many {# підписок} other {# підписки}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Завантаження пристроїв",
     "none": "Ще немає прив’язаних пристроїв",
     "linkNew": "Прив’язати новий пристрій",
-    "linkNeedsPlan": {
-      "title": "Для прив’язки потрібен план синхронізації",
-      "description": "Прив’язаний пристрій бачить ваші нотатки, лише коли синхронізацію ввімкнено. Без плану увійдіть на ньому за допомогою фрази відновлення — він матиме власне сховище."
-    },
     "thisDevice": "Цей пристрій",
     "lastSeen": "Востаннє бачили {time} тому",
     "notSyncedYet": "Вхід виконано {time} тому, ще не синхронізовано",
@@ -1433,11 +1400,7 @@
       "failed": "Останній запуск не вдався ·",
       "retry": "Повторити",
       "retryError": "Не вдалося повторити створення стислого викладу",
-      "agentLabel": "Агент, що створює стислі викладення",
-      "agentAuto": "Авто",
-      "agentError": "Не вдалося змінити агента для стислих викладень",
       "noAgent": "Агента не знайдено ·",
-      "openAgents": "Відкрити агентів",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Мовна модель для переписування та підсумовування",
       "selectModel": "Виберіть модель",
       "apiKey": "Ключ API",
-      "apiKeyDescription": "Зберігається локально й надсилається лише постачальнику",
       "apiKeyKeychainDescription": "Зберігається в системній зв’язці ключів і надсилається лише постачальнику",
       "apiKeyPlaceholder": "Введіть ключ API {provider}",
       "ollamaUrl": "URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Ключ API (необовʼязково)",
       "customModelPlaceholder": "ID моделі",
       "connection": "З’єднання",
-      "activePort": "Активне на порті {port}",
       "notConnected": "Не підключено",
       "test": "Перевірити",
       "connected": "Підключено! Сервер працює на порті {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Моделі",
-      "agents": "Агенти",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Підключення"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Видалити «{name}» з {count, plural, one {# елемента} few {# елементів} many {# елементів} other {# елемента}}? Цю дію неможливо скасувати.",
       "deleteTasks": "Завдання з тегом #{tag} теж його втратять.",
       "mergeTitle": "Об’єднати тег",
-      "mergeDescription": "Усі елементи з тегом «{source}» отримають цільовий тег. Вихідний тег буде видалено.",
       "mergeRetags": "Нотатки, дні та завдання з тегом «{source}» отримають замість нього цільовий тег.",
       "mergeBodyTagsStay": "#{source} у тексті нотаток залишається, тож ці нотатки його збережуть.",
       "targetPlaceholder": "Виберіть цільовий тег…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Не вдалося оновити колір тегу",
       "failedToSendVerificationCode": "Не вдалося надіслати код підтвердження",
       "invalidVerificationCode": "Неправильний код підтвердження",
-      "accountSetupFailed": "Не вдалося налаштувати обліковий запис",
       "failedToResendCode": "Не вдалося повторно надіслати код",
       "failedToSetUpDevice": "Не вдалося налаштувати пристрій",
       "failedToConfirmRecoveryPhrase": "Не вдалося підтвердити фразу відновлення",

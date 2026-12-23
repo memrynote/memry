@@ -552,9 +552,6 @@
       "moreTask": "zadataka",
       "task": "zadatak"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Ispusti ovdje"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
     },
@@ -648,10 +645,6 @@
       "is": "su",
       "search": "Pretraži…",
       "selected": "odabrano"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtriraj po prioritetu",
-      "priority": "Prioritet"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Brzi filtri:"
@@ -905,8 +898,7 @@
       "placeholder": "Napišite pregled ovog projekta…",
       "createError": "Nije moguće stvoriti bilješku pregleda",
       "clearError": "Nije moguće ukloniti bilješku pregleda",
-      "loadError": "Nije moguće učitati bilješku pregleda",
-      "saveError": "Nije moguće spremiti bilješku pregleda"
+      "loadError": "Nije moguće učitati bilješku pregleda"
     }
   },
   "itemProjects": {

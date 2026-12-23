@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Scrie mai întâi ceva.",
-      "taskFailed": "Nu s-a putut crea sarcina.",
       "tasksOff": "Sarcinile sunt dezactivate în Setări.",
       "journalOff": "Jurnalul este dezactivat în Setări.",
       "sendFailed": "Nu s-a putut trimite sticky-ul.",

@@ -67,7 +67,7 @@ fn template_dirs(app: &AppHandle<Wry>) -> Result<(PathBuf, PathBuf), CommandErro
         let checkout = PathBuf::from(env!("MEMRY_CHECKOUT_DIR"));
         return Ok((
             checkout.join("../../crates/memry-desktop/resources/sandbox"),
-            checkout.join("../cli/src/sandbox/assets"),
+            checkout.join("../../crates/memry-desktop/tests/fixtures/sandbox-assets"),
         ));
     }
     let resources = app.path().resource_dir().map_err(|error| {

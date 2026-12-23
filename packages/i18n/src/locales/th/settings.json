@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "ค่าเริ่มต้น",
       "subscription": "การสมัครรับ",
       "subscriptionCount": "{count, plural, =0 {ไม่มีการสมัครรับ} other {การสมัครรับ # รายการ}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "กำลังโหลดอุปกรณ์",
     "none": "ยังไม่มีอุปกรณ์ที่เชื่อมโยง",
     "linkNew": "เชื่อมโยงอุปกรณ์ใหม่",
-    "linkNeedsPlan": {
-      "title": "การเชื่อมโยงต้องใช้แผนการซิงค์",
-      "description": "อุปกรณ์ที่เชื่อมโยงจะเห็นโน้ตของคุณเฉพาะเมื่อเปิดการซิงค์อยู่ หากไม่มีแผน ให้ลงชื่อเข้าใช้บนอุปกรณ์นั้นด้วยวลีกู้คืน แล้วอุปกรณ์จะเก็บคลังข้อมูลของตัวเองไว้"
-    },
     "thisDevice": "อุปกรณ์นี้",
     "lastSeen": "ใช้งานล่าสุด {time} ที่แล้ว",
     "notSyncedYet": "ลงชื่อเข้าใช้เมื่อ {time} ที่แล้ว ยังไม่ได้ซิงค์",
@@ -1433,11 +1400,7 @@
       "failed": "การทำงานครั้งล่าสุดล้มเหลว ·",
       "retry": "ลองอีกครั้ง",
       "retryError": "ลองสรุปอีกครั้งไม่สำเร็จ",
-      "agentLabel": "เอเจนต์ที่เขียนสรุป",
-      "agentAuto": "อัตโนมัติ",
-      "agentError": "เปลี่ยนเอเจนต์สรุปไม่สำเร็จ",
       "noAgent": "ไม่พบเอเจนต์ ·",
-      "openAgents": "เปิดเอเจนต์",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "โมเดลภาษาเพื่อเขียนใหม่และสรุป",
       "selectModel": "เลือกโมเดล",
       "apiKey": "คีย์ API",
-      "apiKeyDescription": "จัดเก็บในเครื่อง ส่งไปยังผู้ให้บริการเท่านั้น",
       "apiKeyKeychainDescription": "จัดเก็บในพวงกุญแจของระบบ ส่งไปยังผู้ให้บริการเท่านั้น",
       "apiKeyPlaceholder": "กรอกคีย์ API {provider}",
       "ollamaUrl": "URL ของ Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "คีย์ API (ไม่บังคับ)",
       "customModelPlaceholder": "รหัสโมเดล",
       "connection": "การเชื่อมต่อ",
-      "activePort": "ใช้งานที่พอร์ต {port}",
       "notConnected": "ยังไม่ได้เชื่อมต่อ",
       "test": "ทดสอบ",
       "connected": "เชื่อมต่อแล้ว เซิร์ฟเวอร์ทำงานที่พอร์ต {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "โมเดล",
-      "agents": "เอเจนต์",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "เชื่อมต่อ"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "นำ “{name}” ออกจาก {count, plural, other {# รายการ}} หรือไม่? การกระทำนี้เลิกทำไม่ได้",
       "deleteTasks": "งานที่มีแท็ก #{tag} จะเสียแท็กนี้ไปด้วย",
       "mergeTitle": "รวมแท็ก",
-      "mergeDescription": "รายการทั้งหมดที่ติดแท็ก “{source}” จะเปลี่ยนไปใช้แท็กเป้าหมาย และระบบจะลบแท็กต้นทาง",
       "mergeRetags": "โน้ต วัน และงานที่ติดแท็ก “{source}” จะได้แท็กเป้าหมายแทน",
       "mergeBodyTagsStay": "#{source} ที่เขียนในเนื้อหาโน้ตยังคงอยู่ โน้ตเหล่านั้นจึงยังมีแท็กนี้",
       "targetPlaceholder": "เลือกแท็กเป้าหมาย…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "อัปเดตสีแท็กไม่สำเร็จ",
       "failedToSendVerificationCode": "ส่งรหัสยืนยันไม่สำเร็จ",
       "invalidVerificationCode": "รหัสยืนยันไม่ถูกต้อง",
-      "accountSetupFailed": "ตั้งค่าบัญชีไม่สำเร็จ",
       "failedToResendCode": "ส่งรหัสอีกครั้งไม่สำเร็จ",
       "failedToSetUpDevice": "ตั้งค่าอุปกรณ์ไม่สำเร็จ",
       "failedToConfirmRecoveryPhrase": "ยืนยันวลีกู้คืนไม่สำเร็จ",

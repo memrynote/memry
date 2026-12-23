@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url'
 
 import { plannedIpcChecks } from './check-staged-ipc.mjs'
 
-const ELECTRON = 'pnpm --filter @memry/desktop ipc:check'
 const TAURI = 'pnpm --filter @memry/desktop-tauri ipc:check'
 const TAURI_TABLES = 'pnpm --filter @memry/desktop-tauri ipc:check:tables'
 
@@ -108,9 +107,8 @@ describe('pre-commit IPC check selection', () => {
     assert.deepEqual(plan(edit(REGISTRY, '')), [TAURI])
   })
 
-  it('checks Electron and the contract tables without cargo for a contracts change', () => {
+  it('checks the contract tables without cargo for a contracts change', () => {
     assert.deepEqual(plan(edit(CONTRACT, "export const COMMANDS = ['tags', 'notes']\n")), [
-      ELECTRON,
       TAURI_TABLES
     ])
   })

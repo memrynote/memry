@@ -203,9 +203,7 @@
     "bodySyncPending": "Se sincronizează – conținutul notiței poate fi încă pe drum",
     "databaseReadOnly": "Doar pentru citire. Acest dispozitiv nu poate salva modificările.",
     "remoteBodyStuck": "Se așteaptă sincronizarea — doar citire până sosește conținutul sincronizat al notiței",
-    "remoteBodyOffline": "Offline — doar citire până la sincronizarea notiței",
     "remoteBodySignedOut": "Deconectat — doar citire până te conectezi și notița se sincronizează",
-    "remoteBodyVaultLocked": "Cheia de criptare a seifului nu poate fi citită — doar citire până la sincronizarea notiței",
     "taskRemoval": {
       "title": "{count, plural, one {Sarcină eliminată din această notiță} few {# sarcini eliminate din această notiță} other {# de sarcini eliminate din această notiță}}",
       "description": "{count, plural, one {O păstrați în Sarcini sau o ștergeți peste tot?} few {Le păstrați în Sarcini sau le ștergeți peste tot?} other {Le păstrați în Sarcini sau le ștergeți peste tot?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Mută elementele ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Șterge ",
-      "notes": "notițe",
       "open": "Deschide",
       "openInExternalEditor": "Deschide în editorul extern",
       "revealInSidebar": "Arată în bara laterală",
@@ -1354,12 +1350,6 @@
       "taskName": "Numele sarcinii…",
       "taskDeleted": "Sarcină ștearsă",
       "loading": "Se încarcă…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proiect",
-      "priority": "Prioritate",
-      "dueDate": "Termen",
-      "cancel": "Anulează"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Niciun URL de videoclip"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Nu s-a putut adăuga sau elimina marcajul",
       "failedToRemoveBookmark": "Nu s-a putut elimina marcajul",
       "failedToReorderBookmarks": "Nu s-au putut reordona marcajele",
-      "failedToSave": "Nu s-a putut salva",
-      "failedToRename": "Nu s-a putut redenumi",
-      "failedToUpdateEmoji": "Nu s-a putut actualiza emoji",
-      "failedToUpdateTags": "Nu s-au putut actualiza etichetele",
       "failedToSnoozeReminder": "Nu s-a putut amâna mementoul",
       "failedToCreateFolder": "Nu s-a putut crea dosarul",
       "failedToLoadProperties": "Nu s-au putut încărca proprietățile",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} va fi eliminat din fiecare notiță care îl are în etichete.",
         "statNotes": "notițe își păstrează textul",
         "statValues": "valori rămân ca proprietăți",
-        "plainText": "Notițele care menționează #{tag} în text îl păstrează ca text simplu.",
         "alsoTasks": "#{tag} este eliminată și din {tasks, plural, one {# sarcină} few {# sarcini} other {# de sarcini}}.",
         "bodyTagsStay": "#{tag} scrisă în textul notițelor rămâne, așa că acele notițe apar în continuare sub etichetă.",
         "confirm": "Șterge eticheta",

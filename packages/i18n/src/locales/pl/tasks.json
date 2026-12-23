@@ -552,9 +552,6 @@
       "moreTask": "zadanie",
       "task": "zadanie"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Upuść tutaj"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorytet: "
     },
@@ -648,10 +645,6 @@
       "is": "jest",
       "search": "Szukaj…",
       "selected": "wybrane"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtruj według priorytetu",
-      "priority": "Priorytet"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Szybkie filtry:"
@@ -905,8 +898,7 @@
       "placeholder": "Napisz przegląd tego projektu…",
       "createError": "Nie udało się utworzyć notatki przeglądowej",
       "clearError": "Nie udało się wyczyścić notatki przeglądowej",
-      "loadError": "Nie udało się załadować notatki przeglądowej",
-      "saveError": "Nie udało się zapisać notatki przeglądowej"
+      "loadError": "Nie udało się załadować notatki przeglądowej"
     }
   },
   "itemProjects": {

@@ -40,7 +40,7 @@ fn crate_dir() -> PathBuf {
 }
 
 fn template() -> Template {
-    let assets = crate_dir().join("../../apps/cli/src/sandbox/assets");
+    let assets = crate_dir().join("tests/fixtures/sandbox-assets");
     Template::load(&crate_dir().join("resources/sandbox"), &assets).unwrap()
 }
 

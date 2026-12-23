@@ -552,9 +552,6 @@
       "moreTask": "ακόμη εργασία",
       "task": "εργασία"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Απόθεση εδώ"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "προτεραιότητα: "
     },
@@ -648,10 +645,6 @@
       "is": "είναι",
       "search": "Αναζήτηση…",
       "selected": "επιλεγμένες"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Φιλτράρισμα κατά προτεραιότητα",
-      "priority": "Προτεραιότητα"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Γρήγορα φίλτρα:"
@@ -905,8 +898,7 @@
       "placeholder": "Γράψτε μια επισκόπηση για αυτό το έργο…",
       "createError": "Δεν ήταν δυνατή η δημιουργία της σημείωσης επισκόπησης",
       "clearError": "Δεν ήταν δυνατός ο καθαρισμός της σημείωσης επισκόπησης",
-      "loadError": "Δεν ήταν δυνατή η φόρτωση της σημείωσης επισκόπησης",
-      "saveError": "Δεν ήταν δυνατή η αποθήκευση της σημείωσης επισκόπησης"
+      "loadError": "Δεν ήταν δυνατή η φόρτωση της σημείωσης επισκόπησης"
     }
   },
   "itemProjects": {

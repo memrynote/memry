@@ -552,9 +552,6 @@
       "moreTask": "завдання",
       "task": "завдання"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Відпустіть тут"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "пріоритет: "
     },
@@ -648,10 +645,6 @@
       "is": "є",
       "search": "Шукати…",
       "selected": "вибрано"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Фільтрувати за пріоритетом",
-      "priority": "Пріоритет"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Швидкі фільтри:"
@@ -905,8 +898,7 @@
       "placeholder": "Напишіть огляд цього проєкту…",
       "createError": "Не вдалося створити нотатку огляду",
       "clearError": "Не вдалося очистити нотатку огляду",
-      "loadError": "Не вдалося завантажити нотатку огляду",
-      "saveError": "Не вдалося зберегти нотатку огляду"
+      "loadError": "Не вдалося завантажити нотатку огляду"
     }
   },
   "itemProjects": {

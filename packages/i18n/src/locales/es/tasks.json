@@ -552,9 +552,6 @@
       "moreTask": "tarea",
       "task": "tarea"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Soltar aquí"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioridad: "
     },
@@ -648,10 +645,6 @@
       "is": "es",
       "search": "Buscar…",
       "selected": "seleccionadas"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrar por prioridad",
-      "priority": "Prioridad"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtros rápidos:"
@@ -905,8 +898,7 @@
       "placeholder": "Escribe un resumen de este proyecto…",
       "createError": "No se pudo crear la nota de resumen",
       "clearError": "No se pudo quitar la nota de resumen",
-      "loadError": "No se pudo cargar la nota de resumen",
-      "saveError": "No se pudo guardar la nota de resumen"
+      "loadError": "No se pudo cargar la nota de resumen"
     }
   },
   "itemProjects": {

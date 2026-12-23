@@ -201,17 +201,7 @@
       "tooMany": "มีไฟล์รอการนำเข้ามากเกินไป ลากวางไฟล์ให้น้อยลงแล้วลองอีกครั้ง",
       "notAFile": "ไม่สามารถลากวางโฟลเดอร์ที่นี่ได้ ให้ลากวางไฟล์ที่อยู่ข้างในแทน",
       "unreadable": "ไม่สามารถอ่านไฟล์ที่ลากวางได้ ลองลากวางอีกครั้ง"
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "วันนี้",
@@ -448,7 +438,6 @@
         "label": "ค้นหาเว็บ"
       },
       "models": {
-        "default": "ค่าเริ่มต้น",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "โมเดล",
@@ -747,7 +736,6 @@
       "feedbackTitle": "ส่งความคิดเห็น",
       "feedbackDescription": "บอกเราว่าอะไรใช้ได้ดี อะไรเสีย หรืออยากให้ MemryNote ทำอะไรได้อีก เราอ่านทุกข้อความ",
       "feedbackPlaceholder": "พิมพ์ความคิดเห็น…",
-      "feedbackEmailHint": "เราตอบกลับทุกข้อความ ใส่อีเมลเพื่อรับคำตอบจากเรา",
       "feedbackEmailLabel": "อีเมล (ไม่บังคับ)",
       "feedbackReplyExplanation": "เราตอบกลับทุกข้อความ ใส่อีเมลเพื่อรับคำตอบจากเรา",
       "feedbackPrivacyTitle": "ข้อมูลที่จะส่ง",

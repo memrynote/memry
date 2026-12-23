@@ -196,8 +196,7 @@
     "fileNotFound": "Файл не найден: {target}",
     "openLinkedItemFailed": "Не удалось открыть связанный элемент",
     "errorPrefix": "Ошибка:",
-    "deleteFailed": "Не удалось удалить запись журнала",
-    "bookmarkFailed": "Не удалось обновить закладку"
+    "deleteFailed": "Не удалось удалить запись журнала"
   },
   "export": {
     "noteTitle": "Журнал — {month} {year}, {day}-е"

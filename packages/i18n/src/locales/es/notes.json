@@ -203,9 +203,7 @@
     "bodySyncPending": "Sincronizando: puede que el contenido de esta nota aún esté llegando",
     "databaseReadOnly": "Solo lectura. Este dispositivo no puede guardar cambios.",
     "remoteBodyStuck": "Esperando la sincronización — solo lectura hasta que llegue el contenido sincronizado de esta nota",
-    "remoteBodyOffline": "Sin conexión — solo lectura hasta que esta nota se sincronice",
     "remoteBodySignedOut": "Sesión cerrada — solo lectura hasta que inicies sesión y esta nota se sincronice",
-    "remoteBodyVaultLocked": "No se puede leer la clave de cifrado de esta bóveda — solo lectura hasta que esta nota se sincronice",
     "taskRemoval": {
       "title": "{count, plural, one {Tarea quitada de esta nota} other {# tareas quitadas de esta nota}}",
       "description": "{count, plural, one {¿Mantenerla en Tareas o eliminarla en todas partes?} other {¿Mantenerlas en Tareas o eliminarlas en todas partes?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Mover {count} elementos"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Eliminar ",
-      "notes": "notas",
       "open": "Abrir",
       "openInExternalEditor": "Abrir en editor externo",
       "revealInSidebar": "Mostrar en la barra lateral",
@@ -1354,12 +1350,6 @@
       "taskName": "Nombre de la tarea…",
       "taskDeleted": "Tarea eliminada",
       "loading": "Cargando…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proyecto",
-      "priority": "Prioridad",
-      "dueDate": "Fecha de vencimiento",
-      "cancel": "Cancelar"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Sin URL de vídeo"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "No se pudo añadir o quitar el marcador",
       "failedToRemoveBookmark": "No se pudo quitar el marcador",
       "failedToReorderBookmarks": "No se pudieron reordenar los marcadores",
-      "failedToSave": "No se pudo guardar",
-      "failedToRename": "No se pudo cambiar el nombre",
-      "failedToUpdateEmoji": "No se pudo actualizar el emoji",
-      "failedToUpdateTags": "No se pudieron actualizar las etiquetas",
       "failedToSnoozeReminder": "No se pudo posponer el recordatorio",
       "failedToCreateFolder": "No se pudo crear la carpeta",
       "failedToLoadProperties": "No se pudieron cargar las propiedades",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} se quitará de todas las notas que la tengan en sus etiquetas.",
         "statNotes": "notas conservan su texto",
         "statValues": "valores se quedan como propiedades",
-        "plainText": "Las notas que mencionan #{tag} en su texto lo conservan como texto sin formato.",
         "alsoTasks": "{tasks, plural, one {# tarea también pierde} other {# tareas también pierden}} #{tag}.",
         "bodyTagsStay": "#{tag} escrita en el texto de las notas se queda, así que esas notas siguen apareciendo bajo la etiqueta.",
         "confirm": "Eliminar etiqueta",

@@ -203,9 +203,7 @@
     "bodySyncPending": "Synkroniserar – innehållet i anteckningen kan fortfarande vara på väg",
     "databaseReadOnly": "Skrivskyddad. Den här enheten kan inte spara ändringar.",
     "remoteBodyStuck": "Väntar på synkronisering — skrivskyddad tills anteckningens synkroniserade innehåll kommer",
-    "remoteBodyOffline": "Offline — skrivskyddad tills anteckningen har synkroniserats",
     "remoteBodySignedOut": "Utloggad — skrivskyddad tills du loggar in och anteckningen har synkroniserats",
-    "remoteBodyVaultLocked": "Valvets krypteringsnyckel kan inte läsas — skrivskyddad tills anteckningen har synkroniserats",
     "taskRemoval": {
       "title": "{count, plural, one {Uppgift borttagen från anteckningen} other {# uppgifter borttagna från anteckningen}}",
       "description": "{count, plural, one {Vill du behålla den i Uppgifter eller radera den överallt?} other {Vill du behålla dem i Uppgifter eller radera dem överallt?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Flytta {count} objekt"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Radera ",
-      "notes": "anteckningar",
       "open": "Öppna",
       "openInExternalEditor": "Öppna i extern redigerare",
       "revealInSidebar": "Visa i sidofältet",
@@ -1354,12 +1350,6 @@
       "taskName": "Uppgiftsnamn…",
       "taskDeleted": "Uppgift raderad",
       "loading": "Läser in…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritet",
-      "dueDate": "Förfallodatum",
-      "cancel": "Avbryt"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Det gick inte att lägga till eller ta bort bokmärket",
       "failedToRemoveBookmark": "Det gick inte att ta bort bokmärket",
       "failedToReorderBookmarks": "Det gick inte att ändra ordning på bokmärkena",
-      "failedToSave": "Det gick inte att spara",
-      "failedToRename": "Det gick inte att byta namn",
-      "failedToUpdateEmoji": "Det gick inte att uppdatera emojin",
-      "failedToUpdateTags": "Det gick inte att uppdatera taggarna",
       "failedToSnoozeReminder": "Det gick inte att skjuta upp påminnelsen",
       "failedToCreateFolder": "Det gick inte att skapa mappen",
       "failedToLoadProperties": "Det gick inte att läsa in egenskaperna",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} tas bort från varje anteckning som har den bland sina taggar.",
         "statNotes": "anteckningar behåller sin text",
         "statValues": "värden finns kvar som egenskaper",
-        "plainText": "Anteckningar som nämner #{tag} i sin text behåller den som vanlig text.",
         "alsoTasks": "{tasks, plural, one {# uppgift förlorar} other {# uppgifter förlorar}} också #{tag}.",
         "bodyTagsStay": "#{tag} skriven i anteckningarnas text står kvar, så de anteckningarna visas fortfarande under taggen.",
         "confirm": "Radera tagg",

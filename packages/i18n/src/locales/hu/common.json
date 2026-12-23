@@ -201,17 +201,7 @@
       "tooMany": "Túl sok fájl vár importálásra. Húzz be kevesebb fájlt, és próbáld újra.",
       "notAFile": "Mappákat nem lehet ide húzni. Húzd be helyettük a bennük lévő fájlokat.",
       "unreadable": "A behúzott fájlok nem olvashatók. Próbáld meg újra behúzni őket."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Ma",
@@ -448,7 +438,6 @@
         "label": "Webes keresés"
       },
       "models": {
-        "default": "Alapértelmezett",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Modell",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Visszajelzés küldése",
       "feedbackDescription": "Mondja el, mi működik, mi hibás, vagy mit szeretne, hogy a MemryNote tudjon. Minden üzenetet elolvasunk.",
       "feedbackPlaceholder": "Írja le a visszajelzését…",
-      "feedbackEmailHint": "Minden üzenetre válaszolunk. Adja meg az e-mail-címét, hogy választ kapjon.",
       "feedbackEmailLabel": "E-mail-cím (nem kötelező)",
       "feedbackReplyExplanation": "Minden üzenetre válaszolunk. Adja meg az e-mail-címét, hogy választ kapjon.",
       "feedbackPrivacyTitle": "Mit küldünk el",

@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "请先写点内容。",
-      "taskFailed": "无法创建任务。",
       "tasksOff": "任务功能已在设置中关闭。",
       "journalOff": "日记功能已在设置中关闭。",
       "sendFailed": "无法发送便签。",

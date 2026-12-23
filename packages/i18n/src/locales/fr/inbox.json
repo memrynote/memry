@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Écrivez d'abord quelque chose.",
-      "taskFailed": "Impossible de créer la tâche.",
       "tasksOff": "Les tâches sont désactivées dans les paramètres.",
       "journalOff": "Le journal est désactivé dans les paramètres.",
       "sendFailed": "Impossible d'envoyer le Sticky.",

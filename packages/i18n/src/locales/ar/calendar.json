@@ -95,22 +95,7 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -119,12 +104,7 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss",
-    "started": "In progress",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "هل تريد حذف الحدث؟",
@@ -268,10 +248,7 @@
       "could-not-reschedule": "تعذّر إعادة جدولة المهمة",
       "could-not-remove-due-date": "تعذّر إزالة تاريخ الاستحقاق",
       "could-not-open-note": "تعذّر فتح الملاحظة"
-    },
-    "change-due": "الاستحقاق {due}. تغيير التاريخ أو الوقت",
-    "change-series-time": "الاستحقاق {due}. تغيير وقت كل التكرارات",
-    "series-time-hint": "هذا تكرار لاحق. وقته ينطبق على كل تكرارات المهمة."
+    }
   },
   "eventNotes": {
     "heading": "الملاحظات",
@@ -463,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "تعديل الحدث المتكرر",
-    "delete-title": "حذف الحدث المتكرر",
-    "description": "اختر التكرارات التي سيُطبَّق عليها هذا التغيير في هذا الحدث المتكرر.",
-    "this": "هذا الحدث",
-    "following": "هذا الحدث والأحداث التالية",
-    "all": "جميع الأحداث",
-    "confirm": "موافق",
-    "move-failed": "تعذّر نقل الحدث المتكرر. لم يتغير.",
-    "this-unavailable": "{provider} لا يدعم بعد حفظ تغيير على تكرار واحد فقط."
   }
 }

@@ -43,23 +43,11 @@
     "deleteFailed": "Failed to delete this note. Check file permissions.",
     "invalidPath": "The note path is invalid.",
     "createFailed": "Failed to create note",
-    "updateFailed": "Failed to update note",
     "renameFailed": "Failed to rename note",
-    "moveFailed": "Failed to move note",
-    "applyTemplateFailed": "Failed to apply template",
-    "appendBlocksFailed": "Failed to move the block to that note",
-    "caseTwinMoveRefused": "This note shares its file with a note whose name differs only in case, so it can't be moved this way. Rename or move the other note, or delete the copy you don't need.",
-    "appendIntoCaseTwin": "That note shares its file with a note whose name differs only in case. Rename one of them, then move the block again.",
-    "appendIntoBinary": "A block can only move into a note, not into an image, PDF, audio or video file.",
     "appendToJournalFailed": "Failed to move the block to that journal day",
     "appendToSameJournalDay": "The block is already on that day.",
     "exportPdfFailed": "Failed to export PDF",
-    "exportHtmlFailed": "Failed to export HTML",
-    "restoreVersionFailed": "Failed to restore version",
-    "deleteVersionFailed": "Failed to delete version",
     "reorderFailed": "Failed to reorder notes",
-    "importFilesFailed": "Failed to import files",
-    "setLocalOnlyFailed": "Failed to set local-only",
     "tooLargeToSync": "This note is too large to sync, so it stays on this device. Splitting it into smaller notes will fix this."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Failed to save the attachment. Check disk space.",
     "diskFull": "Not enough disk space to save this attachment. Free up space and it will finish downloading.",
     "deleteFailed": "Failed to delete the attachment.",
-    "uploadFailed": "Attachment upload failed",
-    "uploadProgressFailed": "Failed to fetch upload progress",
-    "downloadFailed": "Attachment download failed",
     "downloadGone": "This file is no longer on the sync server. If another device still has it, add it again from that device.",
     "downloadMissing": "This file isn't on the sync server yet. Open it again tomorrow to check.",
     "downloadNeedsSync": "Sync isn't running, so this file can't be downloaded. It downloads on its own once sync runs.",
-    "downloadProgressFailed": "Failed to fetch download progress",
     "exceedsMaxSize": "File too large: {size} exceeds {limit} limit",
-    "exceedsPlanLimit": "File is larger than your plan allows: {size} exceeds {limit}",
     "emptyFile": "Cannot upload empty file",
-    "emptyNotAttached": "This file is empty, so it was not attached. If you pasted an image, copy it again and paste it.",
     "textInMediaFile": "This file holds text instead of the media its name says"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Edit history isn't being kept on this device",
-    "persistenceDegradedBody": "Your notes are safe — they live in your vault as plain files, and they still open and save normally. Only this device's local edit history and merge state are running in memory, so they start fresh each time memrynote opens.",
     "databaseReadOnlyTitle": "This device can't save changes",
     "databaseReadOnlyBody": "memrynote can't write to this vault's .memry folder or the files in it, so notes open read-only. Make them writable, then restart memrynote.",
     "editsNotSavedTitle": "Your latest edits to this note couldn't be saved",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "A sync item could not be verified and has been quarantined for security.",
     "securityQuarantineRetry": "A sync item failed signature verification and will be retried.",
     "certificatePinPaused": "Secure connection to sync server could not be verified. Syncing has been paused for your protection.",
-    "vaultRecovered": "Vault key restored. Syncing will resume.",
-    "serverUnreachable": "Unable to connect to sync server. Please check your internet connection.",
-    "keyPersistenceFailed": "Failed to save encryption key securely. Device registration has been rolled back. Please try again.",
-    "historyFetchFailed": "Failed to fetch sync history",
-    "updateSyncedSettingFailed": "Failed to update synced setting",
-    "requestTimedOut": "Sync request timed out. Please check your internet connection."
+    "vaultRecovered": "Vault key restored. Syncing will resume."
   },
   "googleCalendar": {
     "connectFailed": "Couldn't connect to Google Calendar. Please try again in a moment.",
@@ -171,8 +146,7 @@
     "calendarReadOnly": "This Google calendar is read-only for your account, so Google did not take the change."
   },
   "agent": {
-    "runtimeStarting": "Agent runtime is starting. Try again.",
-    "conversationBusy": "Conversation busy"
+    "runtimeStarting": "Agent runtime is starting. Try again."
   },
   "ai": {
     "inlineDisabled": "AI inline editing is disabled",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "That linking code is no longer active. It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it.",
     "recoveryPhraseMismatch": "Recovery phrase does not match. Please try again.",
     "cannotRemoveCurrentDevice": "Cannot remove the current device",
-    "requestOtpFailed": "Failed to request OTP",
-    "verifyOtpFailed": "Failed to verify OTP",
-    "resendOtpFailed": "Failed to resend OTP",
-    "linkDeviceQrFailed": "Failed to link device via QR",
-    "completeLinkingFailed": "Failed to complete linking",
-    "finalizeVaultChoiceFailed": "Failed to finalize vault choice",
-    "pickFolderFailed": "Failed to pick folder",
-    "linkRecoveryPhraseFailed": "Failed to link via recovery phrase",
-    "approveLinkingFailed": "Failed to approve linking",
-    "fetchSasCodeFailed": "Failed to fetch SAS code",
-    "removeDeviceFailed": "Failed to remove device",
-    "renameDeviceFailed": "Failed to rename device",
     "initiateOAuthFailed": "Failed to initiate OAuth",
     "retryOAuthFailed": "Could not reopen the sign-in browser. Start sign-in again.",
     "oauthExpired": "Sign-in expired. Please try again.",
     "oauthInvalidResponse": "Could not get a valid sign-in link. Please try again.",
     "oauthCancelled": "Google sign-in was cancelled. Please try again.",
-    "setupFirstDeviceOAuthFailed": "Failed to setup first device via OAuth",
-    "confirmRecoveryPhraseFailed": "Failed to confirm recovery phrase"
+    "setupFirstDeviceOAuthFailed": "Failed to setup first device via OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Item is already bookmarked",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Only calendar sources can be selected",
     "onlyGoogleSourcesRetryable": "Only Google calendar sources can be retried",
     "googleNotConnected": "Google Calendar is not connected on this device",
-    "syncFailed": "Sync failed",
-    "createEventFailed": "Failed to create calendar event",
-    "updateEventFailed": "Failed to update calendar event",
-    "deleteEventFailed": "Failed to delete calendar event",
-    "updateSourceSelectionFailed": "Failed to update calendar source selection",
-    "updateSubscriptionFailed": "Failed to update the subscribed calendar",
-    "connectProviderFailed": "Failed to connect calendar provider",
-    "disconnectProviderFailed": "Failed to disconnect calendar provider",
-    "refreshProviderFailed": "Failed to refresh calendar provider",
-    "listGoogleCalendarsFailed": "Failed to list Google calendars",
-    "setDefaultGoogleCalendarFailed": "Failed to set default Google calendar",
-    "retryGoogleSourceSyncFailed": "Failed to retry Google Calendar source sync",
-    "promoteExternalEventFailed": "Failed to promote external calendar event",
-    "onlyCalendarSourcesRetryable": "Only calendar sources can be retried",
-    "invalidProviderSettings": "Invalid calendar provider settings",
-    "getExternalEventFailed": "Could not load this event. It is still on your calendar; try opening it again.",
-    "listLinkedNotesFailed": "Could not load the notes linked to this event.",
-    "getSeriesScopesFailed": "Could not check which occurrences this change can reach. Your event is unchanged."
+    "onlyCalendarSourcesRetryable": "Only calendar sources can be retried"
   },
   "canvasFolder": {
     "exists": "A canvas folder with that name already exists here.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Failed to create folder",
-    "renameFailed": "Failed to rename folder",
-    "renameCaseTwins": "This folder holds notes that share a file with a note whose folder name differs only in case. Rename or move those notes first, then rename the folder.",
     "deleteFailed": "Failed to delete folder",
     "keptNotPulled": "This folder has a note whose file was deleted outside memrynote, and its text hasn't synced to this device yet, so it can't go to the trash. Nothing was deleted. Wait for it to sync, or delete that note on its own first.",
     "keptUnwritable": "This folder has a note whose file was deleted outside memrynote, and its text can't be saved to a file for the trash. Nothing was deleted. Delete that note on its own first.",
     "trashUnavailable": "This folder couldn't be moved to the trash. Anything still in it wasn't deleted.",
     "deleteCaseTwins": "This folder and a folder with the same name spelled differently, such as in another case, are one folder on disk, so deleting it would delete the notes in both. Delete the notes you don't need one by one instead.",
-    "deleteWindowsName": "This folder's name ends in a dot or a space, which Windows ignores, so deleting it could delete another folder too. Delete the notes in it one by one instead.",
-    "setConfigFailed": "Failed to set folder config",
     "recoveryUnresolved": "This folder couldn't be verified in its recovery location. Nothing was deleted.",
     "recoveryExpired": "This folder recovery confirmation is no longer valid. Try deleting the folder again."
   },
-  "folderView": {
-    "setConfigFailed": "Failed to set config",
-    "setViewFailed": "Failed to set view",
-    "deleteViewFailed": "Failed to delete view"
-  },
   "importer": {
-    "fileSelectionFailed": "File selection failed",
-    "importFailed": "Import failed",
-    "cancelFailed": "Cancel failed",
-    "previewFailed": "Preview failed",
-    "listFailed": "Failed to list importers",
-    "appleNotesFoldersFailed": "Could not read your Apple Notes folders",
-    "appleNotesPasswordFailed": "Could not check the Notes password.",
-    "onenoteStatusFailed": "Could not read the OneNote connection state",
-    "onenoteConnectFailed": "Microsoft sign-in failed",
-    "onenoteDisconnectFailed": "Could not disconnect the Microsoft account",
-    "onenoteNotebooksFailed": "Could not load OneNote notebooks",
-    "readwiseStatusFailed": "Could not read the Readwise connection state",
-    "readwiseConnectFailed": "Could not connect to Readwise",
     "readwiseInvalidToken": "Readwise did not accept this token. Copy it again from readwise.io/access_token.",
     "readwiseRateLimited": "Readwise is limiting requests right now. Try again in a minute.",
     "readwiseUnreachable": "Could not reach Readwise. Check your connection and try again.",
-    "readwiseDisconnectFailed": "Could not disconnect Readwise",
-    "readwiseSyncFailed": "Could not start the Readwise sync",
     "readwiseRunUnavailable": "Readwise does not sync on this device.",
     "readwiseRunInProgress": "A Readwise import is already running. Try again when it finishes.",
-    "readwiseOptionsFailed": "Could not save the Readwise settings",
     "readwiseNotConnected": "Readwise is not connected. Paste your access token first.",
     "readwiseSyncsElsewhere": "Readwise syncs on another device. Run this command there.",
     "readwiseBookCommandFailed": "Could not complete the Readwise command",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "another device",
     "readwiseNotReady": "Memry has not finished syncing with your other devices yet. Try again in a moment.",
     "readwiseNeedsSync": "Turn on sync to move Readwise between devices.",
-    "readwiseClaimNotDelivered": "Could not tell your other devices yet. Check your connection and try again.",
-    "readwiseTakeOverFailed": "Could not move Readwise to this device",
-    "readwiseCancelFailed": "Could not cancel the Readwise sync"
+    "readwiseClaimNotDelivered": "Could not tell your other devices yet. Check your connection and try again."
   },
   "project": {
     "createFailed": "Failed to create project",
-    "updateFailed": "Failed to update project",
-    "deleteFailed": "Failed to delete project",
-    "archiveFailed": "Failed to archive project",
-    "reorderFailed": "Failed to reorder projects",
-    "linkItemFailed": "Failed to link item",
-    "unlinkItemFailed": "Failed to unlink item",
-    "captureLinkFailed": "Failed to capture link",
-    "importFilesFailed": "Failed to import files",
-    "updatePinnedFailed": "Failed to update pinned state",
-    "setHomeNoteFailed": "Failed to set home note",
-    "listForItemFailed": "Failed to list projects for item"
+    "reorderFailed": "Failed to reorder projects"
   },
   "property": {
-    "entityNotFound": "Entity not found",
     "notFound": "Property \"{name}\" not found",
     "alreadyExists": "Property \"{name}\" already exists",
     "setFailed": "Failed to set properties",
     "renameFailed": "Failed to rename property",
-    "createDefinitionFailed": "Failed to create property definition",
-    "updateDefinitionFailed": "Failed to update property definition",
-    "setCalendarVisibilityFailed": "Failed to set calendar property visibility",
     "definitionsFileUnreadable": "Can't save property changes because .memry/properties.md can't be read. Fix or remove that file, then try again.",
     "definitionsFileWriteFailed": "Can't save property changes because .memry/properties.md can't be written.",
     "noteChanged": "This note changed while its properties were being saved. Try again.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Reminder not found",
-    "createFailed": "Failed to create reminder",
-    "updateFailed": "Failed to update reminder",
-    "dismissFailed": "Failed to dismiss reminder",
-    "snoozeFailed": "Failed to snooze reminder",
-    "dismissAllFailed": "Failed to dismiss reminders"
+    "createFailed": "Failed to create reminder"
   },
   "savedFilter": {
     "notFound": "Saved filter not found"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Unknown vault",
     "modelAlreadyLoading": "Model is already loading",
-    "modelLoadFailed": "Failed to load model",
-    "voiceModelDownloadFailed": "Failed to download voice model",
-    "terminalCommandInstallFailed": "Failed to install terminal command",
-    "terminalCommandUninstallFailed": "Failed to uninstall terminal command"
+    "modelLoadFailed": "Failed to load model"
   },
   "tag": {
     "renameInProgress": "A rename of #{from} to #{to} is still running. Try again when it finishes.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Failed to pin note",
     "unpinNoteFailed": "Failed to unpin note",
     "renameFailed": "Failed to rename tag",
-    "updateColorFailed": "Failed to update tag color",
-    "updateIconFailed": "Failed to update tag icon",
-    "deleteFailed": "Failed to delete tag",
-    "removeFromNoteFailed": "Failed to remove tag from note",
-    "mergeFailed": "Failed to merge tags",
-    "reorderFailed": "Failed to reorder tags",
-    "listCategoriesFailed": "Failed to list tag categories",
-    "createCategoryFailed": "Failed to create tag category",
-    "renameCategoryFailed": "Failed to rename tag category",
-    "deleteCategoryFailed": "Failed to delete tag category"
+    "deleteFailed": "Failed to delete tag"
   },
   "task": {
     "createFailed": "Failed to create task",
@@ -386,31 +273,16 @@
     "deleteFailed": "Failed to delete task",
     "completeFailed": "Failed to complete task",
     "uncompleteFailed": "Failed to uncomplete task",
-    "archiveFailed": "Failed to archive task",
-    "unarchiveFailed": "Failed to unarchive task",
-    "moveFailed": "Failed to move task",
     "reorderFailed": "Failed to reorder tasks",
-    "duplicateFailed": "Failed to duplicate task",
-    "convertToSubtaskFailed": "Failed to convert to subtask",
-    "convertToTaskFailed": "Failed to convert to task",
-    "completeManyFailed": "Failed to complete tasks",
-    "deleteManyFailed": "Failed to delete tasks",
     "moveManyFailed": "Failed to move tasks",
-    "archiveManyFailed": "Failed to archive tasks",
     "projectMissing": "That project no longer exists",
     "invalidParent": "A task can't go there"
   },
   "taskStatus": {
-    "createFailed": "Failed to create status",
-    "updateFailed": "Failed to update status",
-    "deleteFailed": "Failed to delete status",
-    "reorderFailed": "Failed to reorder statuses"
+    "createFailed": "Failed to create status"
   },
   "template": {
     "createFailed": "Failed to create template",
-    "updateFailed": "Failed to update template",
-    "deleteFailed": "Failed to delete template",
-    "duplicateFailed": "Failed to duplicate template",
     "nameTaken": "A template named “{name}” already exists. Choose a different name."
   },
   "customIcon": {

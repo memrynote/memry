@@ -43,23 +43,11 @@
     "deleteFailed": "ลบโน้ตนี้ไม่สำเร็จ ตรวจสอบสิทธิ์ของไฟล์",
     "invalidPath": "เส้นทางของโน้ตไม่ถูกต้อง",
     "createFailed": "สร้างโน้ตไม่สำเร็จ",
-    "updateFailed": "อัปเดตโน้ตไม่สำเร็จ",
     "renameFailed": "เปลี่ยนชื่อโน้ตไม่สำเร็จ",
-    "moveFailed": "ย้ายโน้ตไม่สำเร็จ",
-    "applyTemplateFailed": "ใช้เทมเพลตไม่สำเร็จ",
-    "appendBlocksFailed": "ย้ายบล็อกไปยังโน้ตนั้นไม่สำเร็จ",
-    "appendIntoCaseTwin": "โน้ตนั้นใช้ไฟล์ร่วมกับโน้ตที่มีชื่อต่างกันเพียงตัวพิมพ์ใหญ่และตัวพิมพ์เล็ก เปลี่ยนชื่อโน้ตหนึ่งในนั้น แล้วย้ายบล็อกอีกครั้ง",
-    "appendIntoBinary": "ย้ายบล็อกได้เฉพาะไปยังโน้ตเท่านั้น ไม่สามารถย้ายไปยังไฟล์รูปภาพ PDF เสียง หรือวิดีโอได้",
     "appendToJournalFailed": "ไม่สามารถย้ายบล็อกไปยังวันนั้นในบันทึกได้",
     "appendToSameJournalDay": "บล็อกอยู่ในวันนี้อยู่แล้ว",
-    "caseTwinMoveRefused": "โน้ตนี้ใช้ไฟล์ร่วมกับโน้ตที่มีชื่อต่างกันเพียงตัวพิมพ์เล็กและพิมพ์ใหญ่ จึงย้ายด้วยวิธีนี้ไม่ได้ เปลี่ยนชื่อหรือย้ายโน้ตอีกอัน หรือลบสำเนาที่คุณไม่ต้องการ",
     "exportPdfFailed": "ส่งออก PDF ไม่สำเร็จ",
-    "exportHtmlFailed": "ส่งออก HTML ไม่สำเร็จ",
-    "restoreVersionFailed": "กู้คืนเวอร์ชันไม่สำเร็จ",
-    "deleteVersionFailed": "ลบเวอร์ชันไม่สำเร็จ",
     "reorderFailed": "จัดลำดับโน้ตใหม่ไม่สำเร็จ",
-    "importFilesFailed": "นำเข้าไฟล์ไม่สำเร็จ",
-    "setLocalOnlyFailed": "ตั้งค่าให้เก็บเฉพาะในเครื่องไม่สำเร็จ",
     "tooLargeToSync": "โน้ตนี้ใหญ่เกินกว่าจะซิงค์ได้ จึงเก็บไว้ในอุปกรณ์นี้เท่านั้น แยกเป็นโน้ตที่เล็กลงเพื่อแก้ปัญหานี้"
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "บันทึกไฟล์แนบไม่สำเร็จ ตรวจสอบพื้นที่ดิสก์",
     "diskFull": "พื้นที่ดิสก์ไม่พอสำหรับบันทึกไฟล์แนบนี้ เพิ่มพื้นที่ว่างแล้วการดาวน์โหลดจะดำเนินต่อจนเสร็จ",
     "deleteFailed": "ลบไฟล์แนบไม่สำเร็จ",
-    "uploadFailed": "อัปโหลดไฟล์แนบไม่สำเร็จ",
-    "uploadProgressFailed": "ดึงความคืบหน้าการอัปโหลดไม่สำเร็จ",
-    "downloadFailed": "ดาวน์โหลดไฟล์แนบไม่สำเร็จ",
     "downloadGone": "ไฟล์นี้ไม่อยู่บนเซิร์ฟเวอร์ซิงค์แล้ว หากอุปกรณ์อื่นยังมีไฟล์นี้อยู่ ให้เพิ่มไฟล์อีกครั้งจากอุปกรณ์นั้น",
     "downloadMissing": "ไฟล์นี้ยังไม่อยู่บนเซิร์ฟเวอร์ซิงค์ เปิดอีกครั้งพรุ่งนี้เพื่อตรวจสอบ",
     "downloadNeedsSync": "การซิงค์ไม่ได้ทำงานอยู่ จึงดาวน์โหลดไฟล์นี้ไม่ได้ ไฟล์จะดาวน์โหลดเองเมื่อการซิงค์ทำงาน",
-    "downloadProgressFailed": "ดึงความคืบหน้าการดาวน์โหลดไม่สำเร็จ",
     "exceedsMaxSize": "ไฟล์ใหญ่เกินไป: {size} เกินขีดจำกัด {limit}",
-    "exceedsPlanLimit": "ไฟล์ใหญ่เกินกว่าที่แผนอนุญาต: {size} เกิน {limit}",
     "emptyFile": "ไม่สามารถอัปโหลดไฟล์ว่างได้",
-    "emptyNotAttached": "ไฟล์นี้ว่างเปล่า จึงไม่ได้แนบไว้ หากคุณวางรูปภาพ ให้คัดลอกอีกครั้งแล้ววาง",
     "textInMediaFile": "ไฟล์นี้มีข้อความแทนสื่อตามที่ชื่อไฟล์ระบุ"
   },
   "crdt": {
-    "persistenceDegradedTitle": "อุปกรณ์นี้ไม่ได้เก็บประวัติการแก้ไขไว้",
-    "persistenceDegradedBody": "โน้ตยังปลอดภัย โน้ตอยู่ในคลังข้อมูลเป็นไฟล์ธรรมดา และยังเปิดและบันทึกได้ตามปกติ มีเพียงประวัติการแก้ไขและสถานะการผสานของอุปกรณ์นี้ที่ทำงานอยู่ในหน่วยความจำ จึงเริ่มต้นใหม่ทุกครั้งที่เปิด memrynote",
     "databaseReadOnlyTitle": "อุปกรณ์นี้บันทึกการเปลี่ยนแปลงไม่ได้",
     "databaseReadOnlyBody": "memrynote เขียนลงโฟลเดอร์ .memry ของคลังข้อมูลนี้หรือไฟล์ในโฟลเดอร์ไม่ได้ โน้ตจึงเปิดแบบอ่านอย่างเดียว ทำให้เขียนได้ แล้วรีสตาร์ต memrynote",
     "editsNotSavedTitle": "ไม่สามารถบันทึกการแก้ไขล่าสุดของคุณในโน้ตนี้ได้",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "ตรวจสอบรายการซิงค์ไม่ผ่าน จึงกักกันไว้เพื่อความปลอดภัย",
     "securityQuarantineRetry": "รายการซิงค์ไม่ผ่านการตรวจสอบลายเซ็น จะลองอีกครั้ง",
     "certificatePinPaused": "ตรวจสอบการเชื่อมต่อที่ปลอดภัยกับเซิร์ฟเวอร์ซิงค์ไม่ผ่าน จึงหยุดการซิงค์ชั่วคราวเพื่อความปลอดภัย",
-    "vaultRecovered": "กู้คืนคีย์ของคลังข้อมูลแล้ว การซิงค์จะดำเนินการต่อ",
-    "serverUnreachable": "เชื่อมต่อกับเซิร์ฟเวอร์ซิงค์ไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต",
-    "keyPersistenceFailed": "บันทึกคีย์เข้ารหัสอย่างปลอดภัยไม่สำเร็จ ยกเลิกการลงทะเบียนอุปกรณ์แล้ว ลองอีกครั้ง",
-    "historyFetchFailed": "ดึงประวัติการซิงค์ไม่สำเร็จ",
-    "updateSyncedSettingFailed": "อัปเดตการตั้งค่าที่ซิงค์ไม่สำเร็จ",
-    "requestTimedOut": "คำขอซิงค์หมดเวลา ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต"
+    "vaultRecovered": "กู้คืนคีย์ของคลังข้อมูลแล้ว การซิงค์จะดำเนินการต่อ"
   },
   "googleCalendar": {
     "requestRejected": "Google ปฏิเสธรายการนี้ ตรวจสอบวันที่และเวลาของรายการ แล้วลองอีกครั้ง",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar ใช้งานไม่ได้ชั่วคราว โปรดลองอีกครั้งในไม่ช้า"
   },
   "agent": {
-    "runtimeStarting": "รันไทม์ของเอเจนต์กำลังเริ่มทำงาน ลองอีกครั้ง",
-    "conversationBusy": "บทสนทนากำลังทำงานอยู่"
+    "runtimeStarting": "รันไทม์ของเอเจนต์กำลังเริ่มทำงาน ลองอีกครั้ง"
   },
   "ai": {
     "inlineDisabled": "การแก้ไขในบรรทัดด้วย AI ปิดอยู่",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "รหัสเชื่อมโยงนี้ใช้งานไม่ได้แล้ว อาจถูกใช้ ถูกยกเลิก หรือถูกแทนที่ด้วยรหัสที่ใหม่กว่า แสดงรหัสใหม่บนอุปกรณ์อีกเครื่องแล้วสแกน",
     "recoveryPhraseMismatch": "วลีกู้คืนไม่ตรงกัน โปรดลองอีกครั้ง",
     "cannotRemoveCurrentDevice": "ไม่สามารถลบอุปกรณ์ปัจจุบันได้",
-    "requestOtpFailed": "ขอรหัส OTP ไม่สำเร็จ",
-    "verifyOtpFailed": "ยืนยันรหัส OTP ไม่สำเร็จ",
-    "resendOtpFailed": "ส่งรหัส OTP ใหม่ไม่สำเร็จ",
-    "linkDeviceQrFailed": "เชื่อมโยงอุปกรณ์ผ่าน QR ไม่สำเร็จ",
-    "completeLinkingFailed": "เชื่อมโยงอุปกรณ์ให้เสร็จสิ้นไม่สำเร็จ",
-    "finalizeVaultChoiceFailed": "ยืนยันการเลือกคลังข้อมูลไม่สำเร็จ",
-    "pickFolderFailed": "เลือกโฟลเดอร์ไม่สำเร็จ",
-    "linkRecoveryPhraseFailed": "เชื่อมโยงด้วยวลีกู้คืนไม่สำเร็จ",
-    "approveLinkingFailed": "อนุมัติการเชื่อมโยงไม่สำเร็จ",
-    "fetchSasCodeFailed": "ดึงรหัส SAS ไม่สำเร็จ",
-    "removeDeviceFailed": "ลบอุปกรณ์ไม่สำเร็จ",
-    "renameDeviceFailed": "เปลี่ยนชื่ออุปกรณ์ไม่สำเร็จ",
     "initiateOAuthFailed": "เริ่ม OAuth ไม่สำเร็จ",
     "retryOAuthFailed": "เปิดเบราว์เซอร์สำหรับลงชื่อเข้าใช้อีกครั้งไม่สำเร็จ โปรดเริ่มลงชื่อเข้าใช้ใหม่",
     "oauthExpired": "การลงชื่อเข้าใช้หมดอายุ โปรดลองอีกครั้ง",
     "oauthInvalidResponse": "ไม่สามารถรับลิงก์ลงชื่อเข้าใช้ที่ถูกต้องได้ โปรดลองอีกครั้ง",
     "oauthCancelled": "ยกเลิกการลงชื่อเข้าใช้ด้วย Google แล้ว โปรดลองอีกครั้ง",
-    "setupFirstDeviceOAuthFailed": "ตั้งค่าอุปกรณ์เครื่องแรกผ่าน OAuth ไม่สำเร็จ",
-    "confirmRecoveryPhraseFailed": "ยืนยันวลีกู้คืนไม่สำเร็จ"
+    "setupFirstDeviceOAuthFailed": "ตั้งค่าอุปกรณ์เครื่องแรกผ่าน OAuth ไม่สำเร็จ"
   },
   "bookmark": {
     "alreadyBookmarked": "บุ๊กมาร์กรายการนี้ไว้แล้ว",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "เลือกได้เฉพาะแหล่งปฏิทินเท่านั้น",
     "onlyGoogleSourcesRetryable": "ลองใหม่ได้เฉพาะแหล่งปฏิทินของ Google เท่านั้น",
     "googleNotConnected": "ยังไม่ได้เชื่อมต่อ Google Calendar ในอุปกรณ์นี้",
-    "syncFailed": "ซิงค์ไม่สำเร็จ",
-    "createEventFailed": "สร้างกิจกรรมในปฏิทินไม่สำเร็จ",
-    "updateEventFailed": "อัปเดตกิจกรรมในปฏิทินไม่สำเร็จ",
-    "deleteEventFailed": "ลบกิจกรรมในปฏิทินไม่สำเร็จ",
-    "updateSourceSelectionFailed": "อัปเดตการเลือกแหล่งปฏิทินไม่สำเร็จ",
-    "updateSubscriptionFailed": "อัปเดตปฏิทินที่สมัครรับไว้ไม่สำเร็จ",
-    "connectProviderFailed": "เชื่อมต่อผู้ให้บริการปฏิทินไม่สำเร็จ",
-    "disconnectProviderFailed": "ยกเลิกการเชื่อมต่อผู้ให้บริการปฏิทินไม่สำเร็จ",
-    "refreshProviderFailed": "รีเฟรชผู้ให้บริการปฏิทินไม่สำเร็จ",
-    "listGoogleCalendarsFailed": "แสดงรายการปฏิทิน Google ไม่สำเร็จ",
-    "setDefaultGoogleCalendarFailed": "ตั้งปฏิทิน Google เริ่มต้นไม่สำเร็จ",
-    "retryGoogleSourceSyncFailed": "ลองซิงค์แหล่ง Google Calendar อีกครั้งไม่สำเร็จ",
-    "promoteExternalEventFailed": "แปลงกิจกรรมจากปฏิทินภายนอกไม่สำเร็จ",
-    "onlyCalendarSourcesRetryable": "ลองใหม่ได้เฉพาะแหล่งปฏิทินเท่านั้น",
-    "invalidProviderSettings": "การตั้งค่าผู้ให้บริการปฏิทินไม่ถูกต้อง",
-    "getExternalEventFailed": "โหลดกิจกรรมนี้ไม่สำเร็จ กิจกรรมยังอยู่ในปฏิทิน ลองเปิดอีกครั้ง",
-    "listLinkedNotesFailed": "โหลดโน้ตที่ลิงก์กับกิจกรรมนี้ไม่สำเร็จ",
-    "getSeriesScopesFailed": "ตรวจสอบไม่สำเร็จว่าการเปลี่ยนแปลงนี้ใช้กับรายการใดได้บ้าง กิจกรรมของคุณไม่มีการเปลี่ยนแปลง"
+    "onlyCalendarSourcesRetryable": "ลองใหม่ได้เฉพาะแหล่งปฏิทินเท่านั้น"
   },
   "canvasFolder": {
     "exists": "มีโฟลเดอร์แคนวาสชื่อนี้อยู่ที่นี่แล้ว",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "สร้างโฟลเดอร์ไม่สำเร็จ",
-    "renameFailed": "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ",
-    "renameCaseTwins": "โฟลเดอร์นี้มีโน้ตที่ใช้ไฟล์ร่วมกับโน้ตซึ่งชื่อโฟลเดอร์ต่างกันเพียงตัวพิมพ์เล็กและพิมพ์ใหญ่ เปลี่ยนชื่อหรือย้ายโน้ตเหล่านั้นก่อน แล้วจึงเปลี่ยนชื่อโฟลเดอร์",
     "deleteFailed": "ลบโฟลเดอร์ไม่สำเร็จ",
     "keptNotPulled": "โฟลเดอร์นี้มีโน้ตที่ไฟล์ถูกลบนอก memrynote และข้อความของโน้ตยังไม่ได้ซิงค์มายังอุปกรณ์นี้ จึงย้ายไปถังขยะไม่ได้ ไม่มีสิ่งใดถูกลบ รอให้ซิงค์เสร็จ หรือลบโน้ตนั้นแยกต่างหากก่อน",
     "keptUnwritable": "โฟลเดอร์นี้มีโน้ตที่ไฟล์ถูกลบนอก memrynote และไม่สามารถบันทึกข้อความของโน้ตลงไฟล์สำหรับถังขยะได้ ไม่มีสิ่งใดถูกลบ ลบโน้ตนั้นแยกต่างหากก่อน",
     "trashUnavailable": "ไม่สามารถย้ายโฟลเดอร์นี้ไปถังขยะได้ สิ่งที่ยังอยู่ในโฟลเดอร์ไม่ได้ถูกลบ",
     "deleteCaseTwins": "โฟลเดอร์นี้และโฟลเดอร์ที่มีชื่อเดียวกันแต่สะกดต่างกัน เช่น ต่างกันที่ตัวพิมพ์เล็กและพิมพ์ใหญ่ เป็นโฟลเดอร์เดียวกันบนดิสก์ การลบโฟลเดอร์นี้จะลบโน้ตในทั้งสองโฟลเดอร์ ให้ลบโน้ตที่ไม่ต้องการทีละรายการแทน",
-    "deleteWindowsName": "ชื่อโฟลเดอร์นี้ลงท้ายด้วยจุดหรือช่องว่าง ซึ่ง Windows ไม่สนใจ การลบโฟลเดอร์นี้จึงอาจลบโฟลเดอร์อื่นไปด้วย ให้ลบโน้ตในโฟลเดอร์นี้ทีละรายการแทน",
-    "setConfigFailed": "ตั้งค่าโฟลเดอร์ไม่สำเร็จ",
     "recoveryUnresolved": "ไม่สามารถตรวจสอบโฟลเดอร์นี้ในตำแหน่งกู้คืนได้ ไม่มีการลบข้อมูลใดๆ",
     "recoveryExpired": "การยืนยันการกู้คืนโฟลเดอร์นี้ไม่สามารถใช้งานได้แล้ว โปรดลองลบโฟลเดอร์อีกครั้ง"
   },
-  "folderView": {
-    "setConfigFailed": "ตั้งค่าไม่สำเร็จ",
-    "setViewFailed": "ตั้งค่ามุมมองไม่สำเร็จ",
-    "deleteViewFailed": "ลบมุมมองไม่สำเร็จ"
-  },
   "importer": {
-    "fileSelectionFailed": "เลือกไฟล์ไม่สำเร็จ",
-    "importFailed": "นำเข้าไม่สำเร็จ",
-    "cancelFailed": "ยกเลิกไม่สำเร็จ",
-    "previewFailed": "แสดงตัวอย่างไม่สำเร็จ",
-    "listFailed": "แสดงรายการตัวนำเข้าไม่สำเร็จ",
-    "appleNotesFoldersFailed": "อ่านโฟลเดอร์ Apple Notes ไม่สำเร็จ",
-    "appleNotesPasswordFailed": "ตรวจสอบรหัสผ่านของ Notes ไม่สำเร็จ",
-    "onenoteStatusFailed": "อ่านสถานะการเชื่อมต่อ OneNote ไม่สำเร็จ",
-    "onenoteConnectFailed": "ลงชื่อเข้าใช้ Microsoft ไม่สำเร็จ",
-    "onenoteDisconnectFailed": "ยกเลิกการเชื่อมต่อบัญชี Microsoft ไม่สำเร็จ",
-    "onenoteNotebooksFailed": "โหลดสมุดบันทึก OneNote ไม่สำเร็จ",
-    "readwiseStatusFailed": "อ่านสถานะการเชื่อมต่อ Readwise ไม่สำเร็จ",
-    "readwiseConnectFailed": "เชื่อมต่อ Readwise ไม่สำเร็จ",
     "readwiseInvalidToken": "Readwise ไม่ยอมรับโทเค็นนี้ คัดลอกใหม่จาก readwise.io/access_token",
     "readwiseRateLimited": "Readwise กำลังจำกัดคำขอ ลองอีกครั้งในอีกหนึ่งนาที",
     "readwiseUnreachable": "เชื่อมต่อ Readwise ไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
-    "readwiseDisconnectFailed": "ยกเลิกการเชื่อมต่อ Readwise ไม่สำเร็จ",
-    "readwiseSyncFailed": "เริ่มการซิงค์ Readwise ไม่สำเร็จ",
     "readwiseRunUnavailable": "Readwise ไม่ซิงค์บนอุปกรณ์นี้",
     "readwiseRunInProgress": "กำลังนำเข้า Readwise อยู่แล้ว ลองอีกครั้งเมื่อเสร็จ",
-    "readwiseOptionsFailed": "บันทึกการตั้งค่า Readwise ไม่สำเร็จ",
     "readwiseNotConnected": "ยังไม่ได้เชื่อมต่อ Readwise วางโทเค็นเข้าถึงของคุณก่อน",
     "readwiseSyncsElsewhere": "Readwise ซิงค์บนอุปกรณ์อื่น ให้รันคำสั่งนี้บนอุปกรณ์นั้น",
     "readwiseBookCommandFailed": "ทำคำสั่ง Readwise ไม่สำเร็จ",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "อุปกรณ์อื่น",
     "readwiseNotReady": "Memry ยังซิงค์กับอุปกรณ์อื่นของคุณไม่เสร็จ ลองอีกครั้งในอีกสักครู่",
     "readwiseNeedsSync": "เปิดการซิงค์เพื่อย้าย Readwise ระหว่างอุปกรณ์",
-    "readwiseClaimNotDelivered": "ยังแจ้งอุปกรณ์อื่นของคุณไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
-    "readwiseTakeOverFailed": "ย้าย Readwise มาที่อุปกรณ์นี้ไม่สำเร็จ",
-    "readwiseCancelFailed": "ยกเลิกการซิงค์ Readwise ไม่สำเร็จ"
+    "readwiseClaimNotDelivered": "ยังแจ้งอุปกรณ์อื่นของคุณไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
   },
   "project": {
     "createFailed": "สร้างโปรเจกต์ไม่สำเร็จ",
-    "updateFailed": "อัปเดตโปรเจกต์ไม่สำเร็จ",
-    "deleteFailed": "ลบโปรเจกต์ไม่สำเร็จ",
-    "archiveFailed": "เก็บถาวรโปรเจกต์ไม่สำเร็จ",
-    "reorderFailed": "จัดลำดับโปรเจกต์ใหม่ไม่สำเร็จ",
-    "linkItemFailed": "เชื่อมโยงรายการไม่สำเร็จ",
-    "unlinkItemFailed": "ยกเลิกการเชื่อมโยงรายการไม่สำเร็จ",
-    "captureLinkFailed": "เก็บลิงก์ไม่สำเร็จ",
-    "importFilesFailed": "นำเข้าไฟล์ไม่สำเร็จ",
-    "updatePinnedFailed": "อัปเดตสถานะการปักหมุดไม่สำเร็จ",
-    "setHomeNoteFailed": "ตั้งโน้ตหลักไม่สำเร็จ",
-    "listForItemFailed": "แสดงรายการโปรเจกต์ของรายการนี้ไม่สำเร็จ"
+    "reorderFailed": "จัดลำดับโปรเจกต์ใหม่ไม่สำเร็จ"
   },
   "property": {
-    "entityNotFound": "ไม่พบเอนทิตี",
     "notFound": "ไม่พบคุณสมบัติ “{name}”",
     "alreadyExists": "มีคุณสมบัติ “{name}” อยู่แล้ว",
     "setFailed": "ตั้งค่าคุณสมบัติไม่สำเร็จ",
     "renameFailed": "เปลี่ยนชื่อคุณสมบัติไม่สำเร็จ",
-    "createDefinitionFailed": "สร้างคำจำกัดความคุณสมบัติไม่สำเร็จ",
-    "updateDefinitionFailed": "อัปเดตคำจำกัดความคุณสมบัติไม่สำเร็จ",
-    "setCalendarVisibilityFailed": "ตั้งค่าการแสดงคุณสมบัติในปฏิทินไม่สำเร็จ",
     "definitionsFileUnreadable": "บันทึกการเปลี่ยนแปลงพร็อพเพอร์ตีไม่ได้เพราะอ่าน .memry/properties.md ไม่ได้ แก้ไขหรือลบไฟล์นั้น แล้วลองอีกครั้ง",
     "definitionsFileWriteFailed": "ไม่สามารถบันทึกการเปลี่ยนแปลงคุณสมบัติได้ เพราะเขียนไฟล์ .memry/properties.md ไม่ได้",
     "noteChanged": "โน้ตนี้เปลี่ยนไประหว่างที่กำลังบันทึกคุณสมบัติ โปรดลองอีกครั้ง",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "ไม่พบการเตือน",
-    "createFailed": "สร้างการเตือนไม่สำเร็จ",
-    "updateFailed": "อัปเดตการเตือนไม่สำเร็จ",
-    "dismissFailed": "ปิดการเตือนไม่สำเร็จ",
-    "snoozeFailed": "เลื่อนการเตือนไม่สำเร็จ",
-    "dismissAllFailed": "ปิดการเตือนทั้งหมดไม่สำเร็จ"
+    "createFailed": "สร้างการเตือนไม่สำเร็จ"
   },
   "savedFilter": {
     "notFound": "ไม่พบตัวกรองที่บันทึกไว้"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "ไม่รู้จักคลังข้อมูลนี้",
     "modelAlreadyLoading": "โมเดลกำลังโหลดอยู่แล้ว",
-    "modelLoadFailed": "โหลดโมเดลไม่สำเร็จ",
-    "voiceModelDownloadFailed": "ดาวน์โหลดโมเดลเสียงไม่สำเร็จ",
-    "terminalCommandInstallFailed": "ติดตั้งคำสั่งเทอร์มินัลไม่สำเร็จ",
-    "terminalCommandUninstallFailed": "ถอนการติดตั้งคำสั่งเทอร์มินัลไม่สำเร็จ"
+    "modelLoadFailed": "โหลดโมเดลไม่สำเร็จ"
   },
   "tag": {
     "renameInProgress": "การเปลี่ยนชื่อ #{from} เป็น #{to} ยังทำงานอยู่ ลองอีกครั้งเมื่อเสร็จ",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "ปักหมุดโน้ตไม่สำเร็จ",
     "unpinNoteFailed": "เลิกปักหมุดโน้ตไม่สำเร็จ",
     "renameFailed": "เปลี่ยนชื่อแท็กไม่สำเร็จ",
-    "updateColorFailed": "อัปเดตสีแท็กไม่สำเร็จ",
-    "updateIconFailed": "อัปเดตไอคอนแท็กไม่สำเร็จ",
-    "deleteFailed": "ลบแท็กไม่สำเร็จ",
-    "removeFromNoteFailed": "นำแท็กออกจากโน้ตไม่สำเร็จ",
-    "mergeFailed": "รวมแท็กไม่สำเร็จ",
-    "reorderFailed": "จัดลำดับแท็กใหม่ไม่สำเร็จ",
-    "listCategoriesFailed": "แสดงรายการหมวดหมู่แท็กไม่สำเร็จ",
-    "createCategoryFailed": "สร้างหมวดหมู่แท็กไม่สำเร็จ",
-    "renameCategoryFailed": "เปลี่ยนชื่อหมวดหมู่แท็กไม่สำเร็จ",
-    "deleteCategoryFailed": "ลบหมวดหมู่แท็กไม่สำเร็จ"
+    "deleteFailed": "ลบแท็กไม่สำเร็จ"
   },
   "task": {
     "createFailed": "สร้างงานไม่สำเร็จ",
@@ -386,31 +273,16 @@
     "deleteFailed": "ลบงานไม่สำเร็จ",
     "completeFailed": "ทำเครื่องหมายงานว่าเสร็จไม่สำเร็จ",
     "uncompleteFailed": "ยกเลิกสถานะเสร็จของงานไม่สำเร็จ",
-    "archiveFailed": "เก็บถาวรงานไม่สำเร็จ",
-    "unarchiveFailed": "เลิกเก็บถาวรงานไม่สำเร็จ",
-    "moveFailed": "ย้ายงานไม่สำเร็จ",
     "reorderFailed": "จัดลำดับงานใหม่ไม่สำเร็จ",
-    "duplicateFailed": "ทำสำเนางานไม่สำเร็จ",
-    "convertToSubtaskFailed": "แปลงเป็นงานย่อยไม่สำเร็จ",
-    "convertToTaskFailed": "แปลงเป็นงานไม่สำเร็จ",
-    "completeManyFailed": "ทำเครื่องหมายงานหลายรายการว่าเสร็จไม่สำเร็จ",
-    "deleteManyFailed": "ลบงานหลายรายการไม่สำเร็จ",
     "moveManyFailed": "ย้ายงานหลายรายการไม่สำเร็จ",
-    "archiveManyFailed": "เก็บถาวรงานหลายรายการไม่สำเร็จ",
     "projectMissing": "โปรเจกต์นั้นไม่มีอยู่แล้ว",
     "invalidParent": "งานไม่สามารถไปอยู่ตรงนั้นได้"
   },
   "taskStatus": {
-    "createFailed": "สร้างสถานะไม่สำเร็จ",
-    "updateFailed": "อัปเดตสถานะไม่สำเร็จ",
-    "deleteFailed": "ลบสถานะไม่สำเร็จ",
-    "reorderFailed": "จัดลำดับสถานะใหม่ไม่สำเร็จ"
+    "createFailed": "สร้างสถานะไม่สำเร็จ"
   },
   "template": {
     "createFailed": "สร้างเทมเพลตไม่สำเร็จ",
-    "updateFailed": "อัปเดตเทมเพลตไม่สำเร็จ",
-    "deleteFailed": "ลบเทมเพลตไม่สำเร็จ",
-    "duplicateFailed": "ทำสำเนาเทมเพลตไม่สำเร็จ",
     "nameTaken": "มีเทมเพลตชื่อ “{name}” อยู่แล้ว โปรดเลือกชื่ออื่น"
   },
   "customIcon": {

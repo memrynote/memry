@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-// Note switch time of the Tauri app against the Electron app on the same vault (#3558 Design,
-// "Typing latency and note switch": a click on a sidebar note until the frame in which the editor
-// holds that note's first heading, 50 switches, p50 and p95 not above Electron's).
+// Note switch time of the Tauri app (#3558 Design, "Typing latency and note switch": a click on
+// a sidebar note until the frame in which the editor holds that note's first heading, 50 switches).
 //
 //   pnpm --filter @memry/desktop-tauri build:e2e             # or a release e2e build, below
-//   pnpm --filter @memry/desktop exec electron-vite build
-//   node apps/desktop-tauri/scripts/note-switch-bench.mjs [--app both|tauri|electron]
+//   node apps/desktop-tauri/scripts/note-switch-bench.mjs [--app tauri]
 //     [--switches 50] [--warmup 5] [--gap 300] [--json <file>]
 //
 // Each app starts through its own `agent-app.mjs` sandbox on a copy of the bench vault, one after
@@ -56,14 +54,14 @@ export function parseOptions(argv) {
   const { values } = parseArgs({
     args: argv,
     options: {
-      app: { type: 'string', default: 'both' },
+      app: { type: 'string', default: 'tauri' },
       switches: { type: 'string', default: '50' },
       warmup: { type: 'string', default: '5' },
       gap: { type: 'string', default: '300' },
       json: { type: 'string' }
     }
   })
-  const apps = values.app === 'both' ? ['tauri', 'electron'] : [values.app]
+  const apps = [values.app]
   if (!apps.every((app) => Object.hasOwn(APPS, app))) throw new Error(`unknown --app ${values.app}`)
   const count = (name, min) => {
     const value = Number(values[name])

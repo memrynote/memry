@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "اختيار مجلد الخزنة",
-      "button": "اختيار الخزنة"
+      "title": "اختيار مجلد الخزنة"
     },
     "exportPdf": {
       "title": "تصدير بتنسيق PDF",
@@ -65,10 +64,7 @@
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDay": "All-day event",
-      "started": "In progress",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {

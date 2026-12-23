@@ -196,8 +196,7 @@
     "fileNotFound": "Файл не знайдено: {target}",
     "openLinkedItemFailed": "Не вдалося відкрити пов’язаний елемент",
     "errorPrefix": "Помилка:",
-    "deleteFailed": "Не вдалося видалити запис щоденника",
-    "bookmarkFailed": "Не вдалося оновити закладку"
+    "deleteFailed": "Не вдалося видалити запис щоденника"
   },
   "export": {
     "noteTitle": "Щоденник — {month} {day}, {year}"

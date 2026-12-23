@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Standard",
       "subscription": "Prenumeration",
       "subscriptionCount": "{count, plural, =0 {Inga prenumerationer} one {# prenumeration} other {# prenumerationer}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Läser in enheter",
     "none": "Inga enheter kopplade än",
     "linkNew": "Koppla ny enhet",
-    "linkNeedsPlan": {
-      "title": "Koppling kräver en synkroniseringsplan",
-      "description": "En kopplad enhet ser bara dina anteckningar när synkronisering är på. Utan en plan loggar du in där med din återställningsfras, och enheten behåller sitt eget valv."
-    },
     "thisDevice": "Den här enheten",
     "lastSeen": "Senast sedd för {time} sedan",
     "notSyncedYet": "Inloggad för {time} sedan, inte synkroniserad än",
@@ -1433,11 +1400,7 @@
       "failed": "Senaste körningen misslyckades ·",
       "retry": "Försök igen",
       "retryError": "Det gick inte att försöka sammanfatta igen",
-      "agentLabel": "Agent som skriver sammanfattningar",
-      "agentAuto": "Automatiskt",
-      "agentError": "Det gick inte att byta sammanfattningsagent",
       "noAgent": "Ingen agent hittades ·",
-      "openAgents": "Öppna Agenter",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Språkmodell för att skriva om och sammanfatta",
       "selectModel": "Välj en modell",
       "apiKey": "API-nyckel",
-      "apiKeyDescription": "Lagras lokalt, skickas bara till leverantören",
       "apiKeyKeychainDescription": "Sparas i operativsystemets nyckelring, skickas bara till leverantören",
       "apiKeyPlaceholder": "Ange API-nyckel för {provider}",
       "ollamaUrl": "Ollama-URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API-nyckel (valfritt)",
       "customModelPlaceholder": "Modell-ID",
       "connection": "Anslutning",
-      "activePort": "Aktiv på port {port}",
       "notConnected": "Inte ansluten",
       "test": "Testa",
       "connected": "Ansluten! Servern körs på port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modeller",
-      "agents": "Agenter",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Anslut"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Ta bort ”{name}” från {count, plural, one {# objekt} other {# objekt}}? Det går inte att ångra.",
       "deleteTasks": "Uppgifter med #{tag} förlorar den också.",
       "mergeTitle": "Sammanfoga tagg",
-      "mergeDescription": "Alla objekt som är taggade med ”{source}” får måltaggen i stället. Källtaggen raderas.",
       "mergeRetags": "Anteckningar, dagar och uppgifter som är taggade med ”{source}” får måltaggen i stället.",
       "mergeBodyTagsStay": "#{source} skriven i anteckningarnas text står kvar, så de anteckningarna behåller den.",
       "targetPlaceholder": "Välj måltagg…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Det gick inte att uppdatera taggfärgen",
       "failedToSendVerificationCode": "Det gick inte att skicka verifieringskoden",
       "invalidVerificationCode": "Ogiltig verifieringskod",
-      "accountSetupFailed": "Det gick inte att konfigurera kontot",
       "failedToResendCode": "Det gick inte att skicka koden igen",
       "failedToSetUpDevice": "Det gick inte att konfigurera enheten",
       "failedToConfirmRecoveryPhrase": "Det gick inte att bekräfta återställningsfrasen",

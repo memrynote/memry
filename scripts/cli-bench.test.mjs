@@ -14,26 +14,22 @@ import {
 } from './cli-bench.mjs'
 
 describe('parseArgs', () => {
-  it('defaults to the release binary, the seed1k vault, 20 runs and tag v2026-10-15, report-only', () => {
+  it('defaults to the release binary, the seed1k vault, 20 runs, report-only', () => {
     const options = parseArgs([], '/home/kaan')
     assert.equal(options.cli, defaultCliPath())
     assert.equal(options.vault, path.join('/home/kaan', 'MemryBenchVault'))
     assert.equal(options.runs, 20)
-    assert.equal(options.tag, 'v2026-10-15')
-    assert.equal(options.skipTs, false)
     assert.equal(options.enforce, false)
   })
 
   it('reads every flag', () => {
     const options = parseArgs(
-      ['--cli', 'bin/cli', '--vault', 'v', '--runs', '5', '--tag', 'v1', '--skip-ts', '--enforce'],
+      ['--cli', 'bin/cli', '--vault', 'v', '--runs', '5', '--enforce'],
       '/home/kaan'
     )
     assert.equal(options.cli, path.resolve('bin/cli'))
     assert.equal(options.vault, path.resolve('v'))
     assert.equal(options.runs, 5)
-    assert.equal(options.tag, 'v1')
-    assert.equal(options.skipTs, true)
     assert.equal(options.enforce, true)
   })
 
@@ -94,39 +90,38 @@ describe('verdicts', () => {
     )
   })
 
-  it('passes p50s under budget and faster than the TypeScript CLI', () => {
+  it('passes p50s under budget', () => {
     const results = [
-      { command: vaultList, rust: timing(29.9), ts: timing(300) },
-      { command: vaultStatus, rust: timing(80), ts: timing(400) },
-      { command: notesList, rust: timing(150), ts: null }
+      { command: vaultList, rust: timing(29.9) },
+      { command: vaultStatus, rust: timing(80) },
+      { command: notesList, rust: timing(150) }
     ]
     assert.deepEqual(verdicts(results, { rust: 1000 }), [])
   })
 
-  it('fails a p50 at its budget, one slower than TypeScript, and a short note list', () => {
+  it('fails a p50 at its budget and a short note list', () => {
     const results = [
-      { command: vaultList, rust: timing(30), ts: timing(300) },
-      { command: vaultStatus, rust: timing(100), ts: timing(90) },
-      { command: notesList, rust: timing(10), ts: timing(400) }
+      { command: vaultList, rust: timing(30) },
+      { command: vaultStatus, rust: timing(100) },
+      { command: notesList, rust: timing(10) }
     ]
     assert.deepEqual(verdicts(results, { rust: 0 }), [
       'vault list: p50 30.0 ms is not under its 30 ms budget',
-      'vault status: p50 100.0 ms is slower than the TypeScript CLI (90.0 ms)',
       'notes list: the binary listed 0 notes, not 1000. Open the vault in the app once so it indexes the files, then rerun.'
     ])
   })
 })
 
 describe('formatTable', () => {
-  it('prints p50, p95, budget and the TypeScript ratio per command', () => {
+  it('prints p50, p95 and budget per command', () => {
     const table = formatTable([
-      { command: vaultList, rust: timing(4, 5), ts: timing(300, 320) },
-      { command: notesList, rust: timing(50, 60), ts: null }
+      { command: vaultList, rust: timing(4, 5) },
+      { command: notesList, rust: timing(50, 60) }
     ])
     assert.deepEqual(table.split('\n'), [
-      'command                      p50      p95    budget    ts p50    ts p95  ts/rust',
-      'vault list                4.0 ms   5.0 ms   < 30 ms  300.0 ms  320.0 ms    75.0x',
-      'notes list --limit 1000  50.0 ms  60.0 ms  < 200 ms         -         -        -'
+      'command                      p50      p95    budget',
+      'vault list                4.0 ms   5.0 ms   < 30 ms',
+      'notes list --limit 1000  50.0 ms  60.0 ms  < 200 ms'
     ])
   })
 })

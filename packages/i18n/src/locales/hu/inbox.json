@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Előbb írjon valamit.",
-      "taskFailed": "Nem sikerült létrehozni a feladatot.",
       "tasksOff": "A feladatok ki vannak kapcsolva a Beállításokban.",
       "journalOff": "A napló ki van kapcsolva a Beállításokban.",
       "sendFailed": "Nem sikerült elküldeni a stickyt.",

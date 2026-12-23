@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "افتراضي",
       "subscription": "اشتراك",
       "subscriptionCount": "{count, plural, =0 {لا توجد اشتراكات} zero {لا توجد اشتراكات} one {اشتراك واحد} two {اشتراكان} few {# اشتراكات} many {# اشتراكًا} other {# اشتراك}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "جارٍ تحميل الأجهزة",
     "none": "لم تُربط أي أجهزة بعد",
     "linkNew": "ربط جهاز جديد",
-    "linkNeedsPlan": {
-      "title": "يتطلب الربط اشتراك مزامنة",
-      "description": "لا يرى الجهاز المرتبط ملاحظاتك إلا عند تشغيل المزامنة. بدون اشتراك، سجّل الدخول عليه باستخدام عبارة الاسترداد وسيحتفظ بخزنته الخاصة."
-    },
     "thisDevice": "هذا الجهاز",
     "lastSeen": "شوهد آخر مرة منذ {time}",
     "notSyncedYet": "سجّل الدخول منذ {time}، ولم تتم المزامنة بعد",
@@ -1433,11 +1400,7 @@
       "failed": "فشلت آخر عملية ·",
       "retry": "إعادة المحاولة",
       "retryError": "تعذّرت إعادة محاولة التلخيص",
-      "agentLabel": "الوكيل الذي يكتب الملخصات",
-      "agentAuto": "تلقائي",
-      "agentError": "تعذّر تغيير وكيل الملخصات",
       "noAgent": "لم يُعثر على وكيل ·",
-      "openAgents": "فتح الوكلاء",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "نموذج اللغة لإعادة الكتابة والتلخيص",
       "selectModel": "اختيار نموذج",
       "apiKey": "مفتاح API",
-      "apiKeyDescription": "يُخزَّن محليًا ولا يُرسَل إلا إلى المزوّد",
       "apiKeyKeychainDescription": "يُخزَّن في سلسلة مفاتيح نظام التشغيل ولا يُرسَل إلا إلى المزوّد",
       "apiKeyPlaceholder": "إدخال مفتاح {provider} API",
       "ollamaUrl": "عنوان URL لخادم Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "مفتاح API (اختياري)",
       "customModelPlaceholder": "معرّف النموذج",
       "connection": "الاتصال",
-      "activePort": "نشط على المنفذ {port}",
       "notConnected": "غير متصل",
       "test": "اختبار",
       "connected": "متصل! الخادم يعمل على المنفذ {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "النماذج",
-      "agents": "الوكلاء",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "التوصيل"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "هل تريد إزالة «{name}» من {count, plural, zero {# عنصر} one {عنصر واحد} two {عنصرين} few {# عناصر} many {# عنصرًا} other {# عنصر}}؟ لا يمكن التراجع عن هذا الإجراء.",
       "deleteTasks": "تفقد المهام الموسومة بـ #{tag} الوسم أيضًا.",
       "mergeTitle": "دمج الوسم",
-      "mergeDescription": "سيُعاد وسم كل العناصر الموسومة بالوسم «{source}» بالوسم المستهدف، وسيُحذف الوسم المصدر.",
       "mergeRetags": "تحصل الملاحظات والأيام والمهام الموسومة بالوسم «{source}» على الوسم المستهدف بدلًا منه.",
       "mergeBodyTagsStay": "يبقى #{source} المكتوب في نص الملاحظات، لذا تحتفظ به تلك الملاحظات.",
       "targetPlaceholder": "اختيار الوسم المستهدف…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "تعذّر تحديث لون الوسم",
       "failedToSendVerificationCode": "تعذّر إرسال رمز التحقق",
       "invalidVerificationCode": "رمز التحقق غير صالح",
-      "accountSetupFailed": "فشل إعداد الحساب",
       "failedToResendCode": "تعذّر إعادة إرسال الرمز",
       "failedToSetUpDevice": "تعذّر إعداد الجهاز",
       "failedToConfirmRecoveryPhrase": "تعذّر تأكيد عبارة الاسترداد",

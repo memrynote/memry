@@ -61,7 +61,7 @@ export default defineConfig({
   ],
   jsPlugins: [
     { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },
-    { name: 'i18n', specifier: './apps/desktop/scripts/i18n/oxlint/index.mjs' },
+    { name: 'i18n', specifier: './apps/desktop-tauri/scripts/i18n/oxlint/index.mjs' },
     { name: 'memry', specifier: './tools/oxlint/memry/index.mjs' },
     'eslint-plugin-react-you-might-not-need-an-effect'
   ],
@@ -103,7 +103,7 @@ export default defineConfig({
     'tools/oxlint/**',
     // Golden inputs for the i18n scanner and codemod tests: untranslated JSX and unresolved
     // components on purpose, compared byte for byte.
-    'apps/desktop/scripts/i18n/fixtures/**',
+    'apps/desktop-tauri/scripts/i18n/fixtures/**',
     // Agent tooling and per-user scratch directories, not product code.
     '.agent/**',
     '.agents/**',

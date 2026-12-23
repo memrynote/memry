@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Default",
       "subscription": "Subscription",
       "subscriptionCount": "{count, plural, =0 {Walang subscription} one {# subscription} other {# subscription}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Nilo-load ang mga device",
     "none": "Wala pang naka-link na device",
     "linkNew": "Mag-link ng bagong device",
-    "linkNeedsPlan": {
-      "title": "Kailangan ng sync plan para mag-link",
-      "description": "Makikita lang ng naka-link na device ang mga tala mo kapag naka-on ang sync. Kung walang plano, mag-sign in doon gamit ang recovery phrase mo at mananatili ang sarili nitong vault."
-    },
     "thisDevice": "Ang device na ito",
     "lastSeen": "Huling nakita {time} ang nakalipas",
     "notSyncedYet": "Nag-sign in {time} ang nakalipas, hindi pa naka-sync",
@@ -1433,11 +1400,7 @@
       "failed": "Nabigo ang huling takbo ·",
       "retry": "Subukan ulit",
       "retryError": "Hindi masubukang ulitin ang pagbubuod",
-      "agentLabel": "Agent na sumusulat ng mga buod",
-      "agentAuto": "Auto",
-      "agentError": "Hindi nabago ang agent ng buod",
       "noAgent": "Walang nahanap na agent ·",
-      "openAgents": "Buksan ang Mga Agent",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Modelo ng wika para sa muling pagsulat at pagbubuod",
       "selectModel": "Pumili ng modelo",
       "apiKey": "API key",
-      "apiKeyDescription": "Nakaimbak nang lokal, ipinapadala lang sa provider",
       "apiKeyKeychainDescription": "Naka-store sa iyong OS keychain, ipinapadala lang sa provider",
       "apiKeyPlaceholder": "Ilagay ang API key ng {provider}",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API key (opsyonal)",
       "customModelPlaceholder": "Model ID",
       "connection": "Koneksyon",
-      "activePort": "Aktibo sa port {port}",
       "notConnected": "Hindi nakakonekta",
       "test": "Subukan",
       "connected": "Nakakonekta! Tumatakbo ang server sa port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Mga modelo",
-      "agents": "Mga agent",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Pagkonekta"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Alisin ang “{name}” sa {count, plural, one {# item} other {# item}}? Hindi na ito maibabalik.",
       "deleteTasks": "Mawawala rin ang #{tag} sa mga gawaing may ganitong tag.",
       "mergeTitle": "Pagsamahin ang tag",
-      "mergeDescription": "Ita-tag ulit gamit ang target na tag ang lahat ng item na may tag na “{source}”. Tatanggalin ang source na tag.",
       "mergeRetags": "Ang mga tala, araw, at gawaing may tag na “{source}” ay bibigyan na lang ng target na tag.",
       "mergeBodyTagsStay": "Mananatili ang #{source} na nakasulat sa teksto ng tala, kaya mananatili ito sa mga talang iyon.",
       "targetPlaceholder": "Piliin ang target na tag…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Hindi ma-update ang kulay ng tag",
       "failedToSendVerificationCode": "Hindi maipadala ang verification code",
       "invalidVerificationCode": "Di-wastong verification code",
-      "accountSetupFailed": "Nabigo ang pag-setup ng account",
       "failedToResendCode": "Hindi maipadala ulit ang code",
       "failedToSetUpDevice": "Hindi ma-set up ang device",
       "failedToConfirmRecoveryPhrase": "Hindi makumpirma ang recovery phrase",

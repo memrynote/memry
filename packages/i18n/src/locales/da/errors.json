@@ -43,23 +43,11 @@
     "deleteFailed": "Kunne ikke slette denne note. Tjek filtilladelser.",
     "invalidPath": "Notestien er ugyldig.",
     "createFailed": "Kunne ikke oprette noten",
-    "updateFailed": "Kunne ikke opdatere noten",
     "renameFailed": "Kunne ikke omdøbe noten",
-    "moveFailed": "Kunne ikke flytte noten",
-    "applyTemplateFailed": "Kunne ikke anvende skabelonen",
-    "appendBlocksFailed": "Kunne ikke flytte blokken til den note",
-    "appendIntoCaseTwin": "Den note deler fil med en note, hvis navn kun adskiller sig ved store og små bogstaver. Omdøb en af dem, og flyt derefter blokken igen.",
-    "appendIntoBinary": "En blok kan kun flyttes til en note, ikke til et billede, en PDF eller en lyd- eller videofil.",
     "appendToJournalFailed": "Blokken kunne ikke flyttes til den journaldag",
     "appendToSameJournalDay": "Blokken er allerede på denne dag.",
-    "caseTwinMoveRefused": "Denne note deler fil med en note, hvis navn kun adskiller sig ved store og små bogstaver, så den kan ikke flyttes på denne måde. Omdøb eller flyt den anden note, eller slet den kopi, du ikke har brug for.",
     "exportPdfFailed": "Kunne ikke eksportere til PDF",
-    "exportHtmlFailed": "Kunne ikke eksportere til HTML",
-    "restoreVersionFailed": "Kunne ikke gendanne versionen",
-    "deleteVersionFailed": "Kunne ikke slette versionen",
     "reorderFailed": "Kunne ikke omarrangere noterne",
-    "importFilesFailed": "Kunne ikke importere filerne",
-    "setLocalOnlyFailed": "Kunne ikke gøre noten kun lokal",
     "tooLargeToSync": "Denne note er for stor til at blive synkroniseret, så den bliver på denne enhed. Del den op i mindre noter for at løse problemet."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Kunne ikke gemme den vedhæftede fil. Tjek diskplads.",
     "diskFull": "Der er ikke nok diskplads til at gemme den vedhæftede fil. Frigør plads, så bliver den hentet færdig.",
     "deleteFailed": "Kunne ikke slette den vedhæftede fil.",
-    "uploadFailed": "Kunne ikke uploade den vedhæftede fil",
-    "uploadProgressFailed": "Kunne ikke hente uploadstatus",
-    "downloadFailed": "Kunne ikke hente den vedhæftede fil",
     "downloadGone": "Denne fil er ikke længere på synkroniseringsserveren. Hvis en anden enhed stadig har den, så føj den til igen fra den enhed.",
     "downloadMissing": "Denne fil er ikke på synkroniseringsserveren endnu. Åbn den igen i morgen for at tjekke.",
     "downloadNeedsSync": "Synkronisering kører ikke, så denne fil kan ikke hentes. Den hentes automatisk, når synkroniseringen kører.",
-    "downloadProgressFailed": "Kunne ikke hente downloadstatus",
     "exceedsMaxSize": "Filen er for stor: {size} overskrider grænsen på {limit}",
-    "exceedsPlanLimit": "Filen er større, end dit abonnement tillader: {size} overskrider {limit}",
     "emptyFile": "Kan ikke uploade en tom fil",
-    "emptyNotAttached": "Denne fil er tom, så den blev ikke vedhæftet. Hvis du indsatte et billede, så kopiér det igen, og indsæt det.",
     "textInMediaFile": "Denne fil indeholder tekst i stedet for de medier, navnet angiver"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Redigeringshistorikken gemmes ikke på denne enhed",
-    "persistenceDegradedBody": "Dine noter er i sikkerhed – de ligger i din boks som almindelige filer og kan stadig åbnes og gemmes som normalt. Kun denne enheds lokale redigeringshistorik og flettetilstand kører i hukommelsen, så de starter forfra, hver gang memrynote åbnes.",
     "databaseReadOnlyTitle": "Denne enhed kan ikke gemme ændringer",
     "databaseReadOnlyBody": "memrynote kan ikke skrive til denne boks' .memry-mappe eller filerne i den, så noter åbnes skrivebeskyttet. Gør dem skrivbare, og genstart derefter memrynote.",
     "editsNotSavedTitle": "Dine seneste ændringer i denne note kunne ikke gemmes",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Et synkroniseringselement kunne ikke bekræftes og er blevet sat i karantæne af sikkerhedsmæssige årsager.",
     "securityQuarantineRetry": "Et synkroniseringselement bestod ikke signaturbekræftelsen og bliver forsøgt igen.",
     "certificatePinPaused": "Den sikre forbindelse til synkroniseringsserveren kunne ikke bekræftes. Synkroniseringen er sat på pause for at beskytte dig.",
-    "vaultRecovered": "Boksnøglen er gendannet. Synkroniseringen genoptages.",
-    "serverUnreachable": "Kunne ikke oprette forbindelse til synkroniseringsserveren. Tjek din internetforbindelse.",
-    "keyPersistenceFailed": "Kunne ikke gemme krypteringsnøglen sikkert. Registreringen af enheden er rullet tilbage. Prøv igen.",
-    "historyFetchFailed": "Kunne ikke hente synkroniseringshistorikken",
-    "updateSyncedSettingFailed": "Kunne ikke opdatere den synkroniserede indstilling",
-    "requestTimedOut": "Synkroniseringsanmodningen tog for lang tid. Tjek din internetforbindelse."
+    "vaultRecovered": "Boksnøglen er gendannet. Synkroniseringen genoptages."
   },
   "googleCalendar": {
     "requestRejected": "Google afviste dette element. Tjek dets dato og klokkeslæt, og prøv igen.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar er midlertidigt utilgængelig. Prøv igen om lidt."
   },
   "agent": {
-    "runtimeStarting": "Agenten starter op. Prøv igen.",
-    "conversationBusy": "Samtalen er optaget"
+    "runtimeStarting": "Agenten starter op. Prøv igen."
   },
   "ai": {
     "inlineDisabled": "AI-redigering i teksten er slået fra",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Den tilknytningskode er ikke længere aktiv. Den er brugt, annulleret eller erstattet af en nyere. Vis en ny kode på din anden enhed, og scan den.",
     "recoveryPhraseMismatch": "Gendannelsessætningen stemmer ikke. Prøv igen.",
     "cannotRemoveCurrentDevice": "Den aktuelle enhed kan ikke fjernes",
-    "requestOtpFailed": "Kunne ikke anmode om engangskode",
-    "verifyOtpFailed": "Kunne ikke bekræfte engangskoden",
-    "resendOtpFailed": "Kunne ikke sende engangskoden igen",
-    "linkDeviceQrFailed": "Kunne ikke tilknytte enheden via QR-kode",
-    "completeLinkingFailed": "Kunne ikke fuldføre tilknytningen",
-    "finalizeVaultChoiceFailed": "Kunne ikke færdiggøre valget af boks",
-    "pickFolderFailed": "Kunne ikke vælge mappen",
-    "linkRecoveryPhraseFailed": "Kunne ikke tilknytte via gendannelsessætning",
-    "approveLinkingFailed": "Kunne ikke godkende tilknytningen",
-    "fetchSasCodeFailed": "Kunne ikke hente SAS-koden",
-    "removeDeviceFailed": "Kunne ikke fjerne enheden",
-    "renameDeviceFailed": "Kunne ikke omdøbe enheden",
     "initiateOAuthFailed": "Kunne ikke starte OAuth",
     "retryOAuthFailed": "Kunne ikke genåbne login-browseren. Start login forfra.",
     "oauthExpired": "Login er udløbet. Prøv igen.",
     "oauthInvalidResponse": "Kunne ikke hente et gyldigt login-link. Prøv igen.",
     "oauthCancelled": "Google-login blev annulleret. Prøv igen.",
-    "setupFirstDeviceOAuthFailed": "Kunne ikke opsætte den første enhed via OAuth",
-    "confirmRecoveryPhraseFailed": "Kunne ikke bekræfte gendannelsessætningen"
+    "setupFirstDeviceOAuthFailed": "Kunne ikke opsætte den første enhed via OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Elementet har allerede et bogmærke",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Kun kalenderkilder kan vælges",
     "onlyGoogleSourcesRetryable": "Kun Google-kalenderkilder kan forsøges igen",
     "googleNotConnected": "Google Calendar er ikke forbundet på denne enhed",
-    "syncFailed": "Synkroniseringen mislykkedes",
-    "createEventFailed": "Kunne ikke oprette kalenderbegivenheden",
-    "updateEventFailed": "Kunne ikke opdatere kalenderbegivenheden",
-    "deleteEventFailed": "Kunne ikke slette kalenderbegivenheden",
-    "updateSourceSelectionFailed": "Kunne ikke opdatere valget af kalenderkilder",
-    "updateSubscriptionFailed": "Kunne ikke opdatere den abonnerede kalender",
-    "connectProviderFailed": "Kunne ikke forbinde kalenderudbyderen",
-    "disconnectProviderFailed": "Kunne ikke afbryde forbindelsen til kalenderudbyderen",
-    "refreshProviderFailed": "Kunne ikke opdatere kalenderudbyderen",
-    "listGoogleCalendarsFailed": "Kunne ikke hente Google-kalendere",
-    "setDefaultGoogleCalendarFailed": "Kunne ikke angive standardkalenderen i Google",
-    "retryGoogleSourceSyncFailed": "Kunne ikke forsøge synkronisering af Google Calendar-kilden igen",
-    "promoteExternalEventFailed": "Kunne ikke konvertere den eksterne kalenderbegivenhed",
-    "onlyCalendarSourcesRetryable": "Kun kalenderkilder kan forsøges igen",
-    "invalidProviderSettings": "Ugyldige indstillinger for kalenderudbyderen",
-    "getExternalEventFailed": "Kunne ikke indlæse denne begivenhed. Den er stadig i din kalender – prøv at åbne den igen.",
-    "listLinkedNotesFailed": "Kunne ikke indlæse noterne, der er linket til denne begivenhed.",
-    "getSeriesScopesFailed": "Kunne ikke kontrollere, hvilke forekomster ændringen kan gælde for. Din begivenhed er uændret."
+    "onlyCalendarSourcesRetryable": "Kun kalenderkilder kan forsøges igen"
   },
   "canvasFolder": {
     "exists": "Der findes allerede en lærredsmappe med det navn her.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Kunne ikke oprette mappen",
-    "renameFailed": "Kunne ikke omdøbe mappen",
-    "renameCaseTwins": "Denne mappe indeholder noter, der deler fil med en note, hvis mappenavn kun adskiller sig ved store og små bogstaver. Omdøb eller flyt de noter først, og omdøb derefter mappen.",
     "deleteFailed": "Kunne ikke slette mappen",
     "keptNotPulled": "Denne mappe indeholder en note, hvis fil blev slettet uden for memrynote, og dens tekst er endnu ikke synkroniseret til denne enhed, så den kan ikke flyttes til papirkurven. Intet blev slettet. Vent på, at den synkroniseres, eller slet først den note for sig selv.",
     "keptUnwritable": "Denne mappe indeholder en note, hvis fil blev slettet uden for memrynote, og dens tekst kan ikke gemmes i en fil til papirkurven. Intet blev slettet. Slet først den note for sig selv.",
     "trashUnavailable": "Mappen kunne ikke flyttes til papirkurven. Det, der stadig er i den, blev ikke slettet.",
     "deleteCaseTwins": "Denne mappe og en mappe med samme navn stavet anderledes, f.eks. med andre store og små bogstaver, er én mappe på disken, så hvis du sletter den, slettes noterne i begge. Slet i stedet de noter, du ikke har brug for, én ad gangen.",
-    "deleteWindowsName": "Denne mappes navn slutter med et punktum eller et mellemrum, som Windows ignorerer, så hvis du sletter den, kan en anden mappe også blive slettet. Slet i stedet noterne i den én ad gangen.",
-    "setConfigFailed": "Kunne ikke gemme mappeindstillingerne",
     "recoveryUnresolved": "Denne mappe kunne ikke verificeres på sin gendannelsesplacering. Intet blev slettet.",
     "recoveryExpired": "Denne bekræftelse for mappegendannelse er ikke længere gyldig. Prøv at slette mappen igen."
   },
-  "folderView": {
-    "setConfigFailed": "Kunne ikke gemme konfigurationen",
-    "setViewFailed": "Kunne ikke angive visningen",
-    "deleteViewFailed": "Kunne ikke slette visningen"
-  },
   "importer": {
-    "fileSelectionFailed": "Filvalget mislykkedes",
-    "importFailed": "Importen mislykkedes",
-    "cancelFailed": "Annulleringen mislykkedes",
-    "previewFailed": "Forhåndsvisningen mislykkedes",
-    "listFailed": "Kunne ikke hente importmulighederne",
-    "appleNotesFoldersFailed": "Kunne ikke læse dine Apple Notes-mapper",
-    "appleNotesPasswordFailed": "Kunne ikke kontrollere adgangskoden til Notes.",
-    "onenoteStatusFailed": "Kunne ikke læse forbindelsesstatus for OneNote",
-    "onenoteConnectFailed": "Login hos Microsoft mislykkedes",
-    "onenoteDisconnectFailed": "Kunne ikke afbryde forbindelsen til Microsoft-kontoen",
-    "onenoteNotebooksFailed": "Kunne ikke indlæse OneNote-notesbøger",
-    "readwiseStatusFailed": "Kunne ikke læse Readwise-forbindelsens tilstand",
-    "readwiseConnectFailed": "Kunne ikke oprette forbindelse til Readwise",
     "readwiseInvalidToken": "Readwise accepterede ikke dette token. Kopiér det igen fra readwise.io/access_token.",
     "readwiseRateLimited": "Readwise begrænser forespørgsler lige nu. Prøv igen om et minut.",
     "readwiseUnreachable": "Kunne ikke nå Readwise. Tjek din forbindelse, og prøv igen.",
-    "readwiseDisconnectFailed": "Kunne ikke afbryde forbindelsen til Readwise",
-    "readwiseSyncFailed": "Kunne ikke starte Readwise-synkroniseringen",
     "readwiseRunUnavailable": "Readwise synkroniserer ikke på denne enhed.",
     "readwiseRunInProgress": "En Readwise-import kører allerede. Prøv igen, når den er færdig.",
-    "readwiseOptionsFailed": "Kunne ikke gemme Readwise-indstillingerne",
     "readwiseNotConnected": "Readwise er ikke forbundet. Indsæt først dit adgangstoken.",
     "readwiseSyncsElsewhere": "Readwise synkroniserer på en anden enhed. Kør denne kommando dér.",
     "readwiseBookCommandFailed": "Kunne ikke gennemføre Readwise-kommandoen",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "en anden enhed",
     "readwiseNotReady": "Memry er endnu ikke færdig med at synkronisere med dine andre enheder. Prøv igen om lidt.",
     "readwiseNeedsSync": "Slå synkronisering til for at flytte Readwise mellem enheder.",
-    "readwiseClaimNotDelivered": "Kunne endnu ikke give dine andre enheder besked. Tjek din forbindelse, og prøv igen.",
-    "readwiseTakeOverFailed": "Kunne ikke flytte Readwise til denne enhed",
-    "readwiseCancelFailed": "Kunne ikke annullere Readwise-synkroniseringen"
+    "readwiseClaimNotDelivered": "Kunne endnu ikke give dine andre enheder besked. Tjek din forbindelse, og prøv igen."
   },
   "project": {
     "createFailed": "Kunne ikke oprette projektet",
-    "updateFailed": "Kunne ikke opdatere projektet",
-    "deleteFailed": "Kunne ikke slette projektet",
-    "archiveFailed": "Kunne ikke arkivere projektet",
-    "reorderFailed": "Kunne ikke omarrangere projekterne",
-    "linkItemFailed": "Kunne ikke linke elementet",
-    "unlinkItemFailed": "Kunne ikke fjerne linket til elementet",
-    "captureLinkFailed": "Kunne ikke indfange linket",
-    "importFilesFailed": "Kunne ikke importere filerne",
-    "updatePinnedFailed": "Kunne ikke opdatere fastgørelsen",
-    "setHomeNoteFailed": "Kunne ikke angive startnoten",
-    "listForItemFailed": "Kunne ikke hente projekter for elementet"
+    "reorderFailed": "Kunne ikke omarrangere projekterne"
   },
   "property": {
-    "entityNotFound": "Elementet blev ikke fundet",
     "notFound": "Egenskaben »{name}« blev ikke fundet",
     "alreadyExists": "Egenskaben »{name}« findes allerede",
     "setFailed": "Kunne ikke gemme egenskaberne",
     "renameFailed": "Kunne ikke omdøbe egenskaben",
-    "createDefinitionFailed": "Kunne ikke oprette egenskabsdefinitionen",
-    "updateDefinitionFailed": "Kunne ikke opdatere egenskabsdefinitionen",
-    "setCalendarVisibilityFailed": "Kunne ikke angive egenskabens synlighed i kalenderen",
     "definitionsFileUnreadable": "Kan ikke gemme egenskabsændringer, fordi .memry/properties.md ikke kan læses. Ret eller fjern filen, og prøv igen.",
     "definitionsFileWriteFailed": "Kan ikke gemme egenskabsændringer, fordi der ikke kan skrives til .memry/properties.md.",
     "noteChanged": "Denne note blev ændret, mens dens egenskaber blev gemt. Prøv igen.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Påmindelsen blev ikke fundet",
-    "createFailed": "Kunne ikke oprette påmindelsen",
-    "updateFailed": "Kunne ikke opdatere påmindelsen",
-    "dismissFailed": "Kunne ikke afvise påmindelsen",
-    "snoozeFailed": "Kunne ikke udsætte påmindelsen",
-    "dismissAllFailed": "Kunne ikke afvise påmindelserne"
+    "createFailed": "Kunne ikke oprette påmindelsen"
   },
   "savedFilter": {
     "notFound": "Det gemte filter blev ikke fundet"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Ukendt boks",
     "modelAlreadyLoading": "Modellen indlæses allerede",
-    "modelLoadFailed": "Kunne ikke indlæse modellen",
-    "voiceModelDownloadFailed": "Kunne ikke hente stemmemodellen",
-    "terminalCommandInstallFailed": "Kunne ikke installere terminalkommandoen",
-    "terminalCommandUninstallFailed": "Kunne ikke afinstallere terminalkommandoen"
+    "modelLoadFailed": "Kunne ikke indlæse modellen"
   },
   "tag": {
     "renameInProgress": "Omdøbningen af #{from} til #{to} kører stadig. Prøv igen, når den er færdig.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Kunne ikke fastgøre noten",
     "unpinNoteFailed": "Kunne ikke frigøre noten",
     "renameFailed": "Kunne ikke omdøbe tagget",
-    "updateColorFailed": "Kunne ikke opdatere tagfarven",
-    "updateIconFailed": "Kunne ikke opdatere tagikonet",
-    "deleteFailed": "Kunne ikke slette tagget",
-    "removeFromNoteFailed": "Kunne ikke fjerne tagget fra noten",
-    "mergeFailed": "Kunne ikke flette taggene",
-    "reorderFailed": "Kunne ikke omarrangere taggene",
-    "listCategoriesFailed": "Kunne ikke hente tagkategorierne",
-    "createCategoryFailed": "Kunne ikke oprette tagkategorien",
-    "renameCategoryFailed": "Kunne ikke omdøbe tagkategorien",
-    "deleteCategoryFailed": "Kunne ikke slette tagkategorien"
+    "deleteFailed": "Kunne ikke slette tagget"
   },
   "task": {
     "createFailed": "Kunne ikke oprette opgaven",
@@ -386,31 +273,16 @@
     "deleteFailed": "Kunne ikke slette opgaven",
     "completeFailed": "Kunne ikke fuldføre opgaven",
     "uncompleteFailed": "Kunne ikke genåbne opgaven",
-    "archiveFailed": "Kunne ikke arkivere opgaven",
-    "unarchiveFailed": "Kunne ikke tage opgaven ud af arkivet",
-    "moveFailed": "Kunne ikke flytte opgaven",
     "reorderFailed": "Kunne ikke omarrangere opgaverne",
-    "duplicateFailed": "Kunne ikke duplikere opgaven",
-    "convertToSubtaskFailed": "Kunne ikke konvertere til delopgave",
-    "convertToTaskFailed": "Kunne ikke konvertere til opgave",
-    "completeManyFailed": "Kunne ikke fuldføre opgaverne",
-    "deleteManyFailed": "Kunne ikke slette opgaverne",
     "moveManyFailed": "Kunne ikke flytte opgaverne",
-    "archiveManyFailed": "Kunne ikke arkivere opgaverne",
     "projectMissing": "Projektet findes ikke længere",
     "invalidParent": "En opgave kan ikke placeres dér"
   },
   "taskStatus": {
-    "createFailed": "Kunne ikke oprette statussen",
-    "updateFailed": "Kunne ikke opdatere statussen",
-    "deleteFailed": "Kunne ikke slette statussen",
-    "reorderFailed": "Kunne ikke omarrangere statusserne"
+    "createFailed": "Kunne ikke oprette statussen"
   },
   "template": {
     "createFailed": "Kunne ikke oprette skabelonen",
-    "updateFailed": "Kunne ikke opdatere skabelonen",
-    "deleteFailed": "Kunne ikke slette skabelonen",
-    "duplicateFailed": "Kunne ikke duplikere skabelonen",
     "nameTaken": "Der findes allerede en skabelon med navnet “{name}”. Vælg et andet navn."
   },
   "customIcon": {

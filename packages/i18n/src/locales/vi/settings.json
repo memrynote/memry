@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Mặc định",
       "subscription": "Lịch đăng ký",
       "subscriptionCount": "{count, plural, =0 {Không có lịch đăng ký} other {# lịch đăng ký}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Đang tải thiết bị",
     "none": "Chưa có thiết bị nào được liên kết",
     "linkNew": "Liên kết thiết bị mới",
-    "linkNeedsPlan": {
-      "title": "Liên kết cần gói đồng bộ",
-      "description": "Thiết bị đã liên kết chỉ thấy ghi chú của bạn khi bật đồng bộ. Nếu không có gói, hãy đăng nhập trên thiết bị đó bằng cụm từ khôi phục và thiết bị sẽ giữ kho riêng."
-    },
     "thisDevice": "Thiết bị này",
     "lastSeen": "Hoạt động lần cuối {time} trước",
     "notSyncedYet": "Đã đăng nhập {time} trước, chưa đồng bộ",
@@ -1433,11 +1400,7 @@
       "failed": "Lần chạy gần nhất thất bại ·",
       "retry": "Thử lại",
       "retryError": "Không thể thử tóm tắt lại",
-      "agentLabel": "Tác nhân viết bản tóm tắt",
-      "agentAuto": "Tự động",
-      "agentError": "Không thể đổi tác nhân tóm tắt",
       "noAgent": "Không tìm thấy tác nhân ·",
-      "openAgents": "Mở Tác nhân",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Mô hình ngôn ngữ để viết lại và tóm tắt",
       "selectModel": "Chọn một mô hình",
       "apiKey": "Khóa API",
-      "apiKeyDescription": "Lưu cục bộ, chỉ gửi đến nhà cung cấp",
       "apiKeyKeychainDescription": "Lưu trong chuỗi khóa của hệ điều hành, chỉ gửi đến nhà cung cấp",
       "apiKeyPlaceholder": "Nhập khóa API {provider}",
       "ollamaUrl": "URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Khóa API (không bắt buộc)",
       "customModelPlaceholder": "ID mô hình",
       "connection": "Kết nối",
-      "activePort": "Hoạt động trên cổng {port}",
       "notConnected": "Chưa kết nối",
       "test": "Kiểm tra",
       "connected": "Đã kết nối! Máy chủ đang chạy trên cổng {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Mô hình",
-      "agents": "Tác nhân",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Kết nối"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Gỡ “{name}” khỏi {count, plural, other {# mục}}? Không thể hoàn tác thao tác này.",
       "deleteTasks": "Các công việc gắn #{tag} cũng mất thẻ này.",
       "mergeTitle": "Gộp thẻ",
-      "mergeDescription": "Tất cả các mục được gắn thẻ “{source}” sẽ được gắn lại bằng thẻ đích. Thẻ nguồn sẽ bị xóa.",
       "mergeRetags": "Các ghi chú, ngày và công việc gắn thẻ “{source}” sẽ nhận thẻ đích thay thế.",
       "mergeBodyTagsStay": "#{source} viết trong nội dung ghi chú vẫn giữ nguyên, nên các ghi chú đó vẫn giữ thẻ này.",
       "targetPlaceholder": "Chọn thẻ đích…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Không thể cập nhật màu thẻ",
       "failedToSendVerificationCode": "Không thể gửi mã xác minh",
       "invalidVerificationCode": "Mã xác minh không hợp lệ",
-      "accountSetupFailed": "Không thể thiết lập tài khoản",
       "failedToResendCode": "Không thể gửi lại mã",
       "failedToSetUpDevice": "Không thể thiết lập thiết bị",
       "failedToConfirmRecoveryPhrase": "Không thể xác nhận cụm từ khôi phục",

@@ -1,11 +1,11 @@
 // The macOS Calendar helper keeps answering after EventKit posts EKEventStoreChanged from the
 // helper's own main queue, as `-[EKEventStore _accessStatusChanged]` does after the first Allow
-// (#7342). The helper is built from the real main.swift (both shells) plus a small Objective-C
+// (#7342). The helper is built from the real main.swift plus a small Objective-C
 // object whose constructor turns SIGUSR1 into that post, so the run never asks for Calendar
 // access and never reads a calendar: it only sends unknown-method requests.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -14,8 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const sources = {
-  tauri: join(repoRoot, 'apps/desktop-tauri/eventkit/main.swift'),
-  electron: join(repoRoot, 'apps/desktop/native/eventkit/main.swift')
+  tauri: join(repoRoot, 'apps/desktop-tauri/eventkit/main.swift')
 }
 // A deadlocked helper never answers; this only stops the test from hanging with it.
 const WATCHDOG_MS = 30_000
@@ -102,10 +101,6 @@ function startHelper(binary) {
   }
   return { child, next, ping }
 }
-
-test('the Tauri and Electron helpers are the same file', () => {
-  assert.equal(readFileSync(sources.tauri, 'utf8'), readFileSync(sources.electron, 'utf8'))
-})
 
 for (const [name, source] of Object.entries(sources)) {
   test(

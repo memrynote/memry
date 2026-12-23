@@ -43,23 +43,11 @@
     "deleteFailed": "Bu not silinemedi. Dosya izinlerini kontrol edin.",
     "invalidPath": "Not yolu geçersiz.",
     "createFailed": "Not oluşturulamadı",
-    "updateFailed": "Not güncellenemedi",
     "renameFailed": "Not yeniden adlandırılamadı",
-    "moveFailed": "Not taşınamadı",
-    "applyTemplateFailed": "Şablon uygulanamadı",
-    "appendBlocksFailed": "Blok bu nota taşınamadı",
-    "appendIntoCaseTwin": "Bu not, adı yalnızca büyük/küçük harf bakımından farklı olan bir notla aynı dosyayı paylaşıyor. Birini yeniden adlandırın, ardından bloğu tekrar taşıyın.",
-    "appendIntoBinary": "Bir blok yalnızca bir nota taşınabilir; görsel, PDF, ses veya video dosyasına taşınamaz.",
     "appendToJournalFailed": "Blok o günlük gününe taşınamadı",
     "appendToSameJournalDay": "Blok zaten bu günde.",
-    "caseTwinMoveRefused": "Bu not, adı yalnızca büyük/küçük harf farkıyla ayrılan bir notla aynı dosyayı paylaşıyor, bu yüzden bu şekilde taşınamaz. Diğer notu yeniden adlandırın ya da taşıyın veya ihtiyacınız olmayan kopyayı silin.",
     "exportPdfFailed": "PDF olarak dışa aktarılamadı",
-    "exportHtmlFailed": "HTML olarak dışa aktarılamadı",
-    "restoreVersionFailed": "Sürüm geri yüklenemedi",
-    "deleteVersionFailed": "Sürüm silinemedi",
     "reorderFailed": "Notlar yeniden sıralanamadı",
-    "importFilesFailed": "Dosyalar içe aktarılamadı",
-    "setLocalOnlyFailed": "“Yalnızca yerel” ayarı uygulanamadı",
     "tooLargeToSync": "Bu not eşitlenemeyecek kadar büyük, bu yüzden bu cihazda kalıyor. Notu daha küçük notlara bölmek sorunu çözer."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Ek kaydedilemedi. Disk alanını kontrol edin.",
     "diskFull": "Bu eki kaydetmek için yeterli disk alanı yok. Yer açtığınızda indirme tamamlanacak.",
     "deleteFailed": "Ek silinemedi.",
-    "uploadFailed": "Ek yüklenemedi",
-    "uploadProgressFailed": "Yükleme ilerlemesi alınamadı",
-    "downloadFailed": "Ek indirilemedi",
     "downloadGone": "Bu dosya artık eşitleme sunucusunda değil. Başka bir cihazda hâlâ varsa, dosyayı o cihazdan yeniden ekleyin.",
     "downloadMissing": "Bu dosya henüz eşitleme sunucusunda değil. Kontrol etmek için yarın yeniden açın.",
     "downloadNeedsSync": "Eşitleme çalışmıyor, bu yüzden bu dosya indirilemiyor. Eşitleme çalıştığında kendiliğinden indirilir.",
-    "downloadProgressFailed": "İndirme ilerlemesi alınamadı",
     "exceedsMaxSize": "Dosya çok büyük: {size}, {limit} sınırını aşıyor",
-    "exceedsPlanLimit": "Dosya, planınızın izin verdiğinden büyük: {size}, {limit} sınırını aşıyor",
     "emptyFile": "Boş dosya yüklenemez",
-    "emptyNotAttached": "Bu dosya boş olduğu için eklenmedi. Bir görsel yapıştırdıysanız görseli tekrar kopyalayıp yapıştırın.",
     "textInMediaFile": "Bu dosya, adının belirttiği medya yerine metin içeriyor"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Düzenleme geçmişi bu cihazda tutulmuyor",
-    "persistenceDegradedBody": "Notlarınız güvende — kasanızda düz dosyalar olarak duruyor ve hâlâ normal şekilde açılıp kaydediliyor. Yalnızca bu cihazın yerel düzenleme geçmişi ve birleştirme durumu bellekte tutuluyor; bu yüzden memrynote her açıldığında sıfırdan başlıyor.",
     "databaseReadOnlyTitle": "Bu cihaz değişiklikleri kaydedemiyor",
     "databaseReadOnlyBody": "memrynote bu kasanın .memry klasörüne veya içindeki dosyalara yazamıyor, bu yüzden notlar salt okunur açılıyor. Bunları yazılabilir yapın, sonra memrynote'u yeniden başlatın.",
     "editsNotSavedTitle": "Bu nottaki son düzenlemeleriniz kaydedilemedi",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Bir eşitleme öğesi doğrulanamadı ve güvenlik nedeniyle karantinaya alındı.",
     "securityQuarantineRetry": "Bir eşitleme öğesinin imzası doğrulanamadı; yeniden denenecek.",
     "certificatePinPaused": "Eşitleme sunucusuyla güvenli bağlantı doğrulanamadı. Güvenliğiniz için eşitleme duraklatıldı.",
-    "vaultRecovered": "Kasa anahtarı geri yüklendi. Eşitleme devam edecek.",
-    "serverUnreachable": "Eşitleme sunucusuna bağlanılamıyor. İnternet bağlantınızı kontrol edin.",
-    "keyPersistenceFailed": "Şifreleme anahtarı güvenli şekilde kaydedilemedi. Cihaz kaydı geri alındı. Lütfen tekrar deneyin.",
-    "historyFetchFailed": "Eşitleme geçmişi alınamadı",
-    "updateSyncedSettingFailed": "Eşitlenen ayar güncellenemedi",
-    "requestTimedOut": "Eşitleme isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin."
+    "vaultRecovered": "Kasa anahtarı geri yüklendi. Eşitleme devam edecek."
   },
   "googleCalendar": {
     "requestRejected": "Google bu öğeyi reddetti. Tarih ve saatini kontrol edip yeniden deneyin.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar geçici olarak kullanılamıyor. Lütfen kısa süre sonra tekrar deneyin."
   },
   "agent": {
-    "runtimeStarting": "Ajan çalışma zamanı başlatılıyor. Tekrar deneyin.",
-    "conversationBusy": "Sohbet meşgul"
+    "runtimeStarting": "Ajan çalışma zamanı başlatılıyor. Tekrar deneyin."
   },
   "ai": {
     "inlineDisabled": "Yapay zeka ile satır içi düzenleme devre dışı",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Bu bağlama kodu artık geçerli değil. Kullanıldı, iptal edildi ya da yerine daha yeni bir kod geldi. Diğer cihazında yeni bir kod göster ve onu tara.",
     "recoveryPhraseMismatch": "Kurtarma ifadesi eşleşmiyor. Lütfen tekrar deneyin.",
     "cannotRemoveCurrentDevice": "Geçerli cihaz kaldırılamaz",
-    "requestOtpFailed": "OTP istenemedi",
-    "verifyOtpFailed": "OTP doğrulanamadı",
-    "resendOtpFailed": "OTP yeniden gönderilemedi",
-    "linkDeviceQrFailed": "Cihaz QR ile bağlanamadı",
-    "completeLinkingFailed": "Bağlama tamamlanamadı",
-    "finalizeVaultChoiceFailed": "Kasa seçimi tamamlanamadı",
-    "pickFolderFailed": "Klasör seçilemedi",
-    "linkRecoveryPhraseFailed": "Kurtarma ifadesiyle bağlanılamadı",
-    "approveLinkingFailed": "Bağlama onaylanamadı",
-    "fetchSasCodeFailed": "SAS kodu alınamadı",
-    "removeDeviceFailed": "Cihaz kaldırılamadı",
-    "renameDeviceFailed": "Cihaz yeniden adlandırılamadı",
     "initiateOAuthFailed": "OAuth başlatılamadı",
     "retryOAuthFailed": "Giriş tarayıcısı yeniden açılamadı. Girişi baştan başlatın.",
     "oauthExpired": "Girişin süresi doldu. Lütfen tekrar deneyin.",
     "oauthInvalidResponse": "Geçerli bir giriş bağlantısı alınamadı. Lütfen tekrar deneyin.",
     "oauthCancelled": "Google ile giriş iptal edildi. Lütfen tekrar deneyin.",
-    "setupFirstDeviceOAuthFailed": "İlk cihaz OAuth ile kurulamadı",
-    "confirmRecoveryPhraseFailed": "Kurtarma ifadesi onaylanamadı"
+    "setupFirstDeviceOAuthFailed": "İlk cihaz OAuth ile kurulamadı"
   },
   "bookmark": {
     "alreadyBookmarked": "Öğe zaten yer imlerinde",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Yalnızca takvim kaynakları seçilebilir",
     "onlyGoogleSourcesRetryable": "Yalnızca Google takvim kaynakları yeniden denenebilir",
     "googleNotConnected": "Google Calendar bu cihazda bağlı değil",
-    "syncFailed": "Eşitlenemedi",
-    "createEventFailed": "Takvim etkinliği oluşturulamadı",
-    "updateEventFailed": "Takvim etkinliği güncellenemedi",
-    "deleteEventFailed": "Takvim etkinliği silinemedi",
-    "updateSourceSelectionFailed": "Takvim kaynağı seçimi güncellenemedi",
-    "updateSubscriptionFailed": "Abone olunan takvim güncellenemedi",
-    "connectProviderFailed": "Takvim sağlayıcısına bağlanılamadı",
-    "disconnectProviderFailed": "Takvim sağlayıcısının bağlantısı kesilemedi",
-    "refreshProviderFailed": "Takvim sağlayıcısı yenilenemedi",
-    "listGoogleCalendarsFailed": "Google takvimleri listelenemedi",
-    "setDefaultGoogleCalendarFailed": "Varsayılan Google takvimi ayarlanamadı",
-    "retryGoogleSourceSyncFailed": "Google Calendar kaynağının eşitlemesi yeniden denenemedi",
-    "promoteExternalEventFailed": "Harici takvim etkinliği yerel etkinliğe dönüştürülemedi",
-    "onlyCalendarSourcesRetryable": "Yalnızca takvim kaynakları yeniden denenebilir",
-    "invalidProviderSettings": "Geçersiz takvim sağlayıcısı ayarları",
-    "getExternalEventFailed": "Bu etkinlik yüklenemedi. Etkinlik hâlâ takviminizde; tekrar açmayı deneyin.",
-    "listLinkedNotesFailed": "Bu etkinliğe bağlı notlar yüklenemedi.",
-    "getSeriesScopesFailed": "Değişikliğin hangi tekrarlara uygulanabileceği denetlenemedi. Etkinliğiniz değişmedi."
+    "onlyCalendarSourcesRetryable": "Yalnızca takvim kaynakları yeniden denenebilir"
   },
   "canvasFolder": {
     "exists": "Burada bu adda bir tuval klasörü zaten var.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Klasör oluşturulamadı",
-    "renameFailed": "Klasör yeniden adlandırılamadı",
-    "renameCaseTwins": "Bu klasörde, klasör adı yalnızca büyük/küçük harf farkıyla ayrılan bir notla aynı dosyayı paylaşan notlar var. Önce bu notları yeniden adlandırın ya da taşıyın, ardından klasörü yeniden adlandırın.",
     "deleteFailed": "Klasör silinemedi",
     "keptNotPulled": "Bu klasörde, dosyası memrynote dışında silinmiş bir not var ve notun metni henüz bu cihaza eşitlenmedi, bu yüzden çöp kutusuna taşınamıyor. Hiçbir şey silinmedi. Eşitlenmesini bekleyin veya önce o notu tek başına silin.",
     "keptUnwritable": "Bu klasörde, dosyası memrynote dışında silinmiş bir not var ve notun metni çöp kutusu için bir dosyaya kaydedilemiyor. Hiçbir şey silinmedi. Önce o notu tek başına silin.",
     "trashUnavailable": "Bu klasör çöp kutusuna taşınamadı. İçinde kalanlar silinmedi.",
     "deleteCaseTwins": "Bu klasör ile aynı adı farklı yazılmış bir klasör (örneğin büyük/küçük harf farkıyla) diskte tek bir klasördür; bu yüzden silmek ikisindeki notları da siler. Bunun yerine ihtiyacınız olmayan notları tek tek silin.",
-    "deleteWindowsName": "Bu klasörün adı, Windows'un yok saydığı bir nokta veya boşlukla bitiyor; bu yüzden silmek başka bir klasörü de silebilir. Bunun yerine içindeki notları tek tek silin.",
-    "setConfigFailed": "Klasör yapılandırması ayarlanamadı",
     "recoveryUnresolved": "Bu klasör kurtarma konumunda doğrulanamadı. Hiçbir şey silinmedi.",
     "recoveryExpired": "Bu klasör kurtarma onayı artık geçerli değil. Klasörü yeniden silmeyi deneyin."
   },
-  "folderView": {
-    "setConfigFailed": "Yapılandırma ayarlanamadı",
-    "setViewFailed": "Görünüm ayarlanamadı",
-    "deleteViewFailed": "Görünüm silinemedi"
-  },
   "importer": {
-    "fileSelectionFailed": "Dosya seçilemedi",
-    "importFailed": "İçe aktarılamadı",
-    "cancelFailed": "İptal edilemedi",
-    "previewFailed": "Önizleme oluşturulamadı",
-    "listFailed": "İçe aktarıcılar listelenemedi",
-    "appleNotesFoldersFailed": "Apple Notes klasörleriniz okunamadı",
-    "appleNotesPasswordFailed": "Notlar parolası denetlenemedi.",
-    "onenoteStatusFailed": "OneNote bağlantı durumu okunamadı",
-    "onenoteConnectFailed": "Microsoft ile oturum açılamadı",
-    "onenoteDisconnectFailed": "Microsoft hesabının bağlantısı kesilemedi",
-    "onenoteNotebooksFailed": "OneNote not defterleri yüklenemedi",
-    "readwiseStatusFailed": "Readwise bağlantı durumu okunamadı",
-    "readwiseConnectFailed": "Readwise'a bağlanılamadı",
     "readwiseInvalidToken": "Readwise bu belirteci kabul etmedi. readwise.io/access_token adresinden yeniden kopyalayın.",
     "readwiseRateLimited": "Readwise şu anda istekleri sınırlıyor. Bir dakika sonra yeniden deneyin.",
     "readwiseUnreachable": "Readwise'a ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin.",
-    "readwiseDisconnectFailed": "Readwise bağlantısı kesilemedi",
-    "readwiseSyncFailed": "Readwise eşitlemesi başlatılamadı",
     "readwiseRunUnavailable": "Readwise bu cihazda eşitlenmiyor.",
     "readwiseRunInProgress": "Bir Readwise içe aktarması zaten çalışıyor. Bittiğinde yeniden deneyin.",
-    "readwiseOptionsFailed": "Readwise ayarları kaydedilemedi",
     "readwiseNotConnected": "Readwise bağlı değil. Önce erişim belirtecinizi yapıştırın.",
     "readwiseSyncsElsewhere": "Readwise başka bir cihazda eşitleniyor. Bu komutu orada çalıştırın.",
     "readwiseBookCommandFailed": "Readwise komutu tamamlanamadı",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "başka bir cihaz",
     "readwiseNotReady": "Memry, diğer cihazlarınızla eşitlemeyi henüz tamamlamadı. Birazdan yeniden deneyin.",
     "readwiseNeedsSync": "Readwise'ı cihazlar arasında taşımak için eşitlemeyi açın.",
-    "readwiseClaimNotDelivered": "Diğer cihazlarınıza henüz bildirilemedi. Bağlantınızı denetleyip yeniden deneyin.",
-    "readwiseTakeOverFailed": "Readwise bu cihaza taşınamadı",
-    "readwiseCancelFailed": "Readwise eşitlemesi iptal edilemedi"
+    "readwiseClaimNotDelivered": "Diğer cihazlarınıza henüz bildirilemedi. Bağlantınızı denetleyip yeniden deneyin."
   },
   "project": {
     "createFailed": "Proje oluşturulamadı",
-    "updateFailed": "Proje güncellenemedi",
-    "deleteFailed": "Proje silinemedi",
-    "archiveFailed": "Proje arşivlenemedi",
-    "reorderFailed": "Projeler yeniden sıralanamadı",
-    "linkItemFailed": "Öğe bağlanamadı",
-    "unlinkItemFailed": "Öğe bağlantısı kaldırılamadı",
-    "captureLinkFailed": "Bağlantı eklenemedi",
-    "importFilesFailed": "Dosyalar içe aktarılamadı",
-    "updatePinnedFailed": "Sabitleme durumu güncellenemedi",
-    "setHomeNoteFailed": "Ana sayfa notu ayarlanamadı",
-    "listForItemFailed": "Öğe için projeler listelenemedi"
+    "reorderFailed": "Projeler yeniden sıralanamadı"
   },
   "property": {
-    "entityNotFound": "Varlık bulunamadı",
     "notFound": "“{name}” özelliği bulunamadı",
     "alreadyExists": "“{name}” özelliği zaten mevcut",
     "setFailed": "Özellikler ayarlanamadı",
     "renameFailed": "Özellik yeniden adlandırılamadı",
-    "createDefinitionFailed": "Özellik tanımı oluşturulamadı",
-    "updateDefinitionFailed": "Özellik tanımı güncellenemedi",
-    "setCalendarVisibilityFailed": "Takvim özelliği görünürlüğü ayarlanamadı",
     "definitionsFileUnreadable": "Özellik değişiklikleri kaydedilemiyor çünkü .memry/properties.md okunamıyor. Bu dosyayı düzeltin ya da kaldırın, sonra yeniden deneyin.",
     "definitionsFileWriteFailed": ".memry/properties.md dosyasına yazılamadığı için özellik değişiklikleri kaydedilemiyor.",
     "noteChanged": "Bu notun özellikleri kaydedilirken not değişti. Tekrar dene.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Hatırlatıcı bulunamadı",
-    "createFailed": "Hatırlatıcı oluşturulamadı",
-    "updateFailed": "Hatırlatıcı güncellenemedi",
-    "dismissFailed": "Hatırlatıcı kapatılamadı",
-    "snoozeFailed": "Hatırlatıcı ertelenemedi",
-    "dismissAllFailed": "Hatırlatıcılar kapatılamadı"
+    "createFailed": "Hatırlatıcı oluşturulamadı"
   },
   "savedFilter": {
     "notFound": "Kayıtlı filtre bulunamadı"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Bilinmeyen kasa",
     "modelAlreadyLoading": "Model zaten yükleniyor",
-    "modelLoadFailed": "Model yüklenemedi",
-    "voiceModelDownloadFailed": "Ses modeli indirilemedi",
-    "terminalCommandInstallFailed": "Terminal komutu kurulamadı",
-    "terminalCommandUninstallFailed": "Terminal komutu kaldırılamadı"
+    "modelLoadFailed": "Model yüklenemedi"
   },
   "tag": {
     "renameInProgress": "#{from} etiketinin #{to} olarak yeniden adlandırılması sürüyor. Bitince tekrar deneyin.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Not sabitlenemedi",
     "unpinNoteFailed": "Not sabitlemesi kaldırılamadı",
     "renameFailed": "Etiket yeniden adlandırılamadı",
-    "updateColorFailed": "Etiket rengi güncellenemedi",
-    "updateIconFailed": "Etiket simgesi güncellenemedi",
-    "deleteFailed": "Etiket silinemedi",
-    "removeFromNoteFailed": "Etiket nottan kaldırılamadı",
-    "mergeFailed": "Etiketler birleştirilemedi",
-    "reorderFailed": "Etiketler yeniden sıralanamadı",
-    "listCategoriesFailed": "Etiket kategorileri listelenemedi",
-    "createCategoryFailed": "Etiket kategorisi oluşturulamadı",
-    "renameCategoryFailed": "Etiket kategorisi yeniden adlandırılamadı",
-    "deleteCategoryFailed": "Etiket kategorisi silinemedi"
+    "deleteFailed": "Etiket silinemedi"
   },
   "task": {
     "createFailed": "Görev oluşturulamadı",
@@ -386,31 +273,16 @@
     "deleteFailed": "Görev silinemedi",
     "completeFailed": "Görev tamamlanamadı",
     "uncompleteFailed": "Görev tamamlanmadı olarak işaretlenemedi",
-    "archiveFailed": "Görev arşivlenemedi",
-    "unarchiveFailed": "Görev arşivden çıkarılamadı",
-    "moveFailed": "Görev taşınamadı",
     "reorderFailed": "Görevler yeniden sıralanamadı",
-    "duplicateFailed": "Görev çoğaltılamadı",
-    "convertToSubtaskFailed": "Alt göreve dönüştürülemedi",
-    "convertToTaskFailed": "Göreve dönüştürülemedi",
-    "completeManyFailed": "Görevler tamamlanamadı",
-    "deleteManyFailed": "Görevler silinemedi",
     "moveManyFailed": "Görevler taşınamadı",
-    "archiveManyFailed": "Görevler arşivlenemedi",
     "projectMissing": "Bu proje artık mevcut değil",
     "invalidParent": "Görev oraya taşınamaz"
   },
   "taskStatus": {
-    "createFailed": "Durum oluşturulamadı",
-    "updateFailed": "Durum güncellenemedi",
-    "deleteFailed": "Durum silinemedi",
-    "reorderFailed": "Durumlar yeniden sıralanamadı"
+    "createFailed": "Durum oluşturulamadı"
   },
   "template": {
     "createFailed": "Şablon oluşturulamadı",
-    "updateFailed": "Şablon güncellenemedi",
-    "deleteFailed": "Şablon silinemedi",
-    "duplicateFailed": "Şablon çoğaltılamadı",
     "nameTaken": "“{name}” adında bir şablon zaten var. Farklı bir ad seçin."
   },
   "customIcon": {

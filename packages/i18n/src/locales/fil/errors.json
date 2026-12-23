@@ -43,23 +43,11 @@
     "deleteFailed": "Hindi matanggal ang talang ito. Tingnan ang mga pahintulot ng file.",
     "invalidPath": "Hindi wasto ang path ng tala.",
     "createFailed": "Hindi makagawa ng tala",
-    "updateFailed": "Hindi ma-update ang tala",
     "renameFailed": "Hindi mapalitan ang pangalan ng tala",
-    "moveFailed": "Hindi mailipat ang tala",
-    "applyTemplateFailed": "Hindi magamit ang template",
-    "appendBlocksFailed": "Hindi mailipat ang block sa talang iyon",
-    "appendIntoCaseTwin": "Kahati ng talang iyon ang file nito sa isang tala na ang pangalan ay naiiba lamang sa malaki at maliit na titik. Palitan ang pangalan ng isa sa mga ito, pagkatapos ay ilipat muli ang block.",
-    "appendIntoBinary": "Sa isang tala lamang maaaring ilipat ang block, hindi sa isang larawan, PDF, audio o video file.",
     "appendToJournalFailed": "Hindi mailipat ang block sa araw na iyon ng journal",
     "appendToSameJournalDay": "Nasa araw na ito na ang block.",
-    "caseTwinMoveRefused": "Kahati ng talang ito ang file nito sa isang tala na ang pangalan ay naiiba lamang sa malaki at maliit na titik, kaya hindi ito mailipat sa ganitong paraan. Palitan ang pangalan o ilipat ang kabilang tala, o burahin ang kopyang hindi mo kailangan.",
     "exportPdfFailed": "Hindi ma-export ang PDF",
-    "exportHtmlFailed": "Hindi ma-export ang HTML",
-    "restoreVersionFailed": "Hindi maibalik ang bersyon",
-    "deleteVersionFailed": "Hindi matanggal ang bersyon",
     "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga tala",
-    "importFilesFailed": "Hindi ma-import ang mga file",
-    "setLocalOnlyFailed": "Hindi maitakda bilang lokal lang",
     "tooLargeToSync": "Masyadong malaki ang talang ito para i-sync, kaya mananatili ito sa device na ito. Maaayos ito kapag hinati mo ito sa mas maliliit na tala."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Hindi ma-save ang attachment. Tingnan ang espasyo sa disk.",
     "diskFull": "Kulang ang espasyo sa disk para i-save ang attachment na ito. Magbakante ng espasyo at matatapos ang pag-download nito.",
     "deleteFailed": "Hindi matanggal ang attachment.",
-    "uploadFailed": "Nabigo ang pag-upload ng attachment",
-    "uploadProgressFailed": "Hindi makuha ang progreso ng pag-upload",
-    "downloadFailed": "Nabigo ang pag-download ng attachment",
     "downloadGone": "Wala na sa sync server ang file na ito. Kung nasa ibang device pa ito, idagdag itong muli mula sa device na iyon.",
     "downloadMissing": "Wala pa sa sync server ang file na ito. Buksan ito ulit bukas para tingnan.",
     "downloadNeedsSync": "Hindi tumatakbo ang sync, kaya hindi ma-download ang file na ito. Kusa itong mada-download kapag tumatakbo na ang sync.",
-    "downloadProgressFailed": "Hindi makuha ang progreso ng pag-download",
     "exceedsMaxSize": "Masyadong malaki ang file: lumalampas ang {size} sa limitasyong {limit}",
-    "exceedsPlanLimit": "Mas malaki ang file kaysa sa pinapayagan ng iyong plano: lumalampas ang {size} sa {limit}",
     "emptyFile": "Hindi mai-upload ang walang lamang file",
-    "emptyNotAttached": "Walang laman ang file na ito, kaya hindi ito na-attach. Kung nag-paste ka ng larawan, kopyahin itong muli at i-paste.",
     "textInMediaFile": "Teksto ang laman ng file na ito sa halip na ang media na sinasabi ng pangalan nito"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Hindi itinatabi sa device na ito ang kasaysayan ng pag-edit",
-    "persistenceDegradedBody": "Ligtas ang mga tala mo — nasa vault mo ang mga ito bilang mga simpleng file, at nabubuksan at nase-save pa rin ang mga ito gaya ng dati. Ang lokal na kasaysayan ng pag-edit at merge state lang ng device na ito ang tumatakbo sa memory, kaya nagsisimula ulit ang mga ito tuwing binubuksan ang memrynote.",
     "databaseReadOnlyTitle": "Hindi makakapag-save ng mga pagbabago ang device na ito",
     "databaseReadOnlyBody": "Hindi makasulat ang memrynote sa .memry folder ng vault na ito o sa mga file sa loob nito, kaya read-only na bumubukas ang mga note. Gawing writable ang mga ito, saka i-restart ang memrynote.",
     "editsNotSavedTitle": "Hindi na-save ang mga pinakabago mong pagbabago sa talang ito",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Hindi ma-verify ang isang item sa pag-sync at na-quarantine para sa seguridad.",
     "securityQuarantineRetry": "Hindi pumasa sa pag-verify ng lagda ang isang item sa pag-sync at susubukan ito ulit.",
     "certificatePinPaused": "Hindi ma-verify ang secure na koneksyon sa sync server. Na-pause ang pag-sync para sa iyong proteksyon.",
-    "vaultRecovered": "Naibalik ang vault key. Magpapatuloy ang pag-sync.",
-    "serverUnreachable": "Hindi makakonekta sa sync server. Pakisuri ang iyong koneksyon sa internet.",
-    "keyPersistenceFailed": "Hindi ma-save nang ligtas ang encryption key. Ibinalik sa dati ang pag-register ng device. Subukan ulit.",
-    "historyFetchFailed": "Hindi makuha ang kasaysayan ng pag-sync",
-    "updateSyncedSettingFailed": "Hindi ma-update ang naka-sync na setting",
-    "requestTimedOut": "Nag-time out ang kahilingan sa pag-sync. Pakisuri ang iyong koneksyon sa internet."
+    "vaultRecovered": "Naibalik ang vault key. Magpapatuloy ang pag-sync."
   },
   "googleCalendar": {
     "requestRejected": "Tinanggihan ng Google ang item na ito. Suriin ang petsa at oras nito, saka subukan muli.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Pansamantalang hindi available ang Google Calendar. Subukan ulit maya-maya."
   },
   "agent": {
-    "runtimeStarting": "Nagsisimula pa ang agent runtime. Subukan ulit.",
-    "conversationBusy": "Abala ang usapan"
+    "runtimeStarting": "Nagsisimula pa ang agent runtime. Subukan ulit."
   },
   "ai": {
     "inlineDisabled": "Naka-off ang inline na pag-edit gamit ang AI",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Hindi na aktibo ang code sa pag-link na iyon. Nagamit na ito, kinansela, o pinalitan ng mas bago. Magpakita ng bagong code sa isa mo pang device at i-scan ito.",
     "recoveryPhraseMismatch": "Hindi tugma ang recovery phrase. Subukan ulit.",
     "cannotRemoveCurrentDevice": "Hindi maaaring alisin ang kasalukuyang device",
-    "requestOtpFailed": "Hindi makahiling ng OTP",
-    "verifyOtpFailed": "Hindi ma-verify ang OTP",
-    "resendOtpFailed": "Hindi maipadala ulit ang OTP",
-    "linkDeviceQrFailed": "Hindi ma-link ang device gamit ang QR",
-    "completeLinkingFailed": "Hindi matapos ang pag-link",
-    "finalizeVaultChoiceFailed": "Hindi matapos ang pagpili ng vault",
-    "pickFolderFailed": "Hindi makapili ng folder",
-    "linkRecoveryPhraseFailed": "Hindi ma-link gamit ang recovery phrase",
-    "approveLinkingFailed": "Hindi maaprubahan ang pag-link",
-    "fetchSasCodeFailed": "Hindi makuha ang SAS code",
-    "removeDeviceFailed": "Hindi maalis ang device",
-    "renameDeviceFailed": "Hindi mapalitan ang pangalan ng device",
     "initiateOAuthFailed": "Hindi masimulan ang OAuth",
     "retryOAuthFailed": "Hindi na-reopen ang browser para sa pag-sign in. Simulan ulit ang pag-sign in.",
     "oauthExpired": "Nag-expire na ang pag-sign in. Subukan ulit.",
     "oauthInvalidResponse": "Hindi nakakuha ng wastong link sa pag-sign in. Subukan ulit.",
     "oauthCancelled": "Nakansela ang pag-sign in gamit ang Google. Subukan ulit.",
-    "setupFirstDeviceOAuthFailed": "Hindi ma-set up ang unang device gamit ang OAuth",
-    "confirmRecoveryPhraseFailed": "Hindi makumpirma ang recovery phrase"
+    "setupFirstDeviceOAuthFailed": "Hindi ma-set up ang unang device gamit ang OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Naka-bookmark na ang item",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Mga source ng kalendaryo lang ang puwedeng piliin",
     "onlyGoogleSourcesRetryable": "Mga source ng Google Calendar lang ang puwedeng subukan ulit",
     "googleNotConnected": "Hindi nakakonekta ang Google Calendar sa device na ito",
-    "syncFailed": "Nabigo ang pag-sync",
-    "createEventFailed": "Hindi makagawa ng kaganapan sa kalendaryo",
-    "updateEventFailed": "Hindi ma-update ang kaganapan sa kalendaryo",
-    "deleteEventFailed": "Hindi matanggal ang kaganapan sa kalendaryo",
-    "updateSourceSelectionFailed": "Hindi ma-update ang pagpili ng source ng kalendaryo",
-    "updateSubscriptionFailed": "Hindi ma-update ang naka-subscribe na kalendaryo",
-    "connectProviderFailed": "Hindi maikonekta ang provider ng kalendaryo",
-    "disconnectProviderFailed": "Hindi maidiskonekta ang provider ng kalendaryo",
-    "refreshProviderFailed": "Hindi ma-refresh ang provider ng kalendaryo",
-    "listGoogleCalendarsFailed": "Hindi mailista ang mga Google calendar",
-    "setDefaultGoogleCalendarFailed": "Hindi maitakda ang default na Google calendar",
-    "retryGoogleSourceSyncFailed": "Hindi masubukan ulit ang pag-sync ng source ng Google Calendar",
-    "promoteExternalEventFailed": "Hindi ma-promote ang external na kaganapan sa kalendaryo",
-    "onlyCalendarSourcesRetryable": "Mga source ng kalendaryo lang ang puwedeng subukan ulit",
-    "invalidProviderSettings": "Hindi wasto ang mga setting ng provider ng kalendaryo",
-    "getExternalEventFailed": "Hindi ma-load ang kaganapang ito. Nasa kalendaryo mo pa rin ito; subukan itong buksan ulit.",
-    "listLinkedNotesFailed": "Hindi ma-load ang mga talang naka-link sa kaganapang ito.",
-    "getSeriesScopesFailed": "Hindi nasuri kung aling mga pag-uulit ang maaaring maapektuhan ng pagbabagong ito. Hindi nabago ang event mo."
+    "onlyCalendarSourcesRetryable": "Mga source ng kalendaryo lang ang puwedeng subukan ulit"
   },
   "canvasFolder": {
     "exists": "May folder ng canvas na rito na may ganyang pangalan.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Hindi makagawa ng folder",
-    "renameFailed": "Hindi mapalitan ang pangalan ng folder",
-    "renameCaseTwins": "May mga tala sa folder na ito na kahati ng file ang isang tala na ang pangalan ng folder ay naiiba lamang sa malaki at maliit na titik. Palitan muna ang pangalan o ilipat ang mga talang iyon, pagkatapos ay palitan ang pangalan ng folder.",
     "deleteFailed": "Hindi matanggal ang folder",
     "keptNotPulled": "May tala sa folder na ito na ang file ay binura sa labas ng memrynote, at hindi pa naisi-sync sa device na ito ang teksto nito, kaya hindi ito mailipat sa basurahan. Walang binura. Hintaying ma-sync ito, o burahin muna nang hiwalay ang talang iyon.",
     "keptUnwritable": "May tala sa folder na ito na ang file ay binura sa labas ng memrynote, at hindi ma-save sa isang file ang teksto nito para sa basurahan. Walang binura. Burahin muna nang hiwalay ang talang iyon.",
     "trashUnavailable": "Hindi mailipat sa basurahan ang folder na ito. Hindi binura ang anumang nasa loob pa nito.",
     "deleteCaseTwins": "Iisang folder sa disk ang folder na ito at ang folder na may parehong pangalan pero iba ang pagkakasulat, gaya ng ibang malaki at maliit na titik, kaya kapag binura ito, mabubura rin ang mga tala sa dalawa. Burahin na lang isa-isa ang mga talang hindi mo kailangan.",
-    "deleteWindowsName": "Nagtatapos sa tuldok o espasyo ang pangalan ng folder na ito, na hindi pinapansin ng Windows, kaya kapag binura ito, puwedeng mabura rin ang ibang folder. Burahin na lang isa-isa ang mga tala sa loob nito.",
-    "setConfigFailed": "Hindi maitakda ang config ng folder",
     "recoveryUnresolved": "Hindi ma-verify ang folder na ito sa lokasyon ng pagbawi nito. Walang binura.",
     "recoveryExpired": "Hindi na wasto ang kumpirmasyong ito sa pagbawi ng folder. Subukang burahin muli ang folder."
   },
-  "folderView": {
-    "setConfigFailed": "Hindi maitakda ang config",
-    "setViewFailed": "Hindi maitakda ang view",
-    "deleteViewFailed": "Hindi matanggal ang view"
-  },
   "importer": {
-    "fileSelectionFailed": "Nabigo ang pagpili ng file",
-    "importFailed": "Nabigo ang pag-import",
-    "cancelFailed": "Nabigo ang pagkansela",
-    "previewFailed": "Nabigo ang preview",
-    "listFailed": "Hindi mailista ang mga importer",
-    "appleNotesFoldersFailed": "Hindi mabasa ang mga folder mo sa Apple Notes",
-    "appleNotesPasswordFailed": "Hindi masuri ang password ng Notes.",
-    "onenoteStatusFailed": "Hindi mabasa ang katayuan ng koneksyon sa OneNote",
-    "onenoteConnectFailed": "Nabigo ang pag-sign in sa Microsoft",
-    "onenoteDisconnectFailed": "Hindi maidiskonekta ang Microsoft account",
-    "onenoteNotebooksFailed": "Hindi ma-load ang mga notebook sa OneNote",
-    "readwiseStatusFailed": "Hindi mabasa ang estado ng koneksyon sa Readwise",
-    "readwiseConnectFailed": "Hindi makakonekta sa Readwise",
     "readwiseInvalidToken": "Hindi tinanggap ng Readwise ang token na ito. Kopyahin ulit ito mula sa readwise.io/access_token.",
     "readwiseRateLimited": "Nililimitahan ng Readwise ang mga request ngayon. Subukan ulit sa isang minuto.",
     "readwiseUnreachable": "Hindi maabot ang Readwise. Tingnan ang iyong koneksyon at subukan ulit.",
-    "readwiseDisconnectFailed": "Hindi madiskonekta ang Readwise",
-    "readwiseSyncFailed": "Hindi masimulan ang pag-sync ng Readwise",
     "readwiseRunUnavailable": "Hindi nagsi-sync ang Readwise sa device na ito.",
     "readwiseRunInProgress": "Tumatakbo na ang isang pag-import ng Readwise. Subukan ulit kapag natapos ito.",
-    "readwiseOptionsFailed": "Hindi ma-save ang mga setting ng Readwise",
     "readwiseNotConnected": "Hindi nakakonekta ang Readwise. I-paste muna ang iyong access token.",
     "readwiseSyncsElsewhere": "Nagsi-sync ang Readwise sa ibang device. Patakbuhin ang command na ito roon.",
     "readwiseBookCommandFailed": "Hindi makumpleto ang command ng Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "ibang device",
     "readwiseNotReady": "Hindi pa tapos mag-sync ang Memry sa iyong iba pang device. Subukan ulit sa ilang sandali.",
     "readwiseNeedsSync": "I-on ang sync para mailipat ang Readwise sa pagitan ng mga device.",
-    "readwiseClaimNotDelivered": "Hindi pa maabisuhan ang iyong iba pang device. Tingnan ang iyong koneksyon at subukan ulit.",
-    "readwiseTakeOverFailed": "Hindi mailipat ang Readwise sa device na ito",
-    "readwiseCancelFailed": "Hindi makansela ang pag-sync ng Readwise"
+    "readwiseClaimNotDelivered": "Hindi pa maabisuhan ang iyong iba pang device. Tingnan ang iyong koneksyon at subukan ulit."
   },
   "project": {
     "createFailed": "Hindi makagawa ng proyekto",
-    "updateFailed": "Hindi ma-update ang proyekto",
-    "deleteFailed": "Hindi matanggal ang proyekto",
-    "archiveFailed": "Hindi ma-archive ang proyekto",
-    "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga proyekto",
-    "linkItemFailed": "Hindi ma-link ang item",
-    "unlinkItemFailed": "Hindi ma-unlink ang item",
-    "captureLinkFailed": "Hindi maitala ang link",
-    "importFilesFailed": "Hindi ma-import ang mga file",
-    "updatePinnedFailed": "Hindi ma-update ang pag-pin",
-    "setHomeNoteFailed": "Hindi maitakda ang pangunahing tala ng proyekto",
-    "listForItemFailed": "Hindi mailista ang mga proyekto para sa item"
+    "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga proyekto"
   },
   "property": {
-    "entityNotFound": "Hindi nahanap ang entity",
     "notFound": "Hindi nahanap ang property na “{name}”",
     "alreadyExists": "Umiiral na ang property na “{name}”",
     "setFailed": "Hindi maitakda ang mga property",
     "renameFailed": "Hindi mapalitan ang pangalan ng property",
-    "createDefinitionFailed": "Hindi makagawa ng depinisyon ng property",
-    "updateDefinitionFailed": "Hindi ma-update ang depinisyon ng property",
-    "setCalendarVisibilityFailed": "Hindi maitakda ang pagpapakita ng property sa kalendaryo",
     "definitionsFileUnreadable": "Hindi ma-save ang mga pagbabago sa property dahil hindi mabasa ang .memry/properties.md. Ayusin o alisin ang file na iyon, tapos subukan ulit.",
     "definitionsFileWriteFailed": "Hindi ma-save ang mga pagbabago sa property dahil hindi masulatan ang .memry/properties.md.",
     "noteChanged": "Nagbago ang tala na ito habang sine-save ang mga property nito. Subukan ulit.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Hindi nahanap ang paalala",
-    "createFailed": "Hindi makagawa ng paalala",
-    "updateFailed": "Hindi ma-update ang paalala",
-    "dismissFailed": "Hindi ma-dismiss ang paalala",
-    "snoozeFailed": "Hindi ma-snooze ang paalala",
-    "dismissAllFailed": "Hindi ma-dismiss ang mga paalala"
+    "createFailed": "Hindi makagawa ng paalala"
   },
   "savedFilter": {
     "notFound": "Hindi nahanap ang naka-save na filter"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Hindi kilalang vault",
     "modelAlreadyLoading": "Nilo-load na ang modelo",
-    "modelLoadFailed": "Hindi ma-load ang modelo",
-    "voiceModelDownloadFailed": "Hindi ma-download ang modelo ng boses",
-    "terminalCommandInstallFailed": "Hindi ma-install ang terminal command",
-    "terminalCommandUninstallFailed": "Hindi ma-uninstall ang terminal command"
+    "modelLoadFailed": "Hindi ma-load ang modelo"
   },
   "tag": {
     "renameInProgress": "Tumatakbo pa ang pagpapalit ng pangalan ng #{from} sa #{to}. Subukan ulit kapag natapos ito.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Hindi ma-pin ang tala",
     "unpinNoteFailed": "Hindi ma-unpin ang tala",
     "renameFailed": "Hindi mapalitan ang pangalan ng tag",
-    "updateColorFailed": "Hindi ma-update ang kulay ng tag",
-    "updateIconFailed": "Hindi ma-update ang icon ng tag",
-    "deleteFailed": "Hindi matanggal ang tag",
-    "removeFromNoteFailed": "Hindi maalis ang tag sa tala",
-    "mergeFailed": "Hindi mapagsama ang mga tag",
-    "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga tag",
-    "listCategoriesFailed": "Hindi mailista ang mga kategorya ng tag",
-    "createCategoryFailed": "Hindi makagawa ng kategorya ng tag",
-    "renameCategoryFailed": "Hindi mapalitan ang pangalan ng kategorya ng tag",
-    "deleteCategoryFailed": "Hindi matanggal ang kategorya ng tag"
+    "deleteFailed": "Hindi matanggal ang tag"
   },
   "task": {
     "createFailed": "Hindi makagawa ng gawain",
@@ -386,31 +273,16 @@
     "deleteFailed": "Hindi matanggal ang gawain",
     "completeFailed": "Hindi mamarkahang tapos na ang gawain",
     "uncompleteFailed": "Hindi maibalik sa hindi pa tapos ang gawain",
-    "archiveFailed": "Hindi ma-archive ang gawain",
-    "unarchiveFailed": "Hindi maalis sa archive ang gawain",
-    "moveFailed": "Hindi mailipat ang gawain",
     "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga gawain",
-    "duplicateFailed": "Hindi ma-duplicate ang gawain",
-    "convertToSubtaskFailed": "Hindi ma-convert sa subtask",
-    "convertToTaskFailed": "Hindi ma-convert sa gawain",
-    "completeManyFailed": "Hindi mamarkahang tapos na ang mga gawain",
-    "deleteManyFailed": "Hindi matanggal ang mga gawain",
     "moveManyFailed": "Hindi mailipat ang mga gawain",
-    "archiveManyFailed": "Hindi ma-archive ang mga gawain",
     "projectMissing": "Wala na ang proyektong iyon",
     "invalidParent": "Hindi puwedeng ilagay ang gawain doon"
   },
   "taskStatus": {
-    "createFailed": "Hindi makagawa ng katayuan",
-    "updateFailed": "Hindi ma-update ang katayuan",
-    "deleteFailed": "Hindi matanggal ang katayuan",
-    "reorderFailed": "Hindi maisaayos ang pagkakasunod ng mga katayuan"
+    "createFailed": "Hindi makagawa ng katayuan"
   },
   "template": {
     "createFailed": "Hindi makagawa ng template",
-    "updateFailed": "Hindi ma-update ang template",
-    "deleteFailed": "Hindi matanggal ang template",
-    "duplicateFailed": "Hindi ma-duplicate ang template",
     "nameTaken": "May template na na pinangalanang “{name}”. Pumili ng ibang pangalan."
   },
   "customIcon": {

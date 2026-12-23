@@ -203,9 +203,7 @@
     "bodySyncPending": "Đang đồng bộ — nội dung ghi chú này có thể vẫn đang được tải về",
     "databaseReadOnly": "Chỉ đọc. Thiết bị này không thể lưu thay đổi.",
     "remoteBodyStuck": "Đang chờ đồng bộ — chỉ đọc cho đến khi nội dung đã đồng bộ của ghi chú này đến",
-    "remoteBodyOffline": "Ngoại tuyến — chỉ đọc cho đến khi ghi chú này được đồng bộ",
     "remoteBodySignedOut": "Đã đăng xuất — chỉ đọc cho đến khi bạn đăng nhập và ghi chú này được đồng bộ",
-    "remoteBodyVaultLocked": "Không đọc được khóa mã hóa của kho này — chỉ đọc cho đến khi ghi chú này được đồng bộ",
     "taskRemoval": {
       "title": "{count, plural, other {Đã gỡ # công việc khỏi ghi chú này}}",
       "description": "{count, plural, other {Giữ lại trong Công việc hay xóa ở mọi nơi?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Di chuyển {count} mục"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Xóa ",
-      "notes": "ghi chú",
       "open": "Mở",
       "openInExternalEditor": "Mở bằng trình soạn thảo bên ngoài",
       "revealInSidebar": "Hiển thị trong thanh bên",
@@ -1354,12 +1350,6 @@
       "taskName": "Tên công việc…",
       "taskDeleted": "Đã xóa công việc",
       "loading": "Đang tải…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Dự án",
-      "priority": "Mức ưu tiên",
-      "dueDate": "Ngày đến hạn",
-      "cancel": "Hủy"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Không có URL video"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Không thể cập nhật dấu trang",
       "failedToRemoveBookmark": "Không thể xóa dấu trang",
       "failedToReorderBookmarks": "Không thể sắp xếp lại dấu trang",
-      "failedToSave": "Không thể lưu",
-      "failedToRename": "Không thể đổi tên",
-      "failedToUpdateEmoji": "Không thể cập nhật biểu tượng cảm xúc",
-      "failedToUpdateTags": "Không thể cập nhật thẻ",
       "failedToSnoozeReminder": "Không thể hoãn lời nhắc",
       "failedToCreateFolder": "Không thể tạo thư mục",
       "failedToLoadProperties": "Không thể tải thuộc tính",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} sẽ bị xóa khỏi mọi ghi chú có nó trong thẻ.",
         "statNotes": "ghi chú giữ nguyên văn bản",
         "statValues": "giá trị được giữ lại dưới dạng thuộc tính",
-        "plainText": "Các ghi chú nhắc đến #{tag} trong văn bản sẽ giữ nó dưới dạng văn bản thuần.",
         "alsoTasks": "#{tag} cũng bị gỡ khỏi {tasks, plural, other {# công việc}}.",
         "bodyTagsStay": "#{tag} viết trong nội dung ghi chú vẫn giữ nguyên, nên các ghi chú đó vẫn hiện dưới thẻ.",
         "confirm": "Xóa thẻ",

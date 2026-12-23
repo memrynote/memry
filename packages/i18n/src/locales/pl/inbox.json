@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Najpierw coś napisz.",
-      "taskFailed": "Nie udało się utworzyć zadania.",
       "tasksOff": "Zadania są wyłączone w Ustawieniach.",
       "journalOff": "Dziennik jest wyłączony w Ustawieniach.",
       "sendFailed": "Nie udało się wysłać karteczki.",

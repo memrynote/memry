@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Scrivi prima qualcosa.",
-      "taskFailed": "Impossibile creare l’attività.",
       "tasksOff": "Le attività sono disattivate nelle Impostazioni.",
       "journalOff": "Il diario è disattivato nelle Impostazioni.",
       "sendFailed": "Impossibile inviare lo sticky.",

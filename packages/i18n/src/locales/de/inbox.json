@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Schreib zuerst etwas.",
-      "taskFailed": "Die Aufgabe konnte nicht erstellt werden.",
       "tasksOff": "Aufgaben sind in den Einstellungen deaktiviert.",
       "journalOff": "Das Journal ist in den Einstellungen deaktiviert.",
       "sendFailed": "Der Sticky konnte nicht gesendet werden.",

@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Nejdřív něco napište.",
-      "taskFailed": "Úkol se nepodařilo vytvořit.",
       "tasksOff": "Úkoly jsou vypnuté v Nastavení.",
       "journalOff": "Deník je vypnutý v Nastavení.",
       "sendFailed": "Lístek se nepodařilo odeslat.",

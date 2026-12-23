@@ -203,9 +203,7 @@
     "bodySyncPending": "Wird synchronisiert – der Inhalt dieser Notiz ist möglicherweise noch unterwegs",
     "databaseReadOnly": "Schreibgeschützt. Dieses Gerät kann keine Änderungen speichern.",
     "remoteBodyStuck": "Warte auf Synchronisierung — schreibgeschützt, bis der synchronisierte Inhalt der Notiz da ist",
-    "remoteBodyOffline": "Offline — schreibgeschützt, bis die Notiz synchronisiert ist",
     "remoteBodySignedOut": "Abgemeldet — schreibgeschützt, bis du dich anmeldest und die Notiz synchronisiert ist",
-    "remoteBodyVaultLocked": "Der Schlüssel dieses Tresors ist nicht lesbar — schreibgeschützt, bis die Notiz synchronisiert ist",
     "taskRemoval": {
       "title": "{count, plural, one {Aufgabe aus dieser Notiz entfernt} other {# Aufgaben aus dieser Notiz entfernt}}",
       "description": "{count, plural, one {Soll sie in Aufgaben bleiben oder überall gelöscht werden?} other {Sollen sie in Aufgaben bleiben oder überall gelöscht werden?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "{count} Elemente verschieben"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Löschen: ",
-      "notes": "Notizen",
       "open": "Öffnen",
       "openInExternalEditor": "Im externen Editor öffnen",
       "revealInSidebar": "In der Seitenleiste anzeigen",
@@ -1354,12 +1350,6 @@
       "taskName": "Aufgabenname…",
       "taskDeleted": "Aufgabe gelöscht",
       "loading": "Wird geladen…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Priorität",
-      "dueDate": "Fälligkeitsdatum",
-      "cancel": "Abbrechen"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Keine Video-URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Lesezeichen konnte nicht gesetzt oder entfernt werden",
       "failedToRemoveBookmark": "Lesezeichen konnte nicht entfernt werden",
       "failedToReorderBookmarks": "Lesezeichen konnten nicht neu angeordnet werden",
-      "failedToSave": "Speichern fehlgeschlagen",
-      "failedToRename": "Umbenennen fehlgeschlagen",
-      "failedToUpdateEmoji": "Emoji konnte nicht aktualisiert werden",
-      "failedToUpdateTags": "Tags konnten nicht aktualisiert werden",
       "failedToSnoozeReminder": "Erinnerung konnte nicht zurückgestellt werden",
       "failedToCreateFolder": "Ordner konnte nicht erstellt werden",
       "failedToLoadProperties": "Eigenschaften konnten nicht geladen werden",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} wird von jeder Notiz entfernt, die ihn in ihren Tags hat.",
         "statNotes": "Notizen behalten ihren Text",
         "statValues": "Werte bleiben als Eigenschaften",
-        "plainText": "Notizen, die #{tag} in ihrem Text erwähnen, behalten es als normalen Text.",
         "alsoTasks": "{tasks, plural, one {# Aufgabe verliert} other {# Aufgaben verlieren}} #{tag} ebenfalls.",
         "bodyTagsStay": "#{tag} im Text von Notizen bleibt stehen, daher erscheinen diese Notizen weiterhin unter dem Tag.",
         "confirm": "Tag löschen",

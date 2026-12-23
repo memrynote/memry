@@ -552,9 +552,6 @@
       "moreTask": "ekstra oppgave",
       "task": "oppgave"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Slipp her"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
     },
@@ -648,10 +645,6 @@
       "is": "er",
       "search": "Søk …",
       "selected": "valgt"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrer etter prioritet",
-      "priority": "Prioritet"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Hurtigfiltre:"
@@ -905,8 +898,7 @@
       "placeholder": "Skriv en oversikt over dette prosjektet …",
       "createError": "Kunne ikke opprette oversiktsnotatet",
       "clearError": "Kunne ikke fjerne oversiktsnotatet",
-      "loadError": "Kunne ikke laste inn oversiktsnotatet",
-      "saveError": "Kunne ikke lagre oversiktsnotatet"
+      "loadError": "Kunne ikke laste inn oversiktsnotatet"
     }
   },
   "itemProjects": {

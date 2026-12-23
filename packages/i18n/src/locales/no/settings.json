@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Standard",
       "subscription": "Abonnement",
       "subscriptionCount": "{count, plural, =0 {Ingen abonnementer} one {# abonnement} other {# abonnementer}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Laster inn enheter",
     "none": "Ingen enheter koblet til ennå",
     "linkNew": "Koble til ny enhet",
-    "linkNeedsPlan": {
-      "title": "Tilkobling krever et synkroniseringsabonnement",
-      "description": "En tilkoblet enhet ser bare notatene dine når synkronisering er på. Uten abonnement logger du på der med gjenopprettingsfrasen din, og enheten beholder sitt eget hvelv."
-    },
     "thisDevice": "Denne enheten",
     "lastSeen": "Sist sett for {time} siden",
     "notSyncedYet": "Logget på for {time} siden, ikke synkronisert ennå",
@@ -1433,11 +1400,7 @@
       "failed": "Siste kjøring mislyktes ·",
       "retry": "Prøv på nytt",
       "retryError": "Kunne ikke prøve oppsummeringen på nytt",
-      "agentLabel": "Agent som skriver oppsummeringer",
-      "agentAuto": "Auto",
-      "agentError": "Kunne ikke bytte oppsummeringsagent",
       "noAgent": "Fant ingen agent ·",
-      "openAgents": "Åpne agenter",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Språkmodell for omskriving og oppsummering",
       "selectModel": "Velg en modell",
       "apiKey": "API-nøkkel",
-      "apiKeyDescription": "Lagret lokalt, sendes bare til leverandøren",
       "apiKeyKeychainDescription": "Lagret i nøkkelringen i operativsystemet, sendes bare til leverandøren",
       "apiKeyPlaceholder": "Skriv inn API-nøkkel for {provider}",
       "ollamaUrl": "Ollama-URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API-nøkkel (valgfritt)",
       "customModelPlaceholder": "Modell-ID",
       "connection": "Tilkobling",
-      "activePort": "Aktiv på port {port}",
       "notConnected": "Ikke tilkoblet",
       "test": "Test",
       "connected": "Tilkoblet! Serveren kjører på port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modeller",
-      "agents": "Agenter",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Koble til"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Vil du fjerne «{name}» fra {count, plural, one {# element} other {# elementer}}? Dette kan ikke angres.",
       "deleteTasks": "Oppgaver med #{tag} mister den også.",
       "mergeTitle": "Slå sammen tagg",
-      "mergeDescription": "Alle elementer som er tagget med «{source}», blir tagget på nytt med måltaggen. Kildetaggen blir slettet.",
       "mergeRetags": "Notater, dager og oppgaver som er tagget med «{source}», får måltaggen i stedet.",
       "mergeBodyTagsStay": "#{source} skrevet i notatteksten blir stående, så de notatene beholder den.",
       "targetPlaceholder": "Velg måltagg …",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Kunne ikke oppdatere taggfargen",
       "failedToSendVerificationCode": "Kunne ikke sende bekreftelseskoden",
       "invalidVerificationCode": "Ugyldig bekreftelseskode",
-      "accountSetupFailed": "Kontokonfigurering mislyktes",
       "failedToResendCode": "Kunne ikke sende koden på nytt",
       "failedToSetUpDevice": "Kunne ikke konfigurere enheten",
       "failedToConfirmRecoveryPhrase": "Kunne ikke bekrefte gjenopprettingsfrasen",

@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Hãy viết gì đó trước.",
-      "taskFailed": "Không thể tạo công việc.",
       "tasksOff": "Công việc đã bị tắt trong Cài đặt.",
       "journalOff": "Nhật ký đã bị tắt trong Cài đặt.",
       "sendFailed": "Không thể gửi sticky.",

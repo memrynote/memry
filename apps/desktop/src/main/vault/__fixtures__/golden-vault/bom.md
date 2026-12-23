@@ -1,5 +1,0 @@
-﻿---
-tags:
-  - bom
----
-BOM body.

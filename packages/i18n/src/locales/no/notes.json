@@ -203,9 +203,7 @@
     "bodySyncPending": "Synkroniserer – innholdet i dette notatet kan fortsatt være på vei",
     "databaseReadOnly": "Skrivebeskyttet. Denne enheten kan ikke lagre endringer.",
     "remoteBodyStuck": "Venter på synkronisering — skrivebeskyttet til notatets synkroniserte innhold kommer",
-    "remoteBodyOffline": "Frakoblet — skrivebeskyttet til notatet er synkronisert",
     "remoteBodySignedOut": "Logget ut — skrivebeskyttet til du logger inn og notatet er synkronisert",
-    "remoteBodyVaultLocked": "Kan ikke lese hvelvets krypteringsnøkkel — skrivebeskyttet til notatet er synkronisert",
     "taskRemoval": {
       "title": "{count, plural, one {Oppgave fjernet fra dette notatet} other {# oppgaver fjernet fra dette notatet}}",
       "description": "{count, plural, one {Vil du beholde den i Oppgaver eller slette den overalt?} other {Vil du beholde dem i Oppgaver eller slette dem overalt?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Flytt {count} elementer"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Slett ",
-      "notes": "Notater",
       "open": "Åpne",
       "openInExternalEditor": "Åpne i eksternt redigeringsprogram",
       "revealInSidebar": "Vis i sidefeltet",
@@ -1354,12 +1350,6 @@
       "taskName": "Oppgavenavn …",
       "taskDeleted": "Oppgave slettet",
       "loading": "Laster inn …"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Prosjekt",
-      "priority": "Prioritet",
-      "dueDate": "Forfallsdato",
-      "cancel": "Avbryt"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Kunne ikke legge til eller fjerne bokmerket",
       "failedToRemoveBookmark": "Kunne ikke fjerne bokmerket",
       "failedToReorderBookmarks": "Kunne ikke omorganisere bokmerker",
-      "failedToSave": "Kunne ikke lagre",
-      "failedToRename": "Kunne ikke endre navn",
-      "failedToUpdateEmoji": "Kunne ikke oppdatere emoji",
-      "failedToUpdateTags": "Kunne ikke oppdatere tagger",
       "failedToSnoozeReminder": "Kunne ikke slumre påminnelsen",
       "failedToCreateFolder": "Kunne ikke opprette mappe",
       "failedToLoadProperties": "Kunne ikke laste inn egenskaper",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} fjernes fra hvert notat som har den i taggene sine.",
         "statNotes": "notater beholder teksten sin",
         "statValues": "verdier blir værende som egenskaper",
-        "plainText": "Notater som nevner #{tag} i teksten, beholder den som ren tekst.",
         "alsoTasks": "{tasks, plural, one {# oppgave mister} other {# oppgaver mister}} også #{tag}.",
         "bodyTagsStay": "#{tag} skrevet i notatteksten blir stående, så de notatene vises fortsatt under taggen.",
         "confirm": "Slett tagg",

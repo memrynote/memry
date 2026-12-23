@@ -201,17 +201,7 @@
       "tooMany": "Слишком много файлов ожидают импорта. Перетащите меньше файлов и повторите попытку.",
       "notAFile": "Сюда нельзя перетаскивать папки. Перетащите файлы из них.",
       "unreadable": "Не удалось прочитать перетащенные файлы. Попробуйте перетащить их снова."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Сегодня",
@@ -448,7 +438,6 @@
         "label": "Веб-поиск"
       },
       "models": {
-        "default": "По умолчанию",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Модель",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Отправить отзыв",
       "feedbackDescription": "Расскажите, что работает, что сломалось и чего вам не хватает в MemryNote. Мы читаем каждое сообщение.",
       "feedbackPlaceholder": "Ваш отзыв…",
-      "feedbackEmailHint": "Мы отвечаем на каждое сообщение. Укажите email, чтобы получить ответ.",
       "feedbackEmailLabel": "Email (необязательно)",
       "feedbackReplyExplanation": "Мы отвечаем на каждое сообщение. Укажите email, чтобы получить ответ.",
       "feedbackPrivacyTitle": "Что отправляется",

@@ -24,7 +24,7 @@ import {
   windowsTargets
 } from './velopack-release-utils.mjs'
 import { assetNames, RETIRED_SETUP_NAME } from './release/vpk-args.mjs'
-import { VELOPACK_SETUP_ASSET_NAME } from '../apps/desktop/src/main/installer-handoff-script.ts'
+import { VELOPACK_SETUP_ASSET_NAME } from './release/installer-handoff-script.ts'
 
 describe('release state', () => {
   it('lists the pipeline steps in execution order', () => {

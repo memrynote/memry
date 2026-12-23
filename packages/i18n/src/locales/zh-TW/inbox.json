@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "請先寫點內容。",
-      "taskFailed": "無法建立任務。",
       "tasksOff": "任務功能已在設定中關閉。",
       "journalOff": "日誌功能已在設定中關閉。",
       "sendFailed": "無法傳送便利貼。",

@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Skriv noget først.",
-      "taskFailed": "Kunne ikke oprette opgaven.",
       "tasksOff": "Opgaver er slået fra i Indstillinger.",
       "journalOff": "Dagbogen er slået fra i Indstillinger.",
       "sendFailed": "Kunne ikke sende stickyen.",

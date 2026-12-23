@@ -552,9 +552,6 @@
       "moreTask": "أخرى",
       "task": "مهمة"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "أفلِت هنا"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "الأولوية: "
     },
@@ -648,10 +645,6 @@
       "is": "هي",
       "search": "البحث…",
       "selected": "محددة"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "التصفية حسب الأولوية",
-      "priority": "الأولوية"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "عوامل تصفية سريعة:"
@@ -905,8 +898,7 @@
       "placeholder": "اكتب نظرة عامة عن هذا المشروع…",
       "createError": "تعذّر إنشاء ملاحظة النظرة العامة",
       "clearError": "تعذّر مسح ملاحظة النظرة العامة",
-      "loadError": "تعذّر تحميل ملاحظة النظرة العامة",
-      "saveError": "تعذّر حفظ ملاحظة النظرة العامة"
+      "loadError": "تعذّر تحميل ملاحظة النظرة العامة"
     }
   },
   "itemProjects": {

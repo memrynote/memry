@@ -203,9 +203,7 @@
     "bodySyncPending": "同步中——這則筆記的內容可能還在傳送中",
     "databaseReadOnly": "唯讀。此裝置無法儲存變更。",
     "remoteBodyStuck": "等待同步 — 在此筆記的同步內容送達前為唯讀",
-    "remoteBodyOffline": "離線 — 在此筆記同步前為唯讀",
     "remoteBodySignedOut": "已登出 — 在你登入且此筆記同步前為唯讀",
-    "remoteBodyVaultLocked": "無法讀取此保險庫的加密金鑰 — 在此筆記同步前為唯讀",
     "taskRemoval": {
       "title": "{count, plural, other {已從這則筆記移除 # 項任務}}",
       "description": "{count, plural, other {要保留在任務中，還是從所有地方刪除？}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "移動 {count} 項"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "刪除 ",
-      "notes": "則筆記",
       "open": "開啟",
       "openInExternalEditor": "在外部編輯器中開啟",
       "revealInSidebar": "在側邊欄顯示",
@@ -1354,12 +1350,6 @@
       "taskName": "任務名稱…",
       "taskDeleted": "任務已刪除",
       "loading": "載入中…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "專案",
-      "priority": "優先順序",
-      "dueDate": "到期日",
-      "cancel": "取消"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "沒有影片 URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "無法切換書籤",
       "failedToRemoveBookmark": "無法移除書籤",
       "failedToReorderBookmarks": "無法重新排序書籤",
-      "failedToSave": "無法儲存",
-      "failedToRename": "無法重新命名",
-      "failedToUpdateEmoji": "無法更新表情符號",
-      "failedToUpdateTags": "無法更新標籤",
       "failedToSnoozeReminder": "無法延後提醒",
       "failedToCreateFolder": "無法建立資料夾",
       "failedToLoadProperties": "無法載入屬性",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} 將從所有標籤中含有它的筆記移除。",
         "statNotes": "筆記保留其文字",
         "statValues": "值會保留為屬性",
-        "plainText": "文字中提到 #{tag} 的筆記會將它保留為純文字。",
         "alsoTasks": "#{tag} 也會從{tasks, plural, other {# 項任務}}中移除。",
         "bodyTagsStay": "筆記內文中寫的 #{tag} 會保留，因此這些筆記仍會顯示在此標籤下。",
         "confirm": "刪除標籤",

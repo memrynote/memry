@@ -2,9 +2,8 @@
 /**
  * Writes `crates/memry-desktop/assets/pdf-badge.webp`, the thumbnail `ImageService` gives a PDF.
  *
- * It renders the SVG of Electron's `generatePdfPlaceholder`
- * (`apps/desktop/src/main/image-processing/operations.ts:162-184`) with Electron's own sharp, to
- * WebP at quality 80, as Electron does on every call. librsvg picks the host's sans-serif font,
+ * It renders the SVG of the `generatePdfPlaceholder` badge (originally in
+ * `electron-final`) with sharp, to WebP at quality 80. librsvg picks the host's sans-serif font,
  * so the bytes vary by machine; the size (160x200) and the look do not. Run it once and commit the
  * file; nothing checks it for staleness.
  *
@@ -16,7 +15,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const sharp = createRequire(join(repoRoot, 'apps/desktop/package.json'))('sharp')
+const sharp = createRequire(join(repoRoot, 'package.json'))('sharp')
 const outputPath = join(repoRoot, 'crates/memry-desktop/assets/pdf-badge.webp')
 
 const width = 160

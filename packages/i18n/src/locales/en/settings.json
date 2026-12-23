@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Default",
       "subscription": "Subscription",
       "subscriptionCount": "{count, plural, =0 {No subscriptions} one {# subscription} other {# subscriptions}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "none": "None",
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Loading devices",
     "none": "No devices linked yet",
     "linkNew": "Link new device",
-    "linkNeedsPlan": {
-      "title": "Linking needs a sync plan",
-      "description": "A linked device only sees your notes when sync is on. Without a plan, sign in there with your recovery phrase and it keeps its own vault."
-    },
     "thisDevice": "This device",
     "lastSeen": "Last seen {time} ago",
     "notSyncedYet": "Signed in {time} ago, not synced yet",
@@ -1433,11 +1400,7 @@
       "failed": "Last run failed ·",
       "retry": "Retry",
       "retryError": "Could not retry summarizing",
-      "agentLabel": "Agent that writes summaries",
-      "agentAuto": "Auto",
-      "agentError": "Failed to change the summary agent",
       "noAgent": "No agent found ·",
-      "openAgents": "Open Agents",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Language model for rewrite and summarize",
       "selectModel": "Select a model",
       "apiKey": "API Key",
-      "apiKeyDescription": "Stored locally, sent only to the provider",
       "apiKeyKeychainDescription": "Stored in your OS keychain, sent only to the provider",
       "apiKeyPlaceholder": "Enter {provider} API key",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API key (optional)",
       "customModelPlaceholder": "Model ID",
       "connection": "Connection",
-      "activePort": "Active on port {port}",
       "notConnected": "Not connected",
       "test": "Test",
       "connected": "Connected! Server running on port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Models",
-      "agents": "Agents",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Connect"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Remove \"{name}\" from {count, plural, one {# item} other {# items}}? This cannot be undone.",
       "deleteTasks": "Tasks tagged #{tag} lose it too.",
       "mergeTitle": "Merge tag",
-      "mergeDescription": "All items tagged with \"{source}\" will be re-tagged with the target tag. The source tag will be deleted.",
       "mergeRetags": "Notes, days and tasks tagged \"{source}\" get the target tag instead.",
       "mergeBodyTagsStay": "#{source} written in note text stays, so those notes keep it.",
       "targetPlaceholder": "Select target tag...",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Failed to update tag color",
       "failedToSendVerificationCode": "Failed to send verification code",
       "invalidVerificationCode": "Invalid verification code",
-      "accountSetupFailed": "Account setup failed",
       "failedToResendCode": "Failed to resend code",
       "failedToSetUpDevice": "Failed to set up device",
       "failedToConfirmRecoveryPhrase": "Failed to confirm recovery phrase",

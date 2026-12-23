@@ -1,21 +1,18 @@
 #!/usr/bin/env node
-// Typing latency of the Tauri app against the Electron app on the same vault and note (#3531,
-// "Concurrency and performance": typing not slower than Electron on the same machine).
+// Typing latency of the Tauri app on a short and a long note (#3531).
 //
 //   pnpm --filter @memry/desktop-tauri build:e2e             # or a release e2e build, below
-//   pnpm --filter @memry/desktop exec electron-vite build
-//   node apps/desktop-tauri/scripts/typing-bench.mjs [--app both|tauri|electron] [--keys 300]
+//   node apps/desktop-tauri/scripts/typing-bench.mjs [--app tauri] [--keys 300]
 //
-// Each app starts through its own `agent-app.mjs` sandbox (temp profile, `e2e-agent-*` device,
-// a copy of the bench vault) on port 9222, one after the other. The vault holds a short note and
-// a long note of 5000 blocks. In each note the caret goes to the end of the first paragraph, and
-// the page types one character at a time with the browser's `insertText` command, the way the
-// e2e harness types (WebDriver's key actions put no text into a contenteditable). A key's
-// latency runs from the command to the end of the first frame after the editor's DOM changed
-// (`requestAnimationFrame`, then a task): what a user sees as the character painted. "Handled"
-// stops after the command and one task: the editor's own work, without the wait for a frame. Keys are
-// `--gap` ms apart, a typist's pace. The loop runs inside the page, so the driver's transport
-// (WebDriver for Tauri, CDP for Electron) is not in the numbers.
+// Starts the app through its `agent-app.mjs` sandbox (temp profile, `e2e-agent-*` device,
+// a copy of the bench vault). The vault holds a short note and a long note of 5000 blocks. In
+// each note the caret goes to the end of the first paragraph, and the page types one character at
+// a time with the browser's `insertText` command, the way the e2e harness types (WebDriver's key
+// actions put no text into a contenteditable). A key's latency runs from the command to the end
+// of the first frame after the editor's DOM changed (`requestAnimationFrame`, then a task): what
+// a user sees as the character painted. "Handled" stops after the command and one task: the
+// editor's own work, without the wait for a frame. Keys are `--gap` ms apart, a typist's pace.
+// The loop runs inside the page, so the driver's transport (WebDriver) is not in the numbers.
 //
 // MEMRY_AGENT_BINARY=<path> picks the Tauri binary, as for agent-app.mjs; a release e2e build is
 // `pnpm --filter @memry/desktop-tauri build:e2e:perf`.
@@ -32,32 +29,21 @@ import { uiProbe } from '../../../scripts/perf/ui-probe.js'
 // The page side is `scripts/perf/ui-probe.js`, the probe the perf gate sends into both apps.
 const PROBE = String(uiProbe)
 const REPO = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
-const PORT = 9222
 const CHUNK = 50
 const LONG_BLOCKS = 5000
-const EVALUATE_TIMEOUT_MS = 180_000
 
 export const NOTES = [
   { file: 'typing-bench-plain', title: 'Typing bench plain', blocks: 3 },
   { file: 'typing-bench-long', title: 'Typing bench long', blocks: LONG_BLOCKS }
 ]
 
-// Neither app reads a frontmatter `id`: the file path is the note's identity, and each app
-// indexes it under its own id. So the bench asks the app's read-only debug query for the id of
-// the note's path.
+// The app does not read a frontmatter `id`: the file path is the note's identity, so the bench
+// asks the app's read-only debug query for the id of the note's path.
 export const APPS = {
   tauri: {
     script: join(REPO, 'apps/desktop-tauri/scripts/agent-app.mjs'),
     connect: connectWebDriver,
     idQuery: (path) => ['query', `SELECT note_id AS id FROM note_files WHERE path = '${path}'`]
-  },
-  electron: {
-    script: join(REPO, 'apps/desktop/scripts/agent-app.mjs'),
-    connect: connectCdp,
-    idQuery: (path) => [
-      'eval',
-      `__memryDebug.indexQuery("SELECT id FROM note_cache WHERE path = '${path}'")`
-    ]
   }
 }
 
@@ -173,70 +159,6 @@ export function webDriverPage(client, session) {
   }
 }
 
-async function connectCdp(port = PORT) {
-  const list = await fetch(`http://127.0.0.1:${port}/json/list`)
-  if (!list.ok) throw new Error(`CDP /json/list answered ${list.status}`)
-  const targets = await list.json()
-  const page = targets.find((t) => t.type === 'page' && !t.url.startsWith('devtools://'))
-  if (!page) throw new Error('no renderer page on CDP')
-  const socket = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((done, fail) => {
-    socket.addEventListener('open', done, { once: true })
-    socket.addEventListener('error', fail, { once: true })
-  })
-  let next = 0
-  const pending = new Map()
-  socket.addEventListener('message', (message) => {
-    const reply = JSON.parse(message.data)
-    const settle = pending.get(reply.id)
-    pending.delete(reply.id)
-    if (typeof settle?.resolve === 'function') settle.resolve(reply)
-  })
-  socket.addEventListener('close', () => {
-    for (const settle of pending.values()) settle.reject(new Error('the CDP socket closed'))
-    pending.clear()
-  })
-  return {
-    async evaluate(fn, arg) {
-      const id = ++next
-      const reply = await new Promise((succeed, fail) => {
-        const timer = setTimeout(() => {
-          pending.delete(id)
-          fail(new Error(`CDP evaluate timed out after ${EVALUATE_TIMEOUT_MS} ms`))
-        }, EVALUATE_TIMEOUT_MS)
-        pending.set(id, {
-          resolve: (value) => {
-            clearTimeout(timer)
-            succeed(value)
-          },
-          reject: (error) => {
-            clearTimeout(timer)
-            fail(error instanceof Error ? error : new Error(String(error)))
-          }
-        })
-        socket.send(
-          JSON.stringify({
-            id,
-            method: 'Runtime.evaluate',
-            params: {
-              expression: `(${fn})(${JSON.stringify(arg)})`,
-              awaitPromise: true,
-              returnByValue: true,
-              userGesture: true
-            }
-          })
-        )
-      })
-      const thrown = reply.result?.exceptionDetails
-      if (reply.error || thrown) {
-        throw new Error(JSON.stringify(reply.error ?? thrown.exception?.description ?? thrown))
-      }
-      return reply.result.result.value
-    },
-    close: () => socket.close()
-  }
-}
-
 async function benchApp(app, vault, keys, gap) {
   assertNoRunningSandbox(app, agent(app, ['status']))
   let page
@@ -299,13 +221,13 @@ function table(results) {
 async function main() {
   const { values } = parseArgs({
     options: {
-      app: { type: 'string', default: 'both' },
+      app: { type: 'string', default: 'tauri' },
       keys: { type: 'string', default: '300' },
       gap: { type: 'string', default: '50' },
       json: { type: 'string' }
     }
   })
-  const apps = values.app === 'both' ? ['tauri', 'electron'] : [values.app]
+  const apps = [values.app]
   if (!apps.every((app) => app in APPS)) throw new Error(`unknown --app ${values.app}`)
   const vault = makeVault()
   const results = {}

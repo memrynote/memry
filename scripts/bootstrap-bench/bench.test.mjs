@@ -9,7 +9,6 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { electronMarks, followLog, parseMainLog } from './electron-log.mjs'
 import { busyMs, endpointOf, formatReport, limiterOf, maxInFlight, summarize } from './metrics.mjs'
 import { assertAllowedUpstream, isAllowedR2, startProxy } from './proxy.mjs'
 import {
@@ -264,53 +263,6 @@ describe('endpointOf', () => {
       endpointOf(request({ method: 'POST', path: '/sync/crdt/snapshot/batch' })),
       'POST /sync/crdt/snapshot/batch'
     )
-  })
-})
-
-describe('electron main.log', () => {
-  const log = [
-    '2026-11-19 12:00:00.000 [info]  [ (Auth)        ] Device registered',
-    "2026-11-19 12:00:10.000 [info]  [ (BootstrapMetrics) ] Bootstrap window opened { source: 'vault_download' }",
-    '2026-11-19 12:00:15.000 [debug] [ (PullCoordinator) ] Pull records applied { pulled: 150 }',
-    '2026-11-19 12:00:20.000 [debug] [ (CrdtSyncCoordinator) ] pullCrdtForNotes completed { count: 100, snapshotGets: 100, batchPosts: 1 }',
-    '2026-11-19 12:00:30.000 [debug] [ (CrdtSyncCoordinator) ] pullCrdtForNotes completed { count: 50, snapshotGets: 40, batchPosts: 1 }',
-    '2026-11-19 12:01:00.000 [info]  [ (PullCoordinator) ] Pull timing { totalMs: 50000 }',
-    '2026-11-19 12:01:01.000 [error] [ (SyncEngine) ] Sync lock held past stale threshold — force releasing { heldForMs: 900000 }',
-    '2026-11-19 12:02:00.000 [info]  [ (BootstrapMetrics) ] Bootstrap window closed { durationMs: 110000 }'
-  ].join('\n')
-
-  it('reads the three marks and the shell-only counts', () => {
-    const parsed = electronMarks(parseMainLog(log))
-    // Records end when the last record applies, not at `Pull timing`, which
-    // waits for the run's last body batch.
-    assert.equal(parsed.marks.recordsMs - parsed.marks.startMs, 5_000)
-    assert.equal(parsed.marks.bodiesMs - parsed.marks.startMs, 110_000)
-    assert.equal(parsed.staleLockReleases, 1)
-    assert.equal(parsed.shell.snapshotGets, 140)
-    assert.equal(parsed.shell.crdtGroups, 2)
-  })
-
-  it('keeps the first lines when the logger rotates main.log', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-log-'))
-    const live = path.join(dir, 'main.log')
-    const [, opened, applied, , , , , closed] = log.split('\n')
-    try {
-      fs.writeFileSync(live, `${opened}\n`)
-      const read = followLog(live, fs)
-      read()
-      fs.appendFileSync(live, `${applied}\nnoise line\n`)
-      fs.renameSync(live, path.join(dir, 'main.1.log'))
-      fs.writeFileSync(live, `${closed}\n`)
-      const parsed = electronMarks(parseMainLog(read().join('\n')))
-      assert.equal(parsed.marks.recordsMs - parsed.marks.startMs, 5_000)
-      assert.equal(parsed.marks.bodiesMs - parsed.marks.startMs, 110_000)
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('has no marks before a vault download starts', () => {
-    assert.equal(electronMarks(parseMainLog(log.split('\n')[0])), null)
   })
 })
 

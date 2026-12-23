@@ -95,22 +95,7 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -119,12 +104,7 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss",
-    "started": "In progress",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Odstrániť udalosť?",
@@ -268,10 +248,7 @@
       "could-not-reschedule": "Nepodarilo sa preplánovať úlohu",
       "could-not-remove-due-date": "Nepodarilo sa odstrániť termín",
       "could-not-open-note": "Nepodarilo sa otvoriť poznámku"
-    },
-    "change-due": "Termín {due}. Zmeniť dátum alebo čas",
-    "change-series-time": "Termín {due}. Zmeniť čas všetkých výskytov",
-    "series-time-hint": "Toto je neskorší výskyt. Jeho čas platí pre všetky výskyty úlohy."
+    }
   },
   "eventNotes": {
     "heading": "Poznámky",
@@ -463,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Upraviť opakujúcu sa udalosť",
-    "delete-title": "Odstrániť opakujúcu sa udalosť",
-    "description": "Vyberte, na ktoré výskyty tejto opakujúcej sa udalosti sa zmena vzťahuje.",
-    "this": "Táto udalosť",
-    "following": "Táto a nasledujúce udalosti",
-    "all": "Všetky udalosti",
-    "confirm": "OK",
-    "move-failed": "Opakujúcu sa udalosť sa nepodarilo presunúť. Zostala bez zmeny.",
-    "this-unavailable": "{provider} zatiaľ nevie uložiť zmenu len jedného výskytu."
   }
 }

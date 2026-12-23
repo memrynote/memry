@@ -30,9 +30,9 @@ async function countingDriver() {
   })
 }
 
-test('the defaults are #3558: both apps, 50 switches after a warm-up', () => {
+test('the defaults are #3558: tauri, 50 switches after a warm-up', () => {
   assert.deepEqual(parseOptions([]), {
-    apps: ['tauri', 'electron'],
+    apps: ['tauri'],
     switches: 50,
     warmup: 5,
     gap: 300,

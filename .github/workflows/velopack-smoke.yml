@@ -92,7 +92,7 @@ jobs:
       # non-ASCII, parentheses, `&` and `%`; see the test file for the scenarios.
       - name: Run the hand-off script on hostile paths
         shell: pwsh
-        run: node --test apps/desktop/scripts/installer-handoff-windows.test.mjs
+        run: node --test scripts/release/installer-handoff-windows.test.mjs
 
   smoke-windows:
     needs: versions
@@ -479,9 +479,9 @@ jobs:
       NSIS_RELEASE_TAG: ${{ inputs.nsis_release_tag }}
       RUN_CLI_MIGRATION: ${{ inputs.run_cli_migration }}
     steps:
-      # The checkout is only for apps/desktop/scripts/installer-handoff-script.mjs,
-      # which renders the hand-off script from the same function the app uses. It
-      # has no dependencies, so there is no pnpm install here.
+      # The checkout is only for scripts/release/installer-handoff-script.mjs,
+      # which renders the hand-off script used by shipped Electron NSIS clients.
+      # It has no dependencies, so there is no pnpm install here.
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -561,7 +561,7 @@ jobs:
           # `--spawn` starts the script with the app's own spawn options (detached, no console).
           # A hidden `Start-Process cmd` has a console and hid a `tasklist | find` that hangs
           # without one.
-          node apps/desktop/scripts/installer-handoff-script.mjs `
+          node scripts/release/installer-handoff-script.mjs `
             --pid $app.Id `
             --exe Memrynote.exe `
             --install-dir (Join-Path $env:LOCALAPPDATA 'Programs\MemryNote') `

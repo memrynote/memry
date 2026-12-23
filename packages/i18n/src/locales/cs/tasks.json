@@ -552,9 +552,6 @@
       "moreTask": "další úkol",
       "task": "úkol"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Pusťte sem"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorita: "
     },
@@ -648,10 +645,6 @@
       "is": "je",
       "search": "Hledat…",
       "selected": "vybráno"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrovat podle priority",
-      "priority": "Priorita"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Rychlé filtry:"
@@ -905,8 +898,7 @@
       "placeholder": "Napište přehled tohoto projektu…",
       "createError": "Poznámku s přehledem se nepodařilo vytvořit",
       "clearError": "Poznámku s přehledem se nepodařilo vymazat",
-      "loadError": "Poznámku s přehledem se nepodařilo načíst",
-      "saveError": "Poznámku s přehledem se nepodařilo uložit"
+      "loadError": "Poznámku s přehledem se nepodařilo načíst"
     }
   },
   "itemProjects": {

@@ -43,23 +43,11 @@
     "deleteFailed": "Não foi possível excluir esta nota. Verifique as permissões do arquivo.",
     "invalidPath": "O caminho da nota é inválido.",
     "createFailed": "Não foi possível criar a nota",
-    "updateFailed": "Não foi possível atualizar a nota",
     "renameFailed": "Não foi possível renomear a nota",
-    "moveFailed": "Não foi possível mover a nota",
-    "applyTemplateFailed": "Não foi possível aplicar o modelo",
-    "appendBlocksFailed": "Não foi possível mover o bloco para essa nota",
-    "appendIntoCaseTwin": "Essa nota partilha o ficheiro com uma nota cujo nome difere apenas em maiúsculas e minúsculas. Mude o nome de uma delas e, em seguida, mova o bloco novamente.",
-    "appendIntoBinary": "Só é possível mover um bloco para uma nota, não para uma imagem, um PDF ou um ficheiro de áudio ou vídeo.",
     "appendToJournalFailed": "Não foi possível mover o bloco para esse dia do diário",
     "appendToSameJournalDay": "O bloco já está neste dia.",
-    "caseTwinMoveRefused": "Esta nota partilha o arquivo com uma nota cujo nome difere apenas em maiúsculas e minúsculas, por isso não pode ser movida desta forma. Renomeie ou mova a outra nota, ou exclua a cópia de que não precisa.",
     "exportPdfFailed": "Não foi possível exportar o PDF",
-    "exportHtmlFailed": "Não foi possível exportar o HTML",
-    "restoreVersionFailed": "Não foi possível restaurar a versão",
-    "deleteVersionFailed": "Não foi possível excluir a versão",
     "reorderFailed": "Não foi possível reordenar as notas",
-    "importFilesFailed": "Não foi possível importar os arquivos",
-    "setLocalOnlyFailed": "Não foi possível definir como somente local",
     "tooLargeToSync": "Esta nota é grande demais para sincronizar, então ela fica neste dispositivo. Dividi-la em notas menores resolve isso."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Não foi possível salvar o anexo. Verifique o espaço em disco.",
     "diskFull": "Não há espaço em disco suficiente para salvar este anexo. Libere espaço e o download será concluído.",
     "deleteFailed": "Não foi possível excluir o anexo.",
-    "uploadFailed": "Não foi possível enviar o anexo",
-    "uploadProgressFailed": "Não foi possível obter o progresso do envio",
-    "downloadFailed": "Não foi possível baixar o anexo",
     "downloadGone": "Este arquivo não está mais no servidor de sincronização. Se outro dispositivo ainda tiver o arquivo, adicione-o novamente a partir desse dispositivo.",
     "downloadMissing": "Este arquivo ainda não está no servidor de sincronização. Abra-o novamente amanhã para verificar.",
     "downloadNeedsSync": "A sincronização não está em execução, então não é possível baixar este arquivo. Ele será baixado automaticamente quando a sincronização estiver em execução.",
-    "downloadProgressFailed": "Não foi possível obter o progresso do download",
     "exceedsMaxSize": "Arquivo muito grande: {size} excede o limite de {limit}",
-    "exceedsPlanLimit": "O arquivo é maior do que seu plano permite: {size} excede {limit}",
     "emptyFile": "Não é possível enviar um arquivo vazio",
-    "emptyNotAttached": "Este arquivo está vazio, por isso não foi anexado. Se você colou uma imagem, copie-a novamente e cole.",
     "textInMediaFile": "Este arquivo contém texto em vez da mídia indicada pelo nome"
   },
   "crdt": {
-    "persistenceDegradedTitle": "O histórico de edições não está sendo mantido neste dispositivo",
-    "persistenceDegradedBody": "Suas notas estão seguras — elas ficam no seu cofre como arquivos de texto simples e continuam abrindo e salvando normalmente. Só o histórico local de edições e o estado de mesclagem deste dispositivo estão sendo mantidos na memória, então recomeçam do zero sempre que o memrynote é aberto.",
     "databaseReadOnlyTitle": "Este dispositivo não consegue salvar alterações",
     "databaseReadOnlyBody": "O memrynote não consegue gravar na pasta .memry deste cofre nem nos arquivos dentro dela, então as notas abrem somente leitura. Permita a gravação neles e reinicie o memrynote.",
     "editsNotSavedTitle": "Não foi possível salvar suas últimas alterações nesta nota",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Não foi possível verificar um item de sincronização e ele foi colocado em quarentena por segurança.",
     "securityQuarantineRetry": "Um item de sincronização não passou na verificação de assinatura e uma nova tentativa será feita.",
     "certificatePinPaused": "Não foi possível verificar a conexão segura com o servidor de sincronização. A sincronização foi pausada para sua proteção.",
-    "vaultRecovered": "Chave do cofre restaurada. A sincronização será retomada.",
-    "serverUnreachable": "Não foi possível conectar ao servidor de sincronização. Verifique sua conexão com a internet.",
-    "keyPersistenceFailed": "Não foi possível salvar a chave de criptografia com segurança. O registro do dispositivo foi revertido. Tente novamente.",
-    "historyFetchFailed": "Não foi possível obter o histórico de sincronização",
-    "updateSyncedSettingFailed": "Não foi possível atualizar a configuração sincronizada",
-    "requestTimedOut": "A solicitação de sincronização excedeu o tempo limite. Verifique sua conexão com a internet."
+    "vaultRecovered": "Chave do cofre restaurada. A sincronização será retomada."
   },
   "googleCalendar": {
     "requestRejected": "O Google rejeitou este item. Verifique a data e a hora dele e tente novamente.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "O Google Calendar está temporariamente indisponível. Tente novamente em instantes."
   },
   "agent": {
-    "runtimeStarting": "O ambiente de execução do agente está iniciando. Tente novamente.",
-    "conversationBusy": "Conversa ocupada"
+    "runtimeStarting": "O ambiente de execução do agente está iniciando. Tente novamente."
   },
   "ai": {
     "inlineDisabled": "A edição inline com IA está desativada",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Esse código de vinculação não está mais ativo. Ele foi usado, cancelado ou substituído por um mais recente. Mostre um novo código no seu outro dispositivo e escaneie-o.",
     "recoveryPhraseMismatch": "A frase de recuperação não corresponde. Tente novamente.",
     "cannotRemoveCurrentDevice": "Não é possível remover o dispositivo atual",
-    "requestOtpFailed": "Não foi possível solicitar o código OTP",
-    "verifyOtpFailed": "Não foi possível verificar o código OTP",
-    "resendOtpFailed": "Não foi possível reenviar o código OTP",
-    "linkDeviceQrFailed": "Não foi possível vincular o dispositivo por código QR",
-    "completeLinkingFailed": "Não foi possível concluir a vinculação",
-    "finalizeVaultChoiceFailed": "Não foi possível finalizar a escolha do cofre",
-    "pickFolderFailed": "Não foi possível escolher a pasta",
-    "linkRecoveryPhraseFailed": "Não foi possível vincular pela frase de recuperação",
-    "approveLinkingFailed": "Não foi possível aprovar a vinculação",
-    "fetchSasCodeFailed": "Não foi possível obter o código SAS",
-    "removeDeviceFailed": "Não foi possível remover o dispositivo",
-    "renameDeviceFailed": "Não foi possível renomear o dispositivo",
     "initiateOAuthFailed": "Não foi possível iniciar o OAuth",
     "retryOAuthFailed": "Não foi possível reabrir o navegador de login. Inicie o login novamente.",
     "oauthExpired": "O login expirou. Tente novamente.",
     "oauthInvalidResponse": "Não foi possível obter um link de login válido. Tente novamente.",
     "oauthCancelled": "O login com o Google foi cancelado. Tente novamente.",
-    "setupFirstDeviceOAuthFailed": "Não foi possível configurar o primeiro dispositivo via OAuth",
-    "confirmRecoveryPhraseFailed": "Não foi possível confirmar a frase de recuperação"
+    "setupFirstDeviceOAuthFailed": "Não foi possível configurar o primeiro dispositivo via OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "O item já está nos favoritos",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Só é possível selecionar fontes de calendário",
     "onlyGoogleSourcesRetryable": "Só é possível tentar novamente com fontes do Google Calendar",
     "googleNotConnected": "O Google Calendar não está conectado neste dispositivo",
-    "syncFailed": "A sincronização falhou",
-    "createEventFailed": "Não foi possível criar o evento do calendário",
-    "updateEventFailed": "Não foi possível atualizar o evento do calendário",
-    "deleteEventFailed": "Não foi possível excluir o evento do calendário",
-    "updateSourceSelectionFailed": "Não foi possível atualizar a seleção de fontes do calendário",
-    "updateSubscriptionFailed": "Não foi possível atualizar o calendário assinado",
-    "connectProviderFailed": "Não foi possível conectar o provedor de calendário",
-    "disconnectProviderFailed": "Não foi possível desconectar o provedor de calendário",
-    "refreshProviderFailed": "Não foi possível atualizar o provedor de calendário",
-    "listGoogleCalendarsFailed": "Não foi possível listar os calendários do Google",
-    "setDefaultGoogleCalendarFailed": "Não foi possível definir o calendário padrão do Google",
-    "retryGoogleSourceSyncFailed": "Não foi possível tentar novamente a sincronização da fonte do Google Calendar",
-    "promoteExternalEventFailed": "Não foi possível promover o evento de calendário externo",
-    "onlyCalendarSourcesRetryable": "Só é possível tentar novamente com fontes de calendário",
-    "invalidProviderSettings": "Configurações do provedor de calendário inválidas",
-    "getExternalEventFailed": "Não foi possível carregar este evento. Ele continua no seu calendário; tente abri-lo novamente.",
-    "listLinkedNotesFailed": "Não foi possível carregar as notas vinculadas a este evento.",
-    "getSeriesScopesFailed": "Não foi possível verificar a quais ocorrências esta alteração pode se aplicar. Seu evento não foi alterado."
+    "onlyCalendarSourcesRetryable": "Só é possível tentar novamente com fontes de calendário"
   },
   "canvasFolder": {
     "exists": "Já existe uma pasta de canvas com esse nome aqui.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Não foi possível criar a pasta",
-    "renameFailed": "Não foi possível renomear a pasta",
-    "renameCaseTwins": "Esta pasta contém notas que compartilham um arquivo com uma nota cujo nome de pasta difere apenas em maiúsculas e minúsculas. Renomeie ou mova essas notas primeiro e, depois, renomeie a pasta.",
     "deleteFailed": "Não foi possível excluir a pasta",
     "keptNotPulled": "Esta pasta tem uma nota cujo arquivo foi excluído fora do memrynote, e o texto dela ainda não foi sincronizado com este dispositivo, por isso ela não pode ir para a lixeira. Nada foi excluído. Aguarde a sincronização ou exclua essa nota separadamente primeiro.",
     "keptUnwritable": "Esta pasta tem uma nota cujo arquivo foi excluído fora do memrynote, e o texto dela não pode ser salvo em um arquivo para a lixeira. Nada foi excluído. Exclua essa nota separadamente primeiro.",
     "trashUnavailable": "Não foi possível mover esta pasta para a lixeira. O que ainda está nela não foi excluído.",
     "deleteCaseTwins": "Esta pasta e uma pasta com o mesmo nome escrito de outra forma, por exemplo com outras maiúsculas e minúsculas, são uma única pasta no disco, então excluí-la excluiria as notas de ambas. Em vez disso, exclua uma a uma as notas de que você não precisa.",
-    "deleteWindowsName": "O nome desta pasta termina em um ponto ou um espaço, que o Windows ignora, então excluí-la poderia excluir também outra pasta. Em vez disso, exclua uma a uma as notas que ela contém.",
-    "setConfigFailed": "Não foi possível definir a configuração da pasta",
     "recoveryUnresolved": "Não foi possível verificar esta pasta no local de recuperação. Nada foi excluído.",
     "recoveryExpired": "Esta confirmação de recuperação de pasta não é mais válida. Tente excluir a pasta novamente."
   },
-  "folderView": {
-    "setConfigFailed": "Não foi possível definir a configuração",
-    "setViewFailed": "Não foi possível definir a visualização",
-    "deleteViewFailed": "Não foi possível excluir a visualização"
-  },
   "importer": {
-    "fileSelectionFailed": "A seleção de arquivos falhou",
-    "importFailed": "A importação falhou",
-    "cancelFailed": "Não foi possível cancelar",
-    "previewFailed": "A pré-visualização falhou",
-    "listFailed": "Não foi possível listar os importadores",
-    "appleNotesFoldersFailed": "Não foi possível ler suas pastas do Apple Notes",
-    "appleNotesPasswordFailed": "Não foi possível verificar a senha do Notas.",
-    "onenoteStatusFailed": "Não foi possível ler o status da conexão com o OneNote",
-    "onenoteConnectFailed": "Não foi possível entrar com a conta Microsoft",
-    "onenoteDisconnectFailed": "Não foi possível desconectar a conta Microsoft",
-    "onenoteNotebooksFailed": "Não foi possível carregar os blocos de anotações do OneNote",
-    "readwiseStatusFailed": "Não foi possível ler o estado da conexão com o Readwise",
-    "readwiseConnectFailed": "Não foi possível conectar ao Readwise",
     "readwiseInvalidToken": "O Readwise não aceitou este token. Copie-o novamente de readwise.io/access_token.",
     "readwiseRateLimited": "O Readwise está limitando solicitações no momento. Tente novamente em um minuto.",
     "readwiseUnreachable": "Não foi possível acessar o Readwise. Verifique sua conexão e tente novamente.",
-    "readwiseDisconnectFailed": "Não foi possível desconectar o Readwise",
-    "readwiseSyncFailed": "Não foi possível iniciar a sincronização do Readwise",
     "readwiseRunUnavailable": "O Readwise não sincroniza neste dispositivo.",
     "readwiseRunInProgress": "Uma importação do Readwise já está em andamento. Tente novamente quando terminar.",
-    "readwiseOptionsFailed": "Não foi possível salvar as configurações do Readwise",
     "readwiseNotConnected": "O Readwise não está conectado. Cole primeiro seu token de acesso.",
     "readwiseSyncsElsewhere": "O Readwise sincroniza em outro dispositivo. Execute este comando lá.",
     "readwiseBookCommandFailed": "Não foi possível concluir o comando do Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "outro dispositivo",
     "readwiseNotReady": "O Memry ainda não terminou de sincronizar com seus outros dispositivos. Tente novamente em instantes.",
     "readwiseNeedsSync": "Ative a sincronização para mover o Readwise entre dispositivos.",
-    "readwiseClaimNotDelivered": "Ainda não foi possível avisar seus outros dispositivos. Verifique sua conexão e tente novamente.",
-    "readwiseTakeOverFailed": "Não foi possível mover o Readwise para este dispositivo",
-    "readwiseCancelFailed": "Não foi possível cancelar a sincronização do Readwise"
+    "readwiseClaimNotDelivered": "Ainda não foi possível avisar seus outros dispositivos. Verifique sua conexão e tente novamente."
   },
   "project": {
     "createFailed": "Não foi possível criar o projeto",
-    "updateFailed": "Não foi possível atualizar o projeto",
-    "deleteFailed": "Não foi possível excluir o projeto",
-    "archiveFailed": "Não foi possível arquivar o projeto",
-    "reorderFailed": "Não foi possível reordenar os projetos",
-    "linkItemFailed": "Não foi possível vincular o item",
-    "unlinkItemFailed": "Não foi possível desvincular o item",
-    "captureLinkFailed": "Não foi possível capturar o link",
-    "importFilesFailed": "Não foi possível importar os arquivos",
-    "updatePinnedFailed": "Não foi possível fixar ou desafixar o projeto",
-    "setHomeNoteFailed": "Não foi possível definir a nota principal",
-    "listForItemFailed": "Não foi possível listar os projetos do item"
+    "reorderFailed": "Não foi possível reordenar os projetos"
   },
   "property": {
-    "entityNotFound": "Entidade não encontrada",
     "notFound": "Propriedade “{name}” não encontrada",
     "alreadyExists": "A propriedade “{name}” já existe",
     "setFailed": "Não foi possível definir as propriedades",
     "renameFailed": "Não foi possível renomear a propriedade",
-    "createDefinitionFailed": "Não foi possível criar a definição de propriedade",
-    "updateDefinitionFailed": "Não foi possível atualizar a definição de propriedade",
-    "setCalendarVisibilityFailed": "Não foi possível definir a visibilidade da propriedade no calendário",
     "definitionsFileUnreadable": "Não é possível salvar as alterações de propriedades porque .memry/properties.md não pode ser lido. Corrija ou remova esse arquivo e tente novamente.",
     "definitionsFileWriteFailed": "Não é possível salvar as alterações de propriedades porque não é possível gravar em .memry/properties.md.",
     "noteChanged": "Esta nota mudou enquanto as propriedades eram salvas. Tente novamente.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Lembrete não encontrado",
-    "createFailed": "Não foi possível criar o lembrete",
-    "updateFailed": "Não foi possível atualizar o lembrete",
-    "dismissFailed": "Não foi possível dispensar o lembrete",
-    "snoozeFailed": "Não foi possível adiar o lembrete",
-    "dismissAllFailed": "Não foi possível dispensar os lembretes"
+    "createFailed": "Não foi possível criar o lembrete"
   },
   "savedFilter": {
     "notFound": "Filtro salvo não encontrado"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Cofre desconhecido",
     "modelAlreadyLoading": "O modelo já está sendo carregado",
-    "modelLoadFailed": "Não foi possível carregar o modelo",
-    "voiceModelDownloadFailed": "Não foi possível baixar o modelo de voz",
-    "terminalCommandInstallFailed": "Não foi possível instalar o comando de terminal",
-    "terminalCommandUninstallFailed": "Não foi possível desinstalar o comando de terminal"
+    "modelLoadFailed": "Não foi possível carregar o modelo"
   },
   "tag": {
     "renameInProgress": "A renomeação de #{from} para #{to} ainda está em andamento. Tente novamente quando terminar.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Não foi possível fixar a nota",
     "unpinNoteFailed": "Não foi possível desafixar a nota",
     "renameFailed": "Não foi possível renomear a tag",
-    "updateColorFailed": "Não foi possível atualizar a cor da tag",
-    "updateIconFailed": "Não foi possível atualizar o ícone da tag",
-    "deleteFailed": "Não foi possível excluir a tag",
-    "removeFromNoteFailed": "Não foi possível remover a tag da nota",
-    "mergeFailed": "Não foi possível mesclar as tags",
-    "reorderFailed": "Não foi possível reordenar as tags",
-    "listCategoriesFailed": "Não foi possível listar as categorias de tags",
-    "createCategoryFailed": "Não foi possível criar a categoria de tags",
-    "renameCategoryFailed": "Não foi possível renomear a categoria de tags",
-    "deleteCategoryFailed": "Não foi possível excluir a categoria de tags"
+    "deleteFailed": "Não foi possível excluir a tag"
   },
   "task": {
     "createFailed": "Não foi possível criar a tarefa",
@@ -386,31 +273,16 @@
     "deleteFailed": "Não foi possível excluir a tarefa",
     "completeFailed": "Não foi possível concluir a tarefa",
     "uncompleteFailed": "Não foi possível marcar a tarefa como não concluída",
-    "archiveFailed": "Não foi possível arquivar a tarefa",
-    "unarchiveFailed": "Não foi possível desarquivar a tarefa",
-    "moveFailed": "Não foi possível mover a tarefa",
     "reorderFailed": "Não foi possível reordenar as tarefas",
-    "duplicateFailed": "Não foi possível duplicar a tarefa",
-    "convertToSubtaskFailed": "Não foi possível converter em subtarefa",
-    "convertToTaskFailed": "Não foi possível converter em tarefa",
-    "completeManyFailed": "Não foi possível concluir as tarefas",
-    "deleteManyFailed": "Não foi possível excluir as tarefas",
     "moveManyFailed": "Não foi possível mover as tarefas",
-    "archiveManyFailed": "Não foi possível arquivar as tarefas",
     "projectMissing": "Esse projeto não existe mais",
     "invalidParent": "Uma tarefa não pode ir para lá"
   },
   "taskStatus": {
-    "createFailed": "Não foi possível criar o status",
-    "updateFailed": "Não foi possível atualizar o status",
-    "deleteFailed": "Não foi possível excluir o status",
-    "reorderFailed": "Não foi possível reordenar os status"
+    "createFailed": "Não foi possível criar o status"
   },
   "template": {
     "createFailed": "Não foi possível criar o modelo",
-    "updateFailed": "Não foi possível atualizar o modelo",
-    "deleteFailed": "Não foi possível excluir o modelo",
-    "duplicateFailed": "Não foi possível duplicar o modelo",
     "nameTaken": "Já existe um modelo chamado “{name}”. Escolha outro nome."
   },
   "customIcon": {

@@ -12,23 +12,16 @@ shamefullyHoist: true
 
 # Replaces onlyBuiltDependencies (removed in pnpm 11)
 allowBuilds:
-  electron: true
   esbuild: true
   better-sqlite3: true
   sharp: true
   classic-level: true
-  keytar: true
   core-js: false
-  electron-winstaller: false
   msw: false
   onnxruntime-node: false
   protobufjs: false
-  re2: false
   workerd: false
-  spawn-sync: false
   unrs-resolver: true
-  react-native-libsodium: set this to true or false
-  tesseract.js: false
   # wdio's external driver downloads; the Tauri harness uses the embedded driver only.
   edgedriver: false
   geckodriver: false
@@ -58,12 +51,6 @@ overrides:
   '@hono/node-server': '>=2.0.5 <3'
   esbuild: '>=0.28.1'
   express-rate-limit: '>=8.2.2'
-  # Electron 43 (ABI 148) ABI detection: @electron/rebuild's transitive node-abi
-  # is otherwise capped at 4.26.0 by minimumReleaseAge, and 4.26.0 predates
-  # Electron 43 ("Could not detect abi for version 43.1.1"). Pin the version
-  # that
-  # maps Electron 43 (also age-excluded below).
-  node-abi: '4.33.0'
   'minimatch@<4': 3.1.5
   'minimatch@>=5 <6': 5.1.9
   'minimatch@>=9 <10': 9.0.9
@@ -71,11 +58,6 @@ overrides:
   undici: '>=7.28.0 <8'
   flatted: '>=3.4.2'
   lodash: '>=4.18.1'
-  # tesseract.js's OCR worker requires wasm-feature-detect's CJS build, and
-  # 1.10.0 added `import.source()`, which Electron 43 cannot parse. The Windows
-  # package's hoisted legacy deploy re-resolves ranges past the lockfile, so
-  # only an override keeps it on 1.9.0.
-  wasm-feature-detect: 1.9.0
   path-to-regexp: '>=8.4.2'
   picomatch: '>=4.0.4'
   vite: ^7.3.7
@@ -111,10 +93,8 @@ overrides:
   '@tootallnate/once': '>=2.0.1 <3'
   adm-zip: '>=0.6.1'
   axios: '>=1.18.0 <2'
-  builder-util-runtime: '>=9.7.0 <10'
   lodash-es: '>=4.18.0 <5'
   postcss: '>=8.5.18 <9'
-  re2: '>=1.25.2 <2'
   # @huggingface/transformers and miniflare otherwise pin the vulnerable 0.34.5.
   sharp: '>=0.35.0 <0.36'
   # Scoped: only bump the vulnerable major line, leave other majors untouched
@@ -133,8 +113,6 @@ overrides:
 
 minimumReleaseAgeExclude:
   - defuddle@0.19.0
-  - '@electron/rebuild@4.2.0'
-  - node-abi@4.33.0
   - expo-image-picker@57.0.14
   - '@huggingface/transformers@4.3.1'
   - '@oxlint-tsgolint/darwin-arm64@7.0.2005'

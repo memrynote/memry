@@ -552,9 +552,6 @@
       "moreTask": "개 더",
       "task": "개"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "여기에 놓기"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "우선순위: "
     },
@@ -648,10 +645,6 @@
       "is": "일치",
       "search": "검색…",
       "selected": "선택됨"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "우선순위로 필터링",
-      "priority": "우선순위"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "빠른 필터:"
@@ -905,8 +898,7 @@
       "placeholder": "이 프로젝트의 개요를 작성하세요…",
       "createError": "개요 노트를 만들지 못했습니다",
       "clearError": "개요 노트를 지우지 못했습니다",
-      "loadError": "개요 노트를 불러오지 못했습니다",
-      "saveError": "개요 노트를 저장하지 못했습니다"
+      "loadError": "개요 노트를 불러오지 못했습니다"
     }
   },
   "itemProjects": {
