@@ -19,8 +19,9 @@ use crate::electron_import::ElectronProfile;
 use crate::electron_import::profile::{HostOs, ProfileEnv, locate_profile};
 use crate::electron_import::secrets::keytar::is_keytar_service;
 use crate::electron_import::secrets::{
-    FixedKeySource, KeySourceError, KeytarSource, read_all_secrets,
+    FixedKeySource, KeySourceError, KeytarSource, read_all_secrets, read_secrets_filtered,
 };
+use crate::seams::secure_store::SERVICE;
 use crate::seams::secure_store::fake::{Fake, Rig, rig_with};
 
 const MASTER: [u8; 32] = [3; 32];
@@ -184,9 +185,12 @@ impl World {
         mode: SecretsMode,
     ) -> Result<SecretsPhase, SecretsError> {
         let keytar = SharedKeytar(self.rig.fake.share());
+        let suffix = self.rig.store.device_suffix();
         let inputs = || {
             Ok((
-                read_all_secrets(&self.profile, &self.keys, &keytar)?,
+                read_secrets_filtered(&self.profile, &self.keys, &keytar, |s, a| {
+                    needs_secret(s, a, mode, suffix)
+                })?,
                 evidence.clone(),
             ))
         };

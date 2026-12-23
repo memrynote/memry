@@ -189,3 +189,211 @@ fn the_local_provider_key_of_this_device_maps_to_this_app_s_account() {
         assert_eq!(others, 2, "{suffix:?}");
     }
 }
+
+/// Fails loudly if `read` is ever called for a listed entry not in `allowed`.
+struct StrictKeytar {
+    listed: Vec<(&'static str, &'static str)>,
+    allowed: BTreeMap<(&'static str, &'static str), String>,
+    reads: std::cell::RefCell<Vec<(String, String)>>,
+}
+
+impl KeytarSource for StrictKeytar {
+    fn list(&self) -> Result<Vec<(String, String)>, KeySourceError> {
+        Ok(self
+            .listed
+            .iter()
+            .map(|(service, account)| ((*service).to_owned(), (*account).to_owned()))
+            .collect())
+    }
+
+    fn read(
+        &self,
+        service: &str,
+        account: &str,
+    ) -> Result<Option<Zeroizing<String>>, KeySourceError> {
+        self.reads
+            .borrow_mut()
+            .push((service.to_owned(), account.to_owned()));
+        let Some(value) = self.allowed.get(&(service, account)) else {
+            panic!("keytar.read called for skipped item {service}/{account}");
+        };
+        Ok(Some(Zeroizing::new(value.clone())))
+    }
+}
+
+#[test]
+fn keytar_skips_other_device_and_unknown_service_entries_before_reading_keychain() {
+    let empty_store = serde_json::json!({"version": 1, "entries": {}});
+
+    // Production (no device suffix) and a custom device suffix ("d21-verify"):
+    // unrelated dev/other-device and unknown-service keytar entries must never hit `keytar.read`.
+    for (suffix, sync_acct, local_acct, expected_local_acct) in [
+        (None, "master-key", "api-key", "api-key"),
+        (
+            Some("d21-verify"),
+            "master-key-d21-verify",
+            "api-key:d21-verify",
+            "api-key-d21-verify",
+        ),
+    ] {
+        let w = world_on(suffix, &empty_store, &[]);
+        let keytar = StrictKeytar {
+            listed: vec![
+                ("com.memry.sync", "setup-token-C"),
+                ("com.memry.sync", "master-key-dev"),
+                ("com.memry.sync", "refresh-token-dev-d9cfd05c"),
+                ("memry.agent.local-provider", "api-key:A"),
+                ("other.service", "foo"),
+                ("com.memry.sync", sync_acct),
+                ("memry.agent.local-provider", local_acct),
+                ("com.memry.capture", "pairing-token"),
+            ],
+            allowed: BTreeMap::from([
+                (("com.memry.sync", sync_acct), b64(&MASTER)),
+                (
+                    ("memry.agent.local-provider", local_acct),
+                    "local-key".to_owned(),
+                ),
+                (
+                    ("com.memry.capture", "pairing-token"),
+                    "cap-token".to_owned(),
+                ),
+            ]),
+            reads: std::cell::RefCell::default(),
+        };
+        let device_suffix = w.rig.store.device_suffix();
+        let Ok(SecretsPhase::Ran(outcome)) = w.import(
+            || {
+                Ok((
+                    read_secrets_filtered(&w.profile, &w.keys, &keytar, |s, a| {
+                        needs_secret(s, a, SecretsMode::Full, device_suffix)
+                    })?,
+                    SecretsEvidence::default(),
+                ))
+            },
+            SecretsMode::Full,
+        ) else {
+            panic!("phase did not run for {suffix:?}");
+        };
+
+        assert_eq!(
+            *keytar.reads.borrow(),
+            vec![
+                ("com.memry.sync".to_owned(), sync_acct.to_owned()),
+                (
+                    "memry.agent.local-provider".to_owned(),
+                    local_acct.to_owned()
+                ),
+                ("com.memry.capture".to_owned(), "pairing-token".to_owned()),
+            ],
+            "{suffix:?}"
+        );
+        assert_eq!(
+            w.rig.store.get(SecureStoreKey::MasterKey).unwrap(),
+            Some(MASTER.to_vec()),
+            "{suffix:?}"
+        );
+        assert_eq!(
+            w.own(
+                "com.memrynote.memry.agent.local-provider",
+                expected_local_acct
+            ),
+            Some(b"local-key".to_vec()),
+            "{suffix:?}"
+        );
+        assert_eq!(
+            w.own("com.memrynote.memry.capture", "pairing-token"),
+            Some(b"cap-token".to_vec()),
+            "{suffix:?}"
+        );
+        assert_eq!(
+            outcome.skipped,
+            vec![
+                SkippedSecret {
+                    service: "com.memry.sync".to_owned(),
+                    account: "setup-token-C".to_owned(),
+                    reason: SkipReason::OtherDevice,
+                },
+                SkippedSecret {
+                    service: "com.memry.sync".to_owned(),
+                    account: "master-key-dev".to_owned(),
+                    reason: SkipReason::OtherDevice,
+                },
+                SkippedSecret {
+                    service: "com.memry.sync".to_owned(),
+                    account: "refresh-token-dev-d9cfd05c".to_owned(),
+                    reason: SkipReason::OtherDevice,
+                },
+                SkippedSecret {
+                    service: "memry.agent.local-provider".to_owned(),
+                    account: "api-key:A".to_owned(),
+                    reason: SkipReason::OtherDevice,
+                },
+                SkippedSecret {
+                    service: "other.service".to_owned(),
+                    account: "foo".to_owned(),
+                    reason: SkipReason::UnknownService,
+                },
+            ],
+            "{suffix:?}"
+        );
+    }
+
+    // SignInAgain mode also skips matching `com.memry.sync` keytar entries before reading.
+    let w = world_on(None, &empty_store, &[]);
+    let keytar = StrictKeytar {
+        listed: vec![
+            ("com.memry.sync", "master-key"),
+            ("com.memry.sync", "setup-token-C"),
+            ("other.service", "foo"),
+            ("com.memry.capture", "pairing-token"),
+        ],
+        allowed: BTreeMap::from([(
+            ("com.memry.capture", "pairing-token"),
+            "cap-token".to_owned(),
+        )]),
+        reads: std::cell::RefCell::default(),
+    };
+    let device_suffix = w.rig.store.device_suffix();
+    let Ok(SecretsPhase::Ran(outcome)) = w.import(
+        || {
+            Ok((
+                read_secrets_filtered(&w.profile, &w.keys, &keytar, |s, a| {
+                    needs_secret(s, a, SecretsMode::SignInAgain, device_suffix)
+                })?,
+                SecretsEvidence::default(),
+            ))
+        },
+        SecretsMode::SignInAgain,
+    ) else {
+        panic!("SignInAgain phase did not run");
+    };
+    assert_eq!(
+        *keytar.reads.borrow(),
+        vec![("com.memry.capture".to_owned(), "pairing-token".to_owned())]
+    );
+    assert_eq!(
+        w.own("com.memrynote.memry.capture", "pairing-token"),
+        Some(b"cap-token".to_vec())
+    );
+    assert_eq!(
+        outcome.skipped,
+        vec![
+            SkippedSecret {
+                service: "com.memry.sync".to_owned(),
+                account: "master-key".to_owned(),
+                reason: SkipReason::SignInAgain,
+            },
+            SkippedSecret {
+                service: "com.memry.sync".to_owned(),
+                account: "setup-token-C".to_owned(),
+                reason: SkipReason::SignInAgain,
+            },
+            SkippedSecret {
+                service: "other.service".to_owned(),
+                account: "foo".to_owned(),
+                reason: SkipReason::UnknownService,
+            },
+        ]
+    );
+}
