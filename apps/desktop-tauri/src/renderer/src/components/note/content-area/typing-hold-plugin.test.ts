@@ -119,6 +119,195 @@ describe('typing hold plugin', () => {
     expect(view.state.doc.textContent).toBe('first words')
   })
 
+  it('queues a post-compositionend commit transaction refused during a hold instead of dropping it (#4109)', () => {
+    const { view, hold } = mount()
+    hold.hold(1, 2000)
+    composing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('にほん', 3).setMeta('composition', 1))
+    expect(view.state.doc.textContent).toBe('first words')
+
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(view, false)
+    // ProseMirror commits the final text after compositionend while the hold is still active.
+    view.dispatch(view.state.tr.insertText('漢字', 3).setMeta('composition', 1))
+    expect(view.state.doc.textContent).toBe('first words')
+
+    hold.release(1)
+    expect(view.state.doc.textContent).toBe('漢字first words')
+  })
+
+  it('rescues committed composition text when a deferred outside edit replaces every block id (#4474)', () => {
+    const { view, doc, hold } = mountNote()
+    placeCaret(view, 'Bravo line.', 6)
+    composing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('にほん').setMeta('composition', 1))
+    const { from } = view.state.selection
+    view.dispatch(view.state.tr.insertText('日本', from - 3, from).setMeta('composition', 1))
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(view, false)
+
+    feedOutsideEdit(doc, hold, [
+      para('Alpha EXT line.'),
+      para('Bravo line.'),
+      para('Charlie line.')
+    ])
+    expect(view.state.doc.textContent).toBe('Alpha EXT line.Bravo 日本line.Charlie line.')
+    expect(caret(view)).toBe('Bravo 日本line. @8')
+  })
+
+  it('rescues committed composition text when the outside edit modifies or removes the composing block', () => {
+    const edited = mountNote()
+    placeCaret(edited.view, 'Bravo line.', 8)
+    composing(edited.view, true)
+    edited.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    edited.view.dispatch(edited.view.state.tr.insertText('日本').setMeta('composition', 1))
+    edited.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(edited.view, false)
+    feedOutsideEdit(edited.doc, edited.hold, [
+      para('Alpha line.'),
+      para('Bravo row.'),
+      para('Charlie line.')
+    ])
+    expect(edited.view.state.doc.textContent).toBe('Alpha line.Bravo row日本.Charlie line.')
+
+    const removed = mountNote()
+    placeCaret(removed.view, 'Bravo line.', 5)
+    composing(removed.view, true)
+    removed.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    removed.view.dispatch(removed.view.state.tr.insertText('日本').setMeta('composition', 1))
+    removed.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(removed.view, false)
+    feedOutsideEdit(removed.doc, removed.hold, [para('Alpha line.'), para('Charlie line.')])
+    expect(removed.view.state.doc.textContent).toBe('Alpha line.日本Charlie line.')
+  })
+
+  it('does not double committed text when a non-external deferred edit preserves the composing block', () => {
+    const { view, doc, hold } = mountNote()
+    placeCaret(view, 'Bravo line.', 6)
+    composing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('日本').setMeta('composition', 1))
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(view, false)
+
+    const other = new Y.Doc()
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc))
+    const before = Y.encodeStateVector(other)
+    firstText(other).insert(0, '>> ')
+    hold.applyDeferred(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other, before), 'remote'))
+
+    expect(view.state.doc.textContent).toBe('>> Alpha line.Bravo 日本line.Charlie line.')
+  })
+
+  it('does not double committed text on a later outside edit after composition settled with no deferred frames', () => {
+    vi.useFakeTimers()
+    try {
+      const { view, doc, hold } = mountNote()
+      placeCaret(view, 'Bravo line.', 6)
+      composing(view, true)
+      view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      view.dispatch(view.state.tr.insertText('日本').setMeta('composition', 1))
+      view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(view, false)
+
+      // Composition settles with no deferred frames; committed text reaches disk before a later outside edit.
+      vi.advanceTimersByTime(50)
+      feedOutsideEdit(doc, hold, [
+        para('Alpha EXT line.'),
+        para('Bravo 日本line.'),
+        para('Charlie line.')
+      ])
+      expect(view.state.doc.textContent).toBe('Alpha EXT line.Bravo 日本line.Charlie line.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('handles cancelled composition, repeated-character overlap, and back-to-back compositions inside 50 ms', () => {
+    vi.useFakeTimers()
+    try {
+      // Cancelled composition (Escape): no net diff, nothing replayed.
+      const cancelled = mountNote()
+      placeCaret(cancelled.view, 'Bravo line.', 6)
+      composing(cancelled.view, true)
+      cancelled.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      cancelled.view.dispatch(
+        cancelled.view.state.tr.insertText('にほん').setMeta('composition', 1)
+      )
+      const pos = cancelled.view.state.selection.from
+      cancelled.view.dispatch(
+        cancelled.view.state.tr.delete(pos - 3, pos).setMeta('composition', 1)
+      )
+      cancelled.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(cancelled.view, false)
+      feedOutsideEdit(cancelled.doc, cancelled.hold, [
+        para('Alpha EXT line.'),
+        para('Bravo line.'),
+        para('Charlie line.')
+      ])
+      expect(cancelled.view.state.doc.textContent).toBe('Alpha EXT line.Bravo line.Charlie line.')
+
+      // Repeated-character overlap + back-to-back composition inside 50 ms.
+      const chained = mountNote(['Alpha', '漢漢', 'Charlie'])
+      placeCaret(chained.view, '漢漢', 2)
+      composing(chained.view, true)
+      chained.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      chained.view.dispatch(chained.view.state.tr.insertText('漢').setMeta('composition', 1))
+      chained.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(chained.view, false)
+
+      vi.advanceTimersByTime(20)
+      composing(chained.view, true)
+      chained.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      chained.view.dispatch(chained.view.state.tr.insertText('字').setMeta('composition', 2))
+      chained.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(chained.view, false)
+
+      feedOutsideEdit(chained.doc, chained.hold, [para('Alpha EXT'), para('漢漢'), para('Charlie')])
+      expect(chained.view.state.doc.textContent).toBe('Alpha EXT漢漢漢字Charlie')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('unmounting a composing editor settles synchronously without disturbing a sibling editor on the same doc', () => {
+    const first = mountNote(['Shared line.'])
+    const secondEl = document.createElement('div')
+    document.body.appendChild(secondEl)
+    const second = BlockNoteEditor.create({
+      schema: editorSchema,
+      collaboration: {
+        fragment: first.doc.getXmlFragment(CRDT_FRAGMENT_NAME),
+        user: { name: 'test', color: '#000' }
+      }
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- app schema through default BlockNoteEditor surface
+    }) as unknown as BlockNoteEditor
+    second.mount(secondEl)
+    registerEditorPlugin(second, createTypingHoldPlugin(first.hold))
+
+    try {
+      composing(first.view, true)
+      first.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      expect(first.hold.composing).toBe(true)
+
+      // Destroying the non-composing sibling editor must not end the active composition.
+      second.unmount()
+      secondEl.remove()
+      expect(first.hold.composing).toBe(true)
+
+      // Destroying the composing editor settles immediately even if a feed runs on settle.
+      first.hold.onCompositionSettled(() => {
+        feedOutsideEdit(first.doc, first.hold, [para('Outside edit.')])
+      })
+      expect(() => first.editor.unmount()).not.toThrow()
+      expect(first.hold.composing).toBe(false)
+    } finally {
+      secondEl.remove()
+    }
+  })
+
   it('ends the composition of an editor that goes mid-composition, so no barrier waits for it', async () => {
     const { view, hold } = mount()
     composing(view, true)

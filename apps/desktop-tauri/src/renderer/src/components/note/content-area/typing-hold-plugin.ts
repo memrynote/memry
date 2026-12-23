@@ -16,7 +16,9 @@
  * @module note/content-area/typing-hold-plugin
  */
 
+import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Transform } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey, yUndoPluginKey } from 'y-prosemirror'
 import type * as Y from 'yjs'
@@ -27,9 +29,17 @@ import { RefusedTyping } from './refused-typing'
 
 const log = createLogger('TypingHold')
 
+interface PendingComposition {
+  currentDoc: Node
+  transform: Transform
+  composingBlockId: string | null
+}
+
 export function createTypingHoldPlugin(hold: TypingHold): Plugin {
   let view: EditorView | null = null
   let views = 0
+  let compositionBase: Node | null = null
+  let pendingComposition: PendingComposition | null = null
   const refused = new RefusedTyping()
   return new Plugin({
     key: new PluginKey('typingHold'),
@@ -41,17 +51,50 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
       )?.undoManager
       const fragment: Y.XmlFragment | undefined = ySyncPluginKey.getState(editorView.state)?.type
       const restoreUndo = undoManager && holdUndo(undoManager, hold)
+      const stopBeforeFeed = hold.onBeforeFeed(() => {
+        if (compositionBase === null || view === null) return
+        pendingComposition = captureCompositionDiff(
+          compositionBase,
+          view.state.doc,
+          view.state.selection.head
+        )
+        compositionBase = null
+      })
+      const stopAfterFeed = hold.onAfterFeed((external) => {
+        const pending = pendingComposition
+        pendingComposition = null
+        if (pending === null || view === null || view.isDestroyed) return
+        if (view.state.doc === pending.currentDoc) return
+        const blockGone =
+          pending.composingBlockId !== null
+            ? !hasBlockContainerId(view.state.doc, pending.composingBlockId)
+            : external
+        if (!blockGone) return
+        const rescue = new RefusedTyping()
+        rescue.add(pending.transform)
+        const replay = rescue.replay(view.state)
+        if (replay) view.dispatch(replay)
+      })
+      const stopAfterSettled = hold.onAfterCompositionSettled(() => {
+        if (!hold.composing) compositionBase = null
+      })
       const stopReplay = hold.onRelease(() => {
         const replay = view && refused.replay(view.state)
         if (replay) view?.dispatch(replay)
       })
       return {
         destroy() {
-          // An editor that goes mid-composition must not leave the hold waiting for its end.
-          if (view?.composing) hold.compositionEnded()
+          const shouldEnd = view?.composing === true || (compositionBase !== null && hold.composing)
           view = null
+          compositionBase = null
+          pendingComposition = null
           restoreUndo?.()
+          stopBeforeFeed()
+          stopAfterFeed()
+          stopAfterSettled()
           stopReplay()
+          // An editor that goes mid-composition must not leave the hold waiting for its end.
+          if (shouldEnd) hold.compositionEnded(false)
           // A reconfigured state makes the plugin's view again at once, and that one replays the
           // queue. No new view means the plugin went: the editor closed, or it stays without it.
           // The queue then goes into the document when the hold ends, which the note's binding
@@ -86,7 +129,19 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
         return true
       }
       const composition = tr.getMeta('composition') !== undefined || view?.composing === true
-      if (composition) return hold.takesComposition
+      if (composition) {
+        if (hold.takesComposition) return true
+        // After compositionend while still held, ProseMirror will not re-read the DOM: queue the
+        // final committed text so it replays on release instead of being dropped (#4109).
+        if (
+          view?.composing !== true &&
+          tr.getMeta('composition') !== undefined &&
+          tr.getMeta('appendedTransaction') === undefined
+        ) {
+          refused.add(tr)
+        }
+        return false
+      }
       // A change another plugin appends to an update of the document is not typing; it stays
       // refused.
       if (tr.getMeta('appendedTransaction') === undefined) refused.add(tr)
@@ -106,16 +161,63 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
     props: {
       handleDOMEvents: {
         compositionstart: () => {
+          if (compositionBase === null && view !== null) compositionBase = view.state.doc
           hold.compositionStarted()
           return false
         },
         compositionend: () => {
-          hold.compositionEnded()
+          hold.compositionEnded(true)
           return false
         }
       }
     }
   })
+}
+
+function captureCompositionDiff(
+  base: Node,
+  currentDoc: Node,
+  selectionHead: number
+): PendingComposition | null {
+  const start = base.content.findDiffStart(currentDoc.content)
+  if (start === null) return null
+  const end = base.content.findDiffEnd(currentDoc.content)
+  if (end === null) return null
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  const transform = new Transform(base).replace(
+    start,
+    end.a + overlap,
+    currentDoc.slice(start, end.b + overlap)
+  )
+  if (!transform.docChanged) return null
+  const composingBlockId =
+    enclosingBlockContainerId(base, start) ?? enclosingBlockContainerId(currentDoc, selectionHead)
+  return { currentDoc, transform, composingBlockId }
+}
+
+function enclosingBlockContainerId(doc: Node, pos: number): string | null {
+  const $pos = doc.resolve(Math.min(pos, doc.content.size))
+  for (let depth = $pos.depth; depth >= 0; depth--) {
+    const node = $pos.node(depth)
+    if (node.type.name === 'blockContainer') {
+      const id = node.attrs.id
+      return typeof id === 'string' && id !== '' ? id : null
+    }
+  }
+  return null
+}
+
+function hasBlockContainerId(doc: Node, id: string): boolean {
+  let found = false
+  doc.descendants((node) => {
+    if (found) return false
+    if (node.type.name === 'blockContainer' && node.attrs.id === id) {
+      found = true
+      return false
+    }
+    return !node.isTextblock
+  })
+  return found
 }
 
 /** Makes `undoManager`'s undo and redo do nothing while `hold` is held; returns the undo of that. */
