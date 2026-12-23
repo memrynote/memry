@@ -35,7 +35,7 @@ use memry_desktop::tasks::write_contract::TaskCreateInput;
 use memry_desktop::vault::consumer::{Applied, VaultTier};
 use rusqlite::Connection;
 use rusqlite::types::Value as SqlValue;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::TryRecvError;
 
@@ -198,6 +198,9 @@ fn post_m11_clean_migration_preserves_electron_trees_through_tauri_write_and_dow
     let before_profile = electron_profile::tree_hash(&launch.fixture.profile);
     let before_memry = memry_electron_snapshot(&launch.fixture.vault);
     let before_vault_files = vault_files_snapshot(&launch.fixture.vault);
+    let before_vault_config: Map<String, Value> =
+        serde_json::from_slice(&fs::read(launch.fixture.vault.join(".memry/config.json")).unwrap())
+            .unwrap();
     assert_clean_wal_memry_snapshot(&before_memry);
     assert!(before_vault_files.contains_key(DAY_PICTURE_PATH));
     for note in &launch.fixture.expected.notes {
@@ -286,10 +289,11 @@ fn post_m11_clean_migration_preserves_electron_trees_through_tauri_write_and_dow
         REPLAYED_FILES
     );
 
-    // Open migrated vault via real Session with VaultTier + NotesIdentity, SettingsService,
-    // and templates_legacy, then perform real Tauri-side writes into `.memry/core/data.db`.
+    // Open migrated vault via real Session using the migrated `memry-config.json` (matching
+    // `vault_boot.rs`), with VaultTier + NotesIdentity, SettingsService, and templates_legacy,
+    // then perform real Tauri-side writes into `.memry/core/data.db`.
     let created_task_id = {
-        let config = Arc::new(AppConfig::load(launch.data().join("session-config.json")));
+        let config = Arc::new(AppConfig::load(launch.data().join("memry-config.json")));
         let store: Arc<dyn SecureStore> = Arc::new(DeviceIdentityStore::with_probe(
             &launch.keyring,
             &launch.data(),
@@ -381,11 +385,28 @@ fn post_m11_clean_migration_preserves_electron_trees_through_tauri_write_and_dow
         "Electron profile modified by Tauri session"
     );
     let mut after_session_memry = memry_electron_snapshot(&launch.fixture.vault);
-    // `VaultTier`'s open walk legitimately writes two shared vault runtime files outside `core/`:
-    // `.memry/activity.jsonl` (adoption of the two replayed bulk-apply notes) and
-    // `.memry/properties.md` (`PropertyDefinitions` syncing the migrated `status` definition).
-    // Every Electron-owned database, config, and directory stays byte-for-byte identical, with
-    // zero `-wal`/`-shm`/`-journal` sidecars.
+    // Opening the migrated vault with the migrated `memry-config.json` legitimately writes only
+    // shared runtime files outside `core/`:
+    // - `.memry/config.json` (+ `.lock`): `SettingsService::on_open` seeds `preferences.language`
+    //   from the migrated locale (`"tr"`) while keeping every original key intact;
+    // - `.memry/activity.jsonl`: `VaultTier` records adoption of the two replayed notes;
+    // - `.memry/properties.md`: `PropertyDefinitions` syncs the migrated `status` definition.
+    // Every Electron-owned database and directory stays byte-for-byte identical, with zero
+    // `-wal`/`-shm`/`-journal` sidecars.
+    let mut after_vault_config: Map<String, Value> =
+        serde_json::from_slice(&fs::read(launch.fixture.vault.join(".memry/config.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        after_vault_config.remove("preferences"),
+        Some(json!({ "language": "tr" })),
+        "SettingsService::on_open should seed only preferences.language from migrated locale"
+    );
+    assert_eq!(
+        after_vault_config, before_vault_config,
+        "original vault .memry/config.json keys must be preserved"
+    );
+    after_session_memry.remove("config.json");
+    after_session_memry.remove("config.json.lock");
     after_session_memry.remove("activity.jsonl");
     if after_session_memry.remove("properties.md").is_some() {
         let props = fs::read_to_string(launch.fixture.vault.join(".memry/properties.md")).unwrap();
@@ -394,8 +415,10 @@ fn post_m11_clean_migration_preserves_electron_trees_through_tauri_write_and_dow
             "unexpected properties.md: {props}"
         );
     }
+    let mut expected_electron_memry = before_memry.clone();
+    expected_electron_memry.remove("config.json");
     assert_eq!(
-        after_session_memry, before_memry,
+        after_session_memry, expected_electron_memry,
         "Electron .memry/ modified by Tauri session"
     );
     let after_session_files = vault_files_snapshot(&launch.fixture.vault);

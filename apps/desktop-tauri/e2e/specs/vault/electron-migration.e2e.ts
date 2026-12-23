@@ -16,8 +16,15 @@ import { browser } from '@wdio/globals'
 
 import { test as base, expect } from '../../harness/test'
 import { listedNotes } from '../../harness/notes'
+import { waitForWritebackToSettle } from '../../harness/seeded-note'
 import { taskTitle } from '../../harness/tasks'
-import { type TauriApp, dispose, fresh, restart } from '../../harness/tauri-lifecycle'
+import {
+  type TauriApp,
+  dispose,
+  fresh,
+  gracefulClose,
+  restart
+} from '../../harness/tauri-lifecycle'
 import { invoke, vaultStatus } from '../../harness/vault-commands'
 
 const FIXTURES = fileURLToPath(
@@ -177,34 +184,54 @@ const RUNTIME_MEMRY_FILES = new Set([
 /** Expected files written into the vault outside `.memry/` by `sync-bulk-apply-journal.json`. */
 const REPLAYED_VAULT_FILES = ['notes/Replayed one.md', 'notes/Replayed two.md']
 
-/** Every file of `dir` with the SHA-256 of its bytes: the "Electron data untouched" check. */
-function snapshot(dir: string): Record<string, string> {
+/**
+ * Every file of `dir` with the SHA-256 of its bytes: the "Electron data untouched" check.
+ * `exclude` runs before recursing into a directory or reading a file so locked runtime directories
+ * (`.memry/core`) and runtime-owned files are never opened or hashed on Windows/macOS/Linux.
+ */
+function snapshot(
+  dir: string,
+  exclude?: (rel: string, isDir: boolean) => boolean
+): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const path = join(entry.parentPath, entry.name)
-    const rel = relative(dir, path).replaceAll('\\', '/')
-    out[rel] = createHash('sha256').update(readFileSync(path)).digest('hex')
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name)
+      const rel = relative(dir, path).replaceAll('\\', '/')
+      if (entry.isDirectory()) {
+        if (!exclude?.(rel, true)) walk(path)
+      } else if (entry.isFile()) {
+        if (!exclude?.(rel, false)) {
+          out[rel] = createHash('sha256').update(readFileSync(path)).digest('hex')
+        }
+      }
+    }
   }
+  walk(dir)
   return out
 }
 
 /**
  * Every file under `vault/.memry/` excluding `core/` and Tauri's shared runtime files: covers
  * Electron's `data.db` and `index.db` plus catches any `-wal`/`-shm`/`-journal` sidecars or
- * leftover staging files.
+ * leftover staging files without ever entering `.memry/core` or reading locked runtime files.
  */
 function snapshotElectronMemry(vaultDir: string): Record<string, string> {
-  const all = snapshot(join(vaultDir, '.memry'))
-  return Object.fromEntries(
-    Object.entries(all).filter(([rel]) => !rel.startsWith('core/') && !RUNTIME_MEMRY_FILES.has(rel))
+  return snapshot(
+    join(vaultDir, '.memry'),
+    (rel, isDir) => (isDir && rel === 'core') || (!isDir && RUNTIME_MEMRY_FILES.has(rel))
   )
 }
 
-/** Every file in `vault` outside `.memry/`. */
-function snapshotVaultFiles(vaultDir: string): Record<string, string> {
-  const all = snapshot(vaultDir)
-  return Object.fromEntries(Object.entries(all).filter(([rel]) => !rel.startsWith('.memry/')))
+/**
+ * Every file in `vault` outside `.memry/` and excluding `offlineNotePath`, which carries an
+ * un-written-back Yjs edit that `WriteBack` reconciles on open.
+ */
+function snapshotSyncedVaultFiles(vaultDir: string, offlinePath: string): Record<string, string> {
+  return snapshot(
+    vaultDir,
+    (rel, isDir) => (isDir && rel === '.memry') || (!isDir && rel === offlinePath)
+  )
 }
 
 /** A loopback port nothing listens on: the signed-in app reaches no sync server. */
@@ -217,15 +244,12 @@ async function closedPort(): Promise<number> {
 }
 
 const task = installFixture()
-const beforeProfile = snapshot(profile)
-const beforeMemry = snapshotElectronMemry(vault)
-const beforeVaultFiles = snapshotVaultFiles(vault)
 const offlineNotePath = expected.notes.find((note) => note.id === expected.offlineDocId)?.path
 if (!offlineNotePath) throw new Error(`missing offlineDocId ${expected.offlineDocId} in expected`)
-// The fixture's offlineDocId holds an un-written-back Yjs edit that WriteBack reconciles on open.
-const beforeSyncedVaultFiles = Object.fromEntries(
-  Object.entries(beforeVaultFiles).filter(([rel]) => rel !== offlineNotePath)
-)
+const beforeProfile = snapshot(profile)
+const beforeMemry = snapshotElectronMemry(vault)
+const beforeSyncedVaultFiles = snapshotSyncedVaultFiles(vault, offlineNotePath)
+const beforeVaultPaths = new Set([...Object.keys(beforeSyncedVaultFiles), offlineNotePath])
 
 /** The first-run app under `device`, which `test.use` cannot choose. */
 const test = base.extend<{ app: TauriApp }>({
@@ -284,19 +308,23 @@ test('the first launch imports the Electron profile once and leaves it untouched
   const assertElectronIntact = () => {
     expect(snapshot(profile)).toEqual(beforeProfile)
     expect(snapshotElectronMemry(vault)).toEqual(beforeMemry)
-    const currentVaultFiles = snapshotVaultFiles(vault)
+    const currentVaultFiles = snapshotSyncedVaultFiles(vault, offlineNotePath)
     for (const [rel, hash] of Object.entries(beforeSyncedVaultFiles)) {
       expect(currentVaultFiles[rel], `pre-existing vault file changed: ${rel}`).toBe(hash)
     }
     const added = Object.keys(currentVaultFiles)
-      .filter((rel) => !(rel in beforeVaultFiles))
+      .filter((rel) => !beforeVaultPaths.has(rel))
       .toSorted()
     expect(added).toEqual(REPLAYED_VAULT_FILES)
+    expect(readFileSync(join(vault, offlineNotePath), 'utf8')).toContain(
+      'Edited offline, never pushed.'
+    )
   }
 
   expect(Object.keys(beforeMemry).toSorted()).toEqual(['data.db', 'index.db'])
   await opened()
   await expect.poll(migrated, { timeout: 30_000 }).toEqual(wanted)
+  await waitForWritebackToSettle(app, expected.offlineDocId)
   expect(await taskTitle(page, task.id)).toBe(task.title)
   await signedIn()
   const day = await invoke<{ id: string } | null>(page, 'journal_get_entry', {
@@ -319,7 +347,6 @@ test('the first launch imports the Electron profile once and leaves it untouched
     signInRequired: false,
     skipped: []
   })
-  assertElectronIntact()
   // The import decodes Electron's base64 once to the token's bytes, and `KeyringStore::set`
   // stores base64 of the bytes (`seams/secure_store/mod.rs`), so each slot holds the fixture's
   // value exactly and decodes to the token's text. A profile sealed with a second base64 would
@@ -335,11 +362,14 @@ test('the first launch imports the Electron profile once and leaves it untouched
   }
 
   const savedText = readFileSync(report, 'utf8')
-  await restart(app)
+  await restart(app, async () => {
+    assertElectronIntact()
+  })
   await opened()
   await expect.poll(migrated, { timeout: 30_000 }).toEqual(wanted)
   expect(await taskTitle(page, task.id)).toBe(task.title)
   await signedIn()
   expect(readFileSync(report, 'utf8')).toBe(savedText)
+  await gracefulClose(app)
   assertElectronIntact()
 })
