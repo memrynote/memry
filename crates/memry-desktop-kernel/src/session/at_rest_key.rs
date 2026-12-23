@@ -74,12 +74,17 @@ pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, bool> + Send + Sy
 /// Whether the last sign-out was the `integrity` one (`account::teardown::SIGNED_OUT_BY_INTEGRITY`).
 pub type IntegrityMark = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Whether the signed-in account on this device expects to hold a master key (false for free
+/// accounts and paid accounts that have not completed initial encryption setup).
+pub type AccountKeyExpected = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The session's at-rest key owner, shared by sync and the agent.
 pub struct AtRestKeys {
     store: Arc<dyn SecureStore>,
     slot: Mutex<Slot>,
     confirm: Mutex<Option<(Handle, ConfirmKey)>>,
     integrity_signed_out: IntegrityMark,
+    account_key_expected: Mutex<AccountKeyExpected>,
 }
 
 /// The vault the key is for, how many guards hold it, and whether it is installed (sign-out
@@ -135,7 +140,21 @@ impl AtRestKeys {
             slot: Mutex::default(),
             confirm: Mutex::default(),
             integrity_signed_out: signed_out,
+            account_key_expected: Mutex::new(Arc::new(|| true)),
         })
+    }
+
+    /// Tells the key owner whether the signed-in account expects to hold a master key in the
+    /// keychain. Free and `SetupNeeded` accounts answer `false`, so the agent store keeps history
+    /// in memory without raising a vault-recovery prompt.
+    pub fn set_account_key_expected(&self, expected: AccountKeyExpected) {
+        *crate::session::lock(&self.account_key_expected) = expected;
+    }
+
+    /// Whether the signed-in account expects to hold a master key in the keychain.
+    pub fn expects_account_key(&self) -> bool {
+        let check = crate::session::lock(&self.account_key_expected).clone();
+        check()
     }
 
     /// How the account confirms a master key, run on `runtime`. Until it is set, a device

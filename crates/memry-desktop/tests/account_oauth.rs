@@ -9,7 +9,9 @@ use std::time::Duration;
 use memry_core::api::auth::AuthState;
 use memry_core::api::errors::TransportError;
 use memry_core::seams::transport::{HttpRequest, HttpResponse};
-use memry_desktop::account::{AccountError, AccountService, FirstDevice, OAuthEvent, device};
+use memry_desktop::account::{
+    AccountError, AccountService, EncryptionState, FirstDevice, OAuthEvent, device,
+};
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::seams::transport::{NoRedirect, app_transports};
 use serde_json::json;
@@ -188,7 +190,9 @@ async fn the_provider_url_opens_an_attempt_and_its_one_callback_is_exchanged_onc
         FirstDevice {
             needs_recovery_setup: true,
             needs_recovery_input: true,
-            device_id: None
+            device_id: None,
+            is_paid: None,
+            encryption_state: EncryptionState::UnlockNeeded,
         }
     );
     assert_eq!(f.script.count("/auth/oauth/google/callback"), 1);
@@ -221,11 +225,18 @@ async fn a_callback_for_another_state_is_refused_without_a_request() {
 }
 
 #[tokio::test]
-async fn a_new_account_from_google_is_set_up_and_its_phrase_held() {
+async fn a_new_paid_account_from_google_registers_without_generating_a_phrase() {
     let f = fixture(Keychain::default());
     let probe = Probe::to(&format!("{GOOGLE}state-1"));
     let (state, _events) = f.start(&probe).await.unwrap();
-    f.answer_callback(true, false);
+    f.script.answer(
+        200,
+        json!({
+            "success": true, "isNewUser": true, "needsSetup": true,
+            "knownDevice": false, "setupToken": setup_token(),
+            "isPaid": true, "encryptionKeyState": "unconfigured",
+        }),
+    );
     f.script.answer(
         200,
         json!({
@@ -233,7 +244,6 @@ async fn a_new_account_from_google_is_set_up_and_its_phrase_held() {
             "accessToken": access_token("server-device-1"), "refreshToken": "refresh-1",
         }),
     );
-    f.script.answer(200, json!({ "success": true }));
 
     let first = f
         .service
@@ -246,11 +256,61 @@ async fn a_new_account_from_google_is_set_up_and_its_phrase_held() {
         FirstDevice {
             needs_recovery_setup: true,
             needs_recovery_input: false,
-            device_id: Some("server-device-1".into())
+            device_id: Some("server-device-1".into()),
+            is_paid: Some(true),
+            encryption_state: EncryptionState::SetupNeeded,
         }
     );
-    assert!(f.service.recovery_phrase().is_some());
-    assert!(f.script.called("/auth/setup"));
+    assert!(f.service.recovery_phrase().is_none());
+    assert!(!f.script.called("/auth/setup"));
+    let info = f.service.info();
+    assert!(info.signed_in);
+    assert_eq!(info.encryption_state, EncryptionState::SetupNeeded);
+}
+
+#[tokio::test]
+async fn a_free_account_from_google_registers_without_setup_or_master_key() {
+    let f = fixture(Keychain::default());
+    let probe = Probe::to(&format!("{GOOGLE}state-1"));
+    let (state, _events) = f.start(&probe).await.unwrap();
+    f.script.answer(
+        200,
+        json!({
+            "success": true, "isNewUser": true, "needsSetup": true,
+            "knownDevice": false, "setupToken": setup_token(),
+            "isPaid": false, "encryptionKeyState": "unconfigured",
+        }),
+    );
+    f.script.answer(
+        200,
+        json!({
+            "success": true, "deviceId": "server-device-1",
+            "accessToken": access_token("server-device-1"), "refreshToken": "refresh-1",
+        }),
+    );
+
+    let first = f
+        .service
+        .setup_first_device("code-1".into(), state)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        first,
+        FirstDevice {
+            needs_recovery_setup: false,
+            needs_recovery_input: false,
+            device_id: Some("server-device-1".into()),
+            is_paid: Some(false),
+            encryption_state: EncryptionState::NotRequired,
+        }
+    );
+    assert!(f.service.recovery_phrase().is_none());
+    assert!(!f.script.called("/auth/setup"));
+    let info = f.service.info();
+    assert!(info.signed_in);
+    assert_eq!(info.encryption_state, EncryptionState::NotRequired);
+    assert_eq!(info.plan.as_deref(), Some("free"));
 }
 
 #[tokio::test]
@@ -285,7 +345,9 @@ async fn a_known_device_from_google_signs_back_in_without_the_phrase() {
         FirstDevice {
             needs_recovery_setup: false,
             needs_recovery_input: false,
-            device_id: Some("server-device-1".into())
+            device_id: Some("server-device-1".into()),
+            is_paid: None,
+            encryption_state: EncryptionState::Ready,
         }
     );
     assert_eq!(f.state(), AuthState::Registered);

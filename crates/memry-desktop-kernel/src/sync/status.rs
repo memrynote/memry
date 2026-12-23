@@ -232,6 +232,7 @@ mod tests {
             SyncNotStartedReason::VaultBinding,
             SyncNotStartedReason::VaultForeign,
             SyncNotStartedReason::Entitlement,
+            SyncNotStartedReason::EncryptionSetupRequired,
         ] {
             assert_eq!(derive(&not(reason)).status, V::LocalOnly, "{reason:?}");
         }

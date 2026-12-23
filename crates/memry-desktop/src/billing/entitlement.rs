@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use memry_core::protocol::billing::BillingSnapshot;
+use memry_core::protocol::billing::{BillingSnapshot, EncryptionKeyState};
 use serde_json::{Map, Value, json};
 
 use crate::registry::config::{AppConfig, ConfigError};
@@ -37,6 +37,8 @@ pub struct CachedEntitlement {
     pub max_file_size: Option<i64>,
     /// Absent in a store written before the field existed: its age is unknown.
     pub cached_at: Option<i64>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 impl CachedEntitlement {
@@ -66,7 +68,23 @@ impl CachedEntitlement {
                 .get("limits")
                 .and_then(|limits| number(limits.get("maxFileSize"))),
             cached_at: number(value.get("cachedAt")),
+            encryption_key_state: parse_encryption_key_state(value),
         })
+    }
+}
+
+fn parse_encryption_key_state(value: &Value) -> Option<EncryptionKeyState> {
+    match value.get("encryptionKeyState").and_then(Value::as_str) {
+        Some("unconfigured") => Some(EncryptionKeyState::Unconfigured),
+        Some("configured") => Some(EncryptionKeyState::Configured),
+        _ => None,
+    }
+}
+
+fn encryption_key_state_str(state: EncryptionKeyState) -> &'static str {
+    match state {
+        EncryptionKeyState::Unconfigured => "unconfigured",
+        EncryptionKeyState::Configured => "configured",
     }
 }
 
@@ -107,6 +125,67 @@ impl EntitlementCache {
         })
     }
 
+    /// Reads `sync.entitlement.encryptionKeyState`, even when `isPaid` has not been cached yet.
+    pub fn encryption_key_state(&self) -> Option<EncryptionKeyState> {
+        self.config.read(|config| {
+            config
+                .get("sync")
+                .and_then(|sync| sync.get("entitlement"))
+                .and_then(parse_encryption_key_state)
+        })
+    }
+
+    /// Updates `sync.entitlement.encryptionKeyState` in place, keeping every other cached field.
+    pub fn set_encryption_key_state(&self, state: EncryptionKeyState) -> Result<(), ConfigError> {
+        self.update_entitlement(|entitlement| {
+            entitlement.insert(
+                "encryptionKeyState".into(),
+                Value::from(encryption_key_state_str(state)),
+            );
+        })
+    }
+
+    /// Caches a free account sign-in verdict (`isPaid: false`, `plan: "free"`, `status: "inactive"`),
+    /// carrying `encryptionKeyState` when the server reported it.
+    pub fn set_free_sign_in(
+        &self,
+        encryption_key_state: Option<EncryptionKeyState>,
+        now_ms: i64,
+    ) -> Result<(), ConfigError> {
+        let mut object = Map::new();
+        object.insert("isPaid".into(), Value::Bool(false));
+        object.insert("plan".into(), Value::from("free"));
+        object.insert("status".into(), Value::from("inactive"));
+        object.insert("cachedAt".into(), Value::from(now_ms));
+        if let Some(state) = encryption_key_state {
+            object.insert(
+                "encryptionKeyState".into(),
+                Value::from(encryption_key_state_str(state)),
+            );
+        }
+        self.update_sync(|sync| {
+            sync.insert("entitlement".into(), Value::Object(object));
+        })
+    }
+
+    /// Caches `encryptionKeyState` (and `isPaid: true` when known) during sign-in without
+    /// clobbering any already cached plan details.
+    pub fn set_sign_in_key_state(
+        &self,
+        is_paid: Option<bool>,
+        state: EncryptionKeyState,
+    ) -> Result<(), ConfigError> {
+        self.update_entitlement(|entitlement| {
+            if let Some(paid) = is_paid {
+                entitlement.insert("isPaid".into(), Value::Bool(paid));
+            }
+            entitlement.insert(
+                "encryptionKeyState".into(),
+                Value::from(encryption_key_state_str(state)),
+            );
+        })
+    }
+
     /// `setCachedEntitlementFromStatus`.
     pub fn set_from_snapshot(
         &self,
@@ -119,14 +198,18 @@ impl EntitlementCache {
             status: snapshot.status.clone(),
             max_file_size: Some(snapshot.max_file_size),
             cached_at: Some(now_ms),
+            encryption_key_state: snapshot.encryption_key_state,
         };
-        let value = json!({
+        let mut value = json!({
             "isPaid": cached.is_paid,
             "plan": cached.plan,
             "status": cached.status,
             "limits": { "maxFileSize": snapshot.max_file_size },
             "cachedAt": now_ms,
         });
+        if let Some(state) = snapshot.encryption_key_state {
+            value["encryptionKeyState"] = Value::from(encryption_key_state_str(state));
+        }
         self.update_sync(|sync| {
             sync.insert("entitlement".into(), value);
         })?;
@@ -161,6 +244,23 @@ impl EntitlementCache {
     /// The upload preflight's limit; `None` fails open.
     pub fn max_file_size(&self, now_ms: i64) -> Option<i64> {
         self.get()?.max_file_size(now_ms)
+    }
+
+    fn update_entitlement(
+        &self,
+        f: impl FnOnce(&mut Map<String, Value>),
+    ) -> Result<(), ConfigError> {
+        self.update_sync(|sync| {
+            let entry = sync
+                .entry("entitlement")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
+            }
+            if let Value::Object(map) = entry {
+                f(map);
+            }
+        })
     }
 
     fn update_sync(&self, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), ConfigError> {

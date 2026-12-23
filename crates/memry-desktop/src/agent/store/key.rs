@@ -176,17 +176,23 @@ fn move_to_disk(
 }
 
 /// Hands `raise` the message of a key `error`, which asks for recovery only for the errors
-/// Electron does. With no master key that is when an account is on this device to restore it.
+/// Electron does. With no master key that is when an account is on this device and expects a
+/// configured master key to restore; free and `SetupNeeded` accounts stay in memory silently.
 fn raise_if_recoverable(keys: &AtRestKeys, error: &KeyError, raise: &RaiseVaultRecovery) {
     match error {
-        KeyError::Absent => match keys.has_sync_credentials() {
-            Ok(true) => raise(MASTER_KEY_NOT_FOUND),
-            Ok(false) => {}
-            Err(error) => tracing::warn!(
-                %error,
-                "no master key, and the keychain did not tell whether an account can restore it"
-            ),
-        },
+        KeyError::Absent => {
+            if !keys.expects_account_key() {
+                return;
+            }
+            match keys.has_sync_credentials() {
+                Ok(true) => raise(MASTER_KEY_NOT_FOUND),
+                Ok(false) => {}
+                Err(error) => tracing::warn!(
+                    %error,
+                    "no master key, and the keychain did not tell whether an account can restore it"
+                ),
+            }
+        }
         error => raise(&error.to_string()),
     }
 }

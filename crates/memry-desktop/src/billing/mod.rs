@@ -6,4 +6,4 @@ pub mod entitlement;
 pub mod service;
 
 pub use checkout_page::CheckoutPage;
-pub use service::{BillingService, OpenFailed, UrlOpener};
+pub use service::{BillingService, OnBillingStatusChanged, OpenFailed, UrlOpener};

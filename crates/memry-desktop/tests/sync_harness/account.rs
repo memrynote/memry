@@ -9,7 +9,7 @@ use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, AuthError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{
-    AccountError, AccountService, FirstDevice, OAuthEvent, OtpVerified, device,
+    AccountError, AccountService, EncryptionState, FirstDevice, OAuthEvent, OtpVerified, device,
 };
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::seams::transport::{NoRedirect, app_transport, app_transports};
@@ -158,7 +158,10 @@ async fn a_setup_another_device_finished_first_links_with_its_phrase() {
 
     assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
     assert!(second.recovery_phrase().is_none());
-    assert!(!second.info().signed_in);
+    assert_eq!(
+        second.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
     let device_id = second
         .link_via_recovery(phrase.to_string())
         .await
@@ -261,9 +264,15 @@ async fn a_google_sign_in_over_the_loopback_sets_up_then_signs_a_known_device_ba
         "{set_up:?}"
     );
     let device_id = set_up.device_id.expect("a registered device");
-    assert!(first.recovery_phrase().is_some());
-    first.confirm_recovery_phrase(true).unwrap();
+    assert!(first.recovery_phrase().is_none());
+    let phrase = first.begin_encryption_setup().expect("phrase");
+    assert_eq!(phrase.split_whitespace().count(), 24);
+    assert_eq!(
+        first.complete_encryption_setup().await.expect("complete"),
+        device_id
+    );
     assert!(first.info().signed_in);
+    assert_eq!(first.info().encryption_state, EncryptionState::Ready);
 
     let kept = device_key::with_device_key();
     let master = store.get(SecureStoreKey::MasterKey).unwrap().unwrap();
@@ -275,7 +284,9 @@ async fn a_google_sign_in_over_the_loopback_sets_up_then_signs_a_known_device_ba
         FirstDevice {
             needs_recovery_setup: false,
             needs_recovery_input: false,
-            device_id: Some(device_id.clone())
+            device_id: Some(device_id.clone()),
+            is_paid: None,
+            encryption_state: EncryptionState::Ready,
         }
     );
     assert_eq!(second.info().device_id.as_deref(), Some(device_id.as_str()));

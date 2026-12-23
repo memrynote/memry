@@ -10,15 +10,19 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{AccountService, KeyRepair, device};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::billing::dto::{
-    BillingStatusResult, CheckoutCadence, CheckoutPlan, PlanChangePeriod, PlanChangePlan,
-    PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, StartCheckoutInput,
+    BillingStatusDto, BillingStatusResult, CheckoutCadence, CheckoutPlan, EncryptionKeyStateDto,
+    PlanChangePeriod, PlanChangePlan, PlanChangePreviewResult, PlanChangeTarget,
+    PortalFailureReason, StartCheckoutInput,
 };
-use memry_desktop::billing::service::{RECONCILE_ATTEMPTS, RECONCILE_SPACING};
+use memry_desktop::billing::service::{
+    CHECKOUT_FOCUS_THROTTLE, CHECKOUT_FOCUS_WINDOW, FOCUS_CHECK_THROTTLE, RECONCILE_ATTEMPTS,
+    RECONCILE_SPACING,
+};
 use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
-use memry_desktop::sync::gate::{Entitlement, SyncStartGate};
+use memry_desktop::sync::gate::{Entitlement, KeySetupState, SyncStartGate};
 use serde_json::{Value, json};
 
 use crate::account_service::{Keychain, MASTER, Script, access_token};
@@ -189,6 +193,8 @@ async fn a_status_is_cached_and_reaches_the_open_vaults_gate() {
     let f = fixture(true);
     let gate = Arc::new(SyncStartGate::default());
     f.cache(json!({ "isPaid": false, "plan": "free", "status": "inactive", "cachedAt": now_ms() }));
+    // Cold-launch check queries the server once even when an unpaid verdict is fresh.
+    f.script.answer(200, status("free", "inactive"));
     f.billing.attach_gate(&gate);
     assert_eq!(
         gate.entitlement(),
@@ -196,10 +202,17 @@ async fn a_status_is_cached_and_reaches_the_open_vaults_gate() {
         "the cached verdict at once"
     );
     settle().await;
-    assert!(
-        f.billing_requests().is_empty(),
-        "a fresh unpaid verdict asks nothing"
+    assert_eq!(
+        f.script.count(STATUS),
+        1,
+        "cold launch checks the server once"
     );
+    // Subsequent start resolution honors the fresh unpaid verdict without another request.
+    assert_eq!(
+        f.billing.resolve_for_sync_start().await,
+        Entitlement::Unentitled
+    );
+    assert_eq!(f.script.count(STATUS), 1);
 
     f.script.answer(200, status("plus", "active"));
     let BillingStatusResult::Status(dto) = f.billing.status().await.unwrap() else {
@@ -395,14 +408,130 @@ async fn returns_a_plain_failure_for_other_server_errors() {
 }
 
 #[tokio::test]
-async fn resolve_entitlement_for_sync_start_returns_a_recent_cached_unpaid_without_a_server_call() {
+async fn resolve_entitlement_for_sync_start_checks_once_at_cold_launch_then_honors_fresh_unpaid() {
     let f = fixture(true);
     f.cache(json!({ "isPaid": false, "plan": "free", "status": "inactive", "cachedAt": now_ms() - 60_000 }));
+    // Cold launch bypasses the fresh unpaid cache once to detect upgrades made while closed.
+    f.script.answer(200, status("free", "inactive"));
     assert_eq!(
         f.billing.resolve_for_sync_start().await,
         Entitlement::Unentitled
     );
-    assert!(f.billing_requests().is_empty());
+    assert_eq!(f.script.count(STATUS), 1);
+
+    // Subsequent calls honor the fresh unpaid cache without hitting the server.
+    assert_eq!(
+        f.billing.resolve_for_sync_start().await,
+        Entitlement::Unentitled
+    );
+    assert_eq!(f.script.count(STATUS), 1);
+}
+
+#[tokio::test]
+async fn cold_launch_detects_paid_unconfigured_upgrade_and_mark_encryption_configured_flips_gate() {
+    let f = fixture(true);
+    let gate = Arc::new(SyncStartGate::default());
+    let seen = Arc::new(Mutex::new(Vec::<BillingStatusDto>::new()));
+    let sink = seen.clone();
+    f.billing.set_on_status_changed(Arc::new(move |dto| {
+        sink.lock().unwrap().push(dto);
+    }));
+    f.cache(json!({
+        "isPaid": false, "plan": "free", "status": "inactive",
+        "cachedAt": now_ms() - 10_000,
+    }));
+    let mut upgraded = status("plus", "active");
+    upgraded["encryptionKeyState"] = json!("unconfigured");
+    f.script.answer(200, upgraded);
+
+    f.billing.attach_gate(&gate);
+    settle().await;
+
+    assert_eq!(f.script.count(STATUS), 1);
+    assert_eq!(gate.entitlement(), Entitlement::Entitled);
+    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
+    assert_eq!(f.entitlement()["encryptionKeyState"], json!("unconfigured"));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(
+        seen.lock().unwrap()[0].encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+
+    f.billing.mark_encryption_configured();
+    assert_eq!(gate.key_setup_state(), KeySetupState::Configured);
+    assert_eq!(f.entitlement()["encryptionKeyState"], json!("configured"));
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    assert_eq!(
+        seen.lock().unwrap()[1].encryption_key_state,
+        Some(EncryptionKeyStateDto::Configured)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn check_on_focus_throttles_emits_events_and_skips_when_paid_and_configured() {
+    let f = fixture(true);
+    let seen = Arc::new(Mutex::new(Vec::<BillingStatusDto>::new()));
+    let sink = seen.clone();
+    f.billing.set_on_status_changed(Arc::new(move |dto| {
+        sink.lock().unwrap().push(dto);
+    }));
+    f.cache(json!({
+        "isPaid": false, "plan": "free", "status": "inactive",
+        "encryptionKeyState": "unconfigured", "cachedAt": now_ms(),
+    }));
+
+    // Outside checkout: runs immediately, then throttles for 30 s.
+    let mut free_unconfigured = status("free", "inactive");
+    free_unconfigured["encryptionKeyState"] = json!("unconfigured");
+    f.script.answer(200, free_unconfigured.clone());
+    assert!(f.billing.check_on_focus().await.is_some());
+    assert_eq!(f.script.count(STATUS), 1);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    tokio::time::advance(FOCUS_CHECK_THROTTLE - Duration::from_secs(1)).await;
+    assert!(f.billing.check_on_focus().await.is_none());
+    assert_eq!(f.script.count(STATUS), 1);
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    f.script.answer(200, free_unconfigured.clone());
+    assert!(f.billing.check_on_focus().await.is_some());
+    assert_eq!(f.script.count(STATUS), 2);
+
+    // After starting checkout: throttle drops to 5 s for 10 min.
+    f.script
+        .answer(200, json!({ "checkoutToken": "tok.sig", "expiresAt": 9 }));
+    assert!(f.billing.start_checkout(None).await.unwrap().success);
+
+    tokio::time::advance(CHECKOUT_FOCUS_THROTTLE - Duration::from_secs(1)).await;
+    assert!(f.billing.check_on_focus().await.is_none());
+    assert_eq!(f.script.count(STATUS), 2);
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    let mut paid_unconfigured = status("plus", "active");
+    paid_unconfigured["encryptionKeyState"] = json!("unconfigured");
+    f.script.answer(200, paid_unconfigured);
+    let upgraded = f.billing.check_on_focus().await.expect("checked after 5 s");
+    assert_eq!(upgraded.plan, "plus");
+    assert_eq!(
+        upgraded.encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+    assert_eq!(f.script.count(STATUS), 3);
+
+    // After checkout window expires, throttle returns to 30 s; once paid + configured, focus skips.
+    tokio::time::advance(CHECKOUT_FOCUS_WINDOW + Duration::from_secs(1)).await;
+    let mut paid_configured = status("plus", "active");
+    paid_configured["encryptionKeyState"] = json!("configured");
+    f.script.answer(200, paid_configured);
+    assert!(f.billing.check_on_focus().await.is_some());
+    assert_eq!(f.script.count(STATUS), 4);
+
+    tokio::time::advance(FOCUS_CHECK_THROTTLE + Duration::from_secs(1)).await;
+    assert!(
+        f.billing.check_on_focus().await.is_none(),
+        "paid + configured needs no focus refresh"
+    );
+    assert_eq!(f.script.count(STATUS), 4);
 }
 
 #[tokio::test]
@@ -636,6 +765,7 @@ async fn a_transaction_not_completed_yet_is_retried() {
     let f = fixture(true);
     let gate = Arc::new(SyncStartGate::default());
     f.cache(json!({ "isPaid": false, "plan": "free", "status": "inactive", "cachedAt": now_ms() }));
+    f.script.answer(200, status("free", "inactive"));
     f.billing.attach_gate(&gate);
     settle().await;
     f.script.answer(

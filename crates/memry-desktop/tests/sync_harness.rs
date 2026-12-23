@@ -579,6 +579,7 @@ async fn recovery_info_is_read_with_the_setup_token() {
         KeyMaterial {
             kdf_salt: recovery["kdfSalt"].as_str().unwrap().to_owned(),
             key_verifier: recovery["keyVerifier"].as_str().unwrap().to_owned(),
+            encryption_key_state: None,
         }
     );
 

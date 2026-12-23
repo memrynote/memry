@@ -25,6 +25,7 @@ fn snapshot(plan: &str, status: &str, expires_at: Option<i64>) -> BillingSnapsho
         storage_used: 0,
         expires_at,
         can_manage_billing: false,
+        encryption_key_state: None,
     }
 }
 
@@ -262,4 +263,45 @@ fn an_electron_written_entitlement_reads_the_same() {
         .expect("a file without limits or cachedAt still loads");
     assert!(cached.is_paid);
     assert_eq!(cached.max_file_size(NOW_MS), None);
+    assert_eq!(cached.encryption_key_state, None);
+}
+
+#[test]
+fn encryption_key_state_round_trips_and_flips_without_dropping_other_fields() {
+    let f = fixture(json!({}));
+    let mut snap = snapshot("plus", "active", None);
+    snap.encryption_key_state = Some(EncryptionKeyState::Unconfigured);
+    let cached = f.cache.set_from_snapshot(&snap, NOW_MS).unwrap();
+    assert_eq!(
+        cached.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
+    assert_eq!(
+        f.cache.encryption_key_state(),
+        Some(EncryptionKeyState::Unconfigured)
+    );
+
+    f.cache
+        .set_encryption_key_state(EncryptionKeyState::Configured)
+        .unwrap();
+    let updated = f.cache.get().unwrap();
+    assert!(updated.is_paid);
+    assert_eq!(updated.plan, "plus");
+    assert_eq!(updated.max_file_size, Some(MB5));
+    assert_eq!(
+        updated.encryption_key_state,
+        Some(EncryptionKeyState::Configured)
+    );
+
+    // Works even before `isPaid` is cached (older/partial sign-in hint).
+    let partial = fixture(json!({}));
+    partial
+        .cache
+        .set_encryption_key_state(EncryptionKeyState::Unconfigured)
+        .unwrap();
+    assert_eq!(partial.cache.get(), None);
+    assert_eq!(
+        partial.cache.encryption_key_state(),
+        Some(EncryptionKeyState::Unconfigured)
+    );
 }

@@ -16,7 +16,7 @@ use memry_core::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
 use memry_desktop::account::otp_clipboard::{OtpClipboardWatch, POLL, TIMEOUT};
-use memry_desktop::account::{AccountError, AccountService, device};
+use memry_desktop::account::{AccountError, AccountService, EncryptionState, device};
 use memry_desktop::error::map_core;
 use memry_desktop::registry::config::{AppConfig, ConfigError};
 use memry_desktop::seams::transport::NativeTransport;
@@ -325,11 +325,12 @@ fn known() -> Value {
 async fn a_verified_code_keeps_the_setup_token_and_the_email() {
     let f = fixture(Keychain::default());
     let verified = f
-        .verify(json!({ "needsSetup": true, "isNewUser": true }))
+        .verify(json!({ "needsSetup": false, "isNewUser": false }))
         .await
         .unwrap();
 
-    assert!(verified.needs_setup && verified.is_new_user && !verified.needs_recovery_input);
+    assert!(!verified.needs_setup && !verified.is_new_user && verified.needs_recovery_input);
+    assert_eq!(verified.encryption_state, EncryptionState::UnlockNeeded);
     assert!(f.keychain.has(SecureStoreKey::SetupToken));
     assert_eq!(f.sync("email"), "kaan@example.com");
 }
@@ -469,8 +470,8 @@ async fn a_failed_registration_keeps_the_device_key_it_had() {
 #[tokio::test]
 async fn a_refused_master_key_write_keeps_the_phrase_held() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
 
     f.service.setup_new_account().await.unwrap_err();
@@ -483,8 +484,8 @@ async fn a_refused_master_key_write_keeps_the_phrase_held() {
 #[tokio::test]
 async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.script.answer(200, json!({ "success": true }));
 
     let device = f.service.setup_new_account().await.unwrap();
@@ -520,8 +521,8 @@ async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed(
 #[tokio::test]
 async fn a_crash_while_the_keys_are_published_reopens_the_unconfirmed_phrase() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     let _accepted = f.script.held_answer(200, json!({ "success": true }));
     let service = Arc::new(f.service);
     let setup = tokio::spawn({
@@ -587,7 +588,7 @@ async fn a_signed_in_device_refuses_to_scan_a_linking_code() {
 #[tokio::test]
 async fn each_refused_scan_has_its_own_code() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
     let expires_at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -715,7 +716,8 @@ pub(crate) fn account_phrase() -> (String, Value) {
 }
 
 /// The master key an integrity sign-out kept is the last account's: a new account's setup that
-/// the server refuses leaves the device without it, never signed in with it.
+/// the server refuses leaves the device without it, requiring recovery unlock rather than
+/// reporting `Ready`.
 #[tokio::test]
 async fn a_refused_setup_never_signs_in_with_the_last_accounts_master_key() {
     let keychain = Keychain::default();
@@ -723,24 +725,26 @@ async fn a_refused_setup_never_signs_in_with_the_last_accounts_master_key() {
         .set(SecureStoreKey::MasterKey, MASTER.to_vec())
         .unwrap();
     let f = fixture(keychain);
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.script.answer(409, json!({ "error": "ALREADY_SET_UP" }));
 
     let error = f.service.setup_new_account().await.unwrap_err();
 
     assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
     assert!(!f.keychain.has(SecureStoreKey::MasterKey));
-    assert!(!f.service.info().signed_in);
+    let info = f.service.info();
+    assert!(info.signed_in);
+    assert_eq!(info.encryption_state, EncryptionState::UnlockNeeded);
 }
 
-/// A 409 on `/auth/setup` leaves this device registered with no master key: it is not signed in,
-/// its phrase is dropped, and the account's phrase links it as the device it already is.
+/// A 409 on `/auth/setup` leaves this device registered with no master key (`UnlockNeeded`): its
+/// phrase is dropped, and the account's phrase links it as the device it already is.
 #[tokio::test]
 async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.script.answer(409, json!({ "error": "ALREADY_SET_UP" }));
 
     let error = f.service.setup_new_account().await.unwrap_err();
@@ -748,7 +752,9 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
     assert!(f.service.recovery_phrase().is_none());
     assert!(!f.keychain.has(SecureStoreKey::MasterKey));
-    assert!(!f.service.info().signed_in);
+    let info = f.service.info();
+    assert!(info.signed_in);
+    assert_eq!(info.encryption_state, EncryptionState::UnlockNeeded);
     assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 
     let (phrase, material) = account_phrase();
@@ -760,8 +766,10 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(f.script.called("/auth/key-verifier"));
     assert!(f.keychain.has(SecureStoreKey::MasterKey));
     assert_eq!(f.sync("accountKeyVerifier"), material["keyVerifier"]);
-    assert!(f.service.info().signed_in);
-    assert!(!f.service.info().needs_recovery_confirmation);
+    let info = f.service.info();
+    assert!(info.signed_in);
+    assert_eq!(info.encryption_state, EncryptionState::Ready);
+    assert!(!info.needs_recovery_confirmation);
 }
 
 /// A setup that failed before a device was registered gives way to a new sign-in without a
@@ -769,10 +777,9 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
 #[tokio::test]
 async fn a_failed_setup_gives_way_to_a_new_code() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.script
         .answer(400, json!({ "error": { "code": "VALIDATION_ERROR" } }));
-    f.service.setup_new_account().await.unwrap_err();
+    f.verify(json!({ "needsSetup": true })).await.unwrap_err();
     assert!(f.keychain.has(SecureStoreKey::SetupToken));
     f.script
         .answer(200, json!({ "success": true, "expiresIn": 600 }));
@@ -820,8 +827,8 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
 #[tokio::test]
 async fn a_phrase_flag_the_config_refuses_stops_setup_before_the_keys_are_published() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.script.answer(200, json!({ "success": true }));
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
 
@@ -831,7 +838,7 @@ async fn a_phrase_flag_the_config_refuses_stops_setup_before_the_keys_are_publis
     assert!(!f.keychain.has(SecureStoreKey::MasterKey));
     assert!(!f.script.called("/auth/setup"));
     assert!(f.service.recovery_phrase().is_none());
-    assert!(!f.service.info().signed_in);
+    assert_ne!(f.service.info().encryption_state, EncryptionState::Ready);
 }
 
 /// A 409 whose master key cannot be deleted still sends the user to the account's phrase; the
@@ -839,8 +846,8 @@ async fn a_phrase_flag_the_config_refuses_stops_setup_before_the_keys_are_publis
 #[tokio::test]
 async fn a_refused_setup_whose_key_cannot_be_deleted_still_asks_for_the_accounts_phrase() {
     let f = fixture(Keychain::default());
-    f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
     let refused = f
         .script
         .held_answer(409, json!({ "error": "ALREADY_SET_UP" }));

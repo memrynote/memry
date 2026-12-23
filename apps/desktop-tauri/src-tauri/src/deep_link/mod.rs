@@ -164,8 +164,11 @@ impl DeepLinkRouter {
                     );
                 }
             }
-            DeepLink::BillingStart | DeepLink::BillingComplete { .. } => {
+            DeepLink::BillingStart => {
                 self.open_settings(app, "account");
+                self.run_handler(app, link);
+            }
+            DeepLink::BillingComplete { .. } => {
                 self.run_handler(app, link);
             }
             DeepLink::Pair => self.confirm_pair(app, link),
@@ -218,7 +221,7 @@ impl DeepLinkRouter {
     /// Opens Settings at `section`. A cold-start link is delivered at first paint, before the
     /// page's listener exists (it mounts once the vault has loaded), so the broadcast can reach
     /// nobody: the section is also held until the page takes it on subscribing.
-    fn open_settings(&self, app: &AppHandle<Wry>, section: &str) {
+    pub fn open_settings(&self, app: &AppHandle<Wry>, section: &str) {
         self.hold_section(section);
         broadcast(
             app,

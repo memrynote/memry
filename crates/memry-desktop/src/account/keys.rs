@@ -16,6 +16,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use memry_core::api::auth::EncryptionKeyState;
 use memry_core::api::errors::AuthError;
 use memry_core::crypto::keys;
 use memry_core::seams::secure_store::SecureStoreKey;
@@ -25,6 +26,7 @@ use zeroize::Zeroizing;
 
 use super::teardown::Reason;
 use super::{AccountError, AccountService};
+use crate::billing::entitlement::EntitlementCache;
 use crate::registry::config::{AppConfig, ConfigError};
 use crate::session::Session;
 
@@ -227,17 +229,20 @@ impl AccountService {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         });
+        let expect_master = self.expects_master_key();
         let store = Arc::clone(&self.store);
         // Off the async workers: the keychain can block on an access prompt.
         let unreadable = "the keychain did not answer";
         let lost = tokio::task::spawn_blocking(move || {
-            let master = store
-                .get(SecureStoreKey::MasterKey)
-                .map_err(|_| unreadable)?;
-            if master.map(Zeroizing::new).is_none() {
-                return Ok(Some(
-                    "the master key is missing from the keychain but the device is registered",
-                ));
+            if expect_master {
+                let master = store
+                    .get(SecureStoreKey::MasterKey)
+                    .map_err(|_| unreadable)?;
+                if master.map(Zeroizing::new).is_none() {
+                    return Ok(Some(
+                        "the master key is missing from the keychain but the device is registered",
+                    ));
+                }
             }
             let Some(signing) = store
                 .get(SecureStoreKey::DeviceSigningKey)
@@ -325,6 +330,14 @@ impl AccountService {
 
     /// The keychain's master key against the account verifier. The caller holds `key_op`.
     async fn compare_local_key(&self) -> AccountKeyCheck {
+        // Stand down while encryption key setup is unconfigured: a legacy free user still holds an
+        // old forgotten master key, and `SyncStartGate` holds sync closed via
+        // `KeySetupState::Unconfigured` until setup finishes.
+        if EntitlementCache::new(self.config.clone()).encryption_key_state()
+            == Some(EncryptionKeyState::Unconfigured)
+        {
+            return AccountKeyCheck::Unknown;
+        }
         let store = Arc::clone(&self.store);
         // The keychain can block on an access prompt: off the async workers. A failed read is
         // never an absent key.
@@ -343,6 +356,11 @@ impl AccountService {
 
     /// The local key's account verifier against the account's.
     async fn compare_with_account(&self, local: &str) -> AccountKeyCheck {
+        if EntitlementCache::new(self.config.clone()).encryption_key_state()
+            == Some(EncryptionKeyState::Unconfigured)
+        {
+            return AccountKeyCheck::Unknown;
+        }
         let account = match self.account_key_verifier().await {
             Verifier::Known(account) => account,
             Verifier::None => return AccountKeyCheck::Unknown,
@@ -381,7 +399,12 @@ impl AccountService {
             }
         }
         let verifier = match self.session.key_material().await {
-            Ok(material) if !material.key_verifier.is_empty() => material.key_verifier,
+            Ok(material)
+                if material.encryption_key_state != Some(EncryptionKeyState::Unconfigured)
+                    && !material.key_verifier.is_empty() =>
+            {
+                material.key_verifier
+            }
             Ok(_) => return Verifier::None,
             Err(error) => {
                 tracing::debug!(scope = "Sync", "account key verifier unavailable: {error}");
