@@ -3,7 +3,7 @@
 //
 //   node scripts/rehearsal/rehearse.mjs build <version> [--previous-tag <tag>] [--source-ref <ref>] [--workflow-ref <ref>]
 //   node scripts/rehearsal/rehearse.mjs assemble <version> [--run <id>] [--previous-tag <tag>] [--no-windows | --unsigned-windows [--with-latest]]
-//   node scripts/rehearsal/rehearse.mjs publish <version> --confirm-repo memrynote/memry-update-rehearsal
+//   node scripts/rehearsal/rehearse.mjs publish <version> [--assets <dir>] --confirm-repo memrynote/memry-update-rehearsal
 //   node scripts/rehearsal/rehearse.mjs electron-baseline <tag> [--run <id>]
 //
 // `build` dispatches .github/workflows/update-bridge-rehearsal.yml at `--workflow-ref` (default
@@ -21,6 +21,8 @@
 // does. `--with-latest` adds `latest.yml` with the unsigned Setup copy, for the NSIS decline path
 // of the builds before it: their `app-update.yml` names no publisher, so electron-updater checks
 // none (#3555 comment 6496117143). `publish` creates the release and uploads it.
+// Only --assets accepts a real calendar version. It checks staged files and feeds, not
+// signatures or the compiled feed destination. Publish only the verified candidate directory.
 // Creating the rehearsal repo and every publish need Kaan's explicit approval at that moment.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
@@ -35,7 +37,9 @@ import {
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { appVersionFromReleaseTag } from '../release-utils.mjs'
 import { buildOsslsigncodeVerifyArgs, isSignatureVerified } from '../velopack-release-utils.mjs'
+import { candidateFiles } from './candidate-files.mjs'
 import { isMain } from '../release/is-main.mjs'
 import {
   BRIDGES_WIN_LINUX,
@@ -293,7 +297,22 @@ function pinRef(repo, ref) {
   return { ref, sha, copy: workflowAt(repo, sha) }
 }
 
+function checkFlags(argv, values, switches = []) {
+  const seen = new Set()
+  for (let i = 0; i < argv.length; i++) {
+    const name = argv[i]
+    if (seen.has(name)) throw new Error(`Duplicate flag: ${name}`)
+    seen.add(name)
+    if (switches.includes(name)) continue
+    if (!values.includes(name)) throw new Error(`Unexpected argument: ${name}`)
+    const value = argv[++i]
+    if (!value?.trim() || value.trimStart().startsWith('-'))
+      throw new Error(`${name} requires a value`)
+  }
+}
+
 function cmdBuild(version, argv) {
+  checkFlags(argv, ['--workflow-ref', '--source-ref', '--previous-tag'])
   const rehearsal = pinRef(FEED_REPO, flag(argv, '--workflow-ref') ?? 'main')
   const source = pinRef(
     SOURCE_REPO,
@@ -461,6 +480,20 @@ export function windowsPlan(argv) {
 }
 
 function cmdAssemble(version, argv) {
+  checkFlags(
+    argv,
+    ['--run', '--previous-tag'],
+    ['--no-windows', '--unsigned-windows', '--with-latest']
+  )
+  if (argv.includes('--with-latest') && !argv.includes('--unsigned-windows')) {
+    throw new Error('--with-latest requires --unsigned-windows')
+  }
+  if (
+    argv.includes('--no-windows') &&
+    (argv.includes('--unsigned-windows') || argv.includes('--previous-tag'))
+  ) {
+    throw new Error('--no-windows takes neither --unsigned-windows nor --previous-tag')
+  }
   const previousTag = flag(argv, '--previous-tag') ?? ''
   const workDir = stateDir(version)
   const artifactDir = downloadArtifacts(version, flag(argv, '--run'))
@@ -529,13 +562,29 @@ function copyPackOutputs(from, to) {
   }
 }
 
-function cmdPublish(version, argv) {
-  assertPublishConfirmed(argv)
+function assembledFiles(version) {
   const assets = path.join(stateDir(version), 'assets')
   if (!existsSync(assets)) throw new Error(`Run assemble first: ${assets} does not exist`)
-  assertPublishable(readdirSync(assets))
-  const files = readdirSync(assets).map((name) => path.join(assets, name))
-  const tag = rehearsalTag(version)
+  const names = readdirSync(assets)
+  if (!names.length) throw new Error('No assembled assets')
+  assertPublishable(names)
+  return names.map((name) => path.join(assets, name))
+}
+
+function cmdPublish(version, argv) {
+  assertPublishConfirmed(argv)
+  const assets = flag(argv, '--assets')
+  if (argv.length !== 2) {
+    try {
+      checkFlags(argv, ['--assets', '--confirm-repo'])
+    } catch (error) {
+      throw new Error(`publish expects --confirm-repo <repo> [--assets <dir>]: ${error.message}`, {
+        cause: error
+      })
+    }
+  }
+  const tag = assets ? `rehearsal-${version}` : rehearsalTag(version)
+  const files = assets ? candidateFiles(version, assets) : assembledFiles(version)
   run('gh', [
     'release',
     'create',
@@ -552,6 +601,8 @@ function cmdPublish(version, argv) {
 }
 
 function cmdElectronBaseline(tag, argv) {
+  appVersionFromReleaseTag(tag)
+  checkFlags(argv, ['--run'])
   const workDir = stateDir(`electron-${tag}`)
   const dir = path.join(workDir, 'artifacts')
   rmSync(dir, { force: true, recursive: true })
@@ -612,11 +663,11 @@ if (isMain(import.meta)) {
   try {
     if (command === 'build') cmdBuild(parseRehearsalVersion(subject), rest)
     else if (command === 'assemble') cmdAssemble(parseRehearsalVersion(subject), rest)
-    else if (command === 'publish') cmdPublish(parseRehearsalVersion(subject), rest)
+    else if (command === 'publish') cmdPublish(subject, rest)
     else if (command === 'electron-baseline') cmdElectronBaseline(subject, rest)
     else
       throw new Error(
-        'usage: rehearse.mjs build|assemble|publish <version> | electron-baseline <tag>'
+        'usage: rehearse.mjs build|assemble <version> | publish <version> [--assets <dir>] --confirm-repo memrynote/memry-update-rehearsal | electron-baseline <tag>'
       )
   } catch (error) {
     console.error(error.message)

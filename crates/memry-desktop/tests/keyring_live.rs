@@ -671,6 +671,7 @@ mod windows_xproc {
     const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
 
     pub(super) const CHILD_ENV: &str = "MEMRY_LIVE_XPROC_CHILD";
+    pub(super) const READY_MARKER: &str = "MEMRY_XPROC_READY";
     pub(super) const WORKERS: usize = 5;
     pub(super) const CYCLES: usize = 100;
 
@@ -761,7 +762,9 @@ fn concurrent_processes_child_worker() {
     let worker_idx: usize = parts.next().expect("worker_idx").parse().expect("usize");
     let cycles: usize = parts.next().expect("cycles").parse().expect("usize");
 
-    println!("ready");
+    // Leading newline separates the marker from libtest's unterminated
+    // `test concurrent_processes_child_worker ... ` prefix under `--test-threads=1 --nocapture`.
+    println!("\n{}", windows_xproc::READY_MARKER);
     std::io::stdout().flush().expect("flush ready");
 
     // Block on stdin until the parent closes all pipes simultaneously so all 5 processes collide.
@@ -861,15 +864,18 @@ fn five_concurrent_processes_leave_zero_leftovers() {
                 break;
             }
             buffered.push_str(&line);
-            if line.trim() == "ready" {
+            if line.trim() == windows_xproc::READY_MARKER {
                 seen_ready = true;
                 break;
             }
         }
-        assert!(
-            seen_ready,
-            "child {idx} exited before printing ready; stdout:\n{buffered}"
-        );
+        if !seen_ready {
+            let stderr = stderr_drains.remove(idx).join().unwrap_or_default();
+            panic!(
+                "child {idx} exited before printing {}; stdout:\n{buffered}\nstderr:\n{stderr}",
+                windows_xproc::READY_MARKER
+            );
+        }
         stdout_drains.push(std::thread::spawn(move || {
             let _ = reader.read_to_string(&mut buffered);
             buffered

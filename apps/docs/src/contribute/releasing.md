@@ -9,7 +9,7 @@ A release runs in two places. GitHub Actions builds the Tauri app (`apps/desktop
 1. `setup-release` checks that the draft has no assets and targets `main`, resolves the version, and checks that `SYNC_SERVER_URL` is the production sync origin `https://sync.memrynote.com` with no port, path, credentials, query or fragment. It uploads `release-inputs-<version>`, which holds three files:
    - `version.conf.json`: the version overlay that every `tauri build --config` reads.
    - `release-notes.md`: the humanized notes of the draft, which `vpk --releaseNotes` puts in the feed. The draft must carry the humanized marker for the resolved tag. Run `pnpm release:humanize` first.
-   - `delta.json`: the `--delta` of each pack target. A target gets a delta only when the previous published release holds a Tauri package of its channel (`shouldPackDelta`), so the first Tauri release packs `None` everywhere.
+   - `delta.json`: the `--delta` of each pack target. `selectPreviousPublishedRelease` skips drafts, prereleases (including canaries and CI build-input tags such as `ort-static-*`), and non-calendar tags (`calendarVersion`). `publish-release.yml` fetches `isPrerelease` in `gh release list --json tagName,isDraft,isPrerelease,createdAt`, and `scripts/release/release-inputs.mjs previous` fails closed if any non-draft release omits boolean `isPrerelease`. A target gets a delta only when that previous published release holds a Tauri package of its channel (`shouldPackDelta`), so the first Tauri release packs `None` everywhere.
 2. `build-macos` (`macos-15` arm64, `macos-15-intel` x64) and `build-linux` (`ubuntu-22.04`) build the bundles, then sign, check, pack and stage them:
    - The worker sidecar and pdfium come from `build-sidecars.mjs`. The build runs `tauri build --config src-tauri/tauri.release.conf.json --config version.conf.json` with the five `build_env.rs` values from repository secrets (`UNSPLASH_ACCESS_KEY` from `MEMRY_UNSPLASH_ACCESS_KEY`).
    - Every payload is checked by `assert-payload.mjs`, by `assert-production-config.mjs post` (production sync URL and feed present, no staging or rehearsal URL), against the version, and by `smoke-worker.mjs`.
@@ -44,6 +44,8 @@ The script runs the app's own capability probe, one vault tool round trip and a 
 
 ## Running a release
 
+Before publishing a Tauri release as a canary, complete the [Release parity checklist](/contribute/release-checklist).
+
 ```bash
 pnpm release -- --humanize --yes
 ```
@@ -62,10 +64,24 @@ The script runs these steps in order:
    - Both Setups, the `-setup.exe` copy and every PE file in both full packages pass `osslsigncode` against the Certum chain. The exception is `third-party-signed.json`: the WebView2 bootstrapper must keep its pinned bytes and Microsoft's signature. Every file that starts with `MZ` must be a PE file. An archive under `lib/app` fails the step unless `finish-release.mjs` allow-lists it (`archivesWithoutCode`), because no check reads the PE files inside it.
 8. Deletes each draft asset that is not in the verified set, then uploads every verified asset (`upload`).
 9. Publishes the draft release (`publish`). Before it does, the draft's asset names, sizes and GitHub sha256 digests must equal the verified files. The rename from the draft tag to the release tag happens in the same call that publishes. If the release is already published, because a run stopped right after publishing, a rerun only marks it done.
+10. Dispatches the Homebrew cask bump and stamps the agent API reference.
 
-If publish refuses, the draft keeps its tag and stays a draft. Rerun `pnpm release`. It verifies again, deletes the stray assets, uploads the verified set to the same release (by id) and repeats the check. If the refusal says `the draft lists no sha256 digest`, GitHub omitted `digest` for that asset, and every rerun refuses the same way. In that case, compare each draft asset with `.release-state/<draft>/assets` by hand (`gh release download <draft tag> --dir <dir>` and `shasum -a 256`). Then publish with the values from `.release-state/<draft>/metadata/release-metadata.json`: `gh api --method PATCH repos/memrynote/memry/releases/<releaseId> -f tag_name=<tag> -f target_commitish=<commitSha> -f name=<releaseName> -F draft=false -f make_latest=true`. Rerun `pnpm release` after that: it sees the published release, marks it done and dispatches the Homebrew cask bump. 10. Dispatches the Homebrew cask bump.
+If publish refuses, the draft keeps its tag and stays a draft. Rerun `pnpm release`. It verifies again, deletes the stray assets, uploads the verified set to the same release (by id) and repeats the check. If the refusal says `the draft lists no sha256 digest`, GitHub omitted `digest` for that asset, and every rerun refuses the same way. In that case, compare each draft asset with `.release-state/<draft>/assets` by hand (`gh release download <draft tag> --dir <dir>` and `shasum -a 256`). Then publish with the values from `.release-state/<draft>/metadata/release-metadata.json`: `gh api --method PATCH repos/memrynote/memry/releases/<releaseId> -f tag_name=<tag> -f target_commitish=<commitSha> -f name=<releaseName> -F draft=false -f make_latest=true`. Rerun `pnpm release` after that: it sees the published release, marks it done and dispatches the Homebrew cask bump.
 
 After the release is published, run `pnpm release:reddit -- --tag <tag>`. It prints a copy/paste-ready Reddit title and body.
+
+### Local candidates, canaries and promotion
+
+Use the staged modes when you want to verify a candidate locally or publish a canary before making it the latest release:
+
+- **Local candidate (`pnpm release -- --candidate-only --yes`)**: runs steps 1 through 7, stages the signed and verified files under `.release-state/<draft-tag>/assets`, and stops before upload, publication or downstream dispatches. It persists `canary: true` in `.release-state/<draft-tag>/state.json` so an unflagged `pnpm release` cannot resume that draft as latest; resume with `--candidate-only` or publish with `--canary`.
+- **Canary (`pnpm release -- --canary --yes [--smoke]`)**: publishes the release as a GitHub prerelease (`prerelease=true`, `make_latest=false`), which is invisible to both `electron-updater` and Velopack. It skips the Homebrew cask bump and the agent API reference stamp, which follow at promotion.
+- **Promote (`pnpm release -- --promote <tag> [--yes]`)**: downloads the published canary's assets into `.release-state/<tag>/promote`, verifies digests, signatures and bridge feeds again, patches the release to `prerelease=false` and `make_latest=true`, dispatches `publish-homebrew-cask.yml` and `discord-release.yml` (flipping a prerelease emits `released`, not `published`, so `discord-release.yml` does not trigger on its own), and stamps the agent API reference.
+- **Asset parity check**: verify that every baseline asset (apart from `.blockmap`) has a counterpart on a candidate or canary tag:
+
+```bash
+node scripts/release/check-asset-parity.mjs <tag> [--baseline <tag>] [--repo <owner/name>]
+```
 
 ## The one manual step
 
@@ -81,7 +97,7 @@ Each Windows target ships one Velopack set. The x64 target uses channel `win`, s
 
 - `MemryNote-Setup-win-x64.exe`
 - `MemryNote-<version>-full.nupkg`
-- a `-delta.nupkg`, only when the previous release holds a Tauri package of the channel. The previous release is the newest published release that is not a prerelease, so build-input prereleases such as `ort-pod-*` are skipped
+- a `-delta.nupkg`, only when the previous release holds a Tauri package of the channel. The previous release is the newest published release that is not a draft, not a prerelease, and carries a calendar tag (`calendarVersion`), so canaries and build-input tags such as `ort-static-*` or `ort-pod-*` are skipped
 - `releases.win.json`
 - `RELEASES`
 
@@ -251,6 +267,13 @@ The updater keeps four files in the app's data directory. Each keeps the Electro
 - `latest-mac.yml` ends with `minimumSystemVersion: 22.0.0`. Darwin 22 is macOS 13, so electron-updater 6.6.2 and newer on macOS 12 skip the release. `scripts/validate-mac-update-manifest.mjs` checks the key.
 - `latest.yml` lists `MemryNote-<version>-setup.exe`, a byte copy of the signed `MemryNote-Setup-win-x64.exe`. An NSIS install downloads Velopack's Setup through electron-updater. An Electron build with the fixed hand-off (#3702) then downloads the same bytes from `MemryNote-Setup-win-x64.exe`; an older one finds no `MemryNote-win-Setup.exe`, declines, and runs the `latest.yml` installer.
 
+**Bridge retention rule** (`scripts/release/bridge-feeds.mjs`):
+
+- `BRIDGES_WIN_LINUX` controls `latest.yml`, `MemryNote-<version>-setup.exe` and `latest-linux.yml`.
+- Flip `BRIDGES_WIN_LINUX` to `false` in a PR only after the telemetry query "distinct install ids with any event on an app version below the first Tauri version in the last 60 days, platform Windows or Linux" returns `0` for 60 consecutive days and the query evidence is pasted on the PR.
+- `MemryNote-<version>-setup.exe` stays while `latest.yml` stays. The baseline Electron release and older Electron release assets are never deleted.
+- `latest-mac.yml` has no flag and stays in every release so macOS 12 installs stay on Electron without updater errors. Removing `latest-mac.yml` requires a separate recorded GitHub issue decision.
+
 ### Squirrel.Mac designated requirement
 
 Squirrel.Mac installs an update bundle only when it satisfies the designated requirement of the running app. The Tauri bundle meets the Electron app's requirement through three facts: `identifier` in `tauri.conf.json` is `com.memrynote.memry`, the bundle is signed with the same Developer ID certificate (same Team ID), and `vpk` signs with the hardened runtime and keeps the Info.plist identifier. `scripts/release/check-mac-designated-requirement.sh <old.app> <new.app>` extracts the requirement from the old app and verifies the new one against it. It exits non-zero on failure.
@@ -259,9 +282,15 @@ Squirrel.Mac installs an update bundle only when it satisfies the designated req
 
 1. Build the Electron baselines. `scripts/rehearsal/build-electron-rehearsal.mjs <tag> <feed_repo>` checks out a production tag in a worktree, replaces `VELOPACK_FEED_URL` and `GITHUB_RELEASE_DOWNLOAD_BASE`, and builds with `-c.publish.*` overrides that point `app-update.yml` at the rehearsal repo. It never edits the main tree. The workflow job `build-electron-rehearsal` runs it on four runners.
 2. Dispatch `update-bridge-rehearsal.yml` with `version` (`2099.101.1`, then `2099.101.2`), `feed_repo` and `previous_tag`. It builds and packs macOS and Linux and builds the Windows payload zips.
-3. On the Mac, `node scripts/rehearsal/rehearse.mjs assemble <version>` packs and signs both Windows packs, verifies them with `osslsigncode`, and writes the feeds. `publish <version> --confirm-repo memrynote/memry-update-rehearsal` creates the release. Both Windows and the publish step need the maintainer's Mac and approval.
+3. On the Mac, `node scripts/rehearsal/rehearse.mjs assemble <version>` packs and signs both Windows packs, verifies them with `osslsigncode`, and writes the feeds. `publish <version> --confirm-repo memrynote/memry-update-rehearsal` creates the release. To upload a prebuilt candidate directory directly without reading `.rehearsal-state`, pass `--assets <dir>`:
+   `node scripts/rehearsal/rehearse.mjs publish <appVersion> --assets <dir> --confirm-repo memrynote/memry-update-rehearsal`.
+   Only `--assets` accepts a real calendar version; it validates the complete release asset set, bridge feeds and Velopack channel indexes, and does not verify Authenticode/Apple signatures or the embedded feed URL. Both Windows signing and publish need the maintainer's Mac and approval.
 4. Drive an Electron rehearsal install with `scripts/rehearsal/drive-electron-update.mjs <cdp-port>`. Pin the rollout bucket first: write `00000000-0000-4000-8000-000000000000` to `<userData>/.updaterId`.
 5. On the Windows VM, install a local baseline with `winvm.sh install-local <path> [--nsis]` (`scripts/rehearsal/winvm-install-local.patch` adds the command to the vm-repro skill's `winvm.sh`).
+6. Verify data continuity across Electron-to-Tauri migration rows with `scripts/rehearsal/check-continuity.mjs`:
+   - Take the before snapshot after quitting Electron from the menu (never "Restart to update"): `node scripts/rehearsal/check-continuity.mjs snapshot --app electron --vault <dir> --electron-profile <dir> --notes <id1>,<id2>,<id3> --out before.json`. For the NSIS hand-off (row P2), start the command with `--wait-exit` before quitting Electron so it reads during the uninstall/Setup gap.
+   - Take the after snapshot once Tauri has migrated and quit: `node scripts/rehearsal/check-continuity.mjs snapshot --app tauri --vault <dir> --electron-profile <dir> --app-data <dir> --notes <id1>,<id2>,<id3> --out after.json`.
+   - Compare both snapshots: `node scripts/rehearsal/check-continuity.mjs compare before.json after.json`. It exits 0 only when note/task/journal counts, Yjs state vectors for all three notes, the Electron profile tree hash, and signed-in account identity all match.
 
 ### Packaging decision
 
@@ -284,3 +313,31 @@ The rehearsal repo `memrynote/memry-update-rehearsal` (public) carries the workf
 | M4  | tart `macos-monterey-base`, `v2026-10-15`                                     | pass: Electron refuses (OS 21.6.0 < 22.0.0), state `up-to-date`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | M4b | tart `macos-monterey-base`, `v2026.4.28`                                      | blocked: the oldest tag build fails with EMFILE on macos-15 even at `ulimit -n 65536`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | L1  | `ubuntu-24.04` x64 CI job under `xvfb-run`, AppImage packed on `ubuntu-22.04` | pass (run 40388750063)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+## Post-release telemetry checks
+
+Run these five checks at **1 hour**, **24 hours**, and **7 days** after promoting the first Tauri release:
+
+1. **Reach.** Count distinct install IDs seen on an Electron `appVersion` in the 60 days before promotion that later sent an event on the new `appVersion`, broken down by platform, alongside `app_update_installed` by `source` and `from_version`. The first Tauri launch after migrating from Electron emits no `app_update_installed` because `installId` carries over without Electron's `lastRunVersion`.
+2. **Failed installs.** Count `app_error_seen` events with `errorCode = UPDATE_INSTALL_DID_NOT_APPLY` from an Electron `appVersion` after promotion (`prior_app_version`, `target_app_version`, `source`). Define attempts as those failures plus distinct install IDs with `migration_started` in the same window. **Rollback threshold:** more than 2% of attempts in a 24-hour window with at least 50 attempts.
+3. **Crashes.** Compare `app_crashed` per platform per active install against the 4-week Electron baseline (`packages/contracts/src/telemetry-api.ts`).
+4. **WebView2 missing-runtime errors.** Check `app_error_seen` with `errorCode` `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING`. The four WebView2 outcome codes live in `crates/memry-desktop/src/updater/webview2.rs`: `WEBVIEW2_PRESENT`, `WEBVIEW2_INSTALLED`, `WEBVIEW2_INSTALL_FAILED` and `WEBVIEW2_MISSING`. WebKitGTK on Linux has no runtime outcome code; update matrix rows P9 and P10 cover it before release.
+5. **Migration outcomes.** Compare `migration_started`, `migration_completed` and `migration_failed` (`packages/contracts/src/telemetry-api.ts`). Every started install must reach `migration_completed` or `migration_failed`, and `migration_failed` must be `0` or have a filed issue.
+
+## Rollback
+
+Only roll back on explicit maintainer approval. Delete no release and no release asset.
+
+```bash
+gh release edit <baseline> --latest
+gh release edit <tag> --prerelease
+gh workflow run publish-homebrew-cask.yml --ref main \
+  -f tag=<baseline> \
+  -f app_version=<baseline-version>
+```
+
+Know what rollback does and does not undo:
+
+- Remaining Electron installs stay on `<baseline>`, and the landing download endpoint serves `<baseline>` again.
+- Installs already updated to Tauri stay on Tauri: `is_older` (`apps/desktop-tauri/src-tauri/src/updater/channel.rs`) refuses downgrades, and `VelopackBackend` keeps a downloaded update across an up-to-date check (`apps/desktop-tauri/src-tauri/src/updater/velopack_backend.rs`). Fix forward through a new canary and promotion.
+- If a defect touches vault data, affected users can reinstall `<baseline>` manually over Tauri and continue from their untouched Electron profile; unsynced edits made in Tauri do not transfer back.

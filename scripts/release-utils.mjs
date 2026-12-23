@@ -23,10 +23,18 @@ export function buildDateReleaseVersion({
 }
 
 export function appVersionFromReleaseTag(tag) {
-  const match = /^v([1-9]\d{3})-(\d{2})-(\d{2})(?:\.([1-9]\d*))?$/.exec(tag)
-  const invalidTag = 'Invalid calendar release tag; use vYYYY-MM-DD or vYYYY-MM-DD.N (N ≥ 2).'
-  if (!match || match[0] !== tag) throw new Error(`${tag} is not a release tag. ${invalidTag}`)
+  const version = calendarVersion(tag)
+  if (!version) {
+    throw new Error(
+      'Invalid calendar release tag; input is not a release tag (vYYYY-MM-DD or vYYYY-MM-DD.N, N ≥ 2).'
+    )
+  }
+  return version
+}
 
+export function calendarVersion(tag) {
+  const match = /^v([1-9]\d{3})-(\d{2})-(\d{2})(?:\.([1-9]\d*))?$/.exec(tag)
+  if (!match || match[0] !== tag) return null
   const [, year, month, day, suffix] = match
   const isoDate = `${year}-${month}-${day}`
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -35,9 +43,8 @@ export function appVersionFromReleaseTag(tag) {
     !date.toISOString().startsWith(isoDate) ||
     (suffix && (suffix === '1' || !Number.isSafeInteger(Number(suffix))))
   ) {
-    throw new Error(invalidTag)
+    return null
   }
-
   return `${year}.${Number(`${month}${day}`)}.${suffix ?? '1'}`
 }
 
@@ -71,6 +78,7 @@ export function selectDraftRelease(releases, tag) {
 export function parseReleaseArgs(argv) {
   const options = {
     canary: false,
+    candidateOnly: false,
     dryRun: false,
     help: false,
     humanize: false,
@@ -89,25 +97,28 @@ export function parseReleaseArgs(argv) {
       continue
     }
 
-    if (arg === '--tag') {
-      options.tag = readRequiredValue(argv, index, arg)
-      index += 1
+    const selector = /^(--tag|--promote)(?:=(.*))?$/s.exec(arg)
+    if (selector) {
+      const [, flag, inline] = selector
+      const key = flag.slice(2)
+      if (options[key] !== undefined) throw new Error(`Duplicate ${flag}`)
+      const value = inline ?? argv[++index]
+      const trimmed = value?.trim()
+      if (
+        !trimmed ||
+        trimmed !== value ||
+        trimmed.startsWith('-') ||
+        trimmed === '.' ||
+        trimmed === '..'
+      ) {
+        throw new Error(`${flag} requires a value`)
+      }
+      options[key] = value
       continue
     }
 
-    if (arg.startsWith('--tag=')) {
-      options.tag = arg.slice('--tag='.length)
-      continue
-    }
-
-    if (arg === '--promote') {
-      options.promote = readRequiredValue(argv, index, arg)
-      index += 1
-      continue
-    }
-
-    if (arg.startsWith('--promote=')) {
-      options.promote = arg.slice('--promote='.length)
+    if (arg === '--candidate-only') {
+      options.candidateOnly = true
       continue
     }
 
@@ -164,7 +175,9 @@ export function parseReleaseArgs(argv) {
 
   // Promotion publishes nothing new: it flips a published canary, so no build or draft flag applies.
   if (options.promote !== undefined) {
+    appVersionFromReleaseTag(options.promote)
     const rejected = [
+      ['--candidate-only', options.candidateOnly],
       ['--canary', options.canary],
       ['--dry-run', options.dryRun],
       ['--humanize', options.humanize],
@@ -179,6 +192,22 @@ export function parseReleaseArgs(argv) {
         `--promote takes no ${rejected.map(([flag]) => flag).join(', ')}: it promotes a published canary and accepts only --yes.`
       )
     }
+  }
+
+  if (options.dryRun && !options.watch) {
+    throw new Error('--dry-run needs to watch the build to download artifacts; omit --no-watch')
+  }
+  if (options.smoke && (options.dryRun || !options.watch)) {
+    throw new Error('--smoke requires publishing; omit --dry-run and --no-watch')
+  }
+  if (options.candidateOnly) {
+    if (options.canary || options.dryRun || options.smoke || !options.watch) {
+      throw new Error(
+        '--candidate-only cannot be combined with --canary, --dry-run, --smoke or --no-watch'
+      )
+    }
+    // Persist the safer channel so an unflagged resume cannot publish a candidate as latest.
+    options.canary = true
   }
 
   return options
@@ -400,14 +429,6 @@ function nextReleaseIndex(baseTag, existingTags, ignoreTag) {
   }
 
   return highestIndex + 1
-}
-
-function readRequiredValue(argv, index, flag) {
-  const value = argv[index + 1]
-  if (!value) {
-    throw new Error(`${flag} requires a value`)
-  }
-  return value
 }
 
 function escapeRegExp(value) {
