@@ -35,6 +35,11 @@ interface OpenedHeader {
   readOnly?: Exclude<DocReadOnly, 'purged'> | null
 }
 
+/** A channel frame deferred while an IME composition runs, drained once it settles. */
+type DeferredFrame =
+  | { kind: 'update'; origin: number; update: Uint8Array }
+  | { kind: 'release'; barrier: number }
+
 /** The channel frame of a purged document: the window drops later updates until it reopens. */
 const PURGED_FRAME = 4
 /**
@@ -131,6 +136,9 @@ export class YjsIpcProvider extends Observable<string> {
   private resetCleanup: (() => void) | null = null
   private readyCleanup: (() => void) | null = null
   private locksCleanup: (() => void) | null = null
+  private compositionSettledCleanup: (() => void) | null = null
+  /** Channel frames deferred while an IME composition runs, drained in arrival order once settled. */
+  private deferredFrames: DeferredFrame[] = []
   /** The channel of the latest open; frames of an earlier one, or after the disconnect, are ignored. */
   private channel: Channel<ArrayBuffer> | null = null
   /**
@@ -218,7 +226,7 @@ export class YjsIpcProvider extends Observable<string> {
   async flush(): Promise<void> {
     while (this.sending || this.outgoing.length > 0) {
       if (this.sendFailures >= FAILURES_BEFORE_NOTICE) throw this.notSaved()
-      const run = this.sending ?? this.sendQueued()
+      const run = this.sending ?? this.sendQueued(true)
       let failed!: () => void
       const failing = new Promise<'failing'>((resolve) => (failed = () => resolve('failing')))
       this.failureWaiters.add(failed)
@@ -242,6 +250,9 @@ export class YjsIpcProvider extends Observable<string> {
       this.queueUpdate(update)
     }
     this.doc.on('update', this.updateHandler)
+    this.compositionSettledCleanup = typingHoldOf(this.doc).onCompositionSettled(() => {
+      this.drainOnCompositionSettled()
+    })
 
     // The reset fires while the vault closes, with nothing serving: record the death and act on
     // the ready event of the next open.
@@ -321,6 +332,9 @@ export class YjsIpcProvider extends Observable<string> {
     this.readyCleanup = null
     this.locksCleanup?.()
     this.locksCleanup = null
+    this.compositionSettledCleanup?.()
+    this.compositionSettledCleanup = null
+    this.deferredFrames = []
     this.channel = null
     typingHoldOf(this.doc).end()
   }
@@ -333,6 +347,7 @@ export class YjsIpcProvider extends Observable<string> {
     if (this.destroyed || this.stale) return
     this.stale = true
     this.synced = false
+    this.deferredFrames = []
     this.emit('status', [{ status: 'disconnected' }])
     log.debug('Binding marked stale', { noteId: this.noteId })
   }
@@ -342,6 +357,7 @@ export class YjsIpcProvider extends Observable<string> {
     this.purged = true
     this.synced = false
     this.outgoing = []
+    this.deferredFrames = []
     this.setReadOnly('purged')
     this.emit('status', [{ status: 'disconnected' }])
     log.info('Document purged under the editor; updates dropped until it reopens', {
@@ -443,6 +459,7 @@ export class YjsIpcProvider extends Observable<string> {
     await pendingCloses.get(this.noteId)
     if (this.destroyed) return { needsSeed: false, stateVector: new Uint8Array() }
     const channel: Channel<ArrayBuffer> = new Channel((data) => this.receive(channel, data))
+    this.deferredFrames = []
     this.channel = channel
     try {
       this.opened = true
@@ -502,6 +519,7 @@ export class YjsIpcProvider extends Observable<string> {
     // A purged binding waits for a new mount. A stale one hears nothing on its channel: the
     // host that served it dropped it, and another vault's host never had it.
     if (this.purged || frame.byteLength < 2) return
+    const hold = typingHoldOf(this.doc)
     if (frame[0] === BARRIER_FRAME || frame[0] === RELEASE_FRAME) {
       const barrier = new DataView(frame.buffer, frame.byteOffset + 1, 4).getUint32(0, true)
       if (frame[0] === BARRIER_FRAME) {
@@ -509,26 +527,69 @@ export class YjsIpcProvider extends Observable<string> {
         return
       }
       if (this.unheld.has(barrier)) this.unheld.set(barrier, true)
-      typingHoldOf(this.doc).release(barrier)
+      if (hold.composing || this.deferredFrames.length > 0) {
+        this.deferredFrames.push({ kind: 'release', barrier })
+        return
+      }
+      hold.release(barrier)
       return
     }
-    // Every origin, another window's, the server's, a file edit or the app's, applies as
-    // 'remote', so this provider sends none of them back. A note waiting for its server body
-    // asks the host again once something reached its body.
-    const apply = (): void => {
-      Y.applyUpdate(this.doc, frame.subarray(1), 'remote')
-      this.framesApplied += 1
-      if (this.readOnlyReason === 'body-not-pulled') this.scheduleReopen()
-    }
-    // The outside edit a hold waits for: typing from now on lands in the blocks it makes, and
-    // the editor's own changes in answer to it (a link it makes a chip of) must apply. Its
-    // feed tells the editors to keep their selection through it.
-    if (frame[0] === EXTERNAL_ORIGIN) {
+    const origin = frame[0]
+    const update = frame.subarray(1)
+    if (origin === EXTERNAL_ORIGIN) {
       for (const barrier of this.unheld.keys()) this.unheld.set(barrier, true)
-      typingHoldOf(this.doc).feed(apply)
+    }
+    // Mutating the document mid-composition destroys the composing DOM node on WebKit and cuts
+    // the IME (#4474): defer incoming updates until composition settles, in exact arrival order.
+    if (hold.composing) {
+      this.deferredFrames.push({ kind: 'update', origin, update })
       return
     }
-    apply()
+    if (origin === EXTERNAL_ORIGIN) {
+      hold.feed(() => this.applyRemoteUpdate(update))
+      return
+    }
+    this.applyRemoteUpdate(update)
+  }
+
+  /**
+   * Every origin, another window's, the server's, a file edit or the app's, applies as `'remote'`,
+   * so this provider sends none of them back. A note waiting for its server body asks the host
+   * again once something reached its body.
+   */
+  private applyRemoteUpdate(update: Uint8Array): void {
+    Y.applyUpdate(this.doc, update, 'remote')
+    this.framesApplied += 1
+    if (this.readOnlyReason === 'body-not-pulled') this.scheduleReopen()
+  }
+
+  /**
+   * Drains channel frames deferred during an IME composition, then sends queued local edits.
+   * Applying deferred frames first lets the editor rescue committed text across `replace_doc_body`
+   * before sending the merged updates to the host.
+   */
+  private drainOnCompositionSettled(): void {
+    const frames = this.deferredFrames
+    this.deferredFrames = []
+    const hold = typingHoldOf(this.doc)
+    const updates: Array<{ origin: number; update: Uint8Array }> = []
+    const releases: number[] = []
+    for (const frame of frames) {
+      if (frame.kind === 'update') updates.push(frame)
+      else releases.push(frame.barrier)
+    }
+    try {
+      if (updates.length > 0) {
+        const applyAll = (): void => {
+          for (const frame of updates) this.applyRemoteUpdate(frame.update)
+        }
+        if (updates.some((frame) => frame.origin === EXTERNAL_ORIGIN)) hold.feed(applyAll)
+        else hold.applyDeferred(applyAll)
+      }
+    } finally {
+      for (const barrier of releases) hold.release(barrier)
+      if (this.outgoing.length > 0) void this.sendQueued()
+    }
   }
 
   /**
@@ -563,17 +624,20 @@ export class YjsIpcProvider extends Observable<string> {
   private queueUpdate(update: Uint8Array): void {
     if (this.purged || this.readOnlyReason !== null) return
     this.outgoing.push(update)
-    void this.sendQueued()
+    if (!typingHoldOf(this.doc).composing) void this.sendQueued()
   }
 
   /**
    * Sends queued updates in order, merged into one request per round trip, until none is left.
-   * An edit the host failed to store goes again after a wait; the run goes on after the teardown
-   * too, until the close.
+   * Pauses while an IME composition runs so raw preedit never reaches disk or sync; `force` is
+   * used by `flush()` so quit, close, and barriers never deadlock. An edit the host failed to
+   * store goes again after a wait; the run goes on after the teardown too, until the close.
    */
-  private sendQueued(): Promise<void> {
+  private sendQueued(force = false): Promise<void> {
+    if (!force && typingHoldOf(this.doc).composing) return Promise.resolve()
     this.sending ??= (async () => {
       while (this.outgoing.length > 0) {
+        if (!force && typingHoldOf(this.doc).composing) return
         // A stale binding is refused anyway; its edits stay in the doc for the rebind's diff.
         if (this.stale) {
           if (this.destroyed) this.warnDropped(this.outgoing.length)

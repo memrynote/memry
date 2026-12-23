@@ -498,6 +498,158 @@ describe('YjsIpcProvider typing barrier', () => {
     expect(answered()).toEqual([])
   })
 
+  it('pauses outbound preedit updates while composing and sends once settled', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    const hold = typingHoldOf(doc)
+    hold.compositionStarted()
+
+    type(doc, ' にほん')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(host.sent).toEqual([])
+    expect(text(host.doc)).toBe('stored')
+
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(20)
+    doc.getText('t').delete(text(doc).length - 3, 3)
+    type(doc, '日本')
+    await vi.advanceTimersByTimeAsync(29)
+    expect(host.sent).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1)
+    await settle()
+    expect(host.sent).toHaveLength(1)
+    expect(text(host.doc)).toBe('stored 日本')
+  })
+
+  it('defers incoming frames while composing and applies them in order once settled', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    const hold = typingHoldOf(doc)
+    const fed: boolean[] = []
+    doc.on('update', () => fed.push(hold.feedingEdit))
+    hold.compositionStarted()
+
+    lastChannel().onmessage(otherWindowFrame(' [other]', 0))
+    lastChannel().onmessage(otherWindowFrame(' [disk]', 2))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(text(doc)).toBe('stored')
+
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(49)
+    expect(text(doc)).toBe('stored')
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(text(doc)).toBe('stored [other] [disk]')
+    expect(fed).toEqual([true, true])
+    expect(hold.feedingEdit).toBe(false)
+  })
+
+  it('applies non-external deferred frames without setting feedingEdit', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    const hold = typingHoldOf(doc)
+    const fed: boolean[] = []
+    doc.on('update', () => fed.push(hold.feedingEdit))
+    hold.compositionStarted()
+
+    lastChannel().onmessage(otherWindowFrame(' [win2]', 0))
+    lastChannel().onmessage(otherWindowFrame(' [sync]', 1))
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(50)
+
+    expect(text(doc)).toBe('stored [win2] [sync]')
+    expect(fed).toEqual([false, false])
+  })
+
+  it('pauses queued preedit even after an earlier in-flight send finishes mid-composition', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    const hold = typingHoldOf(doc)
+    const release = holdEdits()
+
+    type(doc, ' pre')
+    await settle()
+    hold.compositionStarted()
+    type(doc, ' にほん')
+    release()
+    await settle()
+
+    expect(host.sent).toHaveLength(1)
+    expect(text(host.doc)).toBe('stored pre')
+
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(50)
+    await settle()
+    expect(host.sent).toHaveLength(2)
+    expect(text(host.doc)).toBe('stored pre にほん')
+  })
+
+  it('keeps RELEASE behind deferred updates and keeps frames deferred across back-to-back compositions', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    const hold = typingHoldOf(doc)
+    const order: string[] = []
+    hold.hold(7, 10_000)
+    hold.onRelease(() => order.push(`release:${text(doc)}`))
+    hold.compositionStarted()
+
+    lastChannel().onmessage(otherWindowFrame(' [other]', 0))
+    lastChannel().onmessage(barrierFrame(RELEASE, 7))
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(20)
+    hold.compositionStarted()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(hold.held).toBe(true)
+    expect(text(doc)).toBe('stored')
+    expect(order).toEqual([])
+
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(hold.held).toBe(false)
+    expect(order).toEqual(['release:stored [other]'])
+  })
+
+  it('applies PURGED immediately mid-composition and drops deferred frames', async () => {
+    vi.useFakeTimers()
+    const { doc, provider } = await connected()
+    typingHoldOf(doc).compositionStarted()
+    lastChannel().onmessage(otherWindowFrame(' [disk]', 2))
+    lastChannel().onmessage(new Uint8Array([4]).buffer)
+    expect(provider.readOnly).toBe('purged')
+
+    typingHoldOf(doc).compositionEnded()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(text(doc)).toBe('stored')
+  })
+
+  it('drops deferred frames on vault reset while composing', async () => {
+    vi.useFakeTimers()
+    const { doc } = await connected()
+    typingHoldOf(doc).compositionStarted()
+    lastChannel().onmessage(otherWindowFrame(' [old-vault]', 0))
+    reset()
+
+    typingHoldOf(doc).compositionEnded()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(text(doc)).toBe('stored')
+  })
+
+  it('drops deferred frames on detach and flushes queued edits without deadlocking mid-composition', async () => {
+    vi.useFakeTimers()
+    const { doc, provider } = await connected()
+    typingHoldOf(doc).compositionStarted()
+    lastChannel().onmessage(otherWindowFrame(' [late]', 2))
+    type(doc, ' saved-on-close')
+
+    provider.destroy()
+    await vi.advanceTimersByTimeAsync(50)
+    await settle(60)
+    expect(text(doc)).toBe('stored saved-on-close')
+    expect(text(host.doc)).toContain('saved-on-close')
+    expect(host.closes).toContain(NOTE)
+  })
+
   it('keeps a note closed mid-hold bound until the edit applied and the held typing was sent', async () => {
     const { doc, provider } = await connected()
     const hold = typingHoldOf(doc)
