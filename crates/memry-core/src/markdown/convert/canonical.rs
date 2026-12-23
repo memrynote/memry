@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use serde_json::Value as Json;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Doc, OffsetKind, Options, ReadTxn, StateVector, Transact as _, Update, Xml as _, XmlFragment,
+    Doc, Options, ReadTxn, StateVector, Transact as _, Update, Xml as _, XmlFragment,
     XmlFragmentRef, XmlOut,
 };
 
@@ -28,33 +28,7 @@ use crate::markdown::yxml::{read_fragment, read_fragment_with_table_order};
 /// The `prosemirror` fragment every note body lives in.
 pub const BODY_FRAGMENT: &str = "prosemirror";
 
-/// A detached copy that counts text in UTF-16 code units, the unit of a Yjs
-/// item's clock and of every JavaScript index. Only [`detach`] makes one, so
-/// code that resolves a `StickyIndex` takes this type and can never be handed
-/// a registry document, which counts bytes ([`crate::crdt::registry::OFFSET_KIND`]):
-/// `StickyIndex::get_offset` mixes the two kinds on a non-ASCII run.
-pub struct Utf16Copy(Doc);
-
-impl std::ops::Deref for Utf16Copy {
-    type Target = Doc;
-
-    fn deref(&self) -> &Doc {
-        &self.0
-    }
-}
-
-/// `new Y.Doc()` plus `Y.applyUpdate(snapshot, Y.encodeStateAsUpdate(doc))`: a
-/// detached copy a serialization may read and mutate without touching the live
-/// document. The writing tools resolve and place anchors on it only.
-pub fn detach<T: ReadTxn>(txn: &T) -> Option<Utf16Copy> {
-    let snapshot = Doc::with_options(Options {
-        offset_kind: OffsetKind::Utf16,
-        ..Options::default()
-    });
-    let update = Update::decode_v1(&txn.encode_state_as_update_v1(&StateVector::default())).ok()?;
-    snapshot.transact_mut().apply_update(update).ok()?;
-    Some(Utf16Copy(snapshot))
-}
+pub use crate::crdt::utf16::{Utf16Copy, detach};
 
 /// A copy of the document with the registry's own offset kind, for a
 /// rehearsal: running a write on it first shows whether the same write on the

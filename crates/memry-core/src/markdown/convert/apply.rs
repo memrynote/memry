@@ -10,7 +10,7 @@ use yrs::{
 
 use super::Env;
 use super::canonical::{BODY_FRAGMENT, serialize_canonical};
-use super::roots::{write_critic_marks, write_link_references, write_markdown_source};
+use super::roots::{live_marks, write_critic_marks, write_link_references, write_markdown_source};
 use super::seed::{PreparedSeed, SeedEnv, SeedTarget, prepare_fragment_seed, prepare_seed};
 use super::serialize::BlockNoteSerializer;
 use super::writing_seed::apply_writing_seed;
@@ -220,6 +220,15 @@ pub fn replace_doc_body(
         && fragment.get_string(&*txn) != expected
     {
         return ReplaceOutcome::Changed;
+    }
+    // Rebuilding the fragment destroys every text identity. Do not leave a
+    // retained suggestion pointing into the old tree or overwrite its generation.
+    if live_marks(txn).any(|(slot, mark)| {
+        slot.is_some()
+            && (marks == CriticMarks::Kept || prepared.marks.iter().any(|new| new.id == mark.id))
+    }) {
+        tracing::warn!("cannot replace a fragment with retained suggestion anchors");
+        return ReplaceOutcome::Failed;
     }
     let length = fragment.len(&*txn);
     if length > 0 {

@@ -190,12 +190,26 @@ const MARK_KEYS: [&str; 12] = [
 /// `readCriticMarkupMarksFromYDoc`: the valid marks in array order, one per
 /// id, the first copy winning (protocol 12.5.1).
 pub fn read_critic_marks<T: ReadTxn>(txn: &T) -> Vec<CriticMarkupMark> {
+    live_marks(txn).map(|(_, mark)| mark).collect()
+}
+
+pub(super) fn live_marks<T: ReadTxn>(
+    txn: &T,
+) -> impl Iterator<Item = (Option<u32>, CriticMarkupMark)> + '_ {
     let mut seen = HashSet::new();
-    read_array_json(txn, CRITIC_MARKUP_MARKS_ARRAY)
-        .iter()
-        .filter_map(normalize_mark)
-        .filter(|mark| seen.insert(mark.id.clone()))
-        .collect()
+    txn.get_array(CRITIC_MARKUP_MARKS_ARRAY)
+        .into_iter()
+        .flat_map(move |array| array.iter(txn))
+        .enumerate()
+        .filter_map(move |(slot, value)| {
+            let anchored = crate::crdt::comments::anchors::has_endpoint(&value, txn);
+            let mark = normalize_mark(&out_json(value, txn))?;
+            if !seen.insert(mark.id.clone()) {
+                return None;
+            }
+            let slot = (anchored && mark.kind != CriticMarkupKind::Comment).then_some(slot as u32);
+            Some((slot, mark))
+        })
 }
 
 thread_local! {
