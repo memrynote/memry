@@ -115,15 +115,23 @@ pub(super) async fn new_account(
     (dir, Arc::new(account), phrase)
 }
 
-/// `email` signs in on `account` as a new account, set up and confirmed, on a paid plan.
+/// `email` signs in on `account` as a new account, upgrades to a paid plan, and confirms its key.
 async fn set_up(server: &mut Server, account: &AccountService, email: &str) -> String {
     account.request_otp(email.into()).await.expect("a code");
     server.otp(email, CODE);
-    assert!(account.verify_otp(CODE.into()).await.unwrap().needs_setup);
-    account.setup_new_account().await.expect("setup");
-    let phrase = account.recovery_phrase().expect("the phrase").to_string();
-    account.confirm_recovery_phrase(true).unwrap();
+    let verified = account.verify_otp(CODE.into()).await.unwrap();
+    assert!(
+        !verified.needs_setup && !verified.needs_recovery_input && verified.device_id.is_some(),
+        "{verified:?}"
+    );
     server.entitle(email);
+    let phrase = account
+        .begin_encryption_setup()
+        .expect("begin encryption setup");
+    account
+        .complete_encryption_setup()
+        .await
+        .expect("complete encryption setup");
     phrase
 }
 

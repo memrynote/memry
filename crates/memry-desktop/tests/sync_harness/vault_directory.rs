@@ -93,9 +93,18 @@ async fn an_account_without_a_plan_registers_nothing_until_it_gets_one() {
     let (_dir, account) = install(&server, store.clone());
     account.request_otp(EMAIL.into()).await.expect("a code");
     server.otp(EMAIL, CODE);
-    assert!(account.verify_otp(CODE.into()).await.unwrap().needs_setup);
-    account.setup_new_account().await.expect("setup");
-    account.confirm_recovery_phrase(true).unwrap();
+    let verified = account.verify_otp(CODE.into()).await.unwrap();
+    assert!(
+        !verified.needs_setup && !verified.needs_recovery_input && verified.device_id.is_some(),
+        "{verified:?}"
+    );
+    let _phrase = account
+        .begin_encryption_setup()
+        .expect("begin encryption setup");
+    account
+        .complete_encryption_setup()
+        .await
+        .expect("complete encryption setup");
     let account = Arc::new(account);
     let vault_dir = tempfile::tempdir().unwrap();
     let session = open_session(&vault_dir);

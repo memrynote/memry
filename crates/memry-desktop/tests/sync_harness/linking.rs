@@ -44,10 +44,19 @@ async fn approver(
 ) -> (tempfile::TempDir, AccountService, Arc<dyn SecureStore>) {
     let store = device_key::with_device_key();
     let (dir, account) = install(server, store.clone());
-    assert!(sign_in(server, &account).await.needs_setup);
-    account.setup_new_account().await.expect("setup");
-    account.confirm_recovery_phrase(true).unwrap();
+    let verified = sign_in(server, &account).await;
+    assert!(
+        !verified.needs_setup && !verified.needs_recovery_input && verified.device_id.is_some(),
+        "{verified:?}"
+    );
     server.entitle(EMAIL);
+    let _phrase = account
+        .begin_encryption_setup()
+        .expect("begin encryption setup");
+    account
+        .complete_encryption_setup()
+        .await
+        .expect("complete encryption setup");
     for (at, id) in vaults.iter().enumerate() {
         account
             .session()
@@ -735,7 +744,10 @@ async fn a_scan_from_another_account_is_refused_and_keeps_the_session_open() {
     let (_a_dir, a, _a_store) = approver(&mut server, &[HOME]).await;
     let (_other_dir, other) = install(&server, device_key::without_device_key());
     let verified = sign_in_as(&mut server, &other, "other-harness@example.com").await;
-    assert!(verified.needs_setup, "{verified:?}");
+    assert!(
+        !verified.needs_setup && !verified.needs_recovery_input && verified.device_id.is_some(),
+        "{verified:?}"
+    );
     let (_b_dir, b, _b_store, _b_session) = new_device(&mut server, false).await;
 
     let qr = a.generate_linking_qr().await.expect("a code");
