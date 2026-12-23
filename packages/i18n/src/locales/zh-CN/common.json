@@ -1569,6 +1569,14 @@
       "checkoutFailed": "无法打开结账页面。请检查网络连接后重试。",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "你的空间已就绪",
       "body": "MemryNote 打开前，最后确认一下。",
@@ -1751,5 +1759,11 @@
     "copy": "复制链接",
     "copied": "链接已复制。",
     "copyFailed": "无法复制链接。请从上方字段中选中并复制。"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

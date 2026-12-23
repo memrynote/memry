@@ -1569,6 +1569,14 @@
       "checkoutFailed": "チェックアウトを開けませんでした。接続を確認して、もう一度お試しください。",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "準備ができました",
       "body": "MemryNote を開く前に、最後の確認です。",
@@ -1751,5 +1759,11 @@
     "copy": "リンクをコピー",
     "copied": "リンクをコピーしました。",
     "copyFailed": "リンクをコピーできませんでした。上のフィールドで選択してコピーしてください。"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

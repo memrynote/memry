@@ -1569,6 +1569,14 @@
       "checkoutFailed": "เปิดหน้าชำระเงินไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "พื้นที่ของคุณพร้อมแล้ว",
       "body": "ดูอีกครั้งก่อนที่ MemryNote จะเปิด",
@@ -1751,5 +1759,11 @@
     "copy": "คัดลอกลิงก์",
     "copied": "คัดลอกลิงก์แล้ว",
     "copyFailed": "คัดลอกลิงก์ไม่สำเร็จ โปรดเลือกและคัดลอกจากช่องด้านบน"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }
