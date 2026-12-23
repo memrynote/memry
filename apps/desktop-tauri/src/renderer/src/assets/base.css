@@ -2158,11 +2158,19 @@
     --font-sans:
       ui-sans-serif, -apple-system, 'system-ui', 'Segoe UI Variable Display', 'Segoe UI', Helvetica,
       'Apple Color Emoji', 'Noto Sans Arabic', 'Noto Sans Hebrew', Arial, sans-serif,
-      'Segoe UI Emoji', 'Segoe UI Symbol';
-    --font-serif: 'Crimson Pro Variable', Georgia, 'Times New Roman', serif;
-    --font-display: 'Playfair Display Variable', 'Crimson Pro Variable', Georgia, serif;
-    --font-heading: 'Space Grotesk Variable', system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono Variable', 'SF Mono', 'Fira Code', monospace;
+      'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif:
+      'Crimson Pro Variable', Georgia, 'Times New Roman', serif, 'Apple Color Emoji',
+      'Segoe UI Emoji', 'Noto Color Emoji';
+    --font-display:
+      'Playfair Display Variable', 'Crimson Pro Variable', Georgia, serif, 'Apple Color Emoji',
+      'Segoe UI Emoji', 'Noto Color Emoji';
+    --font-heading:
+      'Space Grotesk Variable', system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+      'Noto Color Emoji';
+    --font-mono:
+      'JetBrains Mono Variable', 'SF Mono', 'Fira Code', monospace, 'Apple Color Emoji',
+      'Segoe UI Emoji', 'Noto Color Emoji';
 
     /* ===== BASE COLORS (Canvas) - "Warm Utility" Aesthetic ===== */
     --background: #f6f5f0;
