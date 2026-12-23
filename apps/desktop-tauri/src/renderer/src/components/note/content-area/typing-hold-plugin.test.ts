@@ -392,6 +392,53 @@ describe('typing hold plugin', () => {
     }
   })
 
+  it('does not delete a surviving identical sibling block when a local block deletion settles with a non-external update', () => {
+    const { editor, view, doc, hold } = mountNote(['Alpha', 'Echo', 'Echo', 'Echo', 'Tail'])
+    const other = new Y.Doc()
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc))
+    const before = Y.encodeStateVector(other)
+
+    composing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    editor.removeBlocks([editor.document[1]])
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(view, false)
+
+    lastText(topBlocks(other)).insert(4, '!')
+    hold.applyDeferred(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other, before), 'remote'))
+
+    const texts: string[] = []
+    view.state.doc.descendants((node) => {
+      if (node.isTextblock) texts.push(node.textContent)
+      return !node.isTextblock
+    })
+    expect(texts).toEqual(['Alpha', 'Echo', 'Echo', 'Tail!'])
+  })
+
+  it('does not duplicate a locally inserted block when a non-external update deletes the preceding block', () => {
+    const { editor, view, doc, hold } = mountNote(['Alpha', 'Charlie'])
+    const other = new Y.Doc()
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc))
+    const before = Y.encodeStateVector(other)
+
+    composing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    editor.insertBlocks([para('Inserted')], editor.document[0], 'after')
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    composing(view, false)
+
+    // Remote window deletes the preceding 'Alpha' block while 'Inserted' survives via Yjs merge.
+    topBlocks(other).delete(0, 1)
+    hold.applyDeferred(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other, before), 'remote'))
+
+    const texts: string[] = []
+    view.state.doc.descendants((node) => {
+      if (node.isTextblock) texts.push(node.textContent)
+      return !node.isTextblock
+    })
+    expect(texts).toEqual(['Inserted', 'Charlie'])
+  })
+
   it('ends the composition of an editor that goes mid-composition, so no barrier waits for it', async () => {
     const { view, hold } = mount()
     composing(view, true)

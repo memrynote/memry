@@ -363,10 +363,13 @@ function diffBlockContainerList(
   let prevJ = 0
   for (const [i, j] of matches) {
     if (prevI < i || prevJ < j) {
-      const anchorId =
-        (prevI < i ? blockContainerId(baseGroup.child(prevI)) : null) ??
-        (prevI > 0 ? blockContainerId(baseGroup.child(prevI - 1)) : null) ??
-        (i < baseGroup.childCount ? blockContainerId(baseGroup.child(i)) : null)
+      // Anchor insertions/replacements on the first introduced block id (present after a normal
+      // Yjs merge, absent after replace_doc_body). Pure deletions leave blockId null so rescue
+      // only replays them on external replace_doc_body, never double-deleting on CRDT merges.
+      let anchorId: string | null = null
+      for (let k = prevJ; k < j && anchorId === null; k++) {
+        anchorId = blockContainerId(currGroup.child(k))
+      }
       const transform = new Transform(baseDoc).replace(
         baseOffsets[prevI],
         baseOffsets[i],
