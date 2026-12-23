@@ -583,6 +583,13 @@ jobs:
           security default-keychain -d user -s "$KC"
           security list-keychains -d user -s "$KC"
 
+      - name: Readwise token disconnect (macOS)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live \
+            --run-ignored only --no-tests fail -E 'test(=readwise::stored_token_is_absent_after_disconnect)'
+
       - name: Keychain seam, live OS secrets (macOS, Windows)
         if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os != 'Linux'
         # A keychain access prompt never answers on a runner: fail fast instead of at the job limit.

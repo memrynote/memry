@@ -3,7 +3,8 @@
 //! private session bus (`gnome-keyring-daemon --unlock`, a locked keyring, a restarted daemon, and
 //! again with no Secret Service at all).
 //!
-//! Every test reaches the keychain through a [`Live`], which is the isolation rule: a device
+//! Readwise uses a single UUID-scoped slot instead of the multi-entry cleanup below.
+//! Other tests reach the keychain through a [`Live`], which is the isolation rule: a device
 //! suffix and accounts no other test of any run uses (`e2e-live-...`, so `master-key-e2e-live-...`
 //! under `com.memrynote.memry`, or accounts under `com.memrynote.memry.test`), one test on the
 //! keychain at a time, and everything written removed when the test ends, pass or fail. The real
@@ -170,6 +171,131 @@ fn the_five_sync_secrets_round_trip_in_the_real_keychain() {
         assert_eq!(store.get(key).unwrap(), None);
     }
     assert_eq!(store.health(), SecureStoreHealth::Ready);
+}
+
+#[cfg(target_os = "macos")]
+mod readwise {
+    use super::{Arc, GenericSecrets, KeyringStore, Live, SecureStoreError, TEST_SERVICE, store};
+    use memry_desktop::readwise::token::{ReadwiseToken, token_account};
+    use uuid::Uuid;
+    use zeroize::Zeroizing;
+
+    // Validate the production address, but never forward a caller-supplied address to macOS.
+    struct Slot {
+        ring: KeyringStore,
+        service: String,
+        account: String,
+        dummy: String,
+    }
+
+    impl Slot {
+        fn check(&self, service: &str, account: &str) {
+            assert!(service == "com.memrynote.memry.readwise" && account == self.account);
+        }
+
+        fn raw(&self) -> Result<Option<Vec<u8>>, SecureStoreError> {
+            self.ring.get_secret(&self.service, &self.account)
+        }
+    }
+
+    impl GenericSecrets for Slot {
+        fn get_secret(
+            &self,
+            service: &str,
+            account: &str,
+        ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+            self.check(service, account);
+            self.raw()
+        }
+
+        fn set_secret(
+            &self,
+            service: &str,
+            account: &str,
+            value: &[u8],
+        ) -> Result<(), SecureStoreError> {
+            self.check(service, account);
+            assert!(value == self.dummy.as_bytes());
+            self.ring.set_secret(&self.service, &self.account, value)
+        }
+
+        fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+            self.check(service, account);
+            assert!(matches!(self.raw(), Ok(Some(v)) if v == self.dummy.as_bytes()));
+            self.ring.delete_secret(&self.service, &self.account)
+        }
+    }
+
+    // Only on failure, once, and never for a missing, unreadable or foreign value.
+    struct Cleanup<'a>(&'a Slot);
+
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            let slot = self.0;
+            if std::thread::panicking()
+                && matches!(slot.raw(), Ok(Some(v)) if v == slot.dummy.as_bytes())
+                && slot
+                    .ring
+                    .delete_secret(&slot.service, &slot.account)
+                    .is_err()
+            {
+                eprintln!("Readwise CI slot cleanup failed");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the isolated macOS CI keychain"]
+    fn stored_token_is_absent_after_disconnect() {
+        let _turn = Live::turn();
+        for flag in ["GITHUB_ACTIONS", "LIVE_SEAMS"] {
+            assert!(
+                std::env::var(flag).is_ok_and(|v| v == "true"),
+                "requires {flag}"
+            );
+        }
+        let temp = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap());
+        let kc = temp.join("memry-ci.keychain-db");
+        assert!(kc.is_absolute() && kc.is_file() && !kc.is_symlink());
+        let expected = format!("\"{}\"", kc.to_str().unwrap());
+        for query in ["default-keychain", "list-keychains"] {
+            let result = std::process::Command::new("/usr/bin/security")
+                .args([query, "-d", "user"])
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{query} failed");
+            assert!(
+                std::str::from_utf8(&result.stdout).unwrap().trim() == expected,
+                "{query} not isolated"
+            );
+        }
+        let id = Uuid::new_v4();
+        let device = format!("e2e-live-readwise-{id}");
+        let vault = std::path::Path::new("/ci/readwise").join(id.to_string());
+        let account = token_account(&vault, Some(&device)).unwrap();
+        assert!(account.ends_with(&format!("-{device}")));
+        let slot = Arc::new(Slot {
+            ring: store(&device),
+            service: format!("{TEST_SERVICE}.readwise.{id}"),
+            account,
+            dummy: format!("synthetic-{}", Uuid::new_v4()),
+        });
+        let token = ReadwiseToken::new(slot.clone(), &vault, Some(&device)).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(
+            matches!(slot.raw(), Ok(None)),
+            "CI slot not empty or unavailable"
+        );
+        let _cleanup = Cleanup(&slot);
+        let dummy = Zeroizing::new(slot.dummy.clone());
+        assert!(runtime.block_on(token.store(dummy)).is_ok());
+        assert!(matches!(token.read(), Ok(Some(value)) if value == slot.dummy));
+        assert!(token.disconnect().is_ok());
+        assert!(matches!(token.read(), Ok(None)));
+        assert!(matches!(slot.raw(), Ok(None)));
+    }
 }
 
 #[test]
