@@ -5,16 +5,15 @@
 use serde_json::Value as Json;
 
 use super::{BlockSerializer, ConvertError};
-use crate::markdown::bn::export::export_blocks_html;
-use crate::markdown::bn::html_to_md::clean_html_to_markdown;
+use crate::markdown::bn::export::export_blocks_to_markdown;
 use crate::markdown::schema::callout_types::CalloutTypes;
-use crate::markdown::schema::html_comment::write_html_comment_tokens;
+use crate::markdown::schema::html_comment::write_html_comment_tokens_owned;
 use crate::markdown::shared::code_fence_language::{
     hide_backtick_languages, spell_backtick_languages,
 };
 use crate::markdown::shared::empty_lines::normalize_serialized_markdown;
 use crate::markdown::shared::inline_colors::{
-    extract_inline_color_runs, restore_inline_color_tokens,
+    extract_inline_color_runs_owned, restore_inline_color_tokens,
 };
 use crate::markdown::shared::plain_checkbox::with_plain_checkbox_markers;
 
@@ -34,14 +33,18 @@ pub fn serialize_blocks(
     blocks: &[Json],
     callout_types: &CalloutTypes,
 ) -> Result<String, ConvertError> {
-    let mut marked = blocks.to_vec();
+    serialize_blocks_owned(blocks.to_vec(), callout_types)
+}
+
+pub(super) fn serialize_blocks_owned(
+    mut marked: Vec<Json>,
+    callout_types: &CalloutTypes,
+) -> Result<String, ConvertError> {
     let languages = hide_backtick_languages(&mut marked);
     with_plain_checkbox_markers(&mut marked);
-    let (wrapped, replacements) = extract_inline_color_runs(&marked);
-    let markdown = write_html_comment_tokens(&wrapped, callout_types, |tokened| {
-        let html = export_blocks_html(tokened)?;
-        Ok(clean_html_to_markdown(&html))
-    })?;
+    let (wrapped, replacements) = extract_inline_color_runs_owned(marked);
+    let markdown =
+        write_html_comment_tokens_owned(wrapped, callout_types, export_blocks_to_markdown)?;
     Ok(restore_inline_color_tokens(
         &spell_backtick_languages(&normalize_serialized_markdown(&markdown), &languages),
         &replacements,

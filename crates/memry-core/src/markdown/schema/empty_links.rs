@@ -78,6 +78,26 @@ pub(crate) fn bracket_partners(text: &[u16]) -> (HashMap<usize, usize>, Vec<bool
     (opens, closes)
 }
 
+fn has_empty_label_opener(markdown: &str) -> bool {
+    let bytes = markdown.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'[' {
+            let mut j = i + 1;
+            while matches!(bytes.get(j), Some(b' ' | b'\t')) {
+                j += 1;
+            }
+            if bytes.get(j) == Some(&b']') && bytes.get(j + 1) == Some(&b'(') {
+                return true;
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 /// `maskEmptyLinks`: `markdown` with each empty-label link outside code
 /// replaced by its comment token, and the brackets of each one whose address
 /// crosses a line escaped. Offsets are UTF-16 units, as in the TypeScript;
@@ -87,10 +107,10 @@ pub(crate) fn bracket_partners(text: &[u16]) -> (HashMap<usize, usize>, Vec<bool
 /// span within one line, an image and an address read like the rest of the
 /// line, and a link whose address crosses a line left as it was.
 pub fn mask_empty_links(markdown: &str, legacy: LegacyReading) -> String {
-    let text: Vec<u16> = markdown.encode_utf16().collect();
-    if !(0..text.len()).any(|at| empty_label_opener(&text, at).is_some()) {
+    if !has_empty_label_opener(markdown) {
         return markdown.to_owned();
     }
+    let text: Vec<u16> = markdown.encode_utf16().collect();
     let code: Vec<u16> = if legacy.html {
         mask_markdown_code(markdown, legacy)
     } else {

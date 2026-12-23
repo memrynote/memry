@@ -11,6 +11,9 @@ mod collections;
 mod compose;
 mod scalars;
 
+#[doc(hidden)]
+pub use collections::merge_key_clones;
+
 use std::collections::HashMap;
 use std::fmt;
 

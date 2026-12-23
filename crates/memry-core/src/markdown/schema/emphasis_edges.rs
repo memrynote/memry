@@ -52,8 +52,23 @@ fn tail_of(text: &str) -> &str {
 /// `trimEmphasisEdges`.
 pub fn trim_emphasis_edges(items: Vec<Json>) -> Vec<Json> {
     let mut out = items;
+    let mut joined_once = false;
     for (mark, _) in MARKS {
-        let mut trimmed: Vec<Json> = Vec::new();
+        let mut has_run = false;
+        for at in 0..out.len() {
+            if run_length(&out, at, mark) > 0 {
+                has_run = true;
+                break;
+            }
+        }
+        if !has_run {
+            if !joined_once {
+                out = join_texts(out);
+                joined_once = true;
+            }
+            continue;
+        }
+        let mut trimmed: Vec<Json> = Vec::with_capacity(out.len());
         let mut at = 0;
         while at < out.len() {
             let length = run_length(&out, at, mark);
@@ -97,6 +112,7 @@ pub fn trim_emphasis_edges(items: Vec<Json>) -> Vec<Json> {
             at += length;
         }
         out = join_texts(trimmed);
+        joined_once = true;
     }
     out
 }

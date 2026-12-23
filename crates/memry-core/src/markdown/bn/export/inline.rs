@@ -57,11 +57,63 @@ fn js_string(value: &Json) -> String {
     }
 }
 
+fn push_text_nodes(
+    text: &str,
+    mut marks: Vec<Mark>,
+    block_type: Option<&str>,
+    nodes: &mut Vec<Inl>,
+) {
+    if is_plain(block_type) {
+        if !text.is_empty() {
+            nodes.push(Inl::Text {
+                text: text.to_owned(),
+                marks: Vec::new(),
+            });
+        }
+        return;
+    }
+    if marks.len() > 1 {
+        marks.sort_by_key(|m| m.rank);
+    }
+    if !text.contains('\n') {
+        if !text.is_empty() {
+            nodes.push(Inl::Text {
+                text: text.to_owned(),
+                marks,
+            });
+        }
+        return;
+    }
+    let mut start = 0;
+    for (at, _) in text.match_indices('\n') {
+        if at > start {
+            nodes.push(Inl::Text {
+                text: text[start..at].to_owned(),
+                marks: marks.clone(),
+            });
+        }
+        nodes.push(Inl::Break);
+        start = at + 1;
+    }
+    if start < text.len() {
+        nodes.push(Inl::Text {
+            text: text[start..].to_owned(),
+            marks,
+        });
+    }
+}
+
 /// `styledTextToNodes`.
-fn styled_text_nodes(item: &Json, block_type: Option<&str>) -> Result<Vec<Inl>, ConvertError> {
+fn push_styled_text_nodes(
+    item: &Json,
+    block_type: Option<&str>,
+    nodes: &mut Vec<Inl>,
+) -> Result<(), ConvertError> {
     let text = item.get("text").and_then(Json::as_str).unwrap_or("");
     let mut marks = Vec::new();
-    if let Some(styles) = item.get("styles").and_then(Json::as_object) {
+    if let Some(styles) = item.get("styles").and_then(Json::as_object)
+        && !styles.is_empty()
+    {
         for (name, value) in styles {
             let (rank, string_valued) =
                 style_config(name).ok_or_else(|| err(format!("style {name} not found")))?;
@@ -77,63 +129,30 @@ fn styled_text_nodes(item: &Json, block_type: Option<&str>) -> Result<Vec<Inl>, 
             }
         }
     }
-    if is_plain(block_type) {
-        return Ok(if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![Inl::Text {
-                text: text.to_owned(),
-                marks: Vec::new(),
-            }]
-        });
-    }
-    marks.sort_by_key(|m| m.rank);
-    let mut nodes = Vec::new();
-    let mut current = String::new();
-    for c in text.chars() {
-        if c == '\n' {
-            if !current.is_empty() {
-                nodes.push(Inl::Text {
-                    text: std::mem::take(&mut current),
-                    marks: marks.clone(),
-                });
-            }
-            nodes.push(Inl::Break);
-        } else {
-            current.push(c);
-        }
-    }
-    if !current.is_empty() {
-        nodes.push(Inl::Text {
-            text: current,
-            marks,
-        });
-    }
-    Ok(nodes)
+    push_text_nodes(text, marks, block_type, nodes);
+    Ok(())
 }
 
 /// `styledTextArrayToNodes`: a string, or an array of styled texts and strings.
-fn styled_array_nodes(content: &Json, block_type: Option<&str>) -> Result<Vec<Inl>, ConvertError> {
-    let plain = |s: &str| json_styled(s);
+fn styled_array_nodes(
+    content: Option<&Json>,
+    block_type: Option<&str>,
+) -> Result<Vec<Inl>, ConvertError> {
+    let mut nodes = Vec::new();
     match content {
-        Json::String(s) => styled_text_nodes(&plain(s), block_type),
-        Json::Array(items) => {
-            let mut nodes = Vec::new();
+        Some(Json::String(s)) => push_text_nodes(s, Vec::new(), block_type, &mut nodes),
+        Some(Json::Array(items)) => {
+            nodes.reserve(items.len());
             for item in items {
-                let styled = match item {
-                    Json::String(s) => plain(s),
-                    other => other.clone(),
-                };
-                nodes.extend(styled_text_nodes(&styled, block_type)?);
+                match item {
+                    Json::String(s) => push_text_nodes(s, Vec::new(), block_type, &mut nodes),
+                    other => push_styled_text_nodes(other, block_type, &mut nodes)?,
+                }
             }
-            Ok(nodes)
         }
-        _ => Ok(Vec::new()),
+        _ => {}
     }
-}
-
-fn json_styled(text: &str) -> Json {
-    serde_json::json!({"type": "text", "text": text, "styles": {}})
+    Ok(nodes)
 }
 
 /// `inlineContentToNodes`.
@@ -141,27 +160,32 @@ pub(super) fn inline_content_nodes(
     content: &Json,
     block_type: Option<&str>,
 ) -> Result<Vec<Inl>, ConvertError> {
-    let items: Vec<Json> = match content {
-        Json::String(s) => vec![Json::String(s.clone())],
-        Json::Array(items) => items.clone(),
+    let items: &[Json] = match content {
+        Json::String(s) => {
+            let mut nodes = Vec::new();
+            push_text_nodes(s, Vec::new(), block_type, &mut nodes);
+            return Ok(nodes);
+        }
+        Json::Array(items) => items.as_slice(),
         _ => return Err(err("inline content is neither a string nor an array")),
     };
-    let mut nodes = Vec::new();
-    for item in &items {
+    let mut nodes = Vec::with_capacity(items.len());
+    for item in items {
         match item {
-            Json::String(s) => nodes.extend(styled_text_nodes(&json_styled(s), block_type)?),
+            Json::String(s) => push_text_nodes(s, Vec::new(), block_type, &mut nodes),
             Json::Object(_) => match item.get("type").and_then(Json::as_str) {
                 Some("link") => {
                     let href = item.get("href").map(js_string).unwrap_or_default();
-                    let inner = item.get("content").cloned().unwrap_or(Json::Null);
-                    for node in styled_array_nodes(&inner, None)? {
+                    for node in styled_array_nodes(item.get("content"), None)? {
                         nodes.push(match node {
                             Inl::Text { text, mut marks } => {
                                 marks.push(Mark {
                                     rank: LINK_RANK,
                                     value: href.clone(),
                                 });
-                                marks.sort_by_key(|m| m.rank);
+                                if marks.len() > 1 {
+                                    marks.sort_by_key(|m| m.rank);
+                                }
                                 Inl::Text { text, marks }
                             }
                             other @ Inl::Break => other,
@@ -169,7 +193,7 @@ pub(super) fn inline_content_nodes(
                         });
                     }
                 }
-                Some("text") => nodes.extend(styled_text_nodes(item, block_type)?),
+                Some("text") => push_styled_text_nodes(item, block_type, &mut nodes)?,
                 Some(ty) => nodes.push(Inl::Custom {
                     ty: ty.to_owned(),
                     props: item.get("props").cloned().unwrap_or(Json::Null),

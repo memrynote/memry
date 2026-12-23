@@ -48,6 +48,27 @@ impl Selector {
             .iter()
             .any(|complex| match_complex(dom, id, complex, complex.len() - 1, scope))
     }
+
+    /// Pre-filter metadata for a single-alternative selector: `(required_tag, requires_any_attr)`.
+    pub(crate) fn quick_filter(&self) -> (Option<String>, bool) {
+        if self.alternatives.len() != 1 {
+            return (None, false);
+        }
+        let complex = &self.alternatives[0];
+        let Some(last) = complex.last() else {
+            return (None, false);
+        };
+        let mut tag = None;
+        let mut needs_attr = false;
+        for part in &last.parts {
+            match part {
+                Simple::Tag(name) => tag = Some(name.clone()),
+                Simple::Attr(_, _) | Simple::Class(_) => needs_attr = true,
+                Simple::Any | Simple::Scope => {}
+            }
+        }
+        (tag, needs_attr)
+    }
 }
 
 fn split_list(text: &str) -> Vec<&str> {

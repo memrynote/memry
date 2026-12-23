@@ -2,6 +2,8 @@
 //! (`packages/editor-schema/src/parse-markdown.ts`): every mask undone in each
 //! run and prop, the break artifacts stripped, HTML comment tokens made nodes.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value as Json};
 
 use crate::markdown::frontmatter::js::is_js_whitespace;
@@ -29,26 +31,56 @@ pub(super) struct Masks {
     pub(super) html: Vec<String>,
 }
 
+impl Masks {
+    fn has_no_replacements(&self) -> bool {
+        self.code_chars.is_empty()
+            && self.html.is_empty()
+            && self.tokens.is_empty()
+            && self.destinations.is_empty()
+    }
+}
+
 /// `restoreMasks`: every mask but the hard break's, undone in one string, in
 /// the reverse of the order they were applied in. A hidden tag holds the
 /// placeholders of the masks that ran before it, and a spaced address was cut
 /// from text whose `<details>` markup was already hidden.
-fn restore_masks(value: &str, masks: &Masks) -> String {
-    restore_details_markup(&restore_link_destinations(
-        &restore_inline_tokens(
-            &restore_raw_html(
-                &restore_cell_code_spans(value, &masks.code_chars),
-                &masks.html,
-            ),
-            &masks.tokens,
-        ),
-        &masks.destinations,
-    ))
+fn restore_masks<'a>(value: &'a str, masks: &Masks) -> Cow<'a, str> {
+    if masks.has_no_replacements() && !value.contains("MEMRYDLT") {
+        return Cow::Borrowed(value);
+    }
+    let step1 = if masks.code_chars.is_empty() {
+        Cow::Borrowed(value)
+    } else {
+        Cow::Owned(restore_cell_code_spans(value, &masks.code_chars))
+    };
+    let step2 = if masks.html.is_empty() {
+        step1
+    } else {
+        Cow::Owned(restore_raw_html(&step1, &masks.html))
+    };
+    let step3 = if masks.tokens.is_empty() {
+        step2
+    } else {
+        Cow::Owned(restore_inline_tokens(&step2, &masks.tokens))
+    };
+    let step4 = if masks.destinations.is_empty() {
+        step3
+    } else {
+        Cow::Owned(restore_link_destinations(&step3, &masks.destinations))
+    };
+    if step4.contains("MEMRYDLT") {
+        Cow::Owned(restore_details_markup(&step4))
+    } else {
+        step4
+    }
 }
 
 /// JS `/\n[^\S\n]/g` replaced by `\n`: a newline followed by one non-newline
 /// whitespace character loses that character.
-fn strip_break_artifact(text: &str) -> String {
+fn strip_break_artifact(text: &str) -> Cow<'_, str> {
+    if !text.contains('\n') {
+        return Cow::Borrowed(text);
+    }
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -61,7 +93,7 @@ fn strip_break_artifact(text: &str) -> String {
             chars.next();
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 /// JS `/^[^\S\n]/` replaced by nothing.
@@ -91,14 +123,14 @@ fn ends_line(run: Option<&Json>) -> bool {
     str_field(run, "text").is_some_and(|t| t.ends_with('\n'))
 }
 
-fn unmask_run(text: &str, code: bool, breaks: &[String]) -> String {
+fn unmask_run<'a>(text: &'a str, code: bool, breaks: &[String]) -> Cow<'a, str> {
     if breaks.is_empty() {
-        return text.to_string();
+        return Cow::Borrowed(text);
     }
     if code {
-        restore_hard_break_spelling(text, breaks)
+        Cow::Owned(restore_hard_break_spelling(text, breaks))
     } else {
-        unmask_hard_breaks(text)
+        Cow::Owned(unmask_hard_breaks(text))
     }
 }
 
@@ -112,11 +144,14 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
         {
             // A break is no part of an address, so its token is dropped, not spelled.
             let address = if masks.breaks.is_empty() {
-                href.to_owned()
+                Cow::Borrowed(href)
             } else {
-                drop_hard_break_tokens(href)
+                Cow::Owned(drop_hard_break_tokens(href))
             };
-            runs[index]["href"] = Json::String(restore_masks(&address, masks));
+            let restored = restore_masks(&address, masks);
+            if restored.as_ref() != href {
+                runs[index]["href"] = Json::String(restored.into_owned());
+            }
         }
         // An inline node's props: an image in a table cell keeps its address
         // and alt here, and any mask can sit in either.
@@ -129,9 +164,6 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
         if !is_type(&runs[index], "text") {
             continue;
         }
-        let Some(original) = str_field(&runs[index], "text").map(str::to_string) else {
-            continue;
-        };
         let code_span = runs[index]
             .get("styles")
             .and_then(|s| s.get("code"))
@@ -139,32 +171,69 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
         // A code span's one-sided leading space is the author's, at a block's start too.
         let opens_line = !code_span
             && ((index == 0 && starts_line) || ends_line(index.checked_sub(1).map(|i| &runs[i])));
-        let mut stripped = original.clone();
-        if !code {
-            stripped = strip_break_artifact(&stripped);
+        let Some(original) = str_field(&runs[index], "text") else {
+            continue;
+        };
+        let stripped_cow = if !code {
+            let s = strip_break_artifact(original);
             if opens_line {
-                stripped = strip_leading_break_artifact(&stripped).to_string();
+                match s {
+                    Cow::Borrowed(b) => Cow::Borrowed(strip_leading_break_artifact(b)),
+                    Cow::Owned(o) => {
+                        let trimmed = strip_leading_break_artifact(&o);
+                        if trimmed.len() == o.len() {
+                            Cow::Owned(o)
+                        } else {
+                            Cow::Owned(trimmed.to_owned())
+                        }
+                    }
+                }
+            } else {
+                s
             }
-        }
+        } else {
+            Cow::Borrowed(original)
+        };
+        let was_emptied = stripped_cow.is_empty() && !original.is_empty();
         // A code block gets the spelling back rather than the break, and so
         // does a code span, which reads a line end as a space.
-        let unmasked = unmask_run(&stripped, code || code_span, &masks.breaks);
+        let unmasked = unmask_run(&stripped_cow, code || code_span, &masks.breaks);
         // A token left after the restore was inside a hidden tag, whose source
         // it just brought back (`<x a="<br>">`): the author's spelling.
         let restored = restore_masks(&unmasked, masks);
-        let restored = if masks.breaks.is_empty() {
+        let final_text = if masks.breaks.is_empty() {
             restored
         } else {
-            restore_hard_break_spelling(&restored, &masks.breaks)
+            Cow::Owned(restore_hard_break_spelling(&restored, &masks.breaks))
         };
-        runs[index]["text"] = Json::String(restored);
-        if stripped.is_empty() && !original.is_empty() {
+        let changed = final_text.as_ref() != original;
+        let replacement = changed.then(|| final_text.into_owned());
+        if let Some(new_text) = replacement {
+            runs[index]["text"] = Json::String(new_text);
+        }
+        if was_emptied {
             emptied[index] = true;
         }
     }
     // A run that held only the artifact would split the marks around it.
-    let mut keep = emptied.into_iter().map(|e| !e);
-    runs.retain(|_| keep.next().unwrap_or(true));
+    if emptied.iter().any(|e| *e) {
+        let mut keep = emptied.into_iter().map(|e| !e);
+        runs.retain(|_| keep.next().unwrap_or(true));
+    }
+}
+
+fn run_has_html_comment_token(run: &Json) -> bool {
+    if is_type(run, "link") {
+        return run
+            .get("content")
+            .and_then(Json::as_array)
+            .is_some_and(|inner| {
+                inner
+                    .iter()
+                    .any(|item| str_field(item, "text").is_some_and(has_html_comment_token))
+            });
+    }
+    is_type(run, "text") && str_field(run, "text").is_some_and(has_html_comment_token)
 }
 
 /// Each HTML comment token turned into an `htmlComment` node. Literal text
@@ -173,9 +242,7 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
 /// comment reaches when it crosses lines; `literal_html: false` reads it as
 /// builds before did, as a node that ends the span.
 fn with_html_comment_nodes(runs: Vec<Json>, code: bool, literal_html: bool) -> Vec<Json> {
-    let has_token =
-        |run: &Json| has_html_comment_token(&serde_json::to_string(run).unwrap_or_default());
-    if !runs.iter().any(has_token) {
+    if !runs.iter().any(run_has_html_comment_token) {
         return runs;
     }
     let mut out = Vec::with_capacity(runs.len());
@@ -257,7 +324,7 @@ pub(super) fn repair_blocks(blocks: &mut [Json], masks: &Masks, literal_html: bo
             if masks.breaks.is_empty() {
                 restored
             } else {
-                restore_hard_break_spelling(&restored, &masks.breaks)
+                Cow::Owned(restore_hard_break_spelling(&restored, &masks.breaks))
             }
         });
         match block.get_mut("content") {
@@ -292,11 +359,14 @@ pub(super) fn repair_blocks(blocks: &mut [Json], masks: &Masks, literal_html: bo
     }
 }
 
-fn restore_string_props(node: &mut Json, restore: &dyn Fn(&str) -> String) {
+fn restore_string_props(node: &mut Json, restore: &dyn Fn(&str) -> Cow<'_, str>) {
     if let Some(Json::Object(props)) = node.get_mut("props") {
         for value in props.values_mut() {
             if let Json::String(text) = value {
-                *text = restore(text);
+                let next = restore(text);
+                if let Cow::Owned(owned) = next {
+                    *text = owned;
+                }
             }
         }
     }

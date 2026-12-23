@@ -417,17 +417,52 @@ fn spaced_code_line(line: &str) -> String {
     }
 }
 
+fn has_bold_or_italic(items: &[Json]) -> bool {
+    items.iter().any(|item| {
+        link_content(item).map_or_else(
+            || {
+                if is_text_item(item) {
+                    style_on(item, "bold") || style_on(item, "italic")
+                } else {
+                    item.get("props").is_some_and(|p| {
+                        p.get("bold") == Some(&Json::Bool(true))
+                            || p.get("italic") == Some(&Json::Bool(true))
+                    })
+                }
+            },
+            |content| has_bold_or_italic(content),
+        )
+    })
+}
+
+fn has_malformed_link(items: &[Json]) -> bool {
+    items.iter().any(|i| {
+        i.get("type").and_then(Json::as_str) == Some("link")
+            && i.get("content")
+                .is_some_and(|c| !c.is_null() && !c.is_array())
+    })
+}
+
 /// `codeBreaksApart`: each code run's breaks taken out into text runs of
 /// their own, which the writer spells outside the backticks.
-fn code_breaks_apart(items: &[Json]) -> Vec<Json> {
-    let mut out = Vec::new();
+fn code_breaks_apart(items: Vec<Json>) -> Vec<Json> {
+    if !items.iter().any(|item| {
+        item.get("type").and_then(Json::as_str) == Some("text")
+            && is_code(item)
+            && text_str(item).is_some_and(|t| t.contains('\n'))
+    }) {
+        return items;
+    }
+    let mut out = Vec::with_capacity(items.len());
     for item in items {
-        let text = text_str(item).filter(|t| t.contains('\n'));
+        let text = text_str(&item)
+            .filter(|t| t.contains('\n'))
+            .map(str::to_owned);
         let (Some(text), true) = (
             text,
-            item.get("type").and_then(Json::as_str) == Some("text") && is_code(item),
+            item.get("type").and_then(Json::as_str) == Some("text") && is_code(&item),
         ) else {
-            out.push(item.clone());
+            out.push(item);
             continue;
         };
         let mut styles: Map<String, Json> = item
@@ -436,7 +471,7 @@ fn code_breaks_apart(items: &[Json]) -> Vec<Json> {
             .cloned()
             .unwrap_or_default();
         styles.shift_remove("code");
-        for part in split_newline_runs(text)
+        for part in split_newline_runs(&text)
             .into_iter()
             .filter(|p| !p.is_empty())
         {
@@ -451,28 +486,32 @@ fn code_breaks_apart(items: &[Json]) -> Vec<Json> {
     out
 }
 
-/// `escapeItems`: each text run's text replaced by the next of `escaped`.
-fn escape_items(items: &[Json], escaped: &mut std::vec::IntoIter<String>) -> Vec<Json> {
-    items
-        .iter()
-        .map(|item| {
-            let mut next = item.clone();
-            if is_text_item(item) {
+/// `escapeItems`: each text run's text replaced in place by the next of `escaped`.
+fn escape_items_in_place(items: &mut [Json], escaped: &mut std::vec::IntoIter<String>) {
+    for item in items {
+        if is_text_item(item) {
+            let next_text = if is_code(item) {
                 let text = text_str(item).unwrap_or("");
-                next["text"] = Json::String(if is_code(item) {
+                if text.contains('\n') {
                     text.split('\n')
                         .map(spaced_code_line)
                         .collect::<Vec<_>>()
                         .join("\n")
                 } else {
-                    escaped.next().unwrap_or_default()
-                });
-            } else if let Some(content) = link_content(item) {
-                next["content"] = Json::Array(escape_items(content, escaped));
+                    spaced_code_line(text)
+                }
+            } else {
+                escaped.next().unwrap_or_default()
+            };
+            if text_str(item) != Some(next_text.as_str()) {
+                item["text"] = Json::String(next_text);
             }
-            next
-        })
-        .collect()
+        } else if item.get("type").and_then(Json::as_str) == Some("link")
+            && let Some(Json::Array(content)) = item.get_mut("content")
+        {
+            escape_items_in_place(content, escaped);
+        }
+    }
 }
 
 /// `escapeMarkdownText`: `items` of a block of type `block_type` (`None` for a
@@ -482,10 +521,18 @@ pub fn escape_markdown_text(
     block_type: Option<&str>,
     callout_types: &CalloutTypes,
 ) -> Result<Vec<Json>, ConvertError> {
+    escape_markdown_text_owned(list.to_vec(), block_type, callout_types)
+}
+
+pub(crate) fn escape_markdown_text_owned(
+    list: Vec<Json>,
+    block_type: Option<&str>,
+    callout_types: &CalloutTypes,
+) -> Result<Vec<Json>, ConvertError> {
     if block_type.is_some_and(|t| LITERAL_BLOCKS.contains(&t)) {
-        return Ok(list.to_vec());
+        return Ok(list);
     }
-    let items = unmark_cut_tags(code_breaks_apart(list));
+    let mut items = unmark_cut_tags(code_breaks_apart(list));
     let cell = block_type.is_none();
     let place = Place {
         line_block: block_type.is_some_and(|t| LINE_BLOCKS.contains(&t)),
@@ -495,15 +542,17 @@ pub fn escape_markdown_text(
     };
     let block = spell(&items);
     let mut forced = line_openers(&block, &place);
-    let first_line: String = block.spelling.iter().take_while(|&&c| c != '\n').collect();
-    let only_line = first_line.chars().count() == block.spelling.len();
-    if spells_callout_marker(
-        block_type.unwrap_or(""),
-        &first_line,
-        only_line,
-        callout_types,
-    ) {
-        forced.insert(0);
+    if block.spelling.contains(&'[') && block.spelling.contains(&'!') {
+        let first_line: String = block.spelling.iter().take_while(|&&c| c != '\n').collect();
+        let only_line = first_line.chars().count() == block.spelling.len();
+        if spells_callout_marker(
+            block_type.unwrap_or(""),
+            &first_line,
+            only_line,
+            callout_types,
+        ) {
+            forced.insert(0);
+        }
     }
     if cell {
         forced.extend(unclosed_wiki_openers(&block.spelling));
@@ -514,83 +563,38 @@ pub fn escape_markdown_text(
         breaks: unwritable_breaks(&block, place.paragraph),
         place,
     };
-    let escape = |forced: &HashSet<usize>| {
-        let texts: Vec<String> = block
+    let collect_texts = |forced: &HashSet<usize>| -> Vec<String> {
+        block
             .segments
             .iter()
-            .map(|segment| escaper.segment(segment, forced))
-            .collect();
-        escape_items(&items, &mut texts.into_iter())
+            .map(|s| escaper.segment(s, forced))
+            .collect()
     };
-    let escaped = escape(&forced);
-    // An underscore delimiter pairs with any bare `_` in its block.
+    let has_bare_underscore = block.segments.iter().any(|s| {
+        s.text
+            .iter()
+            .enumerate()
+            .any(|(i, &c)| c == '_' && !block.verbatim.contains(&(s.at + i)))
+    });
+    if !has_malformed_link(&items) && (!has_bare_underscore || !has_bold_or_italic(&items)) {
+        escape_items_in_place(&mut items, &mut collect_texts(&forced).into_iter());
+        return Ok(items);
+    }
+    let mut escaped = items.clone();
+    escape_items_in_place(&mut escaped, &mut collect_texts(&forced).into_iter());
     if !spells_runs_with_underscores(&escaped)? {
         return Ok(escaped);
     }
-    for segment in &block.segments {
-        let underscores = segment.text.iter().enumerate().filter(|(_, c)| **c == '_');
-        let bare = underscores.filter(|(i, _)| !block.verbatim.contains(&(segment.at + i)));
-        forced.extend(bare.map(|(i, _)| segment.at + i));
+    for s in &block.segments {
+        for (i, &c) in s.text.iter().enumerate() {
+            if c == '_' && !block.verbatim.contains(&(s.at + i)) {
+                forced.insert(s.at + i);
+            }
+        }
     }
-    Ok(escape(&forced))
+    escape_items_in_place(&mut items, &mut collect_texts(&forced).into_iter());
+    Ok(items)
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    fn escaped(items: Json, block_type: Option<&str>) -> Json {
-        let items = items.as_array().cloned().unwrap_or_default();
-        Json::Array(escape_markdown_text(&items, block_type, &CalloutTypes::default()).unwrap())
-    }
-
-    #[test]
-    fn escapes_only_what_would_read_back_as_markup() {
-        let out = escaped(
-            json!([{"type": "text", "text": "a *x* b and 2 * 3", "styles": {}}]),
-            Some("paragraph"),
-        );
-        assert_eq!(out[0]["text"], "a \\*x\\* b and 2 * 3");
-    }
-
-    #[test]
-    fn a_cell_writes_breaks_as_br_and_escapes_backticks() {
-        let out = escaped(
-            json!([{"type": "text", "text": "a\nb `c", "styles": {}}]),
-            None,
-        );
-        assert_eq!(out[0]["text"], "a<br>b \\`c");
-    }
-
-    #[test]
-    fn line_openers_are_escaped_at_each_line_start() {
-        let out = escaped(
-            json!([{"type": "text", "text": "# no\n- no\n1. no", "styles": {}}]),
-            Some("paragraph"),
-        );
-        assert_eq!(out[0]["text"], "\\# no\n\\- no\n1\\. no");
-    }
-
-    fn link(text: &str) -> Json {
-        json!([{"type": "link", "href": "https://x",
-            "content": [{"type": "text", "text": text, "styles": {}}]}])
-    }
-
-    #[test]
-    fn escape_of_link_text_with_many_code_spans_stays_linear() {
-        // Code spans after emoji and CJK sit at UTF-16 offsets past their char offsets.
-        let out = escaped(link("🙂 `a*b` 漢 *c* `d`"), Some("paragraph"));
-        assert_eq!(out[0]["content"][0]["text"], "🙂 `a*b` 漢 \\*c\\* `d`");
-
-        let text = "`a` ".repeat(10_000);
-        let started = std::time::Instant::now();
-        let out = escaped(link(&text), Some("paragraph"));
-        let elapsed = started.elapsed();
-        assert_eq!(out[0]["content"][0]["text"], text.as_str());
-        // timing-bound: the quadratic offset scan this replaced took 18 s on
-        // 10,000 spans in a debug build, the linear one a fraction of a second.
-        assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
-    }
-}
+mod tests;

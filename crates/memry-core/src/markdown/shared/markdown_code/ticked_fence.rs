@@ -28,9 +28,6 @@ static TABLE_DELIMITER: LazyLock<Regex> = LazyLock::new(|| {
         r"^{s}*(?:\|{s}*)?:?-+:?{s}*(?:\|{s}*:?-+:?{s}*)*(?:\|{s}*)?$"
     ))
 });
-/// `QUOTE_MARKER`.
-static QUOTE_MARKER: LazyLock<Regex> =
-    LazyLock::new(|| compile(&format!(r"^[{JS_WS}]{{0,3}}>[{JS_WS}]?")));
 /// `INDENTED_TICKS`.
 static INDENTED_TICKS: LazyLock<Regex> = LazyLock::new(|| compile(r"^ {1,3}`"));
 /// The fence-line alternative of `ONE_LINE_BLOCK`.
@@ -116,13 +113,32 @@ fn ends_block(lines: &[&str], index: usize, above: &str) -> bool {
     !lines[index].contains('|') && in_table_body(lines, index - 1)
 }
 
+/// Strips one `^[{JS_WS}]{0,3}>[{JS_WS}]?` marker.
+fn strip_quote_marker(line: &str) -> Option<&str> {
+    let mut chars = line.chars();
+    for _ in 0..=3 {
+        match chars.next()? {
+            '>' => {
+                let after = chars.as_str();
+                if let Some(c) = after.chars().next().filter(|&c| is_js_whitespace(c)) {
+                    return Some(&after[c.len_utf8()..]);
+                }
+                return Some(after);
+            }
+            c if is_js_whitespace(c) => continue,
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// The content of a quote line with every `>` marker taken off, or `None`
 /// when the line is no quote.
 fn quote_content(line: &str) -> Option<&str> {
     let mut content = None;
     let mut rest = line;
-    while let Some(marker) = QUOTE_MARKER.find(rest) {
-        rest = &rest[marker.end()..];
+    while let Some(next) = strip_quote_marker(rest) {
+        rest = next;
         content = Some(rest);
     }
     content

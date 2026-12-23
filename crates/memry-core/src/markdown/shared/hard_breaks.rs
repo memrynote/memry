@@ -1,6 +1,7 @@
 //! Port of `packages/shared/src/hard-breaks.ts`: the token a hard break wears
 //! across BlockNote's markdown parser, so `Line one  \nLine two` stays a hard break.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -305,131 +306,156 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>, legacy: LegacyRe
         return text.to_owned();
     }
 
-    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let prefix = HARD_BREAK_TOKEN_PREFIX.as_str();
+    let mut lines: Vec<Cow<'_, str>> = text.split('\n').map(Cow::Borrowed).collect();
+    let mut mutated = false;
     let mut in_other_block = false;
     let mut in_list_item = false;
     let mut in_table = false;
     let mut index = 0;
     while index < lines.len() {
-        let line = lines[index].clone();
         // A table row is one line, so its trailing `\` is the last cell's text.
-        let next = lines.get(index + 1).map_or("", String::as_str);
-        if !line.contains('|') {
+        let next = lines.get(index + 1).map_or("", Cow::as_ref);
+        if !lines[index].contains('|') {
             in_table = false;
         } else if next.contains('|') && TABLE_DELIMITER_ROW.is_match(next) {
             in_table = true;
         }
+        let line_blank = js_trim(&lines[index]).is_empty();
+        let line_not_para = is_not_paragraph_line(&lines[index]);
+        let line_block_start = is_block_start(&lines[index]);
         // BlockNote ends a list item at a lazy line and opens a paragraph on
         // it, so a `<br>` opening that line opens a paragraph: a hard break.
         if has_br
             && in_list_item
-            && !is_not_paragraph_line(&line)
-            && !is_block_start(&line)
-            && opens_with_br_before_text(&line)
+            && !line_not_para
+            && !line_block_start
+            && opens_with_br_before_text(&lines[index])
         {
             breaks.push(String::new());
-            lines[index] = format!("{}{};{line}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1);
+            lines[index] = Cow::Owned(format!("{prefix}{};{}", breaks.len() - 1, lines[index]));
+            mutated = true;
         }
-        if js_trim(&line).is_empty() {
+        if line_blank {
             in_other_block = false;
-        } else if is_not_paragraph_line(&line) {
-            in_other_block = true;
-        }
-        if js_trim(&line).is_empty() {
             in_list_item = false;
-        } else if is_list_item_start(&line) {
-            in_list_item = true;
-        } else if is_block_start(&line) {
-            in_list_item = false;
+        } else {
+            if line_not_para {
+                in_other_block = true;
+            }
+            if is_list_item_start(&lines[index]) {
+                in_list_item = true;
+            } else if line_block_start {
+                in_list_item = false;
+            }
         }
         // Link and image URLs never reach the unmask, so a line with any link
         // syntax keeps its tags as they were rather than risk a token in the file.
-        if has_br && !in_other_block && !has_link_syntax(&line) {
+        if has_br
+            && !in_other_block
+            && !has_link_syntax(&lines[index])
+            && contains_br(&lines[index])
+        {
             // `\<br>` is the text `<br>` (`raw-html.ts`), no break to mark;
             // builds before raw HTML stayed text read a break there.
-            lines[index] = replace_mid_line_breaks(&line, &mut |tag, at| {
-                if !legacy.html && is_backslash_escaped(&line, at) {
+            let line_snapshot = lines[index].as_ref();
+            let before = breaks.len();
+            let replaced = replace_mid_line_breaks(line_snapshot, &mut |tag, at| {
+                if !legacy.html && is_backslash_escaped(line_snapshot, at) {
                     return tag.to_owned();
                 }
                 breaks.push(String::new());
-                format!("{}{};{tag}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1)
+                format!("{prefix}{};{tag}", breaks.len() - 1)
             });
+            if breaks.len() != before {
+                lines[index] = Cow::Owned(replaced);
+                mutated = true;
+            }
         }
         if index == lines.len() - 1 || js_trim(&lines[index + 1]).is_empty() {
             index += 1;
             continue;
         }
+        let line_hard_break = is_hard_break_line(&lines[index]);
         // The parser ends a list item at a soft break inside link text too, so
         // `- [a\nb](u)` lost its link (BBF-106). Joined with a `<br>`, the item
         // keeps one link with a soft break in it.
         if in_list_item
-            && !is_hard_break_line(&line)
+            && !line_hard_break
             && !is_block_start(&lines[index + 1])
-            && ends_inside_link_text(&line, &lines[index + 1..])
+            && ends_inside_link_text(&lines[index], &lines[index + 1..])
         {
             join_with_break(&mut lines, index);
+            mutated = true;
             continue;
         }
-        if in_table || js_trim(&line).is_empty() || !is_hard_break_line(&line) {
+        if in_table || line_blank || !line_hard_break {
             index += 1;
             continue;
         }
         // The marker replaces the spelling rather than joining it.
-        let current = lines[index].clone();
-        if let Some(start) = hard_break_start(&current) {
-            breaks.push(current[start..].to_owned());
-            lines[index] = format!(
-                "{}{}{};",
-                &current[..start],
-                *HARD_BREAK_TOKEN_PREFIX,
-                breaks.len() - 1
-            );
+        if let Some(start) = hard_break_start(&lines[index]) {
+            breaks.push(lines[index][start..].to_owned());
+            let id = breaks.len() - 1;
+            lines[index] = Cow::Owned(format!("{}{prefix}{id};", &lines[index][..start]));
+            mutated = true;
         }
         // A list item's continuation line becomes a child paragraph, or ends the
         // list on a lazy one, so the break is lost (BBF-99). Joined with the
         // `<br>` the item parses to, the token lands against that newline.
-        let joined = format!(
-            "{}{}",
-            JOINED_BREAK.replace_all(&without_task_box(&lines[index], false), ""),
-            lines[index + 1]
-        );
-        if in_list_item && !is_block_start(&lines[index + 1]) && !has_inline_span_syntax(&joined) {
-            join_with_break(&mut lines, index);
-            continue;
+        if in_list_item && !is_block_start(&lines[index + 1]) {
+            let joined = format!(
+                "{}{}",
+                JOINED_BREAK.replace_all(&without_task_box(&lines[index], false), ""),
+                lines[index + 1]
+            );
+            if !has_inline_span_syntax(&joined) {
+                join_with_break(&mut lines, index);
+                mutated = true;
+                continue;
+            }
         }
         index += 1;
     }
-    lines.join("\n")
+    if mutated {
+        lines.join("\n")
+    } else {
+        text.to_owned()
+    }
 }
 
 /// `lines[index] += '<br>' + lines[index + 1].trimStart()`, dropping the next line.
-fn join_with_break(lines: &mut Vec<String>, index: usize) {
+fn join_with_break(lines: &mut Vec<Cow<'_, str>>, index: usize) {
     let next = lines.remove(index + 1);
-    lines[index].push_str("<br>");
-    lines[index].push_str(next.trim_start_matches(is_js_whitespace));
+    let current = lines[index].to_mut();
+    current.push_str("<br>");
+    current.push_str(next.trim_start_matches(is_js_whitespace));
 }
 
 /// True when `line` ends inside link text that the last line of its paragraph closes.
-fn ends_inside_link_text(line: &str, after: &[String]) -> bool {
+fn ends_inside_link_text(line: &str, after: &[Cow<'_, str>]) -> bool {
+    if !line.contains('[') {
+        return false;
+    }
     let end = after
         .iter()
         .position(|next| js_trim(next).is_empty() || is_block_start(next));
     let rest = end.map_or(after, |end| &after[..end]);
-    let paragraph = std::iter::once(line)
-        .chain(rest.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let rest_text = rest.join("\n");
     if !rest.last().is_some_and(|last| last.contains("](")) {
         return false;
     }
-    if paragraph_breaks_join(&paragraph)
-        || address_keeps_split(&paragraph)
-        || contains_br(&rest_text)
+    if rest.iter().any(|l| contains_br(l))
         || rest[..rest.len() - 1]
             .iter()
             .any(|next| is_hard_break_line(next))
     {
+        return false;
+    }
+    let paragraph = std::iter::once(line)
+        .chain(rest.iter().map(Cow::as_ref))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if paragraph_breaks_join(&paragraph) || address_keeps_split(&paragraph) {
         return false;
     }
     let mut depth: i32 = 0;
@@ -456,26 +482,19 @@ fn paragraph_breaks_join(paragraph: &str) -> bool {
     }
     for (at, c) in paragraph.char_indices() {
         match c {
-            '<' => {
-                if !br_at(at) {
-                    return true;
-                }
-                let after = paragraph[at + 4..].trim_start_matches(is_blank);
-                if after.starts_with('\n') {
-                    return true;
-                }
+            '<' if !br_at(at)
+                || paragraph[at + 4..]
+                    .trim_start_matches(is_blank)
+                    .starts_with('\n') =>
+            {
+                return true;
             }
-            '\\' => {
-                if matches!(bytes.get(at + 1), Some(b'[' | b']')) {
-                    return true;
-                }
-            }
-            '\n' => {
-                let after = paragraph[at + 1..].trim_start_matches(is_blank);
-                let start = paragraph.len() - after.len();
-                if br_at(start) {
-                    return true;
-                }
+            '\\' if matches!(bytes.get(at + 1), Some(b'[' | b']')) => return true,
+            '\n' if br_at(
+                paragraph.len() - paragraph[at + 1..].trim_start_matches(is_blank).len(),
+            ) =>
+            {
+                return true;
             }
             _ => {}
         }

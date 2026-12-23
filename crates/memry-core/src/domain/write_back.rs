@@ -106,14 +106,7 @@ pub fn body_for_file(
     if roots.len() > 1 {
         return Ok(BodyRead::Forked(Fork::Roots));
     }
-    let body = match serialized(
-        converter,
-        &document,
-        note_path,
-        file_body,
-        embeds,
-        Converter::reads_losslessly,
-    ) {
+    let body = match serialized(converter, &document, note_path, file_body, embeds, 1) {
         BodyRead::Body(body) => body,
         refused => return Ok(refused),
     };
@@ -148,14 +141,7 @@ pub fn body_for_first_file(
         }
     };
     let forked = stamp::live_roots(&document)?.len() > 1;
-    let read = serialized(
-        converter,
-        &document,
-        note_path,
-        None,
-        embeds,
-        Converter::reads_losslessly_in_roots,
-    );
+    let read = serialized(converter, &document, note_path, None, embeds, usize::MAX);
     Ok(FirstFileBody { read, forked })
 }
 
@@ -178,14 +164,14 @@ fn readable_document(
 }
 
 /// The body serialized for the file, or why it is not written: it did not serialize, or
-/// `lossless` says the read loses content.
+/// the read loses content.
 fn serialized(
     converter: &Converter,
     document: &Document,
     note_path: &str,
     file_body: Option<&str>,
     embeds: &dyn EmbedResolver,
-    lossless: fn(&Converter, &Document, &str) -> bool,
+    max_roots: usize,
 ) -> BodyRead {
     let read_file_body = || Ok(file_body.map(str::to_owned));
     let options = SerializeOptions {
@@ -197,14 +183,16 @@ fn serialized(
     // `None` too when the author's spelling could not be restored from the file
     // (`SourceRestoreOutcome::FileUnreadable`, `RestoreThrew`), or when a suggestion has no
     // place in the body: writing it would drop the suggestion and the text it replaced.
-    let Some(body) = converter.serialize_note_body(document, BODY_FRAGMENT, &options) else {
+    let Some((body, lossless)) =
+        converter.serialize_note_body_checked(document, BODY_FRAGMENT, &options, max_roots)
+    else {
         return BodyRead::Failed(
             "the body did not serialize, or a suggestion it holds has no place in it",
         );
     };
     // One structural check: the read keeps every element, text run, mark and attribute. A
     // node the schema cannot build and an element the read drops both fail it.
-    if !lossless(converter, document, BODY_FRAGMENT) {
+    if !lossless {
         return BodyRead::NotRepresentable(body.unrepresentable);
     }
     BodyRead::Body(body)

@@ -38,10 +38,9 @@ pub(super) fn heading(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
 
 pub(super) fn blockquote(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
     let blocks: Vec<NodeId> = element_children(dom, el)
-        .into_iter()
         .filter(|c| {
             matches!(
-                tag(dom, *c).as_str(),
+                tag(dom, *c).as_ref(),
                 "p" | "ul" | "ol" | "pre" | "blockquote" | "table" | "hr"
             )
         })
@@ -74,7 +73,7 @@ pub(super) fn blockquote(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
 
 fn code_content(dom: &Dom, el: NodeId) -> String {
     let mut result = String::new();
-    for child in dom.children(el).to_vec() {
+    for &child in dom.children(el) {
         if let Some(text) = dom.text_value(child) {
             result.push_str(text);
         } else if dom.is_element(child) {
@@ -273,7 +272,7 @@ pub(super) fn details(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
         *d != summary
             && dom.is_element(*d)
             && matches!(
-                tag(dom, *d).as_str(),
+                tag(dom, *d).as_ref(),
                 "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
             )
     });

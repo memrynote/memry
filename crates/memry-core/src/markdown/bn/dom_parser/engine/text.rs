@@ -71,6 +71,9 @@ impl ParseContext<'_> {
         id: NodeId,
         marks: &[Mark],
     ) -> Result<Option<Vec<Mark>>, ParseError> {
+        if !dom.has_attr(id, "style") {
+            return Ok(Some(marks.to_vec()));
+        }
         let style = dom.style(id);
         let mut marks = marks.to_vec();
         if style.is_empty() {

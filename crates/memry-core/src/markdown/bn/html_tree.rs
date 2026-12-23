@@ -2,8 +2,13 @@
 //! `DOMParser`: `nestedListsToBlockNoteStructure` and `preprocessHTMLWhitespace`
 //! (`parsers/html/util/{nestedLists,normalizeWhitespace}.ts`).
 
+use std::sync::LazyLock;
+
 use super::dom::{Dom, NodeData, NodeId, Selector};
 use crate::markdown::frontmatter::js::is_js_whitespace;
+
+static SEL_NESTED_LISTS: LazyLock<Selector> = LazyLock::new(|| Selector::new("li > ul, li > ol"));
+static SEL_ADJACENT_LISTS: LazyLock<Selector> = LazyLock::new(|| Selector::new("li + ul, li + ol"));
 
 /// A tree edit the TypeScript code performs on a node that is not there; the
 /// oracle sees a thrown `TypeError` and the conversion fails.
@@ -19,7 +24,7 @@ fn is_whitespace_node(dom: &Dom, id: NodeId) -> bool {
 /// Step 1: a list nested in a list item becomes a sibling of that item, and
 /// whatever followed it in the item becomes list items of their own.
 fn lift_nested_lists_to_parent(dom: &mut Dom, root: NodeId) -> Result<(), TreeError> {
-    let lists = dom.query_selector_all(root, &Selector::new("li > ul, li > ol"));
+    let lists = dom.query_selector_all(root, &SEL_NESTED_LISTS);
     for list in lists {
         let item = dom
             .parent_element(list)
@@ -58,7 +63,7 @@ fn lift_nested_lists_to_parent(dom: &mut Dom, root: NodeId) -> Result<(), TreeEr
 /// Step 2: a list that follows an item moves, with the lists after it, into a
 /// `blockGroup` div beside that item inside a wrapping div.
 fn create_groups(dom: &mut Dom, root: NodeId) -> Result<(), TreeError> {
-    let lists = dom.query_selector_all(root, &Selector::new("li + ul, li + ol"));
+    let lists = dom.query_selector_all(root, &SEL_ADJACENT_LISTS);
     for list in lists {
         let item = dom
             .previous_element_sibling(list)
@@ -88,6 +93,9 @@ pub fn nested_lists_to_blocknote_structure(dom: &mut Dom, root: NodeId) -> Resul
 
 /// `<!-- notionvc: ... -->` marks HTML from Notion, whose `\n` is a hard break.
 fn is_notion_html(dom: &Dom, root: NodeId) -> bool {
+    if !dom.has_comments() {
+        return false;
+    }
     dom.descendants(root).into_iter().any(|id| {
         dom.comment_value(id).is_some_and(|c| {
             c.trim_start_matches(is_js_whitespace)
@@ -102,27 +110,30 @@ pub fn preprocess_html_whitespace(dom: &mut Dom, root: NodeId) {
     if is_notion_html(dom, root) {
         return;
     }
-    let texts: Vec<NodeId> = dom
-        .descendants(root)
-        .into_iter()
-        .filter(|id| matches!(dom.data(*id), NodeData::Text(_)))
-        .filter(|id| {
-            let mut parent = dom.parent_element(*id);
-            while let Some(p) = parent.filter(|p| *p != root) {
-                if dom.is_html(p, "pre") || dom.is_html(p, "code") {
-                    return false;
+    let mut stack: Vec<NodeId> = dom.children(root).iter().rev().copied().collect();
+    let mut to_collapse: Vec<NodeId> = Vec::new();
+    while let Some(id) = stack.pop() {
+        match dom.data(id) {
+            NodeData::Text(t) => {
+                if t.contains(['\r', '\n']) {
+                    to_collapse.push(id);
                 }
-                parent = dom.parent_element(p);
             }
-            true
-        })
-        .collect();
-    for id in texts {
-        let value = dom.text_value(id).unwrap_or_default();
-        if value.contains(['\r', '\n']) {
-            let collapsed = collapse_ascii_whitespace(value);
-            dom.set_text_value(id, collapsed);
+            NodeData::Element(_) => {
+                if dom.is_html(id, "pre") || dom.is_html(id, "code") {
+                    continue;
+                }
+                stack.extend(dom.children(id).iter().rev().copied());
+            }
+            _ => {
+                stack.extend(dom.children(id).iter().rev().copied());
+            }
         }
+    }
+    for id in to_collapse {
+        let value = dom.text_value(id).unwrap_or_default();
+        let collapsed = collapse_ascii_whitespace(value);
+        dom.set_text_value(id, collapsed);
     }
 }
 

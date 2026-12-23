@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{JS_WS, is_list_item_line, split_by_code_fences};
+use super::{is_list_item_line, split_by_code_fences};
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
 use crate::markdown::shared::html_comments::decode_html_comment_tokens;
 
@@ -14,16 +14,13 @@ fn is_blank(c: char) -> bool {
     c != '\n' && is_js_whitespace(c)
 }
 
-static TABLE_ROW_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"^[{JS_WS}]*\|[^\n\r\u{{2028}}\u{{2029}}]*\|[{JS_WS}]*$"
-    ))
-    .expect("static pattern")
-});
-
-/// `TABLE_ROW_LINE`: starts and ends with a pipe once trimmed.
+/// `TABLE_ROW_LINE`: `^[{JS_WS}]*\|[^\n\r\u{2028}\u{2029}]*\|[{JS_WS}]*$`.
 pub(crate) fn is_table_row_line(line: &str) -> bool {
-    TABLE_ROW_LINE.is_match(line)
+    let trimmed = js_trim(line);
+    trimmed.len() >= 2
+        && trimmed.starts_with('|')
+        && trimmed.ends_with('|')
+        && !trimmed[1..trimmed.len() - 1].contains(['\n', '\r', '\u{2028}', '\u{2029}'])
 }
 
 fn utf16_len(text: &str) -> usize {
@@ -128,16 +125,26 @@ fn dash_bullet(line: &str) -> String {
         } else {
             line.to_owned()
         };
-    EMPTY_MARKER_LINE.replace(&dashed, "$1").into_owned()
+    if dashed.ends_with([' ', '\t']) {
+        EMPTY_MARKER_LINE.replace(&dashed, "$1").into_owned()
+    } else {
+        dashed
+    }
 }
 
 fn normalize_prose_markdown(text: &str) -> String {
-    let split: Vec<String> = text.split('\n').map(str::to_owned).collect();
-    let indented = indent_list_item_breaks(&split).join("\n");
-    let replaced = replace_backslash_break_runs(&indented);
-    let lines: Vec<&str> = replaced.split('\n').collect();
+    let replaced_owned;
+    let source = if text.contains("\\\n") {
+        let split: Vec<String> = text.split('\n').map(str::to_owned).collect();
+        let indented = indent_list_item_breaks(&split).join("\n");
+        replaced_owned = replace_backslash_break_runs(&indented);
+        replaced_owned.as_str()
+    } else {
+        text
+    };
+    let lines: Vec<&str> = source.split('\n').collect();
 
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
     for (i, line) in lines.iter().enumerate() {
         if js_trim(line).is_empty() {
             // Drop a blank line only between two list items, never a real paragraph gap.
@@ -150,7 +157,11 @@ fn normalize_prose_markdown(text: &str) -> String {
         }
         out.push(dash_bullet(line));
     }
-    compact_tables(&out).join("\n")
+    if source.contains('|') {
+        compact_tables(&out).join("\n")
+    } else {
+        out.join("\n")
+    }
 }
 
 /// Normalize BlockNote's markdown serializer output to the CommonMark/Obsidian

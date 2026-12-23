@@ -7,10 +7,11 @@ use std::collections::HashSet;
 use serde_json::Value as Json;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Doc, Options, ReadTxn, StateVector, Transact as _, Update, Xml as _, XmlFragment,
+    Any, Doc, Options, ReadTxn, StateVector, Transact as _, Update, Xml as _, XmlFragment,
     XmlFragmentRef, XmlOut,
 };
 
+use super::canonical_cache;
 use super::preserve::blocks_to_markdown_preserving;
 use super::roots::{MarkdownSourceRecord, read_link_references};
 use super::seed::{SeedEnv, SeedTarget, prepare_seed};
@@ -20,10 +21,50 @@ use crate::crdt::registry::OFFSET_KIND;
 use crate::crdt::table_order;
 use crate::markdown::bn::dom_parser::ParseError;
 use crate::markdown::bn::node_to_block::node_to_block_with_projected_tables;
-use crate::markdown::pm::{Node, Schema};
+use crate::markdown::limits::MAX_NESTING_DEPTH;
+use crate::markdown::pm::{Fragment, Node, Schema};
 use crate::markdown::shared::link_references::restore_link_references;
 use crate::markdown::shared::stale_mask_tokens::drop_stale_mask_tokens_in;
-use crate::markdown::yxml::{read_fragment, read_fragment_with_table_order};
+use crate::markdown::yxml::{ReadFragment, read_fragment, read_fragment_with_table_order};
+
+/// Clears the bounded `canonical_markdown` cache (used by cold-path benchmarks).
+#[doc(hidden)]
+pub fn clear_canonical_markdown_cache() {
+    canonical_cache::clear();
+}
+
+/// Single-pass metadata collected while reading the live fragment for serialization.
+pub(super) struct ReadSummary {
+    pub unrepresentable: Vec<String>,
+    pub dropped_elements: usize,
+    pub lost: usize,
+    pub roots: usize,
+    pub has_wiki_link: bool,
+}
+
+impl ReadSummary {
+    fn empty() -> Self {
+        Self {
+            unrepresentable: Vec::new(),
+            dropped_elements: 0,
+            lost: 0,
+            roots: 0,
+            has_wiki_link: false,
+        }
+    }
+
+    fn from_read(read: ReadFragment) -> (Node, Self) {
+        let roots = read.doc.children().len();
+        let summary = Self {
+            unrepresentable: read.unrepresentable,
+            dropped_elements: read.removed,
+            lost: read.lost,
+            roots,
+            has_wiki_link: read.has_wiki_link,
+        };
+        (read.doc, summary)
+    }
+}
 
 /// The `prosemirror` fragment every note body lives in.
 pub const BODY_FRAGMENT: &str = "prosemirror";
@@ -111,8 +152,20 @@ pub(super) fn blocks_for_markdown<T: ReadTxn>(
     fragment: &XmlFragmentRef,
     project_table_order: bool,
 ) -> Option<Vec<Json>> {
+    blocks_for_markdown_with_stats(txn, fragment, project_table_order).map(|(blocks, _)| blocks)
+}
+
+fn blocks_for_markdown_with_stats<T: ReadTxn>(
+    txn: &T,
+    fragment: &XmlFragmentRef,
+    project_table_order: bool,
+) -> Option<(Vec<Json>, Option<ReadSummary>)> {
     if !project_table_order || txn.get_map(table_order::ROOT).is_none() {
-        return y_fragment_to_blocks(txn, fragment);
+        let schema = Schema::memry();
+        let read = read_fragment(schema, txn, fragment).ok()?;
+        let (doc, summary) = ReadSummary::from_read(read);
+        let blocks = doc_to_blocks(schema, &doc).ok()?;
+        return Some((blocks, Some(summary)));
     }
     let projected: HashSet<_> = fragment
         .successors(txn)
@@ -140,7 +193,8 @@ pub(super) fn blocks_for_markdown<T: ReadTxn>(
         .collect();
     let schema = Schema::memry();
     let read = read_fragment_with_table_order(schema, txn, fragment, true).ok()?;
-    doc_to_blocks_with_projected_tables(schema, &read.doc, &projected).ok()
+    let blocks = doc_to_blocks_with_projected_tables(schema, &read.doc, &projected).ok()?;
+    Some((blocks, None))
 }
 
 /// True when the fragment holds at least one block, at any depth. Reads only.
@@ -161,22 +215,34 @@ pub fn serialize_canonical<T: ReadTxn>(
     env: &Env,
     prepare: Option<&mut dyn FnMut(&Utf16Copy)>,
 ) -> Option<String> {
+    serialize_canonical_with_stats(txn, fragment, env, prepare).map(|(markdown, _)| markdown)
+}
+
+pub(super) fn serialize_canonical_with_stats<T: ReadTxn>(
+    txn: &T,
+    fragment: &str,
+    env: &Env,
+    prepare: Option<&mut dyn FnMut(&Utf16Copy)>,
+) -> Option<(String, Option<ReadSummary>)> {
     // y-prosemirror deletes any element it cannot build. This port never does, so
     // only the writing tools, which edit what they read, need a copy; every other
     // read takes the fragment as it is (the read walks text by chunk, so the copy's
     // UTF-16 offsets change nothing it sees).
-    let live = txn.get_xml_fragment(fragment).filter(|_| prepare.is_none());
-    let mut blocks = match live {
-        Some(frag) => blocks_for_markdown(txn, &frag, env.project_table_order)?,
-        None => {
-            let snapshot = detach(txn)?;
-            if let Some(prepare) = prepare {
-                prepare(&snapshot);
-            }
-            let frag = snapshot.get_or_insert_xml_fragment(fragment);
-            let snap_txn = snapshot.transact();
-            blocks_for_markdown(&snap_txn, &frag, env.project_table_order)?
+    let (mut blocks, summary) = if prepare.is_none() {
+        match txn.get_xml_fragment(fragment) {
+            Some(frag) => blocks_for_markdown_with_stats(txn, &frag, env.project_table_order)?,
+            None => return Some((String::new(), Some(ReadSummary::empty()))),
         }
+    } else {
+        let snapshot = detach(txn)?;
+        if let Some(prepare) = prepare {
+            prepare(&snapshot);
+        }
+        let frag = snapshot.get_or_insert_xml_fragment(fragment);
+        let snap_txn = snapshot.transact();
+        let (blocks, _) =
+            blocks_for_markdown_with_stats(&snap_txn, &frag, env.project_table_order)?;
+        (blocks, None)
     };
     // A token an older build left in a string of the document is no use to this
     // process, which cannot decode another's word, and would be written into
@@ -189,11 +255,113 @@ pub fn serialize_canonical<T: ReadTxn>(
         let held = txn
             .get_xml_fragment(fragment)
             .is_some_and(|original| holds_block_container(&original, txn));
-        return if held { None } else { Some(String::new()) };
+        return if held {
+            None
+        } else {
+            Some((String::new(), summary))
+        };
     }
     let body = blocks_to_markdown_preserving(&blocks, env.callout_types).ok()?;
     let (definitions, usages) = read_link_references(txn);
-    Some(restore_link_references(&body, &definitions, &usages))
+    Some((
+        restore_link_references(&body, &definitions, &usages),
+        summary,
+    ))
+}
+
+/// Applies the exact transformations that `write_fragment` + `read_fragment`
+/// perform on a `pm::Node` document (nesting limit, self-excluding marks,
+/// dropping `Any::Null` element attributes so `schema.node` restores defaults,
+/// and validating content), without allocating a scratch `yrs::Doc`.
+fn roundtrip_pm_doc(schema: &Schema, doc: &Node) -> Option<Node> {
+    fn visit_element(schema: &Schema, el: &Node, depth: usize) -> Result<Option<Node>, ()> {
+        if depth > MAX_NESTING_DEPTH {
+            return Err(());
+        }
+        let raw = el.children();
+        let mut children = Vec::with_capacity(raw.len());
+        let mut idx = 0;
+        while idx < raw.len() {
+            if raw[idx].is_text() {
+                if depth + 1 > MAX_NESTING_DEPTH {
+                    return Err(());
+                }
+                while idx < raw.len() && raw[idx].is_text() {
+                    let text_node = &raw[idx];
+                    for mark in &text_node.marks {
+                        if !schema.mark_excludes(mark.ty, mark.ty) {
+                            return Err(());
+                        }
+                    }
+                    if let Some(text) = text_node.text.as_deref()
+                        && !text.is_empty()
+                    {
+                        let mut marks = text_node.marks.clone();
+                        if marks.len() > 1 {
+                            marks.sort_by(|a, b| {
+                                schema
+                                    .mark_ty(a.ty)
+                                    .rank
+                                    .cmp(&schema.mark_ty(b.ty).rank)
+                                    .then_with(|| {
+                                        format!("{:?}", a.attrs).cmp(&format!("{:?}", b.attrs))
+                                    })
+                            });
+                        }
+                        if let Ok(built) = schema.text(text, marks) {
+                            children.push(built);
+                        }
+                    }
+                    idx += 1;
+                }
+            } else {
+                if let Some(child) = visit_element(schema, &raw[idx], depth + 1)? {
+                    children.push(child);
+                }
+                idx += 1;
+            }
+        }
+        let name = schema.node_ty(el.ty).name;
+        let has_null = el.attrs.iter().any(|(_, v)| matches!(v, Any::Null));
+        let built = if has_null {
+            let filtered: Vec<(String, Any)> = el
+                .attrs
+                .iter()
+                .filter(|(_, v)| !matches!(v, Any::Null))
+                .cloned()
+                .collect();
+            schema.node(name, &filtered, children).ok()
+        } else {
+            schema.node(name, &el.attrs, children).ok()
+        };
+        Ok(built)
+    }
+
+    let mut children = Vec::with_capacity(doc.children().len());
+    for child in doc.children() {
+        if child.is_text() {
+            return None;
+        }
+        if let Some(node) = visit_element(schema, child, 1).ok()? {
+            children.push(node);
+        }
+    }
+    schema
+        .create(
+            schema.top_node_type(),
+            &[],
+            Fragment::from_array(children),
+            Vec::new(),
+        )
+        .ok()
+}
+
+fn node_holds_block_container(schema: &Schema, node: &Node) -> bool {
+    node.children().iter().any(|child| {
+        !child.is_text()
+            && (schema.node_ty(child.ty).name == "blockContainer"
+                || node_holds_block_container(schema, child))
+    })
 }
 
 /// `canonicalMarkdown`: what a body canonicalizes to, i.e. what a document
@@ -206,11 +374,13 @@ pub(super) fn canonical_markdown(
     record: &MarkdownSourceRecord,
     target: SeedTarget,
 ) -> Option<String> {
-    let scratch = Doc::with_options(Options {
-        offset_kind: OFFSET_KIND,
-        ..Options::default()
-    });
-    let fragment = scratch.get_or_insert_xml_fragment(BODY_FRAGMENT);
+    // `note_path` and `env.embeds` are only consulted for `![[...]]` wiki image embeds.
+    let cacheable = !markdown.contains("![[");
+    if cacheable
+        && let Some(cached) = canonical_cache::get(markdown, record, target, env.callout_types)
+    {
+        return Some(cached);
+    }
     let seed_env = SeedEnv {
         callout_types: env.callout_types,
         embeds: env.embeds,
@@ -220,14 +390,45 @@ pub(super) fn canonical_markdown(
         literal_html: record.literal_html,
     };
     let prepared = prepare_seed(&seed_env, markdown, note_path, None, target).ok()?;
-    {
-        let mut txn = scratch.transact_mut();
-        if !apply::apply_fragment_seed(env, &prepared, &mut txn, &fragment) {
-            return None;
+    let result = if prepared.writing_sentinels.is_empty() {
+        let schema = Schema::memry();
+        let doc = apply::build_seed_doc(env, &prepared)?;
+        let roundtripped = roundtrip_pm_doc(schema, &doc)?;
+        let mut blocks = doc_to_blocks(schema, &roundtripped).ok()?;
+        blocks.iter_mut().for_each(drop_stale_mask_tokens_in);
+        if blocks.is_empty() {
+            if node_holds_block_container(schema, &doc) {
+                None
+            } else {
+                Some(String::new())
+            }
+        } else {
+            let body = blocks_to_markdown_preserving(&blocks, env.callout_types).ok()?;
+            Some(restore_link_references(
+                &body,
+                &prepared.definitions,
+                &prepared.usages,
+            ))
         }
+    } else {
+        let scratch = Doc::with_options(Options {
+            offset_kind: OFFSET_KIND,
+            ..Options::default()
+        });
+        let fragment = scratch.get_or_insert_xml_fragment(BODY_FRAGMENT);
+        {
+            let mut txn = scratch.transact_mut();
+            if !apply::apply_fragment_seed(env, &prepared, &mut txn, &fragment) {
+                return None;
+            }
+        }
+        let txn = scratch.transact();
+        serialize_canonical(&txn, BODY_FRAGMENT, env, None)
+    };
+    if cacheable && let Some(ref value) = result {
+        canonical_cache::insert(markdown, record, target, env.callout_types, value);
     }
-    let txn = scratch.transact();
-    serialize_canonical(&txn, BODY_FRAGMENT, env, None)
+    result
 }
 
 /// `findUnrepresentableNodes`: node names in the fragment the schema cannot

@@ -7,6 +7,7 @@ pub mod api;
 pub mod apply;
 pub mod body;
 pub mod canonical;
+mod canonical_cache;
 pub mod note_body;
 pub mod preserve;
 pub mod restore;

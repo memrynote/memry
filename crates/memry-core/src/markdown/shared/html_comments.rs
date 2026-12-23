@@ -299,6 +299,9 @@ fn is_valid_link_card_marker(line: &str) -> bool {
 /// Memry's own markers and a valid `link-card` line (#2845). `legacy` reads the
 /// note as an earlier build did.
 pub fn mask_html_comments(markdown: &str, legacy: LegacyReading) -> String {
+    if !markdown.contains("<!--") && !markdown.contains("%%") {
+        return markdown.to_owned();
+    }
     let link_card_keep = format!("MEMRYLINKCARD{}", mask_word());
     let mut kept = String::with_capacity(markdown.len());
     let mut last = 0;

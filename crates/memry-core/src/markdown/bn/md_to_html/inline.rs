@@ -42,10 +42,25 @@ pub(super) fn parse_inline(text: &str) -> String {
     parse_chars(&cs)
 }
 
+const DELIM_KINDS: usize = 7;
+
+fn delim_kind(delim: &[char]) -> usize {
+    match (delim[0], delim.len()) {
+        ('~', 2) => 0,
+        ('*', 3) => 1,
+        ('_', 3) => 2,
+        ('*', 2) => 3,
+        ('_', 2) => 4,
+        ('*', 1) => 5,
+        _ => 6,
+    }
+}
+
 fn parse_chars(text: &[char]) -> String {
     let Some(_level) = DepthGuard::enter(MAX_INLINE_DEPTH) else {
         return String::new();
     };
+    let mut no_closer_from = [usize::MAX; DELIM_KINDS];
     let mut result = String::new();
     let mut i = 0;
     while i < text.len() {
@@ -57,7 +72,7 @@ fn parse_chars(text: &[char]) -> String {
             continue;
         }
         if is_special(text[i])
-            && let Some((html, end)) = try_tokenizers(text, i)
+            && let Some((html, end)) = try_tokenizers(text, i, &mut no_closer_from)
         {
             result.push_str(&html);
             i = end;
@@ -73,7 +88,7 @@ fn parse_chars(text: &[char]) -> String {
     result
 }
 
-fn try_tokenizers(t: &[char], i: usize) -> Tok {
+fn try_tokenizers(t: &[char], i: usize, no_closer_from: &mut [usize; DELIM_KINDS]) -> Tok {
     backslash(t, i)
         .or_else(|| (t[i] == '`').then(|| parse_inline_code(t, i)).flatten())
         .or_else(|| {
@@ -84,12 +99,12 @@ fn try_tokenizers(t: &[char], i: usize) -> Tok {
         .or_else(|| (t[i] == '[').then(|| parse_link(t, i)).flatten())
         .or_else(|| {
             (t[i] == '~' && t.get(i + 1) == Some(&'~'))
-                .then(|| parse_delimited(t, i, &['~', '~'], "<del>", "</del>"))
+                .then(|| parse_delimited(t, i, &['~', '~'], "<del>", "</del>", no_closer_from))
                 .flatten()
         })
-        .or_else(|| bold_italic(t, i))
-        .or_else(|| bold(t, i))
-        .or_else(|| italic(t, i))
+        .or_else(|| bold_italic(t, i, no_closer_from))
+        .or_else(|| bold(t, i, no_closer_from))
+        .or_else(|| italic(t, i, no_closer_from))
         .or_else(|| (t[i] == '<').then(|| inline_html(t, i)).flatten())
         .or_else(|| (t[i] == '\n').then(|| ("<br>\n".to_string(), i + 1)))
 }
@@ -108,27 +123,34 @@ fn backslash(t: &[char], i: usize) -> Tok {
     None
 }
 
-fn bold_italic(t: &[char], i: usize) -> Tok {
+fn bold_italic(t: &[char], i: usize, no_closer_from: &mut [usize; DELIM_KINDS]) -> Tok {
     let c = t[i];
     let run3 = t.get(i + 1) == Some(&c) && t.get(i + 2) == Some(&c);
     if (c == '*' && run3) || (c == '_' && run3 && !intraword(t, i, 3)) {
-        return parse_delimited(t, i, &t[i..i + 3], "<strong><em>", "</em></strong>");
+        return parse_delimited(
+            t,
+            i,
+            &t[i..i + 3],
+            "<strong><em>",
+            "</em></strong>",
+            no_closer_from,
+        );
     }
     None
 }
 
-fn bold(t: &[char], i: usize) -> Tok {
+fn bold(t: &[char], i: usize, no_closer_from: &mut [usize; DELIM_KINDS]) -> Tok {
     let c = t[i];
     let run2 = t.get(i + 1) == Some(&c);
     if (c == '*' && run2) || (c == '_' && run2 && !intraword(t, i, 2)) {
-        return parse_delimited(t, i, &t[i..i + 2], "<strong>", "</strong>");
+        return parse_delimited(t, i, &t[i..i + 2], "<strong>", "</strong>", no_closer_from);
     }
     None
 }
 
-fn italic(t: &[char], i: usize) -> Tok {
+fn italic(t: &[char], i: usize, no_closer_from: &mut [usize; DELIM_KINDS]) -> Tok {
     if t[i] == '*' || (t[i] == '_' && !intraword(t, i, 1)) {
-        return parse_delimited(t, i, &t[i..i + 1], "<em>", "</em>");
+        return parse_delimited(t, i, &t[i..i + 1], "<em>", "</em>", no_closer_from);
     }
     None
 }
@@ -394,10 +416,21 @@ fn parse_destination_and_title(raw: &[char]) -> (String, Option<String>) {
     (url.iter().collect(), title)
 }
 
-fn parse_delimited(t: &[char], start: usize, delim: &[char], open: &str, close: &str) -> Tok {
+fn parse_delimited(
+    t: &[char],
+    start: usize,
+    delim: &[char],
+    open: &str,
+    close: &str,
+    no_closer_from: &mut [usize; DELIM_KINDS],
+) -> Tok {
     let len = delim.len();
     let after = start + len;
     if after >= t.len() || matches!(t[after], ' ' | '\t') {
+        return None;
+    }
+    let kind = delim_kind(delim);
+    if start >= no_closer_from[kind] {
         return None;
     }
     let mut j = after;
@@ -429,5 +462,6 @@ fn parse_delimited(t: &[char], start: usize, delim: &[char], open: &str, close: 
         }
         j += 1;
     }
+    no_closer_from[kind] = no_closer_from[kind].min(start);
     None
 }

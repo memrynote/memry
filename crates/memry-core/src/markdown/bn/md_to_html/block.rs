@@ -240,8 +240,8 @@ fn parse_list_item(lines: &[Line], first: usize, m: ListMatch) -> (ListItem, usi
                 ahead += 1;
             }
             if ahead < lines.len() && belongs(&lines[ahead]) {
-                sub.push(&[]);
-                i += 1;
+                sub.resize(sub.len() + (ahead - i), &[]);
+                i = ahead;
                 continue;
             }
             break;

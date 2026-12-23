@@ -19,7 +19,9 @@ use serde_json::{Map, Value as Json};
 
 pub use mask::{MaskedColorSpan, MaskedColorText, mask_inline_color_spans};
 pub use parse::{apply_inline_color_tokens, strip_inline_style_span_tags};
-pub use serialize::{extract_inline_color_runs, restore_inline_color_tokens};
+pub use serialize::{
+    extract_inline_color_runs, extract_inline_color_runs_owned, restore_inline_color_tokens,
+};
 
 use super::block_colors::js_value::{is_object, prop};
 use super::mask_word::mask_word;

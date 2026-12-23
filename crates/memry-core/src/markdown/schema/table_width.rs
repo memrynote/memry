@@ -14,16 +14,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::markdown::bn::md_to_html::markdown_to_html;
-use crate::markdown::frontmatter::js::js_trim;
+use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
 use crate::markdown::schema::blocks::block_starts::TABLE_DELIMITER;
 use crate::markdown::shared::empty_lines::JS_WS;
 use crate::markdown::shared::mask_word::mask_word;
 
-// The prefix a blockquote strips from each of its lines before its content is
-// tokenized again.
-static QUOTE_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"^[{JS_WS}]{{0,3}}>[{JS_WS}]?")).expect("a static pattern")
-});
 static ROW_OPEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"^[{JS_WS}]*\|?")).expect("a static pattern"));
 
@@ -49,24 +44,43 @@ fn cell_count(line: &str) -> usize {
     count
 }
 
-fn quote_depth(line: &str) -> usize {
+/// Strips one `^[{JS_WS}]{0,3}>[{JS_WS}]?` blockquote prefix.
+fn strip_quote_prefix(line: &str) -> Option<&str> {
+    let mut chars = line.chars();
+    for _ in 0..=3 {
+        match chars.next()? {
+            '>' => {
+                let after = chars.as_str();
+                if let Some(c) = after.chars().next().filter(|&c| is_js_whitespace(c)) {
+                    return Some(&after[c.len_utf8()..]);
+                }
+                return Some(after);
+            }
+            c if is_js_whitespace(c) => continue,
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn strip_all_quotes(line: &str) -> (usize, &str) {
     let mut rest = line;
     let mut depth = 0;
-    while let Some(prefix) = QUOTE_PREFIX.find(rest) {
-        rest = &rest[prefix.end()..];
+    while let Some(next) = strip_quote_prefix(rest) {
+        rest = next;
         depth += 1;
     }
-    depth
+    (depth, rest)
 }
 
 /// The line as the tokenizer inside `depth` quotes reads it.
 fn unquote(line: &str, depth: usize) -> &str {
     let mut rest = line;
     for _ in 0..depth {
-        let Some(prefix) = QUOTE_PREFIX.find(rest) else {
+        let Some(next) = strip_quote_prefix(rest) else {
             break;
         };
-        rest = &rest[prefix.end()..];
+        rest = next;
     }
     rest
 }
@@ -84,8 +98,11 @@ fn candidates(lines: &[String]) -> Vec<Candidate> {
     let mut found = Vec::new();
     let mut line = 0;
     while line + 2 < lines.len() {
-        let depth = quote_depth(&lines[line]);
-        let header = unquote(&lines[line], depth);
+        if !lines[line].contains('|') || !lines[line + 1].contains('|') {
+            line += 1;
+            continue;
+        }
+        let (depth, header) = strip_all_quotes(&lines[line]);
         let delimiter = unquote(&lines[line + 1], depth);
         if header.contains('|') && delimiter.contains('|') && TABLE_DELIMITER.is_match(delimiter) {
             let rows: Vec<usize> = lines[line + 2..]

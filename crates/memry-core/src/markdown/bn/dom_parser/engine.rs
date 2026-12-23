@@ -30,9 +30,15 @@ pub struct ParseOptions {
     pub preserve_full: bool,
 }
 
+struct RuleFilter {
+    tag: Option<String>,
+    needs_attr: bool,
+}
+
 pub struct DomParser {
     pub schema: &'static Schema,
     tags: Vec<TagRule>,
+    tag_filters: Vec<RuleFilter>,
     styles: Vec<StyleRule>,
     matched_styles: Vec<&'static str>,
 }
@@ -91,9 +97,17 @@ impl DomParser {
                 matched_styles.push(prop);
             }
         }
+        let tag_filters = tags
+            .iter()
+            .map(|r| {
+                let (tag, needs_attr) = r.selector.quick_filter();
+                RuleFilter { tag, needs_attr }
+            })
+            .collect();
         DomParser {
             schema,
             tags,
+            tag_filters,
             styles,
             matched_styles,
         }
@@ -126,7 +140,18 @@ impl DomParser {
         id: NodeId,
         after: Option<usize>,
     ) -> Option<(usize, Option<Attrs>)> {
+        let el = dom.element(id)?;
+        let has_attrs = !el.attrs.is_empty();
         for i in after.map_or(0, |a| a + 1)..self.tags.len() {
+            let filter = &self.tag_filters[i];
+            if filter.needs_attr && !has_attrs {
+                continue;
+            }
+            if let Some(tag) = &filter.tag
+                && !el.name.eq_ignore_ascii_case(tag)
+            {
+                continue;
+            }
             let rule = &self.tags[i];
             if !dom.matches(id, &rule.selector) {
                 continue;
@@ -366,7 +391,7 @@ impl<'p> ParseContext<'p> {
         let value = dom.text_value(id).unwrap_or_default().to_owned();
         let prev_is_br = dom
             .previous_sibling(id)
-            .is_some_and(|p| dom.node_name(p) == "BR");
+            .is_some_and(|p| dom.is_node_name_upper(p, "BR"));
         self.add_text(marks, &value, prev_is_br)
     }
 
@@ -392,21 +417,29 @@ impl<'p> ParseContext<'p> {
     ) -> Result<(), ParseError> {
         let outer_ws = self.local_preserve_ws;
         let mut top_uid = self.top().uid;
-        let is_pre = dom.node_name(id) == "PRE" || dom.style(id).get("white-space").contains("pre");
+        let is_pre = dom.is_node_name_upper(id, "PRE")
+            || (dom.has_attr(id, "style") && dom.style(id).get("white-space").contains("pre"));
         if is_pre {
             self.local_preserve_ws = true;
         }
-        let name = dom.node_name_lower(id);
-        if (name == "ul" || name == "ol") && self.normalize_lists() {
+        let is_list = {
+            let name = dom.node_name_lower_cow(id);
+            name == "ul" || name == "ol"
+        };
+        if is_list && self.normalize_lists() {
             normalize_list(dom, id);
         }
         let rule = self.parser.match_tag(dom, id, match_after);
-        if rule.is_none() && IGNORE_TAGS.contains(&name.as_str()) {
+        let name = dom.node_name_lower_cow(id);
+        let is_ignored = rule.is_none() && IGNORE_TAGS.contains(&name.as_ref());
+        let is_block = BLOCK_TAGS.contains(&name.as_ref());
+        drop(name);
+        if is_ignored {
             // `ignoreFallback` only acts on a BR, which no ignored tag is.
         } else if rule.as_ref().is_none_or(|(i, _)| self.parser.tags[*i].skip) {
             let skip = rule.is_some();
             let mut sync = false;
-            if BLOCK_TAGS.contains(&name.as_str()) {
+            if is_block {
                 let top = self.top();
                 if !top.content.is_empty()
                     && self.schema.node_ty(top.content[0].ty).is_inline
@@ -449,7 +482,7 @@ impl<'p> ParseContext<'p> {
     }
 
     fn leaf_fallback(&mut self, dom: &Dom, id: NodeId, marks: &[Mark]) -> Result<(), ParseError> {
-        if dom.node_name(id) == "BR" && self.schema.node_ty(self.top().ty).inline_content {
+        if dom.is_node_name_upper(id, "BR") && self.schema.node_ty(self.top().ty).inline_content {
             self.add_text(marks, "\n", false)?;
         }
         Ok(())
@@ -486,7 +519,7 @@ impl<'p> ParseContext<'p> {
                         Fragment::default(),
                         Vec::new(),
                     )?;
-                    if !self.insert_node(node, &marks, dom.node_name(id) == "BR")? {
+                    if !self.insert_node(node, &marks, dom.is_node_name_upper(id, "BR"))? {
                         self.leaf_fallback(dom, id, &marks)?;
                     }
                 }

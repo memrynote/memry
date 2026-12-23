@@ -7,10 +7,11 @@
 #                 50000 random URLs against jsdom's img.src
 #   corpus        the synthetic vault (the bulk generator and the demo seed the
 #                 dev sandbox vault is built from), Rust against the oracle
-#   perf          the report-only budget test of #3600 on macOS, Linux and Windows
+#   perf          the enforced perf budget test of #3522/#3600 on macOS, Linux
+#                 and Windows (plus report-only pathological shapes)
 #   fuzz          cargo-fuzz, 10 minutes per target; a crash is uploaded
 #   report        opens or comments on the `markdown-fuzz` issue when
-#                 differential or fuzz fails
+#                 differential, fuzz or perf fails
 #
 # A mismatch is minimised and written to crates/target/markdown-fuzz/<hash>.json,
 # which the job uploads. The fix adds that input to the vectors
@@ -186,13 +187,19 @@ jobs:
           if-no-files-found: ignore
 
   perf:
-    name: Report-only perf budget (${{ matrix.os }})
+    name: Perf budget (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04, windows-2022]
+        include:
+          - os: macos-15
+            factor: '2'
+          - os: ubuntu-22.04
+            factor: '3'
+          - os: windows-2022
+            factor: '3'
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -214,17 +221,21 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
-      # doc_to_markdown misses its budget today (#3600); the numbers are the
-      # record, so the step reports and does not fail. Set MEMRY_PERF_ENFORCE=1
-      # here when #3600 lands.
-      - name: Perf, release build
+      - name: Perf budget, release build
         working-directory: crates
-        run: cargo test -p memry-core --features markdown --release --test markdown_perf -- --ignored --nocapture
+        env:
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: ${{ matrix.factor }}
+        run: cargo test -p memry-core --features markdown --release --test markdown_perf markdown_perf_budget -- --ignored --nocapture
+
+      - name: Pathological shapes report, release build
+        working-directory: crates
+        run: cargo test -p memry-core --features markdown --release --test markdown_perf markdown_perf_pathological_shapes -- --ignored --nocapture
 
   report:
     name: Report failure
-    needs: [differential, fuzz]
-    if: ${{ always() && (needs.differential.result == 'failure' || needs.fuzz.result == 'failure') }}
+    needs: [differential, fuzz, perf]
+    if: ${{ always() && (needs.differential.result == 'failure' || needs.fuzz.result == 'failure' || needs.perf.result == 'failure') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     # Write access to issues only; no checkout, so nothing from the repo runs with it.

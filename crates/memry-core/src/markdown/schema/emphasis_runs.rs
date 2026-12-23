@@ -146,28 +146,51 @@ pub(crate) fn split_newline_runs(text: &str) -> Vec<&str> {
 
 /// A link whose text holds a break, one link per line, the break outside (BBF-104).
 fn split_links_at_breaks(items: Vec<Json>) -> Result<Vec<Json>, ConvertError> {
-    let mut out = Vec::new();
-    for item in items {
-        let content = item.get("content").and_then(Json::as_array).cloned();
-        // `content?.some(...)` throws on a link whose content is not an array.
-        if item.get("type").and_then(Json::as_str) == Some("link")
-            && item
-                .get("content")
-                .is_some_and(|c| !c.is_null() && !c.is_array())
+    let mut needs_split = false;
+    for item in &items {
+        if item.get("type").and_then(Json::as_str) != Some("link") {
+            continue;
+        }
+        if item
+            .get("content")
+            .is_some_and(|c| !c.is_null() && !c.is_array())
         {
             return Err(ConvertError::Serialize(
                 "link content is not an array".into(),
             ));
         }
-        let splits = item.get("type").and_then(Json::as_str) == Some("link")
-            && content.as_ref().is_some_and(|c| {
+        if item
+            .get("content")
+            .and_then(Json::as_array)
+            .is_some_and(|c| {
                 c.iter()
                     .any(|child| text_of(child).is_some_and(|t| t.contains('\n')))
-            });
+            })
+        {
+            needs_split = true;
+        }
+    }
+    if !needs_split {
+        return Ok(items);
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for mut item in items {
+        let splits = item.get("type").and_then(Json::as_str) == Some("link")
+            && item
+                .get("content")
+                .and_then(Json::as_array)
+                .is_some_and(|c| {
+                    c.iter()
+                        .any(|child| text_of(child).is_some_and(|t| t.contains('\n')))
+                });
         if !splits {
             out.push(item);
             continue;
         }
+        let content = item
+            .get_mut("content")
+            .and_then(Json::as_array_mut)
+            .map(std::mem::take);
         let mut line: Vec<Json> = Vec::new();
         let end_line = |line: &mut Vec<Json>, out: &mut Vec<Json>| {
             if !line.is_empty() {
@@ -205,44 +228,39 @@ fn split_links_at_breaks(items: Vec<Json>) -> Result<Vec<Json>, ConvertError> {
 }
 
 /// Each soft break in a list item's link text, as a token inside the link (BBF-106).
-pub fn list_link_break_tokens(items: Vec<Json>, marks: &mut Vec<Span>) -> Vec<Json> {
-    items
-        .into_iter()
-        .map(|mut item| {
-            if item.get("type").and_then(Json::as_str) != Some("link") {
-                return item;
-            }
-            let Some(content) = item.get("content").and_then(Json::as_array).cloned() else {
-                return item;
-            };
-            let content: Vec<Json> = content
-                .into_iter()
-                .map(|mut child| {
-                    if let Some(text) = text_of(&child).filter(|t| t.contains('\n')) {
-                        let chars: Vec<char> = text.chars().collect();
-                        let mut out = String::new();
-                        for (i, c) in chars.iter().enumerate() {
-                            let single = *c == '\n'
-                                && (i == 0 || chars[i - 1] != '\n')
-                                && chars.get(i + 1) != Some(&'\n');
-                            if single {
-                                out.push_str(&code_token(push_mark(
-                                    marks,
-                                    Span::Code("\n".into()),
-                                )));
-                            } else {
-                                out.push(*c);
-                            }
-                        }
-                        child["text"] = Json::String(out);
+pub fn list_link_break_tokens(mut items: Vec<Json>, marks: &mut Vec<Span>) -> Vec<Json> {
+    if !items
+        .iter()
+        .any(|item| item.get("type").and_then(Json::as_str) == Some("link"))
+    {
+        return items;
+    }
+    for item in &mut items {
+        if item.get("type").and_then(Json::as_str) != Some("link") {
+            continue;
+        }
+        let Some(Json::Array(content)) = item.get_mut("content") else {
+            continue;
+        };
+        for child in content {
+            if let Some(text) = text_of(child).filter(|t| t.contains('\n')) {
+                let chars: Vec<char> = text.chars().collect();
+                let mut out = String::new();
+                for (i, c) in chars.iter().enumerate() {
+                    let single = *c == '\n'
+                        && (i == 0 || chars[i - 1] != '\n')
+                        && chars.get(i + 1) != Some(&'\n');
+                    if single {
+                        out.push_str(&code_token(push_mark(marks, Span::Code("\n".into()))));
+                    } else {
+                        out.push(*c);
                     }
-                    child
-                })
-                .collect();
-            item["content"] = Json::Array(content);
-            item
-        })
-        .collect()
+                }
+                child["text"] = Json::String(out);
+            }
+        }
+    }
+    items
 }
 
 /// A code span in link text is the link's own text; each travels as a token (BBF-105).
@@ -352,12 +370,15 @@ fn href_paren_tokens(mut item: Json, marks: &mut Vec<Span>) -> Json {
 /// runs allow, as a token. The writer fences with one backtick more than the
 /// longest run, and three at a line start open a code block: `c``c` came back
 /// as one.
-fn short_fenced_code(item: Json, marks: &mut Vec<Span>) -> Json {
+fn short_fenced_code(mut item: Json, marks: &mut Vec<Span>) -> Json {
     if !is_text(&item) || item.get("styles").and_then(|s| s.get("code")) != Some(&Json::Bool(true))
     {
         return item;
     }
     let text = text_of(&item).unwrap_or("");
+    if !text.contains('`') {
+        return item;
+    }
     let mut runs: Vec<usize> = Vec::new();
     let mut run = 0;
     for c in text.chars().chain(std::iter::once('\0')) {
@@ -382,12 +403,26 @@ fn short_fenced_code(item: Json, marks: &mut Vec<Span>) -> Json {
         text.to_owned()
     };
     let code = format!("{ticks}{padded}{ticks}");
-    let mut next = item.clone();
-    next["text"] = Json::String(code_token(push_mark(marks, Span::Code(code))));
-    if let Some(styles) = next.get_mut("styles").and_then(Json::as_object_mut) {
+    item["text"] = Json::String(code_token(push_mark(marks, Span::Code(code))));
+    if let Some(styles) = item.get_mut("styles").and_then(Json::as_object_mut) {
         styles.shift_remove("code");
     }
-    next
+    item
+}
+
+fn needs_emphasis_tokenizing(items: &[Json], cell: bool) -> bool {
+    items.iter().any(|item| {
+        if item.get("content").and_then(Json::as_array).is_some() {
+            return true;
+        }
+        if MARKS.iter().any(|(mark, _)| holds(item, mark)) {
+            return true;
+        }
+        !cell
+            && is_text(item)
+            && item.get("styles").and_then(|s| s.get("code")) == Some(&Json::Bool(true))
+            && text_of(item).is_some_and(|t| t.contains('`'))
+    })
 }
 
 /// `items` with every run of a mark between tokens; `marks` maps each token to
@@ -398,8 +433,11 @@ pub fn tokenize_emphasis_runs(
     marks: &mut Vec<Span>,
     cell: bool,
 ) -> Result<Vec<Json>, ConvertError> {
-    let items = split_links_at_breaks(items)?;
-    let mut out = Vec::new();
+    let mut items = split_links_at_breaks(items)?;
+    if !needs_emphasis_tokenizing(&items, cell) {
+        return Ok(items);
+    }
+    let mut out = Vec::with_capacity(items.len());
     let mut at = 0;
     while at < items.len() {
         let mut best: Option<(&'static str, usize)> = None;
@@ -410,10 +448,15 @@ pub fn tokenize_emphasis_runs(
             }
         }
         let Some((mark, length)) = best else {
-            let item = items[at].clone();
+            let item = std::mem::replace(&mut items[at], Json::Null);
             at += 1;
-            if let Some(children) = item.get("content").and_then(Json::as_array).cloned() {
+            if item.get("content").and_then(Json::as_array).is_some() {
                 let mut next = href_paren_tokens(item, marks);
+                let children = next
+                    .get_mut("content")
+                    .and_then(Json::as_array_mut)
+                    .map(std::mem::take)
+                    .unwrap_or_default();
                 let coded = code_tokens(children, marks);
                 next["content"] =
                     Json::Array(join_texts(tokenize_emphasis_runs(coded, marks, cell)?));

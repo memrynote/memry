@@ -18,7 +18,8 @@ use crate::markdown::schema::blocks::file::{is_file_block_line, parse_file_block
 use crate::markdown::schema::blocks::item_children::lift_item_child_runs;
 use crate::markdown::schema::blocks::math::read_math_run;
 use crate::markdown::schema::blocks::toggle::{
-    ToggleContentSegment, restore_details_markup, split_markdown_by_toggles,
+    ToggleContentSegment, has_details_markup_token, restore_details_markup,
+    split_markdown_by_toggles,
 };
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::columns::{
@@ -39,7 +40,8 @@ use crate::markdown::shared::empty_lines::{
     separate_block_images, split_markdown_preserving_blanks,
 };
 use crate::markdown::shared::html_comments::{
-    decode_html_comment_tokens, encode_html_comment_token, mask_html_comments,
+    decode_html_comment_tokens, encode_html_comment_token, has_html_comment_token,
+    mask_html_comments,
 };
 use crate::markdown::shared::inline_colors::{apply_inline_color_tokens, mask_inline_color_spans};
 use crate::markdown::shared::markdown_code::LegacyReading;
@@ -61,6 +63,33 @@ pub struct BodyParser<'a> {
     /// one of them recorded (`MarkdownSourceRecord.literalHtml`, `legacyHtml`
     /// in the TypeScript).
     pub literal_html: bool,
+}
+
+/// True when a single-line quote run is provably a flat paragraph whose
+/// `resolve_quote_run` parse would always decline (`split_quote_blocks` returns
+/// `None` for one paragraph with no children).
+fn is_provably_flat_quote(run: &crate::markdown::schema::quote::QuoteRun) -> bool {
+    if run.nested || run.listed {
+        return false;
+    }
+    let inner = &run.inner_markdown;
+    if inner.is_empty() || inner.len() >= 256 {
+        return false;
+    }
+    if inner.contains(['\n', '\r', '<']) || inner.contains("![") {
+        return false;
+    }
+    if inner.starts_with("    ") || inner.starts_with('\t') {
+        return false;
+    }
+    let trimmed = js_trim(inner);
+    let Some(first) = trimmed.chars().next() else {
+        return false;
+    };
+    !matches!(
+        first,
+        '#' | '>' | '`' | '~' | '-' | '*' | '+' | '_' | '<' | '|' | '$' | '='
+    ) && !first.is_ascii_digit()
 }
 
 fn empty_paragraph() -> Json {
@@ -168,7 +197,14 @@ fn with_marker_images(blocks: &mut [Json]) {
 /// markup a `$$` block holds. The token's word is drawn per process.
 fn with_masked_bytes(value: &mut Json) {
     match value {
-        Json::String(text) => *text = restore_details_markup(&decode_html_comment_tokens(text)),
+        Json::String(text) => {
+            if has_html_comment_token(text) {
+                *text = decode_html_comment_tokens(text);
+            }
+            if has_details_markup_token(text) {
+                *text = restore_details_markup(text);
+            }
+        }
         Json::Array(items) => items.iter_mut().for_each(with_masked_bytes),
         Json::Object(map) => map.values_mut().for_each(with_masked_bytes),
         _ => {}
@@ -221,8 +257,10 @@ impl BodyParser<'_> {
             html: !self.literal_html,
         };
         let colored = mask_inline_color_spans(&separate_block_images(&with_embeds), legacy);
-        let blocks = self.parse_masked_markdown(&colored.text, false)?;
-        let mut blocks = apply_inline_color_tokens(&blocks, &colored.spans, legacy);
+        let mut blocks = self.parse_masked_markdown(&colored.text, false)?;
+        if !colored.spans.is_empty() {
+            blocks = apply_inline_color_tokens(&blocks, &colored.spans, legacy);
+        }
         blocks.iter_mut().for_each(with_masked_bytes);
         Ok(blocks)
     }
@@ -462,6 +500,7 @@ impl BodyParser<'_> {
                 if at_block_start
                     && let Some(run) =
                         read_structured_quote_run(&lines, i, self.lossless_blocks, true)
+                    && !is_provably_flat_quote(&run)
                     && let Some(claimed) = resolve_quote_run(
                         &run,
                         &mut |md| self.parse_md(md).map_err(|e| e.to_string()),

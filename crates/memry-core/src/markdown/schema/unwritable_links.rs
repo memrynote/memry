@@ -50,10 +50,38 @@ fn is_unwritable(address: &str) -> bool {
     depth != 0
 }
 
+/// Fast pre-check: `is_unwritable` can only return true when a `](...)`
+/// address contains `\n`, `(`, `)`, or `\`. When every `](` closes at `)`
+/// before any of those bytes (or reaches EOF without them), no link can be
+/// unwritable and the expensive `mask_code_across_lines` pass is skipped.
+fn may_have_unwritable_link(markdown: &str) -> bool {
+    let bytes = markdown.as_bytes();
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b']' && bytes[i + 1] == b'(' {
+            let mut j = i + 2;
+            while j < bytes.len() {
+                match bytes[j] {
+                    b')' => break,
+                    b'\n' | b'(' | b'\\' => return true,
+                    _ => j += 1,
+                }
+            }
+            if j == bytes.len() {
+                return false;
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 /// `escapeUnwritableLinks`: `markdown` with the brackets of each such link and
 /// image outside code escaped. Offsets are UTF-16 units, as in the TypeScript.
 pub fn escape_unwritable_links(markdown: &str) -> String {
-    if !markdown.contains("](") || !markdown.chars().any(is_js_whitespace) {
+    if !may_have_unwritable_link(markdown) || !markdown.chars().any(is_js_whitespace) {
         return markdown.to_owned();
     }
     let text: Vec<u16> = markdown.encode_utf16().collect();

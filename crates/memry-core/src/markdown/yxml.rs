@@ -24,6 +24,7 @@
 //! and two marks of one type on one run are ordered by their attributes
 //! instead of their key order in the JavaScript object.
 
+use yrs::types::Delta;
 use yrs::types::text::YChange;
 use yrs::types::xml::{XmlElementPrelim, XmlTextPrelim};
 use yrs::{
@@ -79,6 +80,11 @@ pub struct ReadFragment {
     /// [`RETIRED_MARK_ATTRS`] one was never read; neither is counted). Zero together
     /// with `removed` means the document holds everything the fragment does.
     pub lost: usize,
+    /// Node names in the fragment the schema cannot construct, in first-seen order.
+    /// Populated by the fused single-pass read (non-projected table mode).
+    pub(crate) unrepresentable: Vec<String>,
+    /// True when any element in the fragment had tag `wikiLink`.
+    pub(crate) has_wiki_link: bool,
 }
 
 /// `yXmlFragmentToProseMirrorRootNode`.
@@ -90,12 +96,53 @@ pub fn read_fragment<T: ReadTxn>(
     read_fragment_with_table_order(schema, txn, fragment, false)
 }
 
+#[derive(Default)]
+struct FusedAccum {
+    total: usize,
+    lost: usize,
+    unrepresentable: Vec<String>,
+    has_wiki_link: bool,
+}
+
 pub(crate) fn read_fragment_with_table_order<T: ReadTxn>(
     schema: &Schema,
     txn: &T,
     fragment: &XmlFragmentRef,
     project_table_order: bool,
 ) -> Result<ReadFragment, YxmlError> {
+    if !project_table_order {
+        let mut children = Vec::new();
+        let mut kept = 0;
+        let mut accum = FusedAccum::default();
+        for child in fragment.children(txn) {
+            match child {
+                XmlOut::Element(element) => {
+                    if let Some((node, k)) =
+                        build_element_fused(schema, txn, &element, 1, &mut accum)?
+                    {
+                        children.push(node);
+                        kept += k;
+                    }
+                }
+                XmlOut::Text(_) | XmlOut::Fragment(_) => return Err(YxmlError::Unconvertible),
+            }
+        }
+        let doc = schema
+            .create(
+                schema.top_node_type(),
+                &[],
+                Fragment::from_array(children),
+                Vec::new(),
+            )
+            .map_err(|_| YxmlError::Unconvertible)?;
+        return Ok(ReadFragment {
+            doc,
+            removed: accum.total - kept,
+            lost: accum.lost,
+            unrepresentable: accum.unrepresentable,
+            has_wiki_link: accum.has_wiki_link,
+        });
+    }
     if crate::markdown::limits::fragment_too_deep(txn, fragment) {
         return Err(YxmlError::Unconvertible);
     }
@@ -128,7 +175,60 @@ pub(crate) fn read_fragment_with_table_order<T: ReadTxn>(
         doc,
         removed: total - kept,
         lost,
+        unrepresentable: Vec::new(),
+        has_wiki_link: false,
     })
+}
+
+fn build_element_fused<T: ReadTxn>(
+    schema: &Schema,
+    txn: &T,
+    element: &XmlElementRef,
+    depth: usize,
+    accum: &mut FusedAccum,
+) -> Result<Option<(Node, usize)>, YxmlError> {
+    use crate::markdown::limits::MAX_NESTING_DEPTH;
+    if depth > MAX_NESTING_DEPTH {
+        return Err(YxmlError::Unconvertible);
+    }
+    accum.total += 1;
+    let tag = element.tag();
+    let tag_str = tag.as_ref();
+    if tag_str == "wikiLink" {
+        accum.has_wiki_link = true;
+    }
+    if schema.node_type(tag_str).is_none() && !accum.unrepresentable.iter().any(|u| u == tag_str) {
+        accum.unrepresentable.push(tag_str.to_owned());
+    }
+    let mut children = Vec::new();
+    let mut child_kept = 0;
+    for child in element.children(txn) {
+        if depth + 1 > MAX_NESTING_DEPTH {
+            return Err(YxmlError::Unconvertible);
+        }
+        match child {
+            XmlOut::Element(inner) => {
+                if let Some((node, kept)) =
+                    build_element_fused(schema, txn, &inner, depth + 1, accum)?
+                {
+                    children.push(node);
+                    child_kept += kept;
+                }
+            }
+            XmlOut::Text(text) => {
+                accum.lost += text.attributes(txn).filter(|(_, v)| holds_value(v)).count();
+                match text_nodes(schema, txn, &text, &mut accum.lost) {
+                    Some(nodes) => children.extend(nodes),
+                    None => accum.lost += 1,
+                }
+            }
+            XmlOut::Fragment(_) => return Err(YxmlError::Unconvertible),
+        }
+    }
+    Ok(
+        finish_element(schema, txn, element, children, &mut accum.lost)
+            .map(|node| (node, 1 + child_kept)),
+    )
 }
 
 fn count_elements<T: ReadTxn>(element: &XmlElementRef, txn: &T) -> usize {
@@ -271,26 +371,50 @@ fn text_nodes<T: ReadTxn>(
             return None;
         };
         let mut marks = Vec::new();
-        if let Some(attributes) = chunk.attributes.as_deref() {
-            let mut entries: Vec<(&str, &Any)> =
-                attributes.iter().map(|(k, v)| (k.as_ref(), v)).collect();
-            entries.sort_by(|a, b| a.0.cmp(b.0));
-            for (name, value) in entries {
-                let ty = schema.mark_type(mark_name(name))?;
+        if let Some(attributes) = chunk.attributes.as_deref()
+            && !attributes.is_empty()
+        {
+            let mut process = |name: &str, value: &Any| -> Option<()> {
+                let canonical = mark_name(name);
+                let ty = schema.mark_type(canonical)?;
                 let mark = schema.create_mark(ty, value).ok()?;
-                if let Any::Map(given) = value {
-                    let retired = retired_attrs(mark_name(name));
-                    let given: Vec<(String, Any)> = given
+                if let Any::Map(given) = value
+                    && !given.is_empty()
+                {
+                    let retired = retired_attrs(canonical);
+                    *lost += given
                         .iter()
-                        .filter(|(k, _)| !retired.contains(&k.as_str()))
-                        .map(|(k, v)| (k.clone(), v.clone()))
-                        .collect();
-                    *lost += undeclared(&given, &mark.attrs);
+                        .filter(|(k, v)| {
+                            !retired.contains(&k.as_str())
+                                && !matches!(v, Any::Null | Any::Undefined)
+                                && !mark.attrs.iter().any(|(declared, _)| declared == *k)
+                        })
+                        .count();
                 }
                 marks.push(mark);
+                Some(())
+            };
+            if attributes.len() == 1 {
+                let (k, v) = attributes.iter().next().expect("len == 1");
+                process(k.as_ref(), v)?;
+            } else {
+                let mut entries: Vec<(&str, &Any)> =
+                    attributes.iter().map(|(k, v)| (k.as_ref(), v)).collect();
+                entries.sort_by(|a, b| a.0.cmp(b.0));
+                for (name, value) in entries {
+                    process(name, value)?;
+                }
             }
         }
-        marks.sort_by_key(|m: &Mark| (schema.mark_ty(m.ty).rank, format!("{:?}", m.attrs)));
+        if marks.len() > 1 {
+            marks.sort_by(|a, b| {
+                schema
+                    .mark_ty(a.ty)
+                    .rank
+                    .cmp(&schema.mark_ty(b.ty).rank)
+                    .then_with(|| format!("{:?}", a.attrs).cmp(&format!("{:?}", b.attrs)))
+            });
+        }
         nodes.push(schema.text(value, marks).ok()?);
     }
     Some(nodes)
@@ -369,11 +493,19 @@ fn write_text_run<F: XmlFragment>(
     parent: &F,
     run: &[Node],
 ) -> Result<(), YxmlError> {
-    let text = parent.push_back(txn, XmlTextPrelim::new(""));
+    let mut deltas = Vec::with_capacity(run.len());
     for node in run {
         let attributes = mark_attributes(schema, &node.marks)?;
-        let at = text.len(txn);
-        text.insert_with_attributes(txn, at, node.text.as_deref().unwrap_or(""), attributes);
+        let content = node.text.as_deref().unwrap_or("");
+        if content.is_empty() {
+            continue;
+        }
+        let attrs = (!attributes.is_empty()).then(|| Box::new(attributes));
+        deltas.push(Delta::Inserted(Any::from(content), attrs));
+    }
+    let text = parent.push_back(txn, XmlTextPrelim::new(""));
+    if !deltas.is_empty() {
+        text.apply_delta(txn, deltas);
     }
     Ok(())
 }

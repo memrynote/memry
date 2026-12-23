@@ -53,18 +53,20 @@ fn attr_json(node: &Node, name: &str) -> Json {
         .unwrap_or(Json::Null)
 }
 
-type Styles = Vec<(String, Json)>;
-
-fn styles_json(styles: &Styles) -> Json {
-    Json::Object(styles.iter().cloned().collect())
+fn text_item(text: &str, styles: Map<String, Json>) -> Json {
+    let mut map = Map::with_capacity(3);
+    map.insert("type".into(), Json::String("text".into()));
+    map.insert("text".into(), Json::String(text.to_owned()));
+    map.insert("styles".into(), Json::Object(styles));
+    Json::Object(map)
 }
 
-fn text_item(text: &str, styles: &Styles) -> Json {
-    json!({"type": "text", "text": text, "styles": styles_json(styles)})
-}
-
-fn link_item(href: Json, text: &str, styles: &Styles) -> Json {
-    json!({"type": "link", "href": href, "content": [text_item(text, styles)]})
+fn link_item(href: Json, text: &str, styles: Map<String, Json>) -> Json {
+    let mut map = Map::with_capacity(3);
+    map.insert("type".into(), Json::String("link".into()));
+    map.insert("href".into(), href);
+    map.insert("content".into(), Json::Array(vec![text_item(text, styles)]));
+    Json::Object(map)
 }
 
 fn append_text(item: &mut Json, extra: &str, in_link: bool) {
@@ -83,34 +85,36 @@ fn append_text(item: &mut Json, extra: &str, in_link: bool) {
 }
 
 fn is_text_item(item: &Json) -> bool {
-    item.get("type") == Some(&json!("text"))
+    item.get("type").and_then(Json::as_str) == Some("text")
 }
 
 fn is_link_item(item: &Json) -> bool {
-    item.get("type") == Some(&json!("link"))
+    item.get("type").and_then(Json::as_str) == Some("link")
 }
 
-fn last_styles(item: &Json) -> Json {
+fn last_styles_ref(item: &Json) -> Option<&Map<String, Json>> {
     if is_link_item(item) {
-        item["content"]
-            .as_array()
+        item.get("content")
+            .and_then(Json::as_array)
             .and_then(|c| c.last())
-            .map_or(Json::Null, |last| last["styles"].clone())
+            .and_then(|last| last.get("styles"))
+            .and_then(Json::as_object)
     } else {
-        item["styles"].clone()
+        item.get("styles").and_then(Json::as_object)
     }
 }
 
 /// `contentNodeToInlineContent`.
 pub fn inline_content(schema: &Schema, content_node: &Node) -> Result<Vec<Json>, ParseError> {
-    let mut content: Vec<Json> = Vec::new();
+    let raw = content_node.children();
+    let mut content: Vec<Json> = Vec::with_capacity(raw.len());
     let mut current: Option<Json> = None;
-    for node in content_node.children() {
+    for node in raw {
         let name = schema.node_ty(node.ty).name;
         if name == "hardBreak" {
             match &mut current {
                 Some(item) => append_text(item, "\n", is_link_item(item)),
-                None => current = Some(text_item("\n", &Vec::new())),
+                None => current = Some(text_item("\n", Map::new())),
             }
             continue;
         }
@@ -126,10 +130,13 @@ pub fn inline_content(schema: &Schema, content_node: &Node) -> Result<Vec<Json>,
                 .iter()
                 .filter_map(|(k, v)| any_to_json(v).map(|j| (k.clone(), j)))
                 .collect();
-            content.push(json!({"type": name, "props": props}));
+            let mut obj = Map::with_capacity(2);
+            obj.insert("type".into(), Json::String(name.to_owned()));
+            obj.insert("props".into(), Json::Object(props));
+            content.push(Json::Object(obj));
             continue;
         }
-        let mut styles: Styles = Vec::new();
+        let mut styles = Map::with_capacity(node.marks.len());
         let mut link: Option<Json> = None;
         for mark in &node.marks {
             if schema.mark_ty(mark.ty).name == "link" {
@@ -140,46 +147,53 @@ pub fn inline_content(schema: &Schema, content_node: &Node) -> Result<Vec<Json>,
                         .and_then(|(_, v)| any_to_json(v))
                         .unwrap_or(Json::Null),
                 );
-            } else if let Some(style) = style_of(schema, mark)? {
-                styles.push(style);
+            } else if let Some((k, v)) = style_of(schema, mark)? {
+                styles.insert(k, v);
             }
         }
-        let text = node.text_content();
+        let text_owned;
+        let text: &str = match node.text.as_deref() {
+            Some(s) => s,
+            None => {
+                text_owned = node.text_content();
+                &text_owned
+            }
+        };
         current = Some(match current.take() {
             None => match link {
-                None => text_item(&text, &styles),
-                Some(href) => link_item(href, &text, &styles),
+                None => text_item(text, styles),
+                Some(href) => link_item(href, text, styles),
             },
             Some(mut item) if is_text_item(&item) => match link {
-                None if item["styles"] == styles_json(&styles) => {
-                    append_text(&mut item, &text, false);
+                None if item.get("styles").and_then(Json::as_object) == Some(&styles) => {
+                    append_text(&mut item, text, false);
                     item
                 }
                 None => {
                     content.push(item);
-                    text_item(&text, &styles)
+                    text_item(text, styles)
                 }
                 Some(href) => {
                     content.push(item);
-                    link_item(href, &text, &styles)
+                    link_item(href, text, styles)
                 }
             },
             Some(mut item) => match link {
-                Some(href) if item["href"] == href => {
-                    if last_styles(&item) == styles_json(&styles) {
-                        append_text(&mut item, &text, true);
-                    } else if let Some(c) = item["content"].as_array_mut() {
-                        c.push(text_item(&text, &styles));
+                Some(href) if item.get("href") == Some(&href) => {
+                    if last_styles_ref(&item) == Some(&styles) {
+                        append_text(&mut item, text, true);
+                    } else if let Some(c) = item.get_mut("content").and_then(Json::as_array_mut) {
+                        c.push(text_item(text, styles));
                     }
                     item
                 }
                 Some(href) => {
                     content.push(item);
-                    link_item(href, &text, &styles)
+                    link_item(href, text, styles)
                 }
                 None => {
                     content.push(item);
-                    text_item(&text, &styles)
+                    text_item(text, styles)
                 }
             },
         });
@@ -231,12 +245,12 @@ fn table_content(schema: &Schema, content_node: &Node) -> Result<Json, ParseErro
                     Some(first)
                         if is_text_item(&first)
                             && merged.last().is_some_and(is_text_item)
-                            && merged.last().map(|l| l["styles"].clone())
-                                == Some(first["styles"].clone()) =>
+                            && merged.last().and_then(|l| l.get("styles"))
+                                == first.get("styles") =>
                     {
-                        let extra = format!("\n{}", first["text"].as_str().unwrap_or(""));
                         if let Some(last) = merged.last_mut() {
-                            append_text(last, &extra, false);
+                            append_text(last, "\n", false);
+                            append_text(last, first["text"].as_str().unwrap_or(""), false);
                         }
                         merged.extend(part);
                     }
@@ -319,7 +333,7 @@ pub(crate) fn node_to_block_with_projected_tables(
     if !ty.is_in_group("bnBlock") {
         return Err(ParseError::Js("node should be a bnBlock"));
     }
-    let (content_node, child_container, attrs): (Option<&Node>, Option<&Node>, Vec<&Node>) =
+    let (content_node, child_container): (Option<&Node>, Option<&Node>) =
         if ty.name == "blockContainer" {
             let mut content = None;
             let mut group = None;
@@ -332,16 +346,16 @@ pub(crate) fn node_to_block_with_projected_tables(
                 }
             }
             let content = content.ok_or(ParseError::Js("blockContainer without blockContent"))?;
-            (Some(content), group, vec![node, content])
+            (Some(content), group)
         } else {
             if !ty.is_in_group("childContainer") {
                 return Err(ParseError::Js("bnBlock is not a childContainer"));
             }
-            (None, Some(node), vec![node])
+            (None, Some(node))
         };
     let block_type = schema.node_ty(content_node.map_or(node.ty, |c| c.ty)).name;
     let mut props = Map::new();
-    for source in attrs {
+    for source in [Some(node), content_node].into_iter().flatten() {
         for (name, value) in &source.attrs {
             if name == "id" {
                 continue;
@@ -353,6 +367,7 @@ pub(crate) fn node_to_block_with_projected_tables(
     }
     let mut children = Vec::new();
     if let Some(container) = child_container {
+        children.reserve(container.children().len());
         for child in container.children() {
             children.push(node_to_block_with_projected_tables(
                 schema, child, projected,
@@ -367,24 +382,28 @@ pub(crate) fn node_to_block_with_projected_tables(
             "plain" => {
                 let text = c.text_content();
                 if text.is_empty() {
-                    json!([])
+                    Json::Array(Vec::new())
                 } else {
-                    json!([{"type": "text", "text": text, "styles": {}}])
+                    Json::Array(vec![text_item(&text, Map::new())])
                 }
             }
             _ => Json::Null,
         },
     };
-    let mut block =
-        json!({"type": block_type, "props": props, "content": content, "children": children});
-    if block_type == "table"
+    let mut block_map = Map::with_capacity(4);
+    block_map.insert("type".into(), Json::String(block_type.to_owned()));
+    block_map.insert("props".into(), Json::Object(props));
+    block_map.insert("content".into(), content);
+    block_map.insert("children".into(), Json::Array(children));
+    if !projected.is_empty()
+        && block_type == "table"
         && node.attrs.iter().any(|(name, value)| {
             name == "id" && matches!(value, yrs::Any::String(id) if projected.contains(id.as_ref()))
         })
     {
-        block[PROJECTED_TABLE_HEADER] = Json::Bool(true);
+        block_map.insert(PROJECTED_TABLE_HEADER.into(), Json::Bool(true));
     }
-    Ok(block)
+    Ok(Json::Object(block_map))
 }
 
 /// A prop value. `NaN` is not dropped like `null` (the TypeScript drops `null`

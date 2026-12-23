@@ -9,7 +9,6 @@
 
 use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::Value as Json;
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
@@ -20,17 +19,48 @@ use crate::markdown::shared::markdown_fences::FenceTracker;
 static PLACEHOLDER: LazyLock<String> =
     LazyLock::new(|| format!("MEMRYEMB{}", random_process_word()));
 
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a static pattern")
+// Flush left: BlockNote reads an indented `#` as paragraph text (`^#{1,6}[ \t]*$`).
+fn is_empty_heading(line: &str) -> bool {
+    let b = line.trim_end_matches([' ', '\t']).as_bytes();
+    (1..=6).contains(&b.len()) && b.iter().all(|&c| c == b'#')
 }
 
-// Flush left: BlockNote reads an indented `#` as paragraph text.
-static EMPTY_HEADING: LazyLock<Regex> = LazyLock::new(|| compile(r"^#{1,6}[ \t]*$"));
-static EMPTY_ITEM: LazyLock<Regex> =
-    LazyLock::new(|| compile(r"^[ \t]*(?:[-*+](?: \[[ xX]\])?|[0-9]{1,9}[.)])[ \t]*$"));
-static LIST_ITEM: LazyLock<Regex> =
-    LazyLock::new(|| compile(r"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)"));
-static EMPTY_TODO: LazyLock<Regex> = LazyLock::new(|| compile(r"^[ \t]*[-*+] \[[ xX]\][ \t]*$"));
+// `^[ \t]*[-*+] \[[ xX]\][ \t]*$`
+fn is_empty_todo(line: &str) -> bool {
+    let b = line.trim_matches([' ', '\t']).as_bytes();
+    b.len() == 5
+        && matches!(b[0], b'-' | b'*' | b'+')
+        && b[1] == b' '
+        && b[2] == b'['
+        && matches!(b[3], b' ' | b'x' | b'X')
+        && b[4] == b']'
+}
+
+// `^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]*$` (empty to-do is checked first).
+fn is_empty_bare_item(line: &str) -> bool {
+    let b = line.trim_matches([' ', '\t']).as_bytes();
+    if b.len() == 1 {
+        return matches!(b[0], b'-' | b'*' | b'+');
+    }
+    (2..=10).contains(&b.len())
+        && matches!(b[b.len() - 1], b'.' | b')')
+        && b[..b.len() - 1].iter().all(u8::is_ascii_digit)
+}
+
+// `^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)`
+fn is_list_item(line: &str) -> bool {
+    let b = line.trim_start_matches([' ', '\t']).as_bytes();
+    match b.first() {
+        Some(b'-' | b'*' | b'+') => b.len() == 1 || matches!(b[1], b' ' | b'\t'),
+        Some(b'0'..=b'9') => {
+            let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+            (1..=9).contains(&digits)
+                && matches!(b.get(digits), Some(b'.' | b')'))
+                && matches!(b.get(digits + 1), None | Some(b' ' | b'\t'))
+        }
+        _ => false,
+    }
+}
 
 /// `maskEmptyBlockLines`: `markdown` with a placeholder on each empty item or
 /// heading line. An item line counts only after a blank line or another item
@@ -38,32 +68,37 @@ static EMPTY_TODO: LazyLock<Regex> = LazyLock::new(|| compile(r"^[ \t]*[-*+] \[[
 /// after any line.
 pub fn mask_empty_block_lines(markdown: &str) -> String {
     let mut fence = FenceTracker::new();
-    let lines: Vec<&str> = markdown.split('\n').collect();
-    lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| {
-            if fence.consume(line) {
-                return (*line).to_owned();
+    let mut out: Option<String> = None;
+    let mut prev_line: Option<&str> = None;
+    let mut line_start = 0usize;
+    for line in markdown.split('\n') {
+        let in_fence = fence.consume(line);
+        let empty = !in_fence
+            && (is_empty_heading(line)
+                || is_empty_todo(line)
+                || (is_empty_bare_item(line)
+                    && prev_line
+                        .is_none_or(|prev| js_trim(prev).is_empty() || is_list_item(prev))));
+        if empty {
+            let buf = out.get_or_insert_with(|| {
+                let mut s = String::with_capacity(markdown.len() + 32);
+                s.push_str(&markdown[..line_start]);
+                s
+            });
+            if line_start > 0 && buf.len() != line_start {
+                buf.push('\n');
             }
-            let opens = index == 0
-                || js_trim(lines[index - 1]).is_empty()
-                || LIST_ITEM.is_match(lines[index - 1]);
-            let empty = EMPTY_HEADING.is_match(line)
-                || EMPTY_TODO.is_match(line)
-                || (opens && EMPTY_ITEM.is_match(line));
-            if empty {
-                format!(
-                    "{} {}",
-                    line.trim_end_matches(is_js_whitespace),
-                    *PLACEHOLDER
-                )
-            } else {
-                (*line).to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            buf.push_str(line.trim_end_matches(is_js_whitespace));
+            buf.push(' ');
+            buf.push_str(PLACEHOLDER.as_str());
+        } else if let Some(buf) = out.as_mut() {
+            buf.push('\n');
+            buf.push_str(line);
+        }
+        prev_line = Some(line);
+        line_start += line.len() + 1;
+    }
+    out.unwrap_or_else(|| markdown.to_owned())
 }
 
 /// `dropEmptyBlockPlaceholders`: `blocks` with every placeholder

@@ -75,10 +75,25 @@ fn unmark_group(group: Vec<Json>) -> Vec<Json> {
     out
 }
 
+fn has_less_than(items: &[Json]) -> bool {
+    items.iter().any(|item| {
+        if is_text_item(item) {
+            text_str(item).is_some_and(|t| t.contains('<'))
+        } else if let Some(content) = link_content(item) {
+            has_less_than(content)
+        } else {
+            false
+        }
+    })
+}
+
 /// `unmarkCutTags`: `items` with the marks off the characters of each tag a
 /// mark boundary cuts through, in runs of text side by side. A link, a node or
 /// an empty run ends a group.
 pub(super) fn unmark_cut_tags(items: Vec<Json>) -> Vec<Json> {
+    if !has_less_than(&items) {
+        return items;
+    }
     let mut out = Vec::with_capacity(items.len());
     let mut group = Vec::new();
     for item in items {

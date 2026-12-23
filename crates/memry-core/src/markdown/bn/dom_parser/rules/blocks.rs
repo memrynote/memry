@@ -2,6 +2,8 @@
 //! and memry's overrides read from a pasted element (`rule.getAttrs` of the
 //! `*` rules). Each returns `None` for `undefined` (the rule does not apply).
 
+use std::sync::LazyLock;
+
 use yrs::Any;
 
 use super::attrs::{Props, text};
@@ -10,8 +12,18 @@ use super::url::src_property;
 use crate::markdown::bn::dom::{Dom, NodeId, Selector};
 use crate::markdown::frontmatter::js::js_trim;
 
+static SEL_SCOPE_SUMMARY: LazyLock<Selector> = LazyLock::new(|| Selector::new(":scope > summary"));
+static SEL_HEADINGS: LazyLock<Selector> = LazyLock::new(|| Selector::new("h1, h2, h3, h4, h5, h6"));
+static SEL_FIGURE: LazyLock<Selector> = LazyLock::new(|| Selector::new("figure"));
+static SEL_FIGCAPTION: LazyLock<Selector> = LazyLock::new(|| Selector::new("figcaption"));
+static SEL_IMG: LazyLock<Selector> = LazyLock::new(|| Selector::new("img"));
+static SEL_VIDEO: LazyLock<Selector> = LazyLock::new(|| Selector::new("video"));
+static SEL_AUDIO: LazyLock<Selector> = LazyLock::new(|| Selector::new("audio"));
+static SEL_UL_OL: LazyLock<Selector> = LazyLock::new(|| Selector::new("ul, ol"));
+static SEL_TD_TH: LazyLock<Selector> = LazyLock::new(|| Selector::new("td, th"));
+
 pub fn tag_is(dom: &Dom, id: NodeId, name: &str) -> bool {
-    dom.node_name(id) == name
+    dom.is_node_name_upper(id, name)
 }
 
 fn first_element_child_is_code(dom: &Dom, id: NodeId) -> Option<NodeId> {
@@ -41,6 +53,9 @@ pub fn default_props(dom: &Dom, id: NodeId) -> Props {
 
 /// `parseDefaultProps`. A prop that is `undefined` is left out.
 fn bn_default_props(dom: &Dom, id: NodeId) -> Props {
+    if dom.element(id).is_none_or(|e| e.attrs.is_empty()) {
+        return Vec::new();
+    }
     let style = dom.style(id);
     let mut props: Props = Vec::new();
     if let Some(value) = dom.attr(id, "data-background-color") {
@@ -61,7 +76,7 @@ fn bn_default_props(dom: &Dom, id: NodeId) -> Props {
 }
 
 pub fn paragraph(dom: &Dom, id: NodeId) -> Option<Props> {
-    if !tag_is(dom, id, "P") || js_trim(&dom.text_content(id)).is_empty() {
+    if !tag_is(dom, id, "P") || !dom.has_non_whitespace_text(id) {
         return None;
     }
     Some(default_props(dom, id))
@@ -69,21 +84,27 @@ pub fn paragraph(dom: &Dom, id: NodeId) -> Option<Props> {
 
 pub fn heading(dom: &Dom, id: NodeId) -> Option<Props> {
     if tag_is(dom, id, "DETAILS") {
-        let summary = dom.query_selector(id, &Selector::new(":scope > summary"))?;
-        let heading = dom.query_selector(summary, &Selector::new("h1, h2, h3, h4, h5, h6"))?;
+        let summary = dom.query_selector(id, &SEL_SCOPE_SUMMARY)?;
+        let heading = dom.query_selector(summary, &SEL_HEADINGS)?;
         let mut props = default_props(dom, heading);
         props.push(("level", Any::Number(level_of(dom, heading))));
         props.push(("isToggleable", Any::Bool(true)));
         return Some(props);
     }
-    let level = match dom.node_name(id).as_str() {
-        "H1" => 1.0,
-        "H2" => 2.0,
-        "H3" => 3.0,
-        "H4" => 4.0,
-        "H5" => 5.0,
-        "H6" => 6.0,
-        _ => return None,
+    let level = if tag_is(dom, id, "H1") {
+        1.0
+    } else if tag_is(dom, id, "H2") {
+        2.0
+    } else if tag_is(dom, id, "H3") {
+        3.0
+    } else if tag_is(dom, id, "H4") {
+        4.0
+    } else if tag_is(dom, id, "H5") {
+        5.0
+    } else if tag_is(dom, id, "H6") {
+        6.0
+    } else {
+        return None;
     };
     let mut props = default_props(dom, id);
     props.push(("level", Any::Number(level)));
@@ -161,11 +182,11 @@ impl Media {
         }
     }
 
-    fn selector(self) -> &'static str {
+    fn selector(self) -> &'static Selector {
         match self {
-            Media::Image => "img",
-            Media::Video => "video",
-            Media::Audio => "audio",
+            Media::Image => &SEL_IMG,
+            Media::Video => &SEL_VIDEO,
+            Media::Audio => &SEL_AUDIO,
         }
     }
 
@@ -199,7 +220,7 @@ impl Media {
 pub fn media(dom: &Dom, id: NodeId, kind: Media) -> Option<Props> {
     if tag_is(dom, id, kind.tag()) {
         // Ignore if parent figure has already been parsed.
-        if dom.closest(id, &Selector::new("figure")).is_some() {
+        if dom.closest(id, &SEL_FIGURE).is_some() {
             return None;
         }
         let mut props = kind.element_props(dom, id);
@@ -211,9 +232,9 @@ pub fn media(dom: &Dom, id: NodeId, kind: Media) -> Option<Props> {
         return Some(props);
     }
     if tag_is(dom, id, "FIGURE") {
-        let target = dom.query_selector(id, &Selector::new(kind.selector()))?;
+        let target = dom.query_selector(id, kind.selector())?;
         let caption = dom
-            .query_selector(id, &Selector::new("figcaption"))
+            .query_selector(id, &SEL_FIGCAPTION)
             .map(|c| dom.text_content(c));
         let mut props = kind.element_props(dom, target);
         props.extend(
@@ -265,7 +286,7 @@ fn with_note_relative_source(dom: &Dom, id: NodeId, mut props: Props) -> Props {
     let image = if tag_is(dom, id, "IMG") {
         Some(id)
     } else {
-        dom.query_selector(id, &Selector::new("img"))
+        dom.query_selector(id, &SEL_IMG)
     };
     let Some(source) = image.and_then(|image| dom.attr(image, "src")).map(js_trim) else {
         return props;
@@ -378,8 +399,23 @@ pub fn bullet_list_item(dom: &Dom, id: NodeId) -> Option<Props> {
         return Some(default_props(dom, id));
     }
     // Orphan `<li>` (no <ul>/<ol> ancestor): a bulletListItem.
-    if dom.closest(id, &Selector::new("ul, ol")).is_none() {
+    if dom.closest(id, &SEL_UL_OL).is_none() {
         return Some(default_props(dom, id));
+    }
+    None
+}
+
+fn find_checkbox_descendant(dom: &Dom, root: NodeId) -> Option<NodeId> {
+    for &child in dom.children(root) {
+        if let Some(el) = dom.element(child) {
+            if el.name.eq_ignore_ascii_case("input") && dom.attr(child, "type") == Some("checkbox")
+            {
+                return Some(child);
+            }
+            if let Some(found) = find_checkbox_descendant(dom, child) {
+                return Some(found);
+            }
+        }
     }
     None
 }
@@ -390,7 +426,7 @@ pub fn check_list_item(dom: &Dom, id: NodeId) -> Option<Props> {
     if !tag_is(dom, id, "LI") || !in_list(dom, id, "UL") {
         return None;
     }
-    let checkbox = dom.query_selector(id, &Selector::new("input[type=checkbox]"))?;
+    let checkbox = find_checkbox_descendant(dom, id)?;
     let mut props = default_props(dom, id);
     props.push(("checked", Any::Bool(dom.has_attr(checkbox, "checked"))));
     Some(props)
@@ -415,7 +451,7 @@ pub fn numbered_list_item(dom: &Dom, id: NodeId) -> Option<Props> {
 
 /// `isInsideTableCell`.
 fn in_table_cell(dom: &Dom, id: NodeId) -> bool {
-    dom.closest(id, &Selector::new("td, th")).is_some()
+    dom.closest(id, &SEL_TD_TH).is_some()
 }
 
 pub fn inline_image(dom: &Dom, id: NodeId) -> Option<Props> {

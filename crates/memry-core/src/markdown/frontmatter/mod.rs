@@ -31,5 +31,9 @@ pub use split::{FrontmatterSplit, split_frontmatter_block};
 pub use value::{YamlMap, YamlValue};
 #[doc(hidden)]
 pub use value::{depth_visits, entries_scanned};
+#[doc(hidden)]
+pub use yaml_dump::dump_identity_lookups;
 pub use yaml_dump::safe_dump;
+#[doc(hidden)]
+pub use yaml_load::merge_key_clones;
 pub use yaml_load::{YamlError, safe_load};

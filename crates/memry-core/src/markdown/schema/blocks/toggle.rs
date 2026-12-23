@@ -105,8 +105,16 @@ fn hide_details_lt(markup: &str) -> String {
     out
 }
 
+/// True when `text` contains a hidden `<details>` `<` token.
+pub fn has_details_markup_token(text: &str) -> bool {
+    text.contains(DETAILS_LT_TOKEN.as_str())
+}
+
 /// `restoreDetailsMarkup`: put back every `<` that `escapeDetailsMarkup` hid.
 pub fn restore_details_markup(text: &str) -> String {
+    if !has_details_markup_token(text) {
+        return text.to_owned();
+    }
     text.replace(DETAILS_LT_TOKEN.as_str(), "<")
 }
 

@@ -34,6 +34,21 @@ fn key_text(value: &YamlValue) -> String {
     }
 }
 
+thread_local! {
+    static MERGE_KEY_CLONES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Entries cloned/merged by `<<:` on this thread: an oversized merge fails
+/// before cloning any entry.
+#[doc(hidden)]
+pub fn merge_key_clones() -> usize {
+    MERGE_KEY_CLONES.with(std::cell::Cell::get)
+}
+
+fn note_merge_clone() {
+    MERGE_KEY_CLONES.with(|n| n.set(n.get() + 1));
+}
+
 impl State {
     fn merge_mappings(
         &mut self,
@@ -42,33 +57,52 @@ impl State {
         overridable: &mut HashSet<String>,
     ) -> Res<()> {
         // `Object.keys(source)` of a mapping, an array or a Buffer.
-        let pairs: Vec<(String, YamlValue)> = match source {
-            YamlValue::Map(map) => map.iter().map(|(k, v)| (k.to_owned(), v.clone())).collect(),
-            YamlValue::Seq(items) => items
-                .iter()
-                .enumerate()
-                .map(|(i, v)| (i.to_string(), v.clone()))
-                .collect(),
-            YamlValue::Binary(bytes) => bytes
-                .iter()
-                .enumerate()
-                .map(|(i, b)| (i.to_string(), YamlValue::Number(f64::from(*b))))
-                .collect(),
-            YamlValue::Date(_) => Vec::new(),
+        let source_len = match source {
+            YamlValue::Map(map) => map.len(),
+            YamlValue::Seq(items) => items.len(),
+            YamlValue::Binary(bytes) => bytes.len(),
+            YamlValue::Date(_) => 0,
             _ => {
                 return self
                     .error("cannot merge mappings; the provided source object is unacceptable");
             }
         };
-        for (key, value) in pairs {
-            self.total_merge_keys += 1;
-            if self.total_merge_keys > MAX_TOTAL_MERGE_KEYS {
-                return self.error("merge keys exceeded maxTotalMergeKeys");
+        if self.total_merge_keys.saturating_add(source_len) > MAX_TOTAL_MERGE_KEYS {
+            return self.error("merge keys exceeded maxTotalMergeKeys");
+        }
+        self.total_merge_keys += source_len;
+        match source {
+            YamlValue::Map(map) => {
+                for (key, value) in map.iter() {
+                    note_merge_clone();
+                    if !destination.contains_key(key) {
+                        overridable.insert(key.to_owned());
+                        destination.insert(key.to_owned(), value.clone());
+                    }
+                }
             }
-            if !destination.contains_key(&key) {
-                overridable.insert(key.clone());
-                destination.insert(key, value);
+            YamlValue::Seq(items) => {
+                for (i, value) in items.iter().enumerate() {
+                    note_merge_clone();
+                    let key = i.to_string();
+                    if !destination.contains_key(&key) {
+                        overridable.insert(key.clone());
+                        destination.insert(key, value.clone());
+                    }
+                }
             }
+            YamlValue::Binary(bytes) => {
+                for (i, b) in bytes.iter().enumerate() {
+                    note_merge_clone();
+                    let key = i.to_string();
+                    if !destination.contains_key(&key) {
+                        overridable.insert(key.clone());
+                        destination.insert(key, YamlValue::Number(f64::from(*b)));
+                    }
+                }
+            }
+            YamlValue::Date(_) => {}
+            _ => unreachable!(),
         }
         Ok(())
     }
