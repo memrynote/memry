@@ -145,6 +145,14 @@ impl Server {
         assert_eq!(reply["harnessCursor"], true, "{reply}");
     }
 
+    #[allow(dead_code)] // Only the first-sync bench examines the fixture.
+    pub fn snapshotted_notes(&mut self, vault: &str) -> Vec<String> {
+        serde_json::from_value(
+            self.command(&format!("snapshots {vault}"))["harnessSnapshots"].take(),
+        )
+        .expect("snapshotted note ids")
+    }
+
     fn command(&mut self, line: &str) -> Value {
         let stdin = self.child.stdin.as_mut().expect("its stdin");
         stdin
