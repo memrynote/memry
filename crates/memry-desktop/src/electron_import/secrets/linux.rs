@@ -22,6 +22,7 @@ const CHROMIUM_SCHEMA_V2: &str = "chrome_libsecret_os_crypt_password_v2";
 /// Chromium's schema before v2; it migrates from it when the v2 item is absent.
 const CHROMIUM_SCHEMA_V1: &str = "chrome_libsecret_os_crypt_password";
 const GENERIC_SCHEMA: &str = "org.freedesktop.Secret.Generic";
+const SECRETS_BUS_NAME: &str = "org.freedesktop.secrets";
 const KWALLET_FOLDER: &str = "Chromium Keys";
 const KWALLET_ENTRY: &str = "Chromium Safe Storage";
 
@@ -43,13 +44,58 @@ fn no_bus(error: &zbus::Error) -> bool {
     matches!(error, zbus::Error::Connection(io, _) if matches!(io.kind(), NotFound | ConnectionRefused))
 }
 
+/// No Secret Service provider is reachable: either the session bus socket is unreachable, or the
+/// bus explicitly replied that `org.freedesktop.secrets` has no owner / `.service` file.
+/// `secret-service` surfaces the latter as `SsError::Zbus(MethodError("...ServiceUnknown", ..))`
+/// (or `FDO(ServiceUnknown | NameHasNoOwner)`), not `SsError::Unavailable`, so pure-KDE sessions
+/// running `kwalletd5`/`kwalletd6` without an `org.freedesktop.secrets` provider must treat both
+/// as "no Secret Service" and fall through to KWallet.
+fn no_secret_service(error: &zbus::Error) -> bool {
+    if no_bus(error) {
+        return true;
+    }
+    match error {
+        zbus::Error::MethodError(name, _, _) => matches!(
+            name.as_str(),
+            "org.freedesktop.DBus.Error.ServiceUnknown"
+                | "org.freedesktop.DBus.Error.NameHasNoOwner"
+        ),
+        zbus::Error::FDO(fdo) => matches!(
+            fdo.as_ref(),
+            zbus::fdo::Error::ServiceUnknown(_) | zbus::fdo::Error::NameHasNoOwner(_)
+        ),
+        _ => false,
+    }
+}
+
+fn secret_service_available() -> Result<bool, KeySourceError> {
+    let failed = |e: zbus::Error| KeySourceError::Failed(format!("Secret Service connect: {e}"));
+    let connection = match Connection::session() {
+        Ok(connection) => connection,
+        Err(error) if no_bus(&error) => return Ok(false),
+        Err(other) => return Err(failed(other)),
+    };
+    let bus = DBusProxy::new(&connection).map_err(failed)?;
+    let name: zbus::names::BusName<'_> = SECRETS_BUS_NAME
+        .try_into()
+        .map_err(|e: zbus::names::Error| failed(e.into()))?;
+    if bus.name_has_owner(name).map_err(|e| failed(e.into()))? {
+        return Ok(true);
+    }
+    let activatable = bus.list_activatable_names().map_err(|e| failed(e.into()))?;
+    Ok(activatable.iter().any(|n| n.as_str() == SECRETS_BUS_NAME))
+}
+
 /// A Secret Service connection. `Ok(None)` only when there is nothing to talk to (no session
 /// bus socket, no provider on it); a failed negotiation is `Failed`, since a service exists.
 fn connect<'a>() -> Result<Option<SecretService<'a>>, KeySourceError> {
+    if !secret_service_available()? {
+        return Ok(None);
+    }
     match SecretService::connect(EncryptionType::Dh) {
         Ok(service) => Ok(Some(service)),
         Err(SsError::Unavailable) => Ok(None),
-        Err(SsError::Zbus(error)) if no_bus(&error) => Ok(None),
+        Err(SsError::Zbus(error)) if no_secret_service(&error) => Ok(None),
         Err(other) => Err(KeySourceError::Failed(format!(
             "Secret Service connect: {other}"
         ))),
@@ -255,5 +301,53 @@ mod tests {
             "unix:path=/run/user/1/bus"
         )));
         assert!(!no_bus(&zbus::Error::Address("malformed".into())));
+    }
+
+    #[test]
+    fn absent_secret_service_bus_errors_fall_through_to_kwallet() {
+        use std::io::ErrorKind::{ConnectionRefused, PermissionDenied};
+
+        let call = zbus::message::Message::method_call("/org/freedesktop/secrets", "OpenSession")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        let method_err = |name: &'static str| {
+            zbus::Error::MethodError(
+                zbus::names::OwnedErrorName::try_from(name).unwrap(),
+                Some("missing".into()),
+                call.clone(),
+            )
+        };
+
+        assert!(no_secret_service(&refused(
+            ConnectionRefused,
+            "unix:path=/run/user/1/bus"
+        )));
+        assert!(no_secret_service(&method_err(
+            "org.freedesktop.DBus.Error.ServiceUnknown"
+        )));
+        assert!(no_secret_service(&method_err(
+            "org.freedesktop.DBus.Error.NameHasNoOwner"
+        )));
+        assert!(no_secret_service(&zbus::Error::FDO(Box::new(
+            zbus::fdo::Error::ServiceUnknown("no provider".into())
+        ))));
+        assert!(no_secret_service(&zbus::Error::FDO(Box::new(
+            zbus::fdo::Error::NameHasNoOwner("no owner".into())
+        ))));
+
+        assert!(!no_secret_service(&method_err(
+            "org.freedesktop.DBus.Error.AccessDenied"
+        )));
+        assert!(!no_secret_service(&zbus::Error::FDO(Box::new(
+            zbus::fdo::Error::AccessDenied("denied".into())
+        ))));
+        assert!(!no_secret_service(&refused(
+            PermissionDenied,
+            "unix:path=/run/user/1/bus"
+        )));
+        assert!(!no_secret_service(&zbus::Error::Address(
+            "malformed".into()
+        )));
     }
 }
