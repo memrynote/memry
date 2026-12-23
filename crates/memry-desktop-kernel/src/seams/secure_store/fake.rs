@@ -10,7 +10,7 @@ use std::time::Duration;
 use keyring_core::api::{CredentialApi, CredentialStoreApi};
 use keyring_core::{Credential, Entry, Error};
 
-use super::{KeyringStore, Store, StoreFactory};
+use super::{KeyringStore, Store, StoreFactory, StoreLockGuard};
 
 pub type BuildError = Arc<Mutex<Option<fn() -> Error>>>;
 pub type Data = Arc<Mutex<HashMap<(String, String), Vec<u8>>>>;
@@ -93,6 +93,11 @@ pub struct Fake {
     pub replace_writes: Arc<Mutex<Option<Vec<u8>>>>,
     /// Fails every delete with this error.
     pub fail_deletes: BuildError,
+    /// Counts every `delete_credential()` call reaching `FakeCred`.
+    pub deletes: Arc<AtomicUsize>,
+    /// Per `(service, account)`, silently returns `Ok(())` without removing from `data` for `N`
+    /// calls (`usize::MAX` for a persistent leftover).
+    pub drop_deletes: Arc<Mutex<HashMap<(String, String), usize>>>,
     /// Fails every read with this error once any write was made.
     pub fail_reads_after_a_write: BuildError,
 }
@@ -119,6 +124,8 @@ impl Fake {
             lost_ack_account: Arc::default(),
             replace_writes: Arc::default(),
             fail_deletes: Arc::default(),
+            deletes: Arc::default(),
+            drop_deletes: Arc::default(),
             fail_reads_after_a_write: Arc::default(),
         }
     }
@@ -138,6 +145,8 @@ impl Fake {
             lost_ack_account: self.lost_ack_account.clone(),
             replace_writes: self.replace_writes.clone(),
             fail_deletes: self.fail_deletes.clone(),
+            deletes: self.deletes.clone(),
+            drop_deletes: self.drop_deletes.clone(),
             fail_reads_after_a_write: self.fail_reads_after_a_write.clone(),
         }
     }
@@ -159,6 +168,15 @@ impl Fake {
             .lock()
             .unwrap()
             .insert((service.to_owned(), account.to_owned()), value.to_vec());
+    }
+
+    /// Silently returns `Ok(())` from `delete_credential` without removing `(service, account)`
+    /// for `count` calls (`usize::MAX` for a persistent leftover).
+    pub fn drop_deletes(&self, service: &str, account: &str, count: usize) {
+        self.drop_deletes
+            .lock()
+            .unwrap()
+            .insert((service.to_owned(), account.to_owned()), count);
     }
 
     pub fn act(&self) -> keyring_core::Result<()> {
@@ -239,8 +257,23 @@ impl CredentialApi for FakeCred {
 
     fn delete_credential(&self) -> keyring_core::Result<()> {
         self.fake.act()?;
+        self.fake.deletes.fetch_add(1, Ordering::SeqCst);
         if let Some(error) = *self.fake.fail_deletes.lock().unwrap() {
             return Err(error());
+        }
+        let dropped = {
+            let mut drops = self.fake.drop_deletes.lock().unwrap();
+            match drops.get_mut(&self.key) {
+                Some(remaining) if *remaining == usize::MAX => true,
+                Some(remaining) if *remaining > 0 => {
+                    *remaining -= 1;
+                    true
+                }
+                _ => false,
+            }
+        };
+        if dropped {
+            return Ok(());
         }
         match self.fake.data.lock().unwrap().remove(&self.key) {
             Some(_) => Ok(()),
@@ -307,6 +340,10 @@ pub struct Factory {
     /// The platform's answer when the store found nothing: an item may be hidden (a locked
     /// collection on Linux).
     pub hidden: BuildError,
+    pub delete_retry_delay: Arc<Mutex<Duration>>,
+    pub delete_retries: Arc<AtomicUsize>,
+    pub lock_error: BuildError,
+    pub lock_acquisitions: Arc<AtomicUsize>,
 }
 
 impl StoreFactory for Factory {
@@ -328,6 +365,19 @@ impl StoreFactory for Factory {
             None => Ok(()),
         }
     }
+
+    fn acquire_lock(&self, _wait: Duration) -> keyring_core::Result<Option<StoreLockGuard>> {
+        self.lock_acquisitions.fetch_add(1, Ordering::SeqCst);
+        if let Some(error) = *self.lock_error.lock().unwrap() {
+            return Err(error());
+        }
+        Ok(Some(StoreLockGuard::dummy()))
+    }
+
+    fn delete_retry_delay(&self, _retry_index: usize) -> Duration {
+        self.delete_retries.fetch_add(1, Ordering::SeqCst);
+        *self.delete_retry_delay.lock().unwrap()
+    }
 }
 
 pub struct Rig {
@@ -336,6 +386,10 @@ pub struct Rig {
     pub builds: Arc<AtomicUsize>,
     pub build_error: BuildError,
     pub hidden: BuildError,
+    pub delete_retry_delay: Arc<Mutex<Duration>>,
+    pub delete_retries: Arc<AtomicUsize>,
+    pub lock_error: BuildError,
+    pub lock_acquisitions: Arc<AtomicUsize>,
 }
 
 pub fn rig_with(suffix: Option<&str>, deadline: Duration, names_target: bool) -> Rig {
@@ -343,12 +397,20 @@ pub fn rig_with(suffix: Option<&str>, deadline: Duration, names_target: bool) ->
     let builds = Arc::new(AtomicUsize::new(0));
     let build_error = Arc::new(Mutex::new(None));
     let hidden: BuildError = Arc::default();
+    let delete_retry_delay = Arc::new(Mutex::new(Duration::ZERO));
+    let delete_retries = Arc::new(AtomicUsize::new(0));
+    let lock_error: BuildError = Arc::default();
+    let lock_acquisitions = Arc::new(AtomicUsize::new(0));
     let factory = Factory {
         fake: fake.share(),
         builds: builds.clone(),
         build_error: build_error.clone(),
         names_target,
         hidden: hidden.clone(),
+        delete_retry_delay: delete_retry_delay.clone(),
+        delete_retries: delete_retries.clone(),
+        lock_error: lock_error.clone(),
+        lock_acquisitions: lock_acquisitions.clone(),
     };
     Rig {
         store: Arc::new(KeyringStore::with_factory(
@@ -360,6 +422,10 @@ pub fn rig_with(suffix: Option<&str>, deadline: Duration, names_target: bool) ->
         builds,
         build_error,
         hidden,
+        delete_retry_delay,
+        delete_retries,
+        lock_error,
+        lock_acquisitions,
     }
 }
 

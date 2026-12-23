@@ -598,3 +598,312 @@ fn a_keyring_daemon_that_restarts_is_found_by_the_next_call() {
         );
     }
 }
+
+/// Verified deletes (`Op::DeleteVerified`) remove both sync secrets (`KeyringStore::delete` /
+/// `clear`) and the device signing key (`DeviceIdentityStore::delete`) cleanly in the real OS
+/// keychain, with fresh-store read-back verification passing on the first attempt.
+#[test]
+fn verified_delete_round_trips_sync_and_device_keys_in_real_keychain() {
+    if no_secret_service() || skip_on_a_developer_mac() {
+        return;
+    }
+    let live = Live::new("verified-delete");
+    let store = &live.store;
+    for (n, key) in STORE_KEYS.into_iter().enumerate() {
+        let byte = u8::try_from(n + 1).unwrap();
+        store.set(key, vec![byte; 32]).unwrap();
+        assert_eq!(store.get(key).unwrap(), Some(vec![byte; 32]));
+    }
+    store.delete(SecureStoreKey::MasterKey).unwrap();
+    assert_eq!(store.get(SecureStoreKey::MasterKey).unwrap(), None);
+    store.clear().unwrap();
+    for key in STORE_KEYS {
+        assert_eq!(store.get(key).unwrap(), None);
+    }
+
+    let profile = tempfile::tempdir().unwrap();
+    let identity = DeviceIdentityStore::new(store.clone(), profile.path());
+    let key: Vec<u8> = (0..64).collect();
+    identity
+        .set(SecureStoreKey::DeviceSigningKey, key.clone())
+        .unwrap();
+    assert_eq!(
+        identity.get(SecureStoreKey::DeviceSigningKey).unwrap(),
+        Some(key)
+    );
+    assert!(profile.path().join("device-key.location").exists());
+    assert!(
+        profile
+            .path()
+            .join(memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE)
+            .exists()
+    );
+
+    identity.delete(SecureStoreKey::DeviceSigningKey).unwrap();
+    assert!(!profile.path().join("device-key.location").exists());
+    assert!(
+        !profile
+            .path()
+            .join(memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE)
+            .exists()
+    );
+    assert_eq!(
+        DeviceIdentityStore::new(store.clone(), profile.path())
+            .get(SecureStoreKey::DeviceSigningKey)
+            .unwrap(),
+        None
+    );
+    assert_eq!(store.health(), SecureStoreHealth::Ready);
+}
+
+#[cfg(windows)]
+mod windows_xproc {
+    use windows::Win32::Security::Credentials::{
+        CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree,
+    };
+    use windows::core::HSTRING;
+
+    use memry_desktop::seams::secure_store::{DEADLINE, acquire_credential_manager_lock};
+
+    use super::TEST_SERVICE;
+
+    /// HRESULT_FROM_WIN32(ERROR_NOT_FOUND).
+    const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
+
+    pub(super) const CHILD_ENV: &str = "MEMRY_LIVE_XPROC_CHILD";
+    pub(super) const WORKERS: usize = 5;
+    pub(super) const CYCLES: usize = 100;
+
+    pub(super) fn enumerate_prefix(prefix: &str) -> Result<Vec<String>, String> {
+        let _lock = acquire_credential_manager_lock(DEADLINE)
+            .map_err(|error| format!("acquire_credential_manager_lock: {error}"))?;
+        let filter = format!("{TEST_SERVICE}/{prefix}*");
+        let mut count = 0_u32;
+        let mut creds: *mut *mut CREDENTIALW = std::ptr::null_mut();
+        // SAFETY: `CredEnumerateW` fills `count` and `creds` on success; every pointer read stays
+        // within `count` entries and `CredFree` releases the buffer below.
+        unsafe {
+            if let Err(error) = CredEnumerateW(&HSTRING::from(filter), None, &mut count, &mut creds)
+            {
+                return if error.code().0 == NOT_FOUND {
+                    Ok(Vec::new())
+                } else {
+                    Err(format!("CredEnumerateW: {error}"))
+                };
+            }
+            let mut targets = Vec::with_capacity(count as usize);
+            for i in 0..count as usize {
+                let cred = &**creds.add(i);
+                if let Ok(target) = cred.TargetName.to_string() {
+                    targets.push(target);
+                }
+                if !cred.CredentialBlob.is_null() {
+                    std::slice::from_raw_parts_mut(
+                        cred.CredentialBlob,
+                        cred.CredentialBlobSize as usize,
+                    )
+                    .fill(0);
+                }
+            }
+            CredFree(creds.cast());
+            Ok(targets)
+        }
+    }
+
+    pub(super) struct PrefixCleanup(pub(super) String);
+
+    impl Drop for PrefixCleanup {
+        fn drop(&mut self) {
+            let targets = match enumerate_prefix(&self.0) {
+                Ok(targets) => targets,
+                Err(error) => {
+                    eprintln!("live xproc cleanup enumerate {}: {error}", self.0);
+                    return;
+                }
+            };
+            let _lock = acquire_credential_manager_lock(DEADLINE);
+            for target in targets {
+                // SAFETY: `HSTRING` outlives the `CredDeleteW` call.
+                if let Err(error) =
+                    unsafe { CredDeleteW(&HSTRING::from(&target), CRED_TYPE_GENERIC, None) }
+                {
+                    eprintln!("live xproc cleanup delete {target}: {error}");
+                }
+            }
+        }
+    }
+
+    pub(super) struct ChildrenGuard(pub(super) Vec<std::process::Child>);
+
+    impl Drop for ChildrenGuard {
+        fn drop(&mut self) {
+            for child in &mut self.0 {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+/// Child worker spawned by [`five_concurrent_processes_leave_zero_leftovers`]; returns immediately
+/// when `MEMRY_LIVE_XPROC_CHILD` is unset so normal nextest runs finish in <1 ms.
+#[cfg(windows)]
+#[test]
+fn concurrent_processes_child_worker() {
+    use std::io::{Read, Write};
+
+    let Some(spec) = std::env::var_os(windows_xproc::CHILD_ENV) else {
+        return;
+    };
+    let spec = spec.into_string().expect("utf-8 child spec");
+    let mut parts = spec.split('|');
+    let run_id = parts.next().expect("run_id");
+    let worker_idx: usize = parts.next().expect("worker_idx").parse().expect("usize");
+    let cycles: usize = parts.next().expect("cycles").parse().expect("usize");
+
+    println!("ready");
+    std::io::stdout().flush().expect("flush ready");
+
+    // Block on stdin until the parent closes all pipes simultaneously so all 5 processes collide.
+    let mut barrier = Vec::new();
+    std::io::stdin()
+        .read_to_end(&mut barrier)
+        .expect("stdin barrier");
+
+    let ring = store(&format!("{run_id}-w{worker_idx}"));
+    for cycle in 0..cycles {
+        let account = format!("{run_id}-p{worker_idx}-c{cycle}");
+        let payload = format!("payload-{worker_idx}-{cycle}").into_bytes();
+        ring.set_secret(TEST_SERVICE, &account, &payload)
+            .unwrap_or_else(|e| panic!("set_secret failed for {account}: {e}"));
+        assert_eq!(
+            ring.get_secret(TEST_SERVICE, &account)
+                .unwrap_or_else(|e| panic!("get_secret failed for {account}: {e}")),
+            Some(payload),
+            "read right after write missed {account}"
+        );
+        // Uses `Op::Delete` (mutex only, no retry loop) to prove the named mutex alone eliminates
+        // the 17/500 lost deletes measured in #3716.
+        ring.delete_secret(TEST_SERVICE, &account)
+            .unwrap_or_else(|e| panic!("delete_secret failed for {account}: {e}"));
+        assert_eq!(
+            ring.get_secret(TEST_SERVICE, &account)
+                .unwrap_or_else(|e| panic!("post-delete get_secret failed for {account}: {e}")),
+            None,
+            "leftover immediately after delete for {account}"
+        );
+    }
+}
+
+/// Proves the cross-process Windows named mutex (`Local\MemryNoteCredentialManager`) eliminates
+/// Credential Manager's silent delete loss across 5 concurrent processes × 100 cycles (500 total
+/// cycles) without retry loops masking mutex failures (#3716).
+#[cfg(windows)]
+#[test]
+fn five_concurrent_processes_leave_zero_leftovers() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::{Command, Stdio};
+
+    let _turn = Live::turn();
+    let run_id = unique("xproc");
+    let prefix = format!("{run_id}-");
+    // Drop order: `children` drops before `_cleanup` so any straggler exits before cleanup runs.
+    let _cleanup = windows_xproc::PrefixCleanup(prefix.clone());
+    let mut children = windows_xproc::ChildrenGuard(Vec::with_capacity(windows_xproc::WORKERS));
+    let mut stdins = Vec::with_capacity(windows_xproc::WORKERS);
+    let mut raw_stdouts = Vec::with_capacity(windows_xproc::WORKERS);
+    let mut stdout_drains = Vec::with_capacity(windows_xproc::WORKERS);
+    let mut stderr_drains = Vec::with_capacity(windows_xproc::WORKERS);
+
+    let exe = std::env::current_exe().expect("test binary path");
+    for idx in 0..windows_xproc::WORKERS {
+        let mut child = Command::new(&exe)
+            .args([
+                "--exact",
+                "concurrent_processes_child_worker",
+                "--test-threads=1",
+                "--nocapture",
+            ])
+            .env(
+                windows_xproc::CHILD_ENV,
+                format!("{run_id}|{idx}|{}", windows_xproc::CYCLES),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn child {idx}: {e}"));
+        let stdin = child.stdin.take().expect("child stdin");
+        let stdout = child.stdout.take().expect("child stdout");
+        let stderr = child.stderr.take().expect("child stderr");
+        let stderr_handle = std::thread::spawn(move || {
+            let mut text = String::new();
+            let mut reader = stderr;
+            let _ = reader.read_to_string(&mut text);
+            text
+        });
+        stdins.push(stdin);
+        raw_stdouts.push(stdout);
+        stderr_drains.push(stderr_handle);
+        children.0.push(child);
+    }
+
+    for (idx, stdout) in raw_stdouts.into_iter().enumerate() {
+        let mut reader = BufReader::new(stdout);
+        let mut seen_ready = false;
+        let mut buffered = String::new();
+        loop {
+            let mut line = String::new();
+            let n = reader
+                .read_line(&mut line)
+                .unwrap_or_else(|e| panic!("read child {idx} stdout: {e}"));
+            if n == 0 {
+                break;
+            }
+            buffered.push_str(&line);
+            if line.trim() == "ready" {
+                seen_ready = true;
+                break;
+            }
+        }
+        assert!(
+            seen_ready,
+            "child {idx} exited before printing ready; stdout:\n{buffered}"
+        );
+        stdout_drains.push(std::thread::spawn(move || {
+            let _ = reader.read_to_string(&mut buffered);
+            buffered
+        }));
+    }
+
+    // Release all 5 child processes at the same instant.
+    drop(stdins);
+
+    let mut statuses = Vec::with_capacity(windows_xproc::WORKERS);
+    for mut child in children.0.drain(..) {
+        statuses.push(child.wait().expect("wait child"));
+    }
+    for (idx, ((status, stdout_drain), stderr_drain)) in statuses
+        .into_iter()
+        .zip(stdout_drains)
+        .zip(stderr_drains)
+        .enumerate()
+    {
+        let stdout = stdout_drain.join().expect("join stdout reader");
+        let stderr = stderr_drain.join().expect("join stderr reader");
+        assert!(
+            status.success(),
+            "child {idx} failed with {status}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+    }
+
+    // Verify from a fresh 6th process (the parent) that 0 of 500 credentials remain in Credential Manager.
+    let leftovers = windows_xproc::enumerate_prefix(&prefix).expect("enumerate leftovers");
+    assert!(
+        leftovers.is_empty(),
+        "expected 0 leftovers across {} concurrent cycles, found {}: {:?}",
+        windows_xproc::WORKERS * windows_xproc::CYCLES,
+        leftovers.len(),
+        leftovers
+    );
+}

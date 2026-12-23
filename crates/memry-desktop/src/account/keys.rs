@@ -323,7 +323,7 @@ impl AccountService {
         let _term = self.epoch.end();
         let signed_out = self.teardown(session, Reason::Integrity).await?;
         if let Some(warning) = signed_out.keychain_warning() {
-            tracing::warn!(scope = "Sync", "{warning}");
+            tracing::error!(scope = "Sync", "{warning}");
         }
         Ok(())
     }

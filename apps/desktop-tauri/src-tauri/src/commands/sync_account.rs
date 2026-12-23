@@ -9,6 +9,7 @@ use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::account::{AccountService, KeyRepair};
 use memry_desktop::session::Session;
 use memry_desktop::sync::gate::{GateDecision, SyncNotStartedReason};
+use memry_desktop::telemetry::diagnostics::Failure;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
@@ -71,6 +72,16 @@ async fn sign_out<R: Runtime>(
     })?;
     crate::shell::readwise::cancel_run(app);
     if let Some(service) = crate::shell::services::telemetry(app) {
+        if !signed_out.keychain_failures.is_empty() {
+            let failure = Failure::new(
+                Some("secure_store_delete_failed"),
+                format!(
+                    "sign-out failed to remove keychain entries: {}",
+                    signed_out.keychain_failures.join(", ")
+                ),
+            );
+            service.track_main_error("keychain", command, &failure);
+        }
         service.set_auth_state("anonymous");
     }
     report_binding(app);
