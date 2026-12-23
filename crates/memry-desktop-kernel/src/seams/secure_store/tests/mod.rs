@@ -12,6 +12,7 @@ mod adopt;
 mod device_identity;
 mod device_public;
 mod outage;
+mod verified_delete;
 use super::fake::{Gate, Mode, rig, rig_with};
 
 const SECRET: &[u8] = b"super-secret-bytes-0123456789abc";

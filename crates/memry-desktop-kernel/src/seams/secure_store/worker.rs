@@ -19,13 +19,13 @@ use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use keyring_core::Error;
 use memry_core::api::errors::SecureStoreError;
 use zeroize::Zeroizing;
 
-use super::keyring_backend::{Store, StoreFactory, entry};
+use super::keyring_backend::{DELETE_VERIFY_ATTEMPTS, Store, StoreFactory, entry};
 
 /// How long a caller waits for the keychain (`KEYCHAIN_READ_TIMEOUT_MS`).
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -41,6 +41,9 @@ pub enum Op {
     Get,
     Set(Secret),
     Delete,
+    /// Deletes and verifies absence via a fresh store read-back, retrying boundedly if the
+    /// credential still reads back present. Used for all security-critical `SecureStoreKey`s.
+    DeleteVerified,
 }
 
 type Account = (String, String);
@@ -108,6 +111,7 @@ impl Worker {
             factory: Box::new(factory),
             store: None,
             shared: shared.clone(),
+            deadline,
         };
         std::thread::Builder::new()
             .name("memry-keyring".to_owned())
@@ -216,6 +220,7 @@ struct Runner {
     /// a fresh one and finds a Secret Service that started late.
     store: Option<Store>,
     shared: Arc<Shared>,
+    deadline: Duration,
 }
 
 impl Runner {
@@ -328,8 +333,24 @@ impl Runner {
         }
     }
 
+    fn lock_wait(&self) -> Duration {
+        // Stay below the caller's `deadline` so a contended cross-process lock returns `Locked`
+        // cleanly instead of tripping the caller's timeout latch and stranding the worker thread.
+        let margin = (self.deadline / 5).min(Duration::from_secs(1));
+        self.deadline
+            .saturating_sub(margin)
+            .max(Duration::from_millis(1))
+    }
+
     fn execute(&mut self, job: &Job) -> Reply {
         let (service, account) = &job.account;
+        if matches!(job.op, Op::DeleteVerified) {
+            return self.execute_delete_verified(service, account);
+        }
+        let _lock = self
+            .factory
+            .acquire_lock(self.lock_wait())
+            .map_err(|error| self.classify(&error))?;
         let store = match self.store.take() {
             Some(store) => store,
             None => self.factory.build().map_err(|e| self.classify(&e))?,
@@ -348,6 +369,7 @@ impl Runner {
                     Err(Error::NoEntry) => self.factory.confirm_absent().map(|()| None),
                     Err(error) => Err(error),
                 },
+                Op::DeleteVerified => unreachable!("handled above"),
             });
         match outcome {
             Ok(reply) => {
@@ -356,6 +378,99 @@ impl Runner {
             }
             Err(error) => Err(self.classify(&error)),
         }
+    }
+
+    fn execute_delete_verified(&mut self, service: &str, account: &str) -> Reply {
+        let started = Instant::now();
+        let budget = self.lock_wait();
+        for attempt in 0..DELETE_VERIFY_ATTEMPTS {
+            let wait = if attempt == 0 {
+                budget
+            } else {
+                budget.saturating_sub(started.elapsed())
+            };
+            let verified_absent = {
+                let _lock = self
+                    .factory
+                    .acquire_lock(wait)
+                    .map_err(|error| self.classify(&error))?;
+                let store = match self.store.take() {
+                    Some(store) => store,
+                    None => self
+                        .factory
+                        .build()
+                        .map_err(|error| self.classify(&error))?,
+                };
+                let target_entry = entry(&store, self.names_target, service, account)
+                    .map_err(|error| self.classify(&error))?;
+                match target_entry.delete_credential() {
+                    Ok(()) => {}
+                    Err(Error::NoEntry) => {
+                        self.factory
+                            .confirm_absent()
+                            .map_err(|error| self.classify(&error))?;
+                    }
+                    Err(error) => return Err(self.classify(&error)),
+                }
+                // Drop the cached store handle so verification always reads from a fresh OS store.
+                drop(target_entry);
+                drop(store);
+
+                let fresh_store = self
+                    .factory
+                    .build()
+                    .map_err(|error| self.classify(&error))?;
+                let fresh_entry = entry(&fresh_store, self.names_target, service, account)
+                    .map_err(|error| self.classify(&error))?;
+                match fresh_entry.get_secret() {
+                    Err(Error::NoEntry) => {
+                        drop(fresh_entry);
+                        self.store = Some(fresh_store);
+                        true
+                    }
+                    Ok(secret) => {
+                        drop(Zeroizing::new(secret));
+                        false
+                    }
+                    Err(Error::BadEncoding(bytes)) | Err(Error::BadDataFormat(bytes, _)) => {
+                        drop(Zeroizing::new(bytes));
+                        false
+                    }
+                    Err(Error::Ambiguous(_)) => false,
+                    Err(error) => return Err(self.classify(&error)),
+                }
+            };
+            if verified_absent {
+                return Ok(None);
+            }
+            if attempt + 1 < DELETE_VERIFY_ATTEMPTS {
+                tracing::warn!(
+                    scope = "Keychain",
+                    attempt = attempt + 1,
+                    max_attempts = DELETE_VERIFY_ATTEMPTS,
+                    service = %service,
+                    "keychain entry remained present on fresh read-back after delete; retrying"
+                );
+                let delay = self.factory.delete_retry_delay(attempt);
+                if !delay.is_zero() {
+                    let sleep_for = delay.min(budget.saturating_sub(started.elapsed()));
+                    if !sleep_for.is_zero() {
+                        std::thread::sleep(sleep_for);
+                    }
+                }
+            }
+        }
+        tracing::error!(
+            scope = "Keychain",
+            attempts = DELETE_VERIFY_ATTEMPTS,
+            service = %service,
+            "keychain entry remained present after all delete verification retries"
+        );
+        Err(SecureStoreError::Failed {
+            what: format!(
+                "credential remained present in the keychain after {DELETE_VERIFY_ATTEMPTS} delete attempts"
+            ),
+        })
     }
 
     /// Logs a locked-class failure once per outage; the answer carries no platform text.

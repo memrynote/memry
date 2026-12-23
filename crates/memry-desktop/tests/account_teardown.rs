@@ -1000,3 +1000,208 @@ async fn a_setup_on_a_signed_in_device_is_refused_and_keeps_the_master_key() {
     assert_eq!(s.account.session().state(), AuthState::Registered);
     assert!(s.account.info().signed_in);
 }
+
+struct KeyringSigned {
+    dir: tempfile::TempDir,
+    script: Arc<Script>,
+    rig: memry_desktop::seams::secure_store::fake::Rig,
+    config: Arc<AppConfig>,
+    account: Arc<AccountService>,
+    session: Session,
+}
+
+impl KeyringSigned {
+    fn app_dir(&self) -> std::path::PathBuf {
+        self.dir.path().join("app")
+    }
+
+    fn relaunch(&self) -> AccountService {
+        let identity = Arc::new(
+            memry_desktop::seams::secure_store::DeviceIdentityStore::with_probe(
+                &self.rig.store,
+                &self.app_dir(),
+                || false,
+            ),
+        );
+        AccountService::new(
+            self.script.clone(),
+            identity,
+            "https://sync.test".into(),
+            device::descriptor("1.0.0"),
+            Arc::new(AppConfig::load(self.config.path().to_path_buf())),
+        )
+        .unwrap()
+    }
+}
+
+fn signed_in_keyring() -> KeyringSigned {
+    use memry_desktop::seams::secure_store::DeviceIdentityStore;
+    use memry_desktop::seams::secure_store::fake::rig;
+
+    let dir = tempfile::tempdir().unwrap();
+    let app_dir = dir.path().join("app");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    let config = Arc::new(AppConfig::load(app_dir.join("memry-config.json")));
+    config
+        .update(|c| {
+            c.insert(
+                "sync".into(),
+                json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true }),
+            );
+            Ok::<_, memry_desktop::registry::config::ConfigError>(())
+        })
+        .unwrap();
+    let rig = rig();
+    let identity = Arc::new(DeviceIdentityStore::with_probe(
+        &rig.store,
+        &app_dir,
+        || false,
+    ));
+    let (_, signing) = memry_core::crypto::sodium::sign_seed_keypair(&[7; 32]).unwrap();
+    for (key, value) in [
+        (SecureStoreKey::DeviceSigningKey, signing.to_vec()),
+        (SecureStoreKey::MasterKey, MASTER.to_vec()),
+        (
+            SecureStoreKey::AccessToken,
+            access_token("server-device").into_bytes(),
+        ),
+        (SecureStoreKey::RefreshToken, b"refresh".to_vec()),
+        (SecureStoreKey::SetupToken, b"setup".to_vec()),
+    ] {
+        identity.set(key, value).unwrap();
+    }
+    let script = Arc::new(Script::default());
+    let account = Arc::new(
+        AccountService::new(
+            script.clone(),
+            identity,
+            "https://sync.test".into(),
+            device::descriptor("1.0.0"),
+            config.clone(),
+        )
+        .unwrap(),
+    );
+    assert_eq!(account.session().state(), AuthState::Registered);
+    let session = Session::new(VaultRegistry::new(config.clone()));
+    let vault_path = dir.path().join("vault");
+    std::fs::create_dir_all(&vault_path).unwrap();
+    session.open(&vault_path, OpenSource::Select).unwrap();
+    KeyringSigned {
+        dir,
+        script,
+        rig,
+        config,
+        account,
+        session,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_out_retries_silently_dropped_deletes_and_finishes_cleanly() {
+    use memry_desktop::account::SIGN_OUT_MARKER;
+    use memry_desktop::seams::secure_store::{SERVICE, account as key_account};
+    use std::sync::atomic::Ordering;
+
+    let s = signed_in_keyring();
+    s.script.answer(200, json!({}));
+    s.rig.fake.drop_deletes(SERVICE, "master-key", 2);
+    s.rig.fake.drop_deletes(SERVICE, "device-signing-key", 2);
+
+    let result = s.account.sign_out(&s.session).await.unwrap();
+
+    assert_eq!(result.keychain_warning(), None);
+    assert!(result.keychain_failures.is_empty());
+    assert_eq!(s.rig.delete_retries.load(Ordering::SeqCst), 4);
+    for key in ALL {
+        assert_eq!(
+            s.rig.fake.stored(SERVICE, &key_account(key, None)),
+            None,
+            "{key:?} must be gone after retries"
+        );
+    }
+    assert!(!s.app_dir().join("device-key.location").exists());
+    assert!(!s.app_dir().join(SIGN_OUT_MARKER).exists());
+    assert_eq!(s.account.session().state(), AuthState::SignedOut);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_out_surfaces_warning_and_keeps_markers_when_delete_persists() {
+    use memry_desktop::account::SIGN_OUT_MARKER;
+    use memry_desktop::seams::secure_store::SERVICE;
+    use std::sync::atomic::Ordering;
+
+    let s = signed_in_keyring();
+    s.script.answer(200, json!({}));
+    s.rig
+        .fake
+        .drop_deletes(SERVICE, "refresh-token", usize::MAX);
+    s.rig
+        .fake
+        .drop_deletes(SERVICE, "device-signing-key", usize::MAX);
+    s.rig.fake.drop_deletes(SERVICE, "master-key", usize::MAX);
+
+    let result = s.account.sign_out(&s.session).await.unwrap();
+
+    assert_eq!(
+        result.keychain_failures,
+        ["refresh-token", "device-signing-key", "master-key"]
+    );
+    assert_eq!(
+        result.keychain_warning().as_deref(),
+        Some("Failed to remove: refresh-token, device-signing-key, master-key")
+    );
+    assert!(s.rig.delete_retries.load(Ordering::SeqCst) > 0);
+    assert_eq!(s.rig.fake.stored(SERVICE, "access-token"), None);
+    assert_eq!(s.rig.fake.stored(SERVICE, "setup-token"), None);
+    assert!(s.rig.fake.stored(SERVICE, "refresh-token").is_some());
+    assert!(s.rig.fake.stored(SERVICE, "device-signing-key").is_some());
+    assert!(s.rig.fake.stored(SERVICE, "master-key").is_some());
+    assert!(
+        s.app_dir().join(SIGN_OUT_MARKER).exists(),
+        "sign-out marker must remain when secrets persist"
+    );
+    assert!(
+        s.app_dir().join("device-key.location").exists(),
+        "device-key.location must remain when device-signing-key persists"
+    );
+
+    let relaunched = s.relaunch();
+    assert_eq!(relaunched.session().state(), AuthState::SignedOut);
+    assert!(!relaunched.info().signed_in);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repair_device_keys_integrity_sign_out_keeps_markers_when_device_key_persists() {
+    use memry_desktop::account::SIGN_OUT_MARKER;
+    use memry_desktop::seams::secure_store::SERVICE;
+    use std::sync::atomic::Ordering;
+
+    let s = signed_in_keyring();
+    s.script
+        .answer(200, devices("server-device", json!(1_700_000_000)));
+    s.rig
+        .fake
+        .drop_deletes(SERVICE, "device-signing-key", usize::MAX);
+
+    let repaired = s.account.repair_device_keys(&s.session).await.unwrap();
+
+    assert_eq!(repaired, KeyRepair::SignInRequired);
+    assert!(s.rig.delete_retries.load(Ordering::SeqCst) > 0);
+    assert!(s.rig.fake.stored(SERVICE, "master-key").is_some());
+    assert_eq!(s.rig.fake.stored(SERVICE, "access-token"), None);
+    assert_eq!(s.rig.fake.stored(SERVICE, "refresh-token"), None);
+    assert_eq!(s.rig.fake.stored(SERVICE, "setup-token"), None);
+    assert!(s.rig.fake.stored(SERVICE, "device-signing-key").is_some());
+    assert!(
+        s.app_dir().join("device-key.location").exists(),
+        "device-key.location must stay when device-signing-key persists"
+    );
+    assert!(
+        s.app_dir().join(SIGN_OUT_MARKER).exists(),
+        "sign-out marker must stay when device-signing-key persists"
+    );
+
+    let relaunched = s.relaunch();
+    assert_eq!(relaunched.session().state(), AuthState::SignedOut);
+    assert!(!relaunched.info().signed_in);
+}

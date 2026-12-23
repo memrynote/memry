@@ -132,6 +132,10 @@ impl OsKeytar {
     /// Targets matching `filter`. The enumeration returns the blobs too; none is copied, and the
     /// buffer is wiped before it is freed.
     fn enumerate(filter: &str) -> Result<Vec<(String, String)>, KeySourceError> {
+        let _lock = crate::seams::secure_store::acquire_credential_manager_lock(
+            crate::seams::secure_store::DEADLINE,
+        )
+        .map_err(|error| KeySourceError::Failed(format!("credential manager lock: {error}")))?;
         let mut count = 0_u32;
         let mut creds: *mut *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: CredEnumerateW fills `count` and `creds` on success; the array is released with
@@ -183,6 +187,10 @@ impl KeytarSource for OsKeytar {
         service: &str,
         account: &str,
     ) -> Result<Option<Zeroizing<String>>, KeySourceError> {
+        let _lock = crate::seams::secure_store::acquire_credential_manager_lock(
+            crate::seams::secure_store::DEADLINE,
+        )
+        .map_err(|error| KeySourceError::Failed(format!("credential manager lock: {error}")))?;
         let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: CredReadW fills `credential` on success; it is wiped and released with CredFree.
         unsafe {

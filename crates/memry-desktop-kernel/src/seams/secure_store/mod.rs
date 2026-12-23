@@ -42,6 +42,8 @@ mod keyring_backend;
 mod linux_absent;
 #[cfg(any(target_os = "linux", test))]
 mod probe;
+#[cfg(windows)]
+mod win_mutex;
 mod worker;
 
 use std::sync::Arc;
@@ -59,7 +61,11 @@ pub use device_identity::{
 };
 pub use device_public::{DEVICE_PUBLIC_FILE, DevicePublicError, read as read_device_public};
 pub use generic::GenericSecrets;
-pub use keyring_backend::{Native, Store, StoreFactory};
+pub use keyring_backend::{Native, Store, StoreFactory, StoreLockGuard};
+#[cfg(windows)]
+pub use win_mutex::{
+    CREDENTIAL_MANAGER_MUTEX, HeldMutex, WinMutexError, acquire_credential_manager_lock,
+};
 /// The Linux absent-check on its own, for the live test of a locked keyring.
 #[cfg(all(target_os = "linux", feature = "live-os-secrets"))]
 #[doc(hidden)]
@@ -209,7 +215,7 @@ impl SecureStore for KeyringStore {
 
     fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
         self.worker
-            .call(SERVICE, &self.account(key)?, Op::Delete)
+            .call(SERVICE, &self.account(key)?, Op::DeleteVerified)
             .map(|_| ())
     }
 

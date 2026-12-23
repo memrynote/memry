@@ -219,7 +219,7 @@ impl DeviceIdentityStore {
 
     fn keychain_delete(&self) -> Result<(), SecureStoreError> {
         self.keyring
-            .raw(SERVICE, &self.account, Op::Delete)
+            .raw(SERVICE, &self.account, Op::DeleteVerified)
             .map(|_| ())
     }
 

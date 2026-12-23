@@ -359,3 +359,120 @@ fn the_storage_breakdown_reaches_the_renderer_in_electrons_shape() {
     assert_eq!(unpaid, Value::Null);
     assert_eq!(server.paths.lock().unwrap().len(), 1);
 }
+
+struct UndeletableStore {
+    inner: Arc<MemoryStore>,
+    stuck: Vec<SecureStoreKey>,
+}
+
+impl SecureStore for UndeletableStore {
+    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        self.inner.get(key)
+    }
+
+    fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
+        self.inner.set(key, value)
+    }
+
+    fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
+        if self.stuck.contains(&key) {
+            return Err(SecureStoreError::Failed {
+                what: "credential remained present in the keychain after 5 delete attempts".into(),
+            });
+        }
+        self.inner.delete(key)
+    }
+
+    fn clear(&self) -> Result<(), SecureStoreError> {
+        let mut first = Ok(());
+        for key in [
+            SecureStoreKey::MasterKey,
+            SecureStoreKey::DeviceSigningKey,
+            SecureStoreKey::AccessToken,
+            SecureStoreKey::RefreshToken,
+            SecureStoreKey::SetupToken,
+        ] {
+            if let Err(error) = self.delete(key) {
+                first = first.and(Err(error));
+            }
+        }
+        first
+    }
+}
+
+#[test]
+fn sync_logout_reports_telemetry_error_when_keychain_leaves_entries_behind() {
+    use memry_desktop::seams::transport::NativeTransport;
+    use memry_desktop::telemetry::Service;
+    use memry_desktop::telemetry::service::{Context, Sender};
+
+    let commands = tauri_specta::Builder::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::sync_account::sync_logout::<MockRuntime>,
+        ]);
+    let mocked = Mocked::open(&[], commands);
+    let dir = tempfile::tempdir().unwrap();
+    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
+    let keychain = Arc::new(UndeletableStore {
+        inner: signed_in(),
+        stuck: vec![SecureStoreKey::RefreshToken, SecureStoreKey::MasterKey],
+    });
+    let (asked, _arrived) = mpsc::channel();
+    let server = Arc::new(Server {
+        asked: Mutex::new(asked),
+        release: Arc::new(tokio::sync::Notify::new()),
+    });
+    let account = Arc::new(
+        AccountService::new(
+            server,
+            keychain,
+            "https://sync.test".into(),
+            device::descriptor("1.0.0"),
+            config,
+        )
+        .unwrap(),
+    );
+    let telemetry = Arc::new(Service::start(
+        dir.path(),
+        Context {
+            install_id: "i".into(),
+            session_id: "s".into(),
+            app_version: "1.0.0".into(),
+            build_channel: "production".into(),
+            platform: "windows".into(),
+            arch: "x64".into(),
+            locale: "en".into(),
+            timezone_offset_minutes: 0,
+        },
+        Sender::new("http://127.0.0.1:1/x", NativeTransport::loopback()),
+        true,
+    ));
+    mocked.webview.manage(account);
+    mocked.webview.manage(telemetry.clone());
+
+    let signed_out = mocked.invoke("sync_logout", json!({})).unwrap();
+    assert_eq!(signed_out["success"], json!(true));
+    assert_eq!(
+        signed_out["keychainWarning"],
+        json!("Failed to remove: refresh-token, master-key")
+    );
+
+    let queued = telemetry.queued();
+    let event = queued
+        .iter()
+        .find(|event| {
+            event.name == "app_error_seen"
+                && event.error_code.as_deref() == Some("secure_store_delete_failed")
+        })
+        .expect("telemetry must record secure_store_delete_failed on sign-out leftover");
+    assert_eq!(event.source.as_deref(), Some("keychain"));
+    assert_eq!(event.action, "sync_logout");
+    let message = event
+        .error
+        .as_ref()
+        .and_then(|detail| detail.message.as_deref())
+        .expect("error detail message");
+    assert!(message.contains("refresh-token, master-key"), "{message}");
+    assert!(!message.contains("eyJ"), "secret leaked: {message}");
+}
