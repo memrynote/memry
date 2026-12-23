@@ -1,6 +1,6 @@
 # Local Storage (Dual SQLite)
 
-The desktop app keeps a vault's data in two SQLite databases in the vault's `.memry/core/` folder, beside the vault's Markdown files. The file formats inside the vault are shared by the Tauri app (`apps/desktop-tauri`) and the Electron app (`apps/desktop`) it replaces. [The Tauri app](#the-tauri-app) describes where the Tauri app keeps its data. The Electron app's own databases stay on disk only as a backup that the Tauri app never opens ([Databases](#databases)). The other sections describe the Electron app's behaviour unless they say otherwise.
+The desktop app keeps a vault's data in two SQLite databases in the vault's `.memry/core/` folder, beside the vault's Markdown files. The file formats inside the vault are shared by the Tauri app (`apps/desktop`) and the Electron app (`apps/desktop`) it replaces. [The Tauri app](#the-tauri-app) describes where the Tauri app keeps its data. The Electron app's own databases stay on disk only as a backup that the Tauri app never opens ([Databases](#databases)). The other sections describe the Electron app's behaviour unless they say otherwise.
 
 ## Why Two Databases
 

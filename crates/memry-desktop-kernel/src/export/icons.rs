@@ -1,5 +1,5 @@
 //! HugeIcons glyphs for a note exported with a library icon (`icon:<Name>`).
-//! `apps/desktop-tauri/scripts/generate-export-icons.mjs` writes the table from
+//! `apps/desktop/scripts/generate-export-icons.mjs` writes the table from
 //! `@hugeicons/core-free-icons`; it is inflated on the first export that needs it.
 
 use std::collections::HashMap;

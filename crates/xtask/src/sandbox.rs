@@ -46,7 +46,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {name:width$}  {count}");
     }
     println!(
-        "\nOpen it: run `pnpm --filter @memry/desktop-tauri tauri:dev`, then choose Open vault and pick {}",
+        "\nOpen it: run `pnpm --filter @memry/desktop tauri:dev`, then choose Open vault and pick {}",
         target.display()
     );
     Ok(())

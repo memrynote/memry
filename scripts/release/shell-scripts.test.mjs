@@ -326,11 +326,11 @@ describe(
   () => {
     const eventkitEntitlements = path.resolve(
       here,
-      '../../apps/desktop-tauri/eventkit/entitlements.plist'
+      '../../apps/desktop/eventkit/entitlements.plist'
     )
     const workerEntitlements = path.resolve(
       here,
-      '../../apps/desktop-tauri/src-tauri/entitlements.ml-worker.plist'
+      '../../apps/desktop/src-tauri/entitlements.ml-worker.plist'
     )
 
     it('gives the app entitlements to the main binary and the bundle only, and each sidecar its own file', () =>
@@ -444,7 +444,7 @@ describe('the sidecar entitlements table in sign-macos-bundle.sh', () => {
 
 it('the EventKit helper entitlements grant calendars and nothing else', () => {
   const plist = readFileSync(
-    path.resolve(here, '../../apps/desktop-tauri/eventkit/entitlements.plist'),
+    path.resolve(here, '../../apps/desktop/eventkit/entitlements.plist'),
     'utf8'
   )
   assert.deepEqual(

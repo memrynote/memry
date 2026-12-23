@@ -128,7 +128,7 @@ fn without_the_bundled_english_data_ocr_fails_at_once() {
 #[test]
 fn the_bundled_english_data_is_unpacked_for_the_worker() {
     let resources =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop-tauri/src-tauri/resources");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/resources");
     let data = tempfile::tempdir().unwrap();
     let error = engine(&resources)
         .read(&grey_rgb(4, 4), data.path(), &[OcrLanguage::Eng])
@@ -142,7 +142,7 @@ fn the_bundled_english_data_is_unpacked_for_the_worker() {
 #[test]
 fn a_removed_bundled_pack_fails_with_english_already_unpacked() {
     let resources =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop-tauri/src-tauri/resources");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/resources");
     let data = tempfile::tempdir().unwrap();
     let _ = engine(&resources).read(&grey_rgb(4, 4), data.path(), &[OcrLanguage::Eng]);
     assert!(data.path().join("eng.traineddata").is_file());

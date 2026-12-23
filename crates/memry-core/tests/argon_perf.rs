@@ -8,7 +8,7 @@
 //! under 2 s, median of 5. The test prints the median and the slowest run and only reports a
 //! miss; `MEMRY_PERF_ENFORCE=1` turns a miss into a failure, and `MEMRY_PERF_FACTOR` scales the
 //! budget for slower runners. The renderer's frame gap during the same derivation is measured by
-//! `apps/desktop-tauri/e2e/specs/sync/recovery-frame-gap.e2e.ts`.
+//! `apps/desktop/e2e/specs/sync/recovery-frame-gap.e2e.ts`.
 
 use std::time::{Duration, Instant};
 

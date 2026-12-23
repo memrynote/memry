@@ -10,7 +10,7 @@
 //   node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <e2e build> \
 //     --electron-app <Electron release> [--json <file>]
 //
-// The Tauri build is `pnpm --filter @memry/desktop-tauri build:e2e:perf`, the release-profile `e2e`
+// The Tauri build is `pnpm --filter @memry/desktop build:e2e:perf`, the release-profile `e2e`
 // build (`build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
 // The Electron build is the release of the baseline tag (`MemryNote.app`, the installed
 // `Memrynote.exe` or the AppImage), never `out/main/index.js`. It launches through
@@ -42,19 +42,19 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { seedVaultRegistry } from '../../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
+import { seedVaultRegistry } from '../../apps/desktop/e2e/harness/seed-registry.mjs'
 import {
   NOTES as SWITCH_NOTES,
   measureSwitches,
   noteMarkdown as switchNoteMarkdown
-} from '../../apps/desktop-tauri/scripts/note-switch-bench.mjs'
+} from '../../apps/desktop/scripts/note-switch-bench.mjs'
 import {
   APPS,
   agent,
   assertNoRunningSandbox,
   block,
   percentile
-} from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
+} from '../../apps/desktop/scripts/typing-bench.mjs'
 import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'

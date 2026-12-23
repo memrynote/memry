@@ -52,7 +52,7 @@ pub fn should_record_gpu_crash(exit: GpuExit) -> bool {
 
 /// How long after the 10 s reveal fallback a first paint still clears the marker the fallback
 /// wrote. A cold WebView2 or WebKit start on a slow or busy machine can take far longer than 10 s
-/// (`apps/desktop-tauri/scripts/smoke-launch.mjs`), and keeping the marker would run every later
+/// (`apps/desktop/scripts/smoke-launch.mjs`), and keeping the marker would run every later
 /// launch of this version in software.
 pub const REVEAL_FALLBACK_GRACE: Duration = Duration::from_secs(20);
 

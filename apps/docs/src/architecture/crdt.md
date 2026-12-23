@@ -8,7 +8,7 @@ The Yjs document is canonical. Markdown is a derived, lossy export: useful for `
 
 The corollary is a rule: **the editor writes to the document whenever a vault is open**, signed in or not, online or not, with an account or with none. An edit that does not enter the document does not exist. It can reach the markdown file and still be lost, because the next thing that rebuilds the document, such as a sign-in that pulls the note's server body, writes that document back over the file. Nothing fails to merge in that sequence. There is nothing to merge.
 
-So the editor gate asks one question, "should this note's local document be live?", and the answer is yes for every note (`isLocalCrdtDocLive` in `apps/desktop-tauri/src/renderer/src/sync/collaboration-status.ts`). The sync session may decide whether anything is synced. It never decides whether the editor writes to the canonical store.
+So the editor gate asks one question, "should this note's local document be live?", and the answer is yes for every note (`isLocalCrdtDocLive` in `apps/desktop/src/renderer/src/sync/collaboration-status.ts`). The sync session may decide whether anything is synced. It never decides whether the editor writes to the canonical store.
 
 ## Where documents live {#the-tauri-editor}
 
@@ -17,7 +17,7 @@ The desktop backend is Rust with no JavaScript in it, so the Rust core owns the 
 - `crates/memry-core/src/api/editor.rs` (`Editor`): opens a note's or journal day's document for a window, stores each window edit, and hands every committed update to the document's listeners.
 - `crates/memry-core/src/crdt/editor_resident.rs` (`Resident`): which documents are in memory and which windows hold each one.
 - `crates/memry-desktop-kernel/src/editor/`: `EditorHost` serves the editor to windows over Tauri channels (`host.rs`), holds typing while an outside edit lands (`typing.rs`), compacts logs on a timer (`compaction.rs`), and lists, restores and keeps versions (`versions.rs`).
-- `apps/desktop-tauri/src-tauri/src/commands/editor.rs`: the window-facing commands, `crdt_open_doc`, `crdt_apply_update`, `crdt_sync_step_1`, `crdt_sync_step_2`, `crdt_close_doc` and `crdt_typing_sent`.
+- `apps/desktop/src-tauri/src/commands/editor.rs`: the window-facing commands, `crdt_open_doc`, `crdt_apply_update`, `crdt_sync_step_1`, `crdt_sync_step_2`, `crdt_close_doc` and `crdt_typing_sent`.
 - `crates/memry-desktop-kernel/src/vault/`: the consumer that feeds outside edits into documents, the write-back that writes bodies out to files, and the late-write watch. [Vault Files](/architecture/vault-files) covers the consumer and the write-back.
 - `crates/memry-desktop-kernel/src/locks/`: read-only locks on disk.
 
@@ -100,7 +100,7 @@ The callers decide when a version is kept. Paths under `vault/`, `editor/` and `
 
 The `auto`, `timer` and `manual` reasons are kept for files written by other builds; this app writes none of them.
 
-**Restore** (`notes_restore_version`, `apps/desktop-tauri/src-tauri/src/commands/notes_versions.rs`) replaces the note's body with the version's body in the note's write turn. It keeps the file it replaces as the newest version first, and the feed keeps the document's body when that body is ahead of the file, so the text the user had can be restored in turn. Windows receive the restored body as a `System` update. The note's frontmatter stays as it is, because it carries the note's id, tags and properties, which change only through their own edits. A locked note refuses the restore.
+**Restore** (`notes_restore_version`, `apps/desktop/src-tauri/src/commands/notes_versions.rs`) replaces the note's body with the version's body in the note's write turn. It keeps the file it replaces as the newest version first, and the feed keeps the document's body when that body is ahead of the file, so the text the user had can be restored in turn. Windows receive the restored body as a `System` update. The note's frontmatter stays as it is, because it carries the note's id, tags and properties, which change only through their own edits. A locked note refuses the restore.
 
 ### Outside writers in the middle of a save
 
@@ -124,7 +124,7 @@ On disk, locking records a file's permission bits and clears its write bits; on 
 
 1. The changed text is kept as an `OutsideWrite` version.
 2. The baseline is written back over exactly the bytes just kept, or into the path while it is free when the file was removed. A newer outside edit is the watcher's next report, and is kept before it is written over.
-3. The window shows a toast, "“{title}” is locked, so its outside edit was undone", from the lock-restored event (`apps/desktop-tauri/src/renderer/src/hooks/use-vault-lock-restore-notice.ts`).
+3. The window shows a toast, "“{title}” is locked, so its outside edit was undone", from the lock-restored event (`apps/desktop/src/renderer/src/hooks/use-vault-lock-restore-notice.ts`).
 
 Nothing reaches the document, the record or other devices. When the version cannot be kept, the file is left as it is, nothing is fed, and the consumer tries again later. Changes made while the app was closed take the same path: the watcher's first rescan reports removals, and the open walk reports edits. The app's own writes to a locked file go through `Locks::write_through`, which records what it wrote as the new baseline, so they are never reverted.
 
@@ -132,7 +132,7 @@ Nothing reaches the document, the record or other devices. When the version cann
 
 A comment lives in two places: the document's `criticMarkupMarks` array, and the file, where the write-back serializes it inline as `{==text==}{>>…<<}`. A mark's `start` and `end` are offsets into the note's markdown text with the CriticMarkup taken out.
 
-While a window holds the note, the window owns the marks and the document owns the text. The review state (`apps/desktop-tauri/src/renderer/src/components/note/review/use-critic-markup-review.ts`) moves the marks with the user's typing, and `ContentArea.tsx` writes them to the document. A save of a note a window holds leaves the marks root as it is (`CriticMarks::Kept` in `crates/memry-core/src/markdown/convert/apply.rs`, chosen in `crates/memry-desktop-kernel/src/vault/app_edit/document.rs`, #4425), because the save may be older than the window's marks. Any other body replace takes the marks from the markdown.
+While a window holds the note, the window owns the marks and the document owns the text. The review state (`apps/desktop/src/renderer/src/components/note/review/use-critic-markup-review.ts`) moves the marks with the user's typing, and `ContentArea.tsx` writes them to the document. A save of a note a window holds leaves the marks root as it is (`CriticMarks::Kept` in `crates/memry-core/src/markdown/convert/apply.rs`, chosen in `crates/memry-desktop-kernel/src/vault/app_edit/document.rs`, #4425), because the save may be older than the window's marks. Any other body replace takes the marks from the markdown.
 
 ### Marks follow the text at write-back
 
@@ -220,7 +220,7 @@ Keeping the log keeps the merge history. Markdown has no causal information in i
 
 ## BlockNote Compatibility
 
-The editor is BlockNote, which uses Yjs natively. A window's BlockNote editor binds to its own copy of the document, which the renderer's provider (`apps/desktop-tauri/src/renderer/src/sync/yjs-ipc-provider.ts`) keeps in step with the core over the editor commands.
+The editor is BlockNote, which uses Yjs natively. A window's BlockNote editor binds to its own copy of the document, which the renderer's provider (`apps/desktop/src/renderer/src/sync/yjs-ipc-provider.ts`) keeps in step with the core over the editor commands.
 
 Markdown cannot represent arbitrary nested BlockNote paragraphs. Note markdown export and the write-back preserve those unsupported child blocks with hidden nesting markers, then restore them when the note is parsed again.
 
@@ -251,7 +251,7 @@ Neither class compares Yjs update bytes, on purpose. An update encodes `clientID
 
 The Rust converter is the parser. The core seeds a note's document from its vault file (`seed_body_if_empty`), and the renderer does not parse markdown when a Yjs fragment is present. So the `<!-- file:… -->`, `![embed](…)`, `![bookmark](…)` and `![whiteboard](memry://canvas/…)` marker lines are recognised in the converter's block layers. Markers inside a code fence are the author's text and stay text.
 
-A YouTube embed is claimed from any whole `![alt](url)` line whose URL is a YouTube video, not only Memry's own `![embed](…)`, because Obsidian embeds a video from an image line with any alt text. The alt text is stored in the block's `alt` prop and written back unchanged. Image blocks an older build stored in a shared document are turned into embeds when the note opens (`normalizeYoutubeImages`, called from `apps/desktop-tauri/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts`). The embed writes the same line the image did.
+A YouTube embed is claimed from any whole `![alt](url)` line whose URL is a YouTube video, not only Memry's own `![embed](…)`, because Obsidian embeds a video from an image line with any alt text. The alt text is stored in the block's `alt` prop and written back unchanged. Image blocks an older build stored in a shared document are turned into embeds when the note opens (`normalizeYoutubeImages`, called from `apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts`). The embed writes the same line the image did.
 
 Some inline nodes have no parse rule that could recognise their markdown form, because that form is ordinary text: a table cell's `[ ]` reaches the document as a plain text run. The renderer promotes these checkboxes back into nodes when the note opens (`use-editor-sync.ts`). Every promoter is idempotent: the promoted node serialises back to the exact token it was built from, so the second open writes no update at all. Hash tags stay text, because they need the note's tag list and colour map, which only the editor has.
 
@@ -342,7 +342,7 @@ crates/memry-desktop-kernel/src/
 ├─ vault/writeback/           # documents out to files
 └─ locks/                     # read-only locks on disk
 
-apps/desktop-tauri/src/renderer/src/sync/
+apps/desktop/src/renderer/src/sync/
 ├─ yjs-ipc-provider.ts        # window-side document provider
 └─ use-yjs-collaboration.ts   # editor hook
 ```

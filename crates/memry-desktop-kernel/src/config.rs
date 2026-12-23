@@ -1,5 +1,5 @@
 //! Runtime configuration: the environment (`MEMRY_ENV`), the sync server URL and the client ids
-//! a build was made with. Values are compiled in by `apps/desktop-tauri/src-tauri/build.rs`
+//! a build was made with. Values are compiled in by `apps/desktop/src-tauri/build.rs`
 //! (process environment, then `.env.<MEMRY_ENV>`); no env file ships in the bundle.
 //!
 //! A launch switch (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) overrides the

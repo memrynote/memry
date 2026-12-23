@@ -17,7 +17,7 @@ import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 
-import { seedVaultRegistry } from '../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
+import { seedVaultRegistry } from '../apps/desktop/e2e/harness/seed-registry.mjs'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const LIST_LIMIT = 1000

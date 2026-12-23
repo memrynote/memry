@@ -2,7 +2,7 @@
 
 Issues you'll hit while working on memrynote, and the canonical fixes.
 
-The first five sections cover the Tauri app (`apps/desktop-tauri`) and its WebdriverIO end-to-end harness. [Testing](/contribute/testing) explains how to run that harness. Most of the other sections name paths in the Electron app (`apps/desktop`).
+The first five sections cover the Tauri app (`apps/desktop`) and its WebdriverIO end-to-end harness. [Testing](/contribute/testing) explains how to run that harness. Most of the other sections name paths in the Electron app (`apps/desktop`).
 
 ## Tauri E2E on Linux: Xvfb, D-Bus and the WebKit Variables
 
@@ -11,7 +11,7 @@ A Linux CI runner has no display, no session bus and no unlocked keyring. The Ta
 ```bash
 dbus-run-session -- bash -c "
   echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-  xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop-tauri test:e2e
+  xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop test:e2e
 "
 ```
 

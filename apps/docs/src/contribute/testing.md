@@ -1,19 +1,19 @@
 # Testing
 
-Two desktop apps build from this repo until the cutover (#3517). The Electron app in `apps/desktop` is the one users run today. The Tauri app in `apps/desktop-tauri` replaces it at the cutover and runs over the Rust crates in `crates/`. Each section below names the app it covers. A section marked "both apps" covers shared packages, the sync server, or a check that runs for both.
+Two desktop apps build from this repo until the cutover (#3517). The Electron app in `apps/desktop` is the one users run today. The Tauri app in `apps/desktop` replaces it at the cutover and runs over the Rust crates in `crates/`. Each section below names the app it covers. A section marked "both apps" covers shared packages, the sync server, or a check that runs for both.
 
 ## Test map
 
-| What                     | Tauri app                                                                                  | Electron app                                               | CI                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust format, lint, tests | `cargo fmt`, `cargo clippy`, `cargo test` from `crates/`                                   | none                                                       | `rust-ci.yml`: the macOS `all` leg of `Rust <part> (<os>)` runs `cargo nextest`; Linux builds and runs a package group per leg in `Rust tests <group> <k/n> (ubuntu-22.04)`; the Windows and macOS legs build in `Rust tests build (<os>)` and run in `Rust tests <partition> (<os>)` |
-| Renderer unit tests      | `pnpm --filter @memry/desktop-tauri test` (Vitest)                                         | `pnpm --filter @memry/desktop test` (Vitest)               | `desktop-tauri-ci.yml` `Renderer tests` (3 shards); `desktop-ci.yml` `Unit & integration tests` (8 shards)                                                                                                                                                                            |
-| Shared packages          | `pnpm --filter @memry/desktop test:shared`                                                 | same                                                       | `desktop-ci.yml` `Unit & integration tests`                                                                                                                                                                                                                                           |
-| End-to-end               | WebdriverIO, `pnpm --filter @memry/desktop-tauri test:e2e`                                 | Playwright, `pnpm test:e2e`                                | `desktop-tauri-ci.yml` `E2E specs <n>/8` and `E2E multi <n>/2`; `e2e-pr.yml` and main-push `desktop-ci.yml` jobs                                                                                                                                                                      |
-| Launch smoke             | `node apps/desktop-tauri/scripts/smoke-launch.mjs <binary>`                                | `node apps/desktop/scripts/check-packaged-runtime-deps.js` | `desktop-tauri-ci.yml` `Build debug` jobs except `linux-arm64`; `nightly-platform-smoke.yml` `Packaged runtime smoke`                                                                                                                                                                 |
-| Script and harness tests | `pnpm --filter @memry/desktop-tauri test:scripts`, `test:e2e:harness`, `pnpm test:release` | `node --test scripts/*.test.mjs`                           | `desktop-tauri-ci.yml`: `test:scripts` in `Renderer tests`, `test:e2e:harness` in `Build e2e` and `E2E` jobs, the release and rehearsal script tests in `Static checks`; `desktop-ci.yml` `Static checks`                                                                             |
-| Typecheck                | `pnpm --filter @memry/desktop-tauri typecheck`                                             | `pnpm --filter @memry/desktop typecheck`                   | `desktop-tauri-ci.yml` `Static checks` (`pnpm typecheck`); `desktop-ci.yml` `Static checks` (a filtered Turborepo typecheck)                                                                                                                                                          |
-| IPC bindings             | `pnpm --filter @memry/desktop-tauri ipc:check`                                             | `pnpm --filter @memry/desktop ipc:check`                   | `desktop-tauri-ci.yml` `IPC bindings`; `desktop-ci.yml` `Static checks` step `Check IPC generated files`                                                                                                                                                                              |
+| What                     | Tauri app                                                                            | Electron app                                               | CI                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust format, lint, tests | `cargo fmt`, `cargo clippy`, `cargo test` from `crates/`                             | none                                                       | `rust-ci.yml`: the macOS `all` leg of `Rust <part> (<os>)` runs `cargo nextest`; Linux builds and runs a package group per leg in `Rust tests <group> <k/n> (ubuntu-22.04)`; the Windows and macOS legs build in `Rust tests build (<os>)` and run in `Rust tests <partition> (<os>)` |
+| Renderer unit tests      | `pnpm --filter @memry/desktop test` (Vitest)                                         | `pnpm --filter @memry/desktop test` (Vitest)               | `desktop-tauri-ci.yml` `Renderer tests` (3 shards); `desktop-ci.yml` `Unit & integration tests` (8 shards)                                                                                                                                                                            |
+| Shared packages          | `pnpm --filter @memry/desktop test:shared`                                           | same                                                       | `desktop-ci.yml` `Unit & integration tests`                                                                                                                                                                                                                                           |
+| End-to-end               | WebdriverIO, `pnpm --filter @memry/desktop test:e2e`                                 | Playwright, `pnpm test:e2e`                                | `desktop-tauri-ci.yml` `E2E specs <n>/8` and `E2E multi <n>/2`; `e2e-pr.yml` and main-push `desktop-ci.yml` jobs                                                                                                                                                                      |
+| Launch smoke             | `node apps/desktop/scripts/smoke-launch.mjs <binary>`                                | `node apps/desktop/scripts/check-packaged-runtime-deps.js` | `desktop-tauri-ci.yml` `Build debug` jobs except `linux-arm64`; `nightly-platform-smoke.yml` `Packaged runtime smoke`                                                                                                                                                                 |
+| Script and harness tests | `pnpm --filter @memry/desktop test:scripts`, `test:e2e:harness`, `pnpm test:release` | `node --test scripts/*.test.mjs`                           | `desktop-tauri-ci.yml`: `test:scripts` in `Renderer tests`, `test:e2e:harness` in `Build e2e` and `E2E` jobs, the release and rehearsal script tests in `Static checks`; `desktop-ci.yml` `Static checks`                                                                             |
+| Typecheck                | `pnpm --filter @memry/desktop typecheck`                                             | `pnpm --filter @memry/desktop typecheck`                   | `desktop-tauri-ci.yml` `Static checks` (`pnpm typecheck`); `desktop-ci.yml` `Static checks` (a filtered Turborepo typecheck)                                                                                                                                                          |
+| IPC bindings             | `pnpm --filter @memry/desktop ipc:check`                                             | `pnpm --filter @memry/desktop ipc:check`                   | `desktop-tauri-ci.yml` `IPC bindings`; `desktop-ci.yml` `Static checks` step `Check IPC generated files`                                                                                                                                                                              |
 
 The root `pnpm test` runs the Vitest suites of the Electron app, the shared packages, the CLI and the sync server through Turborepo. It does not run the Tauri renderer tests or any Rust test.
 
@@ -44,28 +44,28 @@ CI runs the suite with `cargo nextest run` over `memry-core`, `memry-desktop`, `
 ### Renderer unit tests
 
 ```bash
-pnpm --filter @memry/desktop-tauri test                                    # Vitest, jsdom
-pnpm --filter @memry/desktop-tauri test src/renderer/src/lib/foo.test.ts  # one file
-pnpm --filter @memry/desktop-tauri test:scripts                            # node --test over scripts/ and e2e/scripts/
+pnpm --filter @memry/desktop test                                    # Vitest, jsdom
+pnpm --filter @memry/desktop test src/renderer/src/lib/foo.test.ts  # one file
+pnpm --filter @memry/desktop test:scripts                            # node --test over scripts/ and e2e/scripts/
 ```
 
-`apps/desktop-tauri/vitest.config.ts` is the port of the `renderer` project of the Electron config. The shared packages' tests stay in the Electron app's `shared` project. CI runs the renderer tests in 3 shards (`--shard=<n>/3`).
+`apps/desktop/vitest.config.ts` is the port of the `renderer` project of the Electron config. The shared packages' tests stay in the Electron app's `shared` project. CI runs the renderer tests in 3 shards (`--shard=<n>/3`).
 
 ### End-to-end tests (WebdriverIO)
 
-The Tauri app has its own end-to-end suite on WebdriverIO. A new e2e test for the Tauri app goes in `apps/desktop-tauri/e2e/specs`.
+The Tauri app has its own end-to-end suite on WebdriverIO. A new e2e test for the Tauri app goes in `apps/desktop/e2e/specs`.
 
 ```bash
-pnpm --filter @memry/desktop-tauri build:e2e        # the e2e build (cargo feature `e2e`)
-pnpm --filter @memry/desktop-tauri test:e2e         # single-device specs, 2 apps in parallel
-pnpm --filter @memry/desktop-tauri test:e2e:multi   # two-device specs, instances A and B
-pnpm --filter @memry/desktop-tauri test:e2e:harness # unit tests of the harness
-pnpm --filter @memry/desktop-tauri check:test-hooks # every Electron test hook is mapped
+pnpm --filter @memry/desktop build:e2e        # the e2e build (cargo feature `e2e`)
+pnpm --filter @memry/desktop test:e2e         # single-device specs, 2 apps in parallel
+pnpm --filter @memry/desktop test:e2e:multi   # two-device specs, instances A and B
+pnpm --filter @memry/desktop test:e2e:harness # unit tests of the harness
+pnpm --filter @memry/desktop check:test-hooks # every Electron test hook is mapped
 ```
 
-`MEMRY_E2E_BINARY` points the harness at another binary. The default is the debug binary in `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux). `--spec e2e/specs/shell/startup.e2e.ts` runs one spec. `MEMRY_E2E_WORKERS` sets the number of apps that run at once (default 2), and `MEMRY_E2E_SHARD=<n>/<total>` runs one shard of the single-device specs (`test:e2e`) or of the two-device specs (`test:e2e:multi`). A JUnit file per worker lands in `apps/desktop-tauri/test-results/e2e`, and each app's own output in `test-results/e2e/app-output/`.
+`MEMRY_E2E_BINARY` points the harness at another binary. The default is the debug binary in `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux). `--spec e2e/specs/shell/startup.e2e.ts` runs one spec. `MEMRY_E2E_WORKERS` sets the number of apps that run at once (default 2), and `MEMRY_E2E_SHARD=<n>/<total>` runs one shard of the single-device specs (`test:e2e`) or of the two-device specs (`test:e2e:multi`). A JUnit file per worker lands in `apps/desktop/test-results/e2e`, and each app's own output in `test-results/e2e/app-output/`.
 
-In CI, `desktop-tauri-ci.yml` builds the e2e binary once per platform and runs the single-device specs of every platform in 8 shards, balanced by test count in `e2e/harness/shard-specs.ts`. The two-device specs (`test:e2e:multi`) run in 4 `multi` jobs per platform (1 on `windows-arm64`), balanced by the seconds each file took, recorded in `TWO_DEVICE_SECONDS` in the same file. A new spec file is picked up without a config change; a new two-device file weighs 30 s per test until its time is recorded. The Linux jobs run under `xvfb-run -a -s '-screen 0 1920x1080x24 -noreset'` with `MEMRY_E2E_DISPLAY_PER_APP=1`. The `e2e-models` job runs the semantic search specs with real embedding models (`MEMRY_E2E_SEMANTIC=1`). Each job uploads `apps/desktop-tauri/test-results/e2e` as `e2e-results-<platform>[-<shard>|-multi-<n>]`. A pull request whose base is not `main` (into `feat/tauri-v2`, or stacked on another pull request) runs no `linux-x64` or `windows-x64` e2e job, because a full-matrix run of `feat/tauri-v2` runs them on the branch's latest commit, which covers the commits merged since the last run together. That run is the first push to `feat/tauri-v2` that finds no full-matrix run started in the last 6 hours, or the 6-hourly scheduled run when no push comes. A failed full-matrix run opens or comments on the `post-merge-ci` issue. The pull request still runs the `macos-arm64` e2e jobs when the diff can break macOS, so that code is tested on macOS before the merge. A pull request that changes only files under `apps/desktop-tauri/e2e/` or `apps/desktop/tests/e2e/` runs the `linux-x64` jobs, and the `windows-x64` and `macos-arm64` jobs when the diff can break them. A pull request that adds a spec together with app code runs its new spec first in the full-matrix run after the merge, so add the `full-ci` label to run it before the merge. The `full-ci` label and the full-matrix run turn every e2e job back on and add the other platforms. `.github/actions/ci-tier/tauri-builds.jq` decides which.
+In CI, `desktop-tauri-ci.yml` builds the e2e binary once per platform and runs the single-device specs of every platform in 8 shards, balanced by test count in `e2e/harness/shard-specs.ts`. The two-device specs (`test:e2e:multi`) run in 4 `multi` jobs per platform (1 on `windows-arm64`), balanced by the seconds each file took, recorded in `TWO_DEVICE_SECONDS` in the same file. A new spec file is picked up without a config change; a new two-device file weighs 30 s per test until its time is recorded. The Linux jobs run under `xvfb-run -a -s '-screen 0 1920x1080x24 -noreset'` with `MEMRY_E2E_DISPLAY_PER_APP=1`. The `e2e-models` job runs the semantic search specs with real embedding models (`MEMRY_E2E_SEMANTIC=1`). Each job uploads `apps/desktop/test-results/e2e` as `e2e-results-<platform>[-<shard>|-multi-<n>]`. A pull request whose base is not `main` (into `feat/tauri-v2`, or stacked on another pull request) runs no `linux-x64` or `windows-x64` e2e job, because a full-matrix run of `feat/tauri-v2` runs them on the branch's latest commit, which covers the commits merged since the last run together. That run is the first push to `feat/tauri-v2` that finds no full-matrix run started in the last 6 hours, or the 6-hourly scheduled run when no push comes. A failed full-matrix run opens or comments on the `post-merge-ci` issue. The pull request still runs the `macos-arm64` e2e jobs when the diff can break macOS, so that code is tested on macOS before the merge. A pull request that changes only files under `apps/desktop/e2e/` or `apps/desktop/tests/e2e/` runs the `linux-x64` jobs, and the `windows-x64` and `macos-arm64` jobs when the diff can break them. A pull request that adds a spec together with app code runs its new spec first in the full-matrix run after the merge, so add the `full-ci` label to run it before the merge. The `full-ci` label and the full-matrix run turn every e2e job back on and add the other platforms. `.github/actions/ci-tier/tauri-builds.jq` decides which.
 
 #### How a test reaches the app
 
@@ -73,7 +73,7 @@ The app embeds a W3C WebDriver server, but only in a build made with the `e2e` c
 
 The harness starts one app per test, on a free port, with its own data directory, log directory, webview profile and device id (`e2e-<uuid>`). The app process gets only `MEMRY_E2E=1` and `TAURI_WEBDRIVER_PORT`. Everything else goes in a control file, `<temp dir>/memry-e2e/control-<port>.json`: `appDataDir`, `logDir`, `device`, `testVaultPath`, `syncServerUrl` and `extraEnv` (`memry_desktop::e2e::control`). The app reads the file named by its own `TAURI_WEBDRIVER_PORT` before it computes any path, and ignores `MEMRY_APP_DATA_DIR` and `MEMRY_TEST_LOG_DIR`. `fresh` throws `control file not applied` when the app reports other directories than the file named. `restart(app)` closes the app gracefully and starts it again on the same files. The pid changes and the data stays.
 
-The Rust side of the app (`memry-tauri` and `memry_desktop`) has no eval. A spec calls a named command: `invokeTest(app, 'e2e_...', args)`. `e2e::dispatcher` (`src-tauri/src/e2e/mod.rs`) routes it. Every command starts with `e2e_`, answers `e2e_disabled` while the gate (`memry_desktop::e2e::gate::E2eGate`) is closed, and is listed in `apps/desktop-tauri/e2e/HOOKS.md` next to the Electron hook it replaces. A command that ends the page or the app never replies, so a spec calls it with `sendTest(app, 'e2e_...')`, which does not wait for the reply. A WebDriver call that such a death interrupts fails, and WebDriver sends it again to whatever page comes next.
+The Rust side of the app (`memry-tauri` and `memry_desktop`) has no eval. A spec calls a named command: `invokeTest(app, 'e2e_...', args)`. `e2e::dispatcher` (`src-tauri/src/e2e/mod.rs`) routes it. Every command starts with `e2e_`, answers `e2e_disabled` while the gate (`memry_desktop::e2e::gate::E2eGate`) is closed, and is listed in `apps/desktop/e2e/HOOKS.md` next to the Electron hook it replaces. A command that ends the page or the app never replies, so a spec calls it with `sendTest(app, 'e2e_...')`, which does not wait for the reply. A WebDriver call that such a death interrupts fails, and WebDriver sends it again to whatever page comes next.
 
 Two instances at once need macOS 14 or later, because each instance needs its own webview data store.
 
@@ -87,7 +87,7 @@ Limits of the adapter: the macOS WebView driver sends synthetic mouse events, so
 
 #### Running the harness on a Windows or Linux VM
 
-Install Node 24 and `npm install` the `devDependencies` of `apps/desktop-tauri/package.json` that start with `@wdio` or `webdriverio`, plus `tsx`, next to a copy of `apps/desktop-tauri/e2e`. Set `MEMRY_E2E_BINARY` to the e2e build from CI, and run `wdio run e2e/wdio.conf.ts`. Checked on 2026-10-24:
+Install Node 24 and `npm install` the `devDependencies` of `apps/desktop/package.json` that start with `@wdio` or `webdriverio`, plus `tsx`, next to a copy of `apps/desktop/e2e`. Set `MEMRY_E2E_BINARY` to the e2e build from CI, and run `wdio run e2e/wdio.conf.ts`. Checked on 2026-10-24:
 
 - Windows 11 ARM64 (VMware Fusion, WebView2 154): start the run from a scheduled task with `/it` so it has the console session. Every spec passes. WebView2 helper processes keep the profile open for a moment after the app exits, so the harness retries removing a profile directory for 10 seconds.
 - Ubuntu 24.04 ARM64 (tart, x64 build under Rosetta, XFCE): install `libwebkit2gtk-4.1-0`, `libsoup-3.0-0`, `libayatana-appindicator3-1` and `libxdo3` for `amd64`. No `WEBKIT_*` variable is needed. Startup, restart, window and two-device pass. The 300 ms `click` budget in `pw-compat` fails there (about 470 ms) because the VM runs the build under Rosetta without a GPU. Native CI runners decide that budget.
@@ -97,27 +97,27 @@ For a VM, CI builds the app on demand: `gh workflow run desktop-tauri-ci.yml --r
 
 #### Keychain
 
-Specs that sign in leave keychain items under `e2e-` device ids. The harness removes them when the run ends. `pnpm --filter @memry/desktop-tauri keychain:purge-e2e` (`e2e/scripts/purge-e2e-keychain.mjs`) lists leaked items and deletes nothing. `--apply` deletes only accounts that match `e2e-`. CI runs it after every e2e job.
+Specs that sign in leave keychain items under `e2e-` device ids. The harness removes them when the run ends. `pnpm --filter @memry/desktop keychain:purge-e2e` (`e2e/scripts/purge-e2e-keychain.mjs`) lists leaked items and deletes nothing. `--apply` deletes only accounts that match `e2e-`. CI runs it after every e2e job.
 
 #### When a spec passes locally and fails in CI
 
-1. Run the CI shard locally: `MEMRY_E2E_SHARD=<n>/8 pnpm --filter @memry/desktop-tauri test:e2e`. A spec can depend on the state another spec in its shard left.
+1. Run the CI shard locally: `MEMRY_E2E_SHARD=<n>/8 pnpm --filter @memry/desktop test:e2e`. A spec can depend on the state another spec in its shard left.
 2. Download the job's `e2e-results-*` artifact. It holds the JUnit files and each app's output.
-3. On Linux, start the run the way CI does: one Xvfb with `-noreset`, and `MEMRY_E2E_DISPLAY_PER_APP=1` so each app has its own display and keyboard focus. `apps/desktop-tauri/AGENTS.md` (E2E) explains both failures.
+3. On Linux, start the run the way CI does: one Xvfb with `-noreset`, and `MEMRY_E2E_DISPLAY_PER_APP=1` so each app has its own display and keyboard focus. `apps/desktop/AGENTS.md` (E2E) explains both failures.
 4. CI runs UTC. A date assertion can fail there and pass in your time zone.
 
 ### Agent sandbox
 
-`apps/desktop-tauri/scripts/agent-app.mjs` starts the e2e build in a throwaway sandbox so an agent can drive it over WebDriver. It is for exploring, debugging and verifying a change. E2E specs stay the regression gate.
+`apps/desktop/scripts/agent-app.mjs` starts the e2e build in a throwaway sandbox so an agent can drive it over WebDriver. It is for exploring, debugging and verifying a change. E2E specs stay the regression gate.
 
 ```bash
-pnpm --filter @memry/desktop-tauri build:e2e                 # after code changes
-node apps/desktop-tauri/scripts/agent-app.mjs start          # WebDriver on 127.0.0.1:9222
-node apps/desktop-tauri/scripts/agent-app.mjs eval "document.title"
-node apps/desktop-tauri/scripts/agent-app.mjs shot /tmp/agent.png
-node apps/desktop-tauri/scripts/agent-app.mjs query "SELECT count(*) AS n FROM sync_items"
-node apps/desktop-tauri/scripts/agent-app.mjs status
-node apps/desktop-tauri/scripts/agent-app.mjs stop
+pnpm --filter @memry/desktop build:e2e                 # after code changes
+node apps/desktop/scripts/agent-app.mjs start          # WebDriver on 127.0.0.1:9222
+node apps/desktop/scripts/agent-app.mjs eval "document.title"
+node apps/desktop/scripts/agent-app.mjs shot /tmp/agent.png
+node apps/desktop/scripts/agent-app.mjs query "SELECT count(*) AS n FROM sync_items"
+node apps/desktop/scripts/agent-app.mjs status
+node apps/desktop/scripts/agent-app.mjs stop
 ```
 
 `start` writes a control file for its port (a temp app data dir, the log directory, an `e2e-agent-<uuid>` device and a copy of the test vault), starts the binary with `MEMRY_E2E=1` and `TAURI_WEBDRIVER_PORT`, and waits until the app answers `e2e_app_info`. `stop` asks the app to quit, removes the temp dirs and the control file, and purges the keychain items of the device. Only one instance runs at a time. State lives in `$TMPDIR/memry-agent-app-tauri.json`, so the Electron and Tauri sandboxes can be inspected side by side. They cannot run together on one port.
@@ -130,15 +130,15 @@ Options:
 - `MEMRY_AGENT_SCALE=2` renders at 2x on Windows (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) and Linux (`GDK_SCALE`). macOS renders at the display scale and ignores it.
 - `MEMRY_AGENT_BINARY=<path>` replaces the debug binary in `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux). `TAURI_WEBDRIVER_PORT=<port>` replaces 9222.
 
-`eval` runs in the renderer. The Rust side has no eval, so `query` and `index-query` read its databases. The webview is driven by the `webdriver-memry` MCP server (`apps/desktop-tauri/scripts/webdriver-mcp.mjs`, `.pi/mcp.json`), which keeps the tool names of the Playwright MCP (`browser_snapshot`, `browser_click`, `browser_type`, `browser_take_screenshot`, ...). `pnpm staging:tauri` runs the app against staging, and `pnpm staging:tauri:debug` adds the e2e build with WebDriver on port 9333 and a persistent profile in `~/.memry/staging-tauri-profile`. Both read `apps/desktop-tauri/.env.staging`, which is gitignored.
+`eval` runs in the renderer. The Rust side has no eval, so `query` and `index-query` read its databases. The webview is driven by the `webdriver-memry` MCP server (`apps/desktop/scripts/webdriver-mcp.mjs`, `.pi/mcp.json`), which keeps the tool names of the Playwright MCP (`browser_snapshot`, `browser_click`, `browser_type`, `browser_take_screenshot`, ...). `pnpm staging:tauri` runs the app against staging, and `pnpm staging:tauri:debug` adds the e2e build with WebDriver on port 9333 and a persistent profile in `~/.memry/staging-tauri-profile`. Both read `apps/desktop/.env.staging`, which is gitignored.
 
 ### Launch smoke
 
 Every `Build debug` job of `desktop-tauri-ci.yml` except `linux-arm64` launches the binary it built:
 
 ```bash
-node apps/desktop-tauri/scripts/smoke-launch.mjs <binary>                    # debug build
-node apps/desktop-tauri/scripts/smoke-launch.mjs <binary> --expect-no-driver # debug build under MEMRY_E2E=1
+node apps/desktop/scripts/smoke-launch.mjs <binary>                    # debug build
+node apps/desktop/scripts/smoke-launch.mjs <binary> --expect-no-driver # debug build under MEMRY_E2E=1
 ```
 
 The installer and update path of a release build is checked by the manual `velopack-smoke.yml` workflow: install, launch and update on Windows and macOS, the AppImage on Linux, and the hand-off from an NSIS install. [Releasing](/contribute/releasing) describes the release payload checks.
@@ -231,7 +231,7 @@ pnpm --filter @memry/desktop keychain:purge-e2e -- --apply # delete
 
 #### Test hooks
 
-Electron E2E helpers live behind `globalThis.__memryTestHooks` and register only when `NODE_ENV=test`. Keep hooks deterministic and limited to test controls such as seeded sync data, secondary windows, or Quick Capture shortcut probes. If a flow can be tested through the UI a user sees, use that path before adding a hook. Each hook has a Tauri `e2e_*` command, listed in `apps/desktop-tauri/e2e/HOOKS.md`.
+Electron E2E helpers live behind `globalThis.__memryTestHooks` and register only when `NODE_ENV=test`. Keep hooks deterministic and limited to test controls such as seeded sync data, secondary windows, or Quick Capture shortcut probes. If a flow can be tested through the UI a user sees, use that path before adding a hook. Each hook has a Tauri `e2e_*` command, listed in `apps/desktop/e2e/HOOKS.md`.
 
 Sync E2E bootstrap opens local vault state before attaching shared sync credentials. `bootstrapSyncDevice` rebinds the test vault key and starts the sync runtime before sync assertions run. Otherwise queued records can fail before they reach the test backend. Account-sync E2E waits until both bootstrapped devices see the complete device list before revoking a remote device. Removing another device must not emit the current-device revoked event back into the renderer that initiated the removal. Split-view E2E locators depend on the pane root exposing `data-testid="tab-pane"`, so keep that test id stable when changing pane or drop-zone markup.
 
@@ -387,9 +387,9 @@ pnpm ipc:check       # both apps: fails when a generated file is stale
 pnpm ipc:generate    # both apps: regenerate
 ```
 
-For the Electron app, `ipc:generate` rewrites the RPC bindings and the typed invoke map from `packages/contracts`. For the Tauri app, it rewrites `apps/desktop-tauri/src/generated/bindings.ts` from the Rust commands, the menu table and the OCR language data. `pnpm --filter <app> ipc:check` checks one app.
+For the Electron app, `ipc:generate` rewrites the RPC bindings and the typed invoke map from `packages/contracts`. For the Tauri app, it rewrites `apps/desktop/src/generated/bindings.ts` from the Rust commands, the menu table and the OCR language data. `pnpm --filter <app> ipc:check` checks one app.
 
-The pre-commit hook runs only the parts a staged change can make stale (`scripts/check-staged-ipc.mjs`). The Tauri bindings check builds all of `memry-tauri`, so it runs only for a staged registry file, generated output, or Rust file under `crates/memry-desktop/src`, `crates/memry-desktop-kernel/src` or `apps/desktop-tauri/src-tauri/src` that mentions `specta`. A `packages/contracts` change runs the Electron check and the Tauri table check (`ipc:check:tables`) without cargo. CI runs the whole `ipc:check`: Tauri's in the `IPC bindings` job, Electron's in `desktop-ci.yml`.
+The pre-commit hook runs only the parts a staged change can make stale (`scripts/check-staged-ipc.mjs`). The Tauri bindings check builds all of `memry-tauri`, so it runs only for a staged registry file, generated output, or Rust file under `crates/memry-desktop/src`, `crates/memry-desktop-kernel/src` or `apps/desktop/src-tauri/src` that mentions `specta`. A `packages/contracts` change runs the Electron check and the Tauri table check (`ipc:check:tables`) without cargo. CI runs the whole `ipc:check`: Tauri's in the `IPC bindings` job, Electron's in `desktop-ci.yml`.
 
 Run it when you:
 

@@ -1,6 +1,6 @@
 # Quit and Shutdown
 
-How MemryNote ends a session without losing an edit, and what it leaves behind when a quit goes wrong. This page covers the Tauri app (`apps/desktop-tauri`).
+How MemryNote ends a session without losing an edit, and what it leaves behind when a quit goes wrong. This page covers the Tauri app (`apps/desktop`).
 
 ## The problem
 
@@ -75,7 +75,7 @@ Sleep and wake only log and pause the stall monitor.
 
 ## Tray, single instance, deep links and notifications
 
-The Tauri shell (`apps/desktop-tauri/src-tauri/src/`) owns these OS hooks; the pure rules are in `memry_desktop::shell`.
+The Tauri shell (`apps/desktop/src-tauri/src/`) owns these OS hooks; the pure rules are in `memry_desktop::shell`.
 
 - **Tray (`tray.rs`).** `general.minimizeToTray` creates the icon and hides the main window on close. `apply` runs on the main thread, because dropping a status item elsewhere traps in AppKit. Without a tray host (headless Linux) the close behaves normally. The close handler runs before the shutdown flush handler and skips it for a hide.
 - **Single instance (`instance.rs`).** The plugin is registered first. A second launch forwards its arguments to the deep-link plugin and shows the window. The e2e gate turns it off.

@@ -224,7 +224,7 @@ async function waitForBodies({ startMs, dbRoots, knownDbs, done }) {
 
 async function runTauri(proxy) {
   if (!values['tauri-dir']) fail('--tauri-dir <a worktree of feat/tauri-v2> is required')
-  const appDir = path.join(path.resolve(values['tauri-dir']), 'apps/desktop-tauri')
+  const appDir = path.join(path.resolve(values['tauri-dir']), 'apps/desktop')
   const deviceId = `e2e-bench-${randomUUID()}`
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-bench-tauri-'))
   const logDir = path.join(profile, 'logs')

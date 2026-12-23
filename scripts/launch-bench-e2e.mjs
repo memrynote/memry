@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { createClient } from '../apps/desktop-tauri/scripts/lib/webdriver-client.mjs'
+import { createClient } from '../apps/desktop/scripts/lib/webdriver-client.mjs'
 
 // `memry_desktop::e2e::control::DEFAULT_PORT`, used when `TAURI_WEBDRIVER_PORT` is not a port.
 const DEFAULT_PORT = 4445

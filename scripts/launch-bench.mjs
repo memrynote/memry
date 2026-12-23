@@ -20,7 +20,7 @@ import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { CONFIG_FILE, seedVaultRegistry } from '../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
+import { CONFIG_FILE, seedVaultRegistry } from '../apps/desktop/e2e/harness/seed-registry.mjs'
 import { forceKill, launch, quit } from './launch-bench-app.mjs'
 import { checkBenchVault, primeTabState } from './launch-bench-prime.mjs'
 import {

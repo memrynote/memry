@@ -14,7 +14,7 @@ import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { startFakeWebDriver } from '../apps/desktop-tauri/scripts/lib/fake-webdriver.mjs'
+import { startFakeWebDriver } from '../apps/desktop/scripts/lib/fake-webdriver.mjs'
 import {
   benchEnv,
   checkProfile,

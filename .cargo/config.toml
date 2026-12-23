@@ -5,17 +5,17 @@
 # btls-sys builds BoringSSL `MultiThreadedDLL` without it, whose C++ then imported msvcp140.dll.
 # `static_vcruntime` then keeps the UCRT dynamic, from Windows itself.
 #
-# Here, not in `crates/.cargo/config.toml`: `tauri build` runs cargo from `apps/desktop-tauri/src-tauri`,
+# Here, not in `crates/.cargo/config.toml`: `tauri build` runs cargo from `apps/desktop/src-tauri`,
 # which never reads that file, and the sidecars build from `crates/`. Cargo reads this one from both.
 # A `RUSTFLAGS` variable replaces it (rust-ci sets one for its tests); the release builds set none.
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]
 
 # Shared Cargo `[env]` lives here, not in `crates/.cargo/config.toml`, because `tauri build` runs
-# Cargo from `apps/desktop-tauri/src-tauri` while workspace commands and sidecar builds run from
+# Cargo from `apps/desktop/src-tauri` while workspace commands and sidecar builds run from
 # `crates/`. Keeping `[env]` here gives both entry points the same build environment (#7799).
 [env]
-# Match `bundle.macOS.minimumSystemVersion` in `apps/desktop-tauri/src-tauri/tauri.conf.json`.
+# Match `bundle.macOS.minimumSystemVersion` in `apps/desktop/src-tauri/tauri.conf.json`.
 # `tauri build` exports `MACOSX_DEPLOYMENT_TARGET=13.0` on macOS; setting the same default here
 # (without `force`, so an explicit caller override still wins) keeps `cargo build`/`test`/`clippy`
 # in `crates/` on the same deployment target so switching between them and `tauri build` does not

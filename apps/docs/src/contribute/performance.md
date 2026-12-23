@@ -13,7 +13,7 @@ The apps write to the vault. Never use an installed app, a personal vault, a sig
 :::
 
 1. Set `RELEASE` to the absolute path of a packaged Tauri release without the `e2e` feature. Keep it outside the build output directory.
-2. Build the same revision with `pnpm --filter @memry/desktop-tauri build:e2e:perf`. Set `E2E` to the absolute path of that executable. The ordinary `build:e2e` is a debug build. The UI probe needs the test build's driver and echo command.
+2. Build the same revision with `pnpm --filter @memry/desktop build:e2e:perf`. Set `E2E` to the absolute path of that executable. The ordinary `build:e2e` is a debug build. The UI probe needs the test build's driver and echo command.
 3. Unpack the latest Electron release at baseline capture in a temporary directory outside `/Applications`. Set `ELECTRON` to the absolute path of its app bundle or executable. Record the release tag with the results.
 4. Create a fresh [benchmark vault](/contribute/testing#benchmark-vault). The seed command clears its target. Use a new directory for each run.
 

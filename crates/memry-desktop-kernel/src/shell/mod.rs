@@ -1,5 +1,5 @@
 //! Pure shell decisions (window bounds, caption hit tests, navigation input). This module never
-//! depends on `tauri`; the adapters in `apps/desktop-tauri/src-tauri` apply them.
+//! depends on `tauri`; the adapters in `apps/desktop/src-tauri` apply them.
 
 pub mod accelerator;
 pub mod autostart;

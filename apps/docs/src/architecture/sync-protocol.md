@@ -3,9 +3,9 @@
 Encrypted payloads move between devices through a Cloudflare Workers API backed by D1 and R2.
 
 The server behaviour and the wire format on this page hold for every client. The desktop app
-(`apps/desktop-tauri`) and the iPhone app run the client side in the Rust core
+(`apps/desktop`) and the iPhone app run the client side in the Rust core
 (`crates/memry-core/src/sync/`), and `docs/protocol/` is the contract both follow. A client path
-under `crates/` or `apps/desktop-tauri/` names the Rust owner. A section that names a TypeScript
+under `crates/` or `apps/desktop/` names the Rust owner. A section that names a TypeScript
 client file instead (a `src/main/` path or a bare `.ts` name) describes the TypeScript client the
 Rust core replaced. [Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) names
 the desktop app's sync owners, and [Sync Item Handlers](/architecture/sync-handlers#tauri-app) maps
@@ -1261,7 +1261,7 @@ across devices:
   (`sync.attachmentAutoDownload === false`), the pull and the re-drive ask for
   no file, so opening a note or a file asks instead: the note, journal and file
   pages call `sync_download_note_files` with the note id
-  (`apps/desktop-tauri/src-tauri/src/commands/sync.rs`, over
+  (`apps/desktop/src-tauri/src/commands/sync.rs`, over
   `crates/memry-desktop-kernel/src/sync/attachments/note_files.rs` and core's
   `crates/memry-core/src/sync/attachments/`). The command lists what
   this device lacks from local state only (`owed_note_files` in `note_files.rs`): a binary
@@ -1904,9 +1904,9 @@ the only place the app reads the result, so one env var cannot end up with two p
 
 Two properties of that resolver are load-bearing:
 
-- **Compiled in, overridable only outside production.** `apps/desktop-tauri/src-tauri/build.rs`
+- **Compiled in, overridable only outside production.** `apps/desktop/src-tauri/build.rs`
   compiles the value in from the build's environment, else from
-  `apps/desktop-tauri/.env.<MEMRY_ENV>` (`apps/desktop-tauri/src-tauri/build_env.rs`); no env file
+  `apps/desktop/.env.<MEMRY_ENV>` (`apps/desktop/src-tauri/build_env.rs`); no env file
   ships in the bundle. A `SYNC_SERVER_URL` set at launch overrides it only in a build whose
   environment is not production, so a released app cannot be pointed at another server by its
   environment.
@@ -1917,7 +1917,7 @@ Two properties of that resolver are load-bearing:
   still fails loudly rather than being rewritten into something that "works".
 
 A release build for `MEMRY_ENV=production` refuses to compile without `SYNC_SERVER_URL`, set in the
-build's environment or in `apps/desktop-tauri/.env.production`. A build without a value falls back
+build's environment or in `apps/desktop/.env.production`. A build without a value falls back
 to `http://localhost:8787` when its environment is development and to `https://sync.memrynote.com`
 otherwise.
 

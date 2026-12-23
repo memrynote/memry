@@ -3,7 +3,7 @@
 //! the first creating the draft and the rest updating it, as a sticky's autosave does (Electron's
 //! `saveDraft`, one transaction, `apps/desktop/src/main/stickies/drafts.ts`). The command adds an
 //! event emit, `edge_tab::drafts_changed`, to this call
-//! (`apps/desktop-tauri/src-tauri/src/commands/stickies.rs:102-118`). It prints p50 and p95 and
+//! (`apps/desktop/src-tauri/src/commands/stickies.rs:102-118`). It prints p50 and p95 and
 //! asserts no time:
 //!
 //! ```text

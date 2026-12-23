@@ -132,7 +132,7 @@ use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
 use crate::context::VaultContext;
 use crate::parse::ParsedCli;
 
-/// The `identifier` of `apps/desktop-tauri/src-tauri/tauri.conf.json` (`build.rs`).
+/// The `identifier` of `apps/desktop/src-tauri/tauri.conf.json` (`build.rs`).
 pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 
 /// The usage line of `route` in `apps/cli/src/run.ts`.

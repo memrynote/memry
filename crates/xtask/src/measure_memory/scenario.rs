@@ -1,7 +1,7 @@
 //! What the app shows while it idles. `home` is what a fresh profile opens on. `note` restores one
 //! note of the vault in the active tab, the way a launch after a session with that note open does:
 //! the tab state lives in the web view's localStorage under `memry_tab_state:<vault>`
-//! (`apps/desktop-tauri/src/renderer/src/contexts/tabs/persistence/types.ts`), which no file of a
+//! (`apps/desktop/src/renderer/src/contexts/tabs/persistence/types.ts`), which no file of a
 //! fresh profile holds. The Tauri app gets it through the Step 37 import file
 //! `electron-localstorage.json`, which its main window applies before the page runs
 //! (`src-tauri/src/migration/local_storage.rs`); Electron gets it over CDP ([`super::electron`]).

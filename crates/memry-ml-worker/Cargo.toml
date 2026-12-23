@@ -32,7 +32,7 @@ default = ["native"]
 # pins; and memry-ml (`embed`), which links ONNX Runtime statically (crates/AGENTS.md, ONNX
 # Runtime), so building it needs `ORT_LIB_LOCATION` on every target but macOS arm64. A build
 # without `embed` answers every embedding op with a failure: the dev loop builds one when ONNX
-# Runtime is not at hand (apps/desktop-tauri/scripts/dev-worker.mjs), and one without `ocr`, which
+# Runtime is not at hand (apps/desktop/scripts/dev-worker.mjs), and one without `ocr`, which
 # fails every OCR op, when cmake is not. whisper.cpp (`transcribe`) lives in memry-ml, so it needs
 # ONNX Runtime and cmake both, and libclang for its bindgen; without it every transcription op
 # fails. Releases build `native`.

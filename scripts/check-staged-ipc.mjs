@@ -9,11 +9,11 @@ import { isMain } from './release/is-main.mjs'
 
 // Inputs and outputs of the Rust tables generated from contracts (`ipc:check:tables`).
 const TABLES_INPUT =
-  /^(packages\/contracts\/|apps\/desktop-tauri\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop-kernel\/src\/shell\/menu_table\.generated\.rs$|crates\/memry-desktop\/src\/services\/ocr_languages\/data\.generated\.rs$)/
+  /^(packages\/contracts\/|apps\/desktop\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop-kernel\/src\/shell\/menu_table\.generated\.rs$|crates\/memry-desktop\/src\/services\/ocr_languages\/data\.generated\.rs$)/
 
 // The command lists, the exporter, and the generated outputs change the bindings whatever they hold.
 const BINDINGS_INPUT =
-  /^apps\/desktop-tauri\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/export-bindings\/src\/main\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
+  /^apps\/desktop\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/export-bindings\/src\/main\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
 
 // Every type and command in the bindings names specta in the file that defines it
 // (`specta::Type`, `#[specta::specta]`, `tauri_specta::Event`), so a Rust file that mentions
@@ -22,11 +22,11 @@ const RUST_ROOTS = [
   'crates/memry-desktop/src',
   'crates/memry-desktop-kernel/src',
   'crates/memry-web/src',
-  'apps/desktop-tauri/src-tauri/src'
+  'apps/desktop/src-tauri/src'
 ]
 
-const TAURI = ['--filter', '@memry/desktop-tauri', 'ipc:check']
-const TAURI_TABLES = ['--filter', '@memry/desktop-tauri', 'ipc:check:tables']
+const TAURI = ['--filter', '@memry/desktop', 'ipc:check']
+const TAURI_TABLES = ['--filter', '@memry/desktop', 'ipc:check:tables']
 
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

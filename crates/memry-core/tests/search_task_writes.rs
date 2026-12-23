@@ -3,7 +3,7 @@
 //! the search `Vault::search_reporting` returns hears it (`storage::task_writes`), as Electron's
 //! search projector hears `task.upserted` and `task.deleted` from its sync apply
 //! (`search-projector.ts:587-591`). The task commands are covered through the IPC in
-//! `apps/desktop-tauri/src-tauri/tests/task_search.rs`.
+//! `apps/desktop/src-tauri/tests/task_search.rs`.
 
 use std::sync::Arc;
 

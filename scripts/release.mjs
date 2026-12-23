@@ -76,7 +76,7 @@ const releaseTimeZone = process.env.RELEASE_TIME_ZONE || 'Europe/Istanbul'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const stateRoot = path.join(repoRoot, '.release-state')
-const iconPath = path.join(repoRoot, 'apps/desktop-tauri/src-tauri/icons/icon.ico')
+const iconPath = path.join(repoRoot, 'apps/desktop/src-tauri/icons/icon.ico')
 const signTemplateScript = path.join(repoRoot, 'scripts/sign-windows-binary.sh')
 const certumCaPaths = [
   path.join(repoRoot, 'scripts/certum/ccsca2021.pem'),

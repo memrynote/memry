@@ -1,0 +1,40 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/check-contract-boundaries.js",
+        "$TURBO_ROOT$/scripts/check-architecture-boundaries.js",
+        "$TURBO_ROOT$/apps/ios/Memry/**/*.swift",
+        "$TURBO_ROOT$/apps/ios/MemryWidgets/**/*.swift",
+        "$TURBO_ROOT$/apps/ios/MemryWidgetsShared/**/*.swift",
+        "$TURBO_ROOT$/scripts/release/is-main.mjs",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/apps/sync-server/*.ts",
+        "$TURBO_ROOT$/apps/sync-server/schema/**",
+        "$TURBO_ROOT$/apps/sync-server/scripts/**",
+        "$TURBO_ROOT$/apps/sync-server/src/**",
+        "$TURBO_ROOT$/apps/extension/src/**",
+        "$TURBO_ROOT$/apps/landing/src/**",
+        "$TURBO_ROOT$/crates/memry-desktop-kernel/src/shell/menu_table.generated.rs",
+        "$TURBO_ROOT$/crates/memry-desktop/src/services/ocr_languages/data.generated.rs",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**",
+        "$TURBO_ROOT$/crates/memry-core/src/crypto/keys.rs",
+        "$TURBO_ROOT$/crates/memry-desktop-kernel/src/shell/menu_spec.rs",
+        "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
+        "$TURBO_ROOT$/crates/memry-ml-worker/tests/fixtures/voice/**"
+      ]
+    }
+  }
+}

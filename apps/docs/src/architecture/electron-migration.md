@@ -12,7 +12,7 @@ Example: a Mac with the Electron app, two vaults and sync on. After the update, 
 
 ## When it runs
 
-The Tauri shell runs `run_first_launch` in its `Migration` startup stage (`apps/desktop-tauri/src-tauri/src/migration/mod.rs`), before telemetry starts and before any vault opens. The boot waits while the preboot window shows the progress, and resumes when the run succeeds.
+The Tauri shell runs `run_first_launch` in its `Migration` startup stage (`apps/desktop/src-tauri/src/migration/mod.rs`), before telemetry starts and before any vault opens. The boot waits while the preboot window shows the progress, and resumes when the run succeeds.
 
 A launch migrates when both hold:
 
@@ -40,7 +40,7 @@ No code in `electron_import/` writes to the Electron profile or to Electron's ke
 | OS keychain                 | The sync secrets under service `com.memrynote.memry`, every other Electron secret (`com.memry.<x>` or `memry.<x>`) under `com.memrynote.memry.<x>`, and the device signing key through `DeviceIdentityStore::adopt_electron` (`electron_import/secrets_import.rs`).                                                  |
 | `<vault>/.memry/`           | The staging directory `core-import-tmp/`, then the verified pair `core/data.db` and `core/index.db` (`core/` is mode 0700 on Unix). `core/data.db` carries the meta row `electron_import.v1`.                                                                                                                        |
 | The vault's files           | Note files the bulk-apply journal still owes, written or unlinked as Electron's next pull would (`electron_import/journal_replay.rs`), and `canvases/library.excalidrawlib` when the vault has canvas library rows and no such file.                                                                                 |
-| The web view's localStorage | The keys of Electron's renderer localStorage. The main window's init script sets every key the page does not have yet, once (`apps/desktop-tauri/src-tauri/src/migration/local_storage.rs`).                                                                                                                         |
+| The web view's localStorage | The keys of Electron's renderer localStorage. The main window's init script sets every key the page does not have yet, once (`apps/desktop/src-tauri/src/migration/local_storage.rs`).                                                                                                                               |
 
 [What the app-state phase carries](#what-the-app-state-phase-carries) lists the rules of each app data file.
 
@@ -189,6 +189,6 @@ cargo test -p memry-desktop --lib electron_import::orchestrator   # the run over
 cargo test -p memry-tauri --lib migration                         # the shell's migration stage
 ```
 
-A test build with the `import-crash-points` feature panics after the phase or install point `MEMRY_IMPORT_CRASH_AFTER` names. No app build has that feature. An e2e build with an open gate replaces the import with a scripted one when `MEMRY_E2E_MIGRATION` is set (`apps/desktop-tauri/src-tauri/src/e2e/migration.rs`): `done`, `fail:<check>`, `hold:<phase>:<current>:<total>` or `notice`. A rehearsal on a copy of a real profile points the run at the copy with `MEMRY_ELECTRON_PROFILE_DIR` and at a temporary data folder with `MEMRY_APP_DATA_DIR`.
+A test build with the `import-crash-points` feature panics after the phase or install point `MEMRY_IMPORT_CRASH_AFTER` names. No app build has that feature. An e2e build with an open gate replaces the import with a scripted one when `MEMRY_E2E_MIGRATION` is set (`apps/desktop/src-tauri/src/e2e/migration.rs`): `done`, `fail:<check>`, `hold:<phase>:<current>:<total>` or `notice`. A rehearsal on a copy of a real profile points the run at the copy with `MEMRY_ELECTRON_PROFILE_DIR` and at a temporary data folder with `MEMRY_APP_DATA_DIR`.
 
 <!-- legacy:end -->

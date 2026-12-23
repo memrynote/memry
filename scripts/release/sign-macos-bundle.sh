@@ -23,8 +23,8 @@ keychain="${4:-}"
 # personal data); the EventKit helper reads calendars. shell-scripts.test.mjs reads this
 # table: every macOS executable in payload-manifest.json but the main binary needs a row, and each
 # file holds exactly the grants the test pins for its row.
-sidecars='memry-ml-worker apps/desktop-tauri/src-tauri/entitlements.ml-worker.plist
-memry-eventkit apps/desktop-tauri/eventkit/entitlements.plist'
+sidecars='memry-ml-worker apps/desktop/src-tauri/entitlements.ml-worker.plist
+memry-eventkit apps/desktop/eventkit/entitlements.plist'
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 while read -r name file; do
   [ -f "$repo/$file" ] || { echo "missing $repo/$file (the $name entitlements)" >&2; exit 1; }

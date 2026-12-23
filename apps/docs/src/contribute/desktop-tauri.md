@@ -1,6 +1,6 @@
 # Desktop app
 
-This guide covers `apps/desktop-tauri`. From the repo root, use `pnpm dev:tauri` and `pnpm build:tauri` for Tauri. `pnpm dev` and `pnpm build` target the Electron app in `apps/desktop`. [Testing](/contribute/testing) lists the checks for each app.
+This guide covers `apps/desktop`. From the repo root, use `pnpm dev:tauri` and `pnpm build:tauri` for Tauri. `pnpm dev` and `pnpm build` target the Electron app in `apps/desktop`. [Testing](/contribute/testing) lists the checks for each app.
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ The command opens a window titled MemryNote that loads the renderer from the Vit
 pnpm build:tauri
 ```
 
-This builds a debug binary without a bundle at `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux: the platform overlays set `mainBinaryName`). The `Build` jobs of `desktop-tauri-ci.yml` build it for macOS (arm64 and x64), Windows (x64 and arm64) and Linux (x64 and arm64), launch it with `apps/desktop-tauri/scripts/smoke-launch.mjs` (every platform but `linux-arm64`) and upload it as `memry-tauri-debug-<platform>`. A pull request builds `linux-x64`, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label and the 6-hourly scheduled run of `feat/tauri-v2` add the other platforms, as `.github/actions/ci-tier/tauri-builds.jq` decides. A release build is a different command, described in Dev tools of `apps/desktop-tauri/AGENTS.md` and in [Releasing](/contribute/releasing).
+This builds a debug binary without a bundle at `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux: the platform overlays set `mainBinaryName`). The `Build` jobs of `desktop-tauri-ci.yml` build it for macOS (arm64 and x64), Windows (x64 and arm64) and Linux (x64 and arm64), launch it with `apps/desktop/scripts/smoke-launch.mjs` (every platform but `linux-arm64`) and upload it as `memry-tauri-debug-<platform>`. A pull request builds `linux-x64`, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label and the 6-hourly scheduled run of `feat/tauri-v2` add the other platforms, as `.github/actions/ci-tier/tauri-builds.jq` decides. A release build is a different command, described in Dev tools of `apps/desktop/AGENTS.md` and in [Releasing](/contribute/releasing).
 
 ## Logs
 
@@ -46,9 +46,9 @@ Each line reads `YYYY-MM-DD HH:MM:SS.mmm [level] [scope] text` in local time. `m
 
 A command is a Rust function that the renderer calls with a generated, typed function.
 
-1. Write the function in `apps/desktop-tauri/src-tauri/src/commands/<domain>.rs` with `#[tauri::command]` and `#[specta::specta]`. Name it `<domain>_<verb>` and return `Result<T, CommandError>`.
+1. Write the function in `apps/desktop/src-tauri/src/commands/<domain>.rs` with `#[tauri::command]` and `#[specta::specta]`. Name it `<domain>_<verb>` and return `Result<T, CommandError>`.
 2. Add its path to its area's `src-tauri/src/registry/<area>.rs`.
-3. From the repo root, run `pnpm ipc:generate`, then `pnpm ipc:check`. These scripts cover both apps. For Tauri alone, run `pnpm --filter @memry/desktop-tauri ipc:generate`, then `pnpm --filter @memry/desktop-tauri ipc:check`.
+3. From the repo root, run `pnpm ipc:generate`, then `pnpm ipc:check`. These scripts cover both apps. For Tauri alone, run `pnpm --filter @memry/desktop ipc:generate`, then `pnpm --filter @memry/desktop ipc:check`.
 4. Call `commands.<domainVerb>()` from the renderer. A failure throws the `CommandError`, and `extractErrorMessage` shows its message.
 
 Raw bytes use the helpers in `src/binary.rs` and `lib/ipc-binary.ts` instead.
@@ -67,7 +67,7 @@ If `data.db` is damaged, the open stops with `storage_corrupt`. The app asks onc
 
 The renderer calls `vault_list`, `vault_select`, `vault_create`, `vault_switch`, `vault_close`, `vault_remove`, `vault_set_default`, `vault_set_icon` and `vault_reveal`, and listens to `VaultStatusChangedEvent`, `VaultErrorEvent`, `VaultListChangedEvent` and `VaultIndexRecoveredEvent`. Events before a listener attaches are not replayed, so read `vault_get_status` once after you subscribe. `MEMRY_FORCE_VAULT_PICKER=1` starts on the picker.
 
-To look at a running e2e build's data, start it with `node apps/desktop-tauri/scripts/agent-app.mjs start`, then run `agent-app.mjs query "SELECT count(*) AS n FROM sync_items"` (or `index-query` for `index.db`). Only one read statement is accepted.
+To look at a running e2e build's data, start it with `node apps/desktop/scripts/agent-app.mjs start`, then run `agent-app.mjs query "SELECT count(*) AS n FROM sync_items"` (or `index-query` for `index.db`). Only one read statement is accepted.
 
 ## Notes, folders and journal
 
@@ -80,11 +80,11 @@ cd crates && cargo test -p memry-desktop --test integration notes_   # every not
 cd crates && cargo test -p memry-desktop --test integration journal_update
 ```
 
-The e2e specs are in `apps/desktop-tauri/e2e/specs/notes/`. Run one with `pnpm --filter @memry/desktop-tauri test:e2e --spec e2e/specs/notes/<file>.e2e.ts` after `pnpm --filter @memry/desktop-tauri build:e2e`.
+The e2e specs are in `apps/desktop/e2e/specs/notes/`. Run one with `pnpm --filter @memry/desktop test:e2e --spec e2e/specs/notes/<file>.e2e.ts` after `pnpm --filter @memry/desktop build:e2e`.
 
 ## Two renderers
 
-The Electron app still ships, so both apps keep a renderer: `apps/desktop-tauri/src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged since: hundreds of files differ, among them the settings pages that call Tauri commands. A fix for a critical renderer bug lands in both in the same PR, and the PR body names both paths. `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer` shows the differences. The cutover deletes the Electron copy.
+The Electron app still ships, so both apps keep a renderer: `apps/desktop/src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged since: hundreds of files differ, among them the settings pages that call Tauri commands. A fix for a critical renderer bug lands in both in the same PR, and the PR body names both paths. `diff -r apps/desktop/src/renderer apps/desktop/src/renderer` shows the differences. The cutover deletes the Electron copy.
 
 ## Native strings
 
@@ -100,7 +100,7 @@ The Tauri process speaks the `errors`, `menu`, `system` and `notes` namespaces o
 
 **Language.** `locale::resolve_startup` picks the language at launch (the stored one, else the OS language on a first run, then the vault preference), `LocaleService` is the live value native strings use, and `locale_set` switches it, stores it in `memry-config.json`, the vault preferences and `general.language`, and emits `LocaleChangedEvent`. The recovery prompt and the vault picker take their strings from the catalog.
 
-**Runtime configuration.** `build.rs` compiles `SYNC_SERVER_URL`, the Google Calendar and OneNote client ids and the Unsplash key into the binary from the process environment, then `apps/desktop-tauri/.env.<MEMRY_ENV>` (`MEMRY_ENV` defaults to production for a release build and to development otherwise, and an `e2e` build is always development). A production release build without `SYNC_SERVER_URL`, `GOOGLE_CALENDAR_CLIENT_ID` or `GOOGLE_CALENDAR_CLIENT_SECRET` fails and names the variable. Cargo watches the env file only once it exists, so after creating one (or running `pnpm env:link`) in a checkout that has already built, run `touch apps/desktop-tauri/src-tauri/build.rs` before the next build. `memry_desktop::config::RuntimeConfig` is the one reader: launch switches (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) override only a non-production build, and nothing else reads `SYNC_SERVER_URL`. `MEMRY_TELEMETRY_ENABLED=false` turns telemetry off in any build, a release build included, and wins over the stored choice, so a VM or automation run never reports as a user; `MEMRY_TELEMETRY_ENABLED=true` turns it on only when no choice is stored.
+**Runtime configuration.** `build.rs` compiles `SYNC_SERVER_URL`, the Google Calendar and OneNote client ids and the Unsplash key into the binary from the process environment, then `apps/desktop/.env.<MEMRY_ENV>` (`MEMRY_ENV` defaults to production for a release build and to development otherwise, and an `e2e` build is always development). A production release build without `SYNC_SERVER_URL`, `GOOGLE_CALENDAR_CLIENT_ID` or `GOOGLE_CALENDAR_CLIENT_SECRET` fails and names the variable. Cargo watches the env file only once it exists, so after creating one (or running `pnpm env:link`) in a checkout that has already built, run `touch apps/desktop/src-tauri/build.rs` before the next build. `memry_desktop::config::RuntimeConfig` is the one reader: launch switches (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) override only a non-production build, and nothing else reads `SYNC_SERVER_URL`. `MEMRY_TELEMETRY_ENABLED=false` turns telemetry off in any build, a release build included, and wins over the stored choice, so a VM or automation run never reports as a user; `MEMRY_TELEMETRY_ENABLED=true` turns it on only when no choice is stored.
 
 **Logs and reports.** `main.log` rotates at 5 MiB over five files. The `ShipLayer` tracing layer redacts warn and error records, keeps the last 200 lines or five minutes for incident reports, and ships batches to `/telemetry/logs` (never from a development build or while telemetry is off). `diagnostics_preview_report` and `diagnostics_send_report` build and post the user-approved incident report, `feedback_submit` posts feedback, and `log_write` takes renderer records into the same pipeline.
 
@@ -128,7 +128,7 @@ Dragging uses `windows/scripts/drag-region.js`, an init script of the main frame
 
 ## Application menu
 
-`memry_desktop::shell::menu_spec` builds the menu as data from the generated command table (`menu_table.generated.rs`, produced by `pnpm ipc:generate` from `@memry/contracts`). `apps/desktop-tauri/src-tauri/src/menu/` turns it into a muda menu and rebuilds it on a language change, a vault change and a keyboard rebind.
+`memry_desktop::shell::menu_spec` builds the menu as data from the generated command table (`menu_table.generated.rs`, produced by `pnpm ipc:generate` from `@memry/contracts`). `apps/desktop/src-tauri/src/menu/` turns it into a muda menu and rebuilds it on a language change, a vault change and a keyboard rebind.
 
 - A command item sends `MenuCommandInvokedEvent`; the renderer runs the command through `useMenuBridge`. Reload, Developer Tools, links, Back and Forward run in the shell. Edit > Paste and Match Style reads the clipboard off the main thread (`shell::clipboard`), as `shell_clipboard_read_text` does: on Linux the main thread answers the app's own selection requests, so a read there of text the page copied waits on itself.
 - Only a debug build (`tauri:dev`, `build:e2e`, `tauri:build`) has the developer keys of Electron's dev build: View > Toggle Developer Tools, F12 and Tauri's Cmd+Opt+I or Ctrl+Shift+I open the web inspector, and Cmd/Ctrl+R or F5 reloads the page (`windows/scripts/dev-keys.js`). The `tauri` dependency carries no `devtools` feature, so a release build compiles no inspector, and Rust CI fails when a crate turns the feature on. With the feature on, a release build would get Tauri's inspector hotkey, a `plugin:webview|internal_toggle_devtools` the page could call through `core:default`, a WKWebView that Safari can inspect, and Inspect Element in the native context menus. In a release build no key reloads the page (WebView2's browser keys are off, and WKWebView and WebKitGTK bind none), so View > Reload is the only reload the app offers. The webview's own context menu still has one over the page (#3724). React DevTools, which Electron loaded as an extension, has no counterpart.

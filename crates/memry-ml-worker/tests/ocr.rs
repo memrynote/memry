@@ -1,5 +1,5 @@
 //! The real worker on the Tesseract this crate links, with the English data the app bundles
-//! (`apps/desktop-tauri/src-tauri/resources/tessdata/eng.traineddata.gz`, unpacked here as the app
+//! (`apps/desktop/src-tauri/resources/tessdata/eng.traineddata.gz`, unpacked here as the app
 //! unpacks it). Ports `apps/desktop/src/main/file-text/ocr-reader.test.ts:15-38`. pdfium is not
 //! needed: an OCR read never binds it.
 
@@ -28,7 +28,7 @@ fn tessdata() -> tempfile::TempDir {
 fn tessdata_named(prefix: &str) -> tempfile::TempDir {
     let packed = std::fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../apps/desktop-tauri/src-tauri/resources/tessdata/eng.traineddata.gz"),
+            .join("../../apps/desktop/src-tauri/resources/tessdata/eng.traineddata.gz"),
     )
     .expect("the bundled English data");
     let mut plain = Vec::new();

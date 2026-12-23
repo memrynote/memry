@@ -6,7 +6,7 @@ memrynote is one repository with two workspaces. The pnpm and Turborepo workspac
 
 | Path                    | Purpose                                                                     | Stack                                          |
 | ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------------- |
-| `apps/desktop-tauri`    | The desktop app: the renderer, the Rust shell in `src-tauri`, and its `e2e` | Tauri v2, React 19, Vite, BlockNote, Yjs; Rust |
+| `apps/desktop`          | The desktop app: the renderer, the Rust shell in `src-tauri`, and its `e2e` | Tauri v2, React 19, Vite, BlockNote, Yjs; Rust |
 | `apps/ios`              | The iOS app, a SwiftUI shell over `crates/memry-core`                       | SwiftUI, UniFFI bindings                       |
 | `apps/sync-server`      | Cloudflare Workers sync API                                                 | Workers + Hono, D1, R2                         |
 | `apps/extension`        | Browser extension that captures pages into the desktop app                  | WXT, TypeScript                                |
@@ -18,19 +18,19 @@ memrynote is one repository with two workspaces. The pnpm and Turborepo workspac
 
 `crates/Cargo.toml` lists the members. `rust-toolchain.toml` at the repo root pins the Rust version that CI uses.
 
-| Crate                                          | Purpose                                                                                                          |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `crates/memry-core`                            | The shared core of desktop and iOS: storage, sync, crypto, CRDT and domain rules. iOS reaches it through UniFFI. |
-| `crates/memry-desktop`                         | The desktop services the Tauri commands call. It never depends on Tauri, so its tests run without a window.      |
-| `apps/desktop-tauri/src-tauri` (`memry-tauri`) | The Tauri shell: commands, events, windows, menus, tray and the registry of what the renderer may call.          |
-| `crates/memry-ml`                              | In-process embeddings: EmbeddingGemma on ONNX Runtime.                                                           |
-| `crates/memry-ml-worker`                       | The out-of-process worker (pdfium, Tesseract, ONNX Runtime, whisper.cpp) and its supervisor.                     |
-| `crates/memry-media`                           | Bounded decoding of untrusted vault images, pure Rust.                                                           |
-| `crates/memrynote-cli`                         | The `memrynote` command line on the desktop services.                                                            |
-| `crates/memry-cli`                             | `memry`, a headless client of the core used by the quickstart checks.                                            |
-| `crates/memry-test-kit`                        | Shared test helpers for untrusted-input handling and CRDT documents. A dev-dependency only.                      |
-| `crates/uniffi-bindgen-swift`                  | Generates the Swift bindings of `memry-core`.                                                                    |
-| `crates/xtask`                                 | Developer tasks: `cargo xtask seed`, `cargo xtask sandbox` and `cargo xtask measure-memory`.                     |
+| Crate                                    | Purpose                                                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `crates/memry-core`                      | The shared core of desktop and iOS: storage, sync, crypto, CRDT and domain rules. iOS reaches it through UniFFI. |
+| `crates/memry-desktop`                   | The desktop services the Tauri commands call. It never depends on Tauri, so its tests run without a window.      |
+| `apps/desktop/src-tauri` (`memry-tauri`) | The Tauri shell: commands, events, windows, menus, tray and the registry of what the renderer may call.          |
+| `crates/memry-ml`                        | In-process embeddings: EmbeddingGemma on ONNX Runtime.                                                           |
+| `crates/memry-ml-worker`                 | The out-of-process worker (pdfium, Tesseract, ONNX Runtime, whisper.cpp) and its supervisor.                     |
+| `crates/memry-media`                     | Bounded decoding of untrusted vault images, pure Rust.                                                           |
+| `crates/memrynote-cli`                   | The `memrynote` command line on the desktop services.                                                            |
+| `crates/memry-cli`                       | `memry`, a headless client of the core used by the quickstart checks.                                            |
+| `crates/memry-test-kit`                  | Shared test helpers for untrusted-input handling and CRDT documents. A dev-dependency only.                      |
+| `crates/uniffi-bindgen-swift`            | Generates the Swift bindings of `memry-core`.                                                                    |
+| `crates/xtask`                           | Developer tasks: `cargo xtask seed`, `cargo xtask sandbox` and `cargo xtask measure-memory`.                     |
 
 ## Packages
 
@@ -54,7 +54,7 @@ These paths served the earlier Electron desktop app and are removed in the cutov
 
 ## Shared Assets
 
-Reusable brand files live in `assets/brand/memry`: the logo, the color and white icons, and the social profile images under `assets/brand/memry/social/` with their dark variants. Landing and social surfaces reuse these files instead of keeping app-local copies. The desktop app icons are committed under `apps/desktop-tauri/src-tauri/icons/`, and the `bundle.icon` list in `src-tauri/tauri.conf.json` names them.
+Reusable brand files live in `assets/brand/memry`: the logo, the color and white icons, and the social profile images under `assets/brand/memry/social/` with their dark variants. Landing and social surfaces reuse these files instead of keeping app-local copies. The desktop app icons are committed under `apps/desktop/src-tauri/icons/`, and the `bundle.icon` list in `src-tauri/tauri.conf.json` names them.
 
 ## Tooling
 
@@ -85,8 +85,8 @@ pnpm typecheck          # TypeScript 7 via oxlint --type-check
 pnpm format:check       # oxfmt
 pnpm ipc:check          # the generated bindings match the Rust commands
 pnpm ipc:generate       # regenerate the bindings from the Rust commands
-pnpm --filter @memry/desktop-tauri test       # renderer Vitest
-pnpm --filter @memry/desktop-tauri test:e2e   # WebdriverIO end-to-end specs
+pnpm --filter @memry/desktop test       # renderer Vitest
+pnpm --filter @memry/desktop test:e2e   # WebdriverIO end-to-end specs
 
 # Rust (from crates/)
 cargo fmt --all --check
@@ -102,7 +102,7 @@ The `apps/sync-server` Cloudflare D1 database is separate: its schema lives in `
 
 ## Runtime Environments
 
-A desktop build has one environment, `MEMRY_ENV`, compiled in by `apps/desktop-tauri/src-tauri/build.rs` from the process environment, then `.env.<MEMRY_ENV>` (`crates/memry-desktop-kernel/src/config.rs`):
+A desktop build has one environment, `MEMRY_ENV`, compiled in by `apps/desktop/src-tauri/build.rs` from the process environment, then `.env.<MEMRY_ENV>` (`crates/memry-desktop-kernel/src/config.rs`):
 
 - `development` is the local desktop app talking to the local Wrangler sync server at `http://localhost:8787`.
 - `staging` is the desktop staging command talking to Cloudflare staging at `https://sync-staging.memrynote.com`.
@@ -126,7 +126,7 @@ Most actions can be cached and parallelized:
 
 ## Boundaries
 
-- The renderer reaches the Rust side only through its services and the generated bindings (`apps/desktop-tauri/src/generated/bindings.ts`); [IPC Boundary](/architecture/ipc) describes them. It has no Node access and opens no database or file itself.
-- `crates/memry-desktop` and `crates/memry-core` never depend on Tauri. Only `apps/desktop-tauri/src-tauri` does.
+- The renderer reaches the Rust side only through its services and the generated bindings (`apps/desktop/src/generated/bindings.ts`); [IPC Boundary](/architecture/ipc) describes them. It has no Node access and opens no database or file itself.
+- `crates/memry-desktop` and `crates/memry-core` never depend on Tauri. Only `apps/desktop/src-tauri` does.
 - The desktop app and iOS share behavior through `crates/memry-core`. TypeScript and Rust code agree through `docs/protocol/` and the vectors in `packages/contracts/test-vectors/`.
 - `apps/sync-server` shares only types with the clients, through `packages/contracts`, never code.

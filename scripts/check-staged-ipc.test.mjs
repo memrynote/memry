@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url'
 
 import { plannedIpcChecks } from './check-staged-ipc.mjs'
 
-const TAURI = 'pnpm --filter @memry/desktop-tauri ipc:check'
-const TAURI_TABLES = 'pnpm --filter @memry/desktop-tauri ipc:check:tables'
+const TAURI = 'pnpm --filter @memry/desktop ipc:check'
+const TAURI_TABLES = 'pnpm --filter @memry/desktop ipc:check:tables'
 
-const COMMAND = 'apps/desktop-tauri/src-tauri/src/commands/tags.rs'
+const COMMAND = 'apps/desktop/src-tauri/src/commands/tags.rs'
 const DESKTOP_TYPE = 'crates/memry-desktop-kernel/src/tags/types.rs'
 const DESKTOP_SERVICE = 'crates/memry-desktop-kernel/src/tags/service.rs'
-const POPUP = 'apps/desktop-tauri/src-tauri/src/menu/popup.rs'
-const REGISTRY = 'apps/desktop-tauri/src-tauri/src/registry/tags.rs'
+const POPUP = 'apps/desktop/src-tauri/src/menu/popup.rs'
+const REGISTRY = 'apps/desktop/src-tauri/src/registry/tags.rs'
 const CONTRACT = 'packages/contracts/src/commands.ts'
 
 const committed = {
@@ -144,7 +144,7 @@ describe('pre-commit IPC check selection', () => {
       assert.equal(result.status, 0, result.stderr)
       assert.equal(
         result.stdout,
-        `pre-commit: ${TAURI} (staged ${COMMAND})\nfake-pnpm --filter @memry/desktop-tauri ipc:check\n`
+        `pre-commit: ${TAURI} (staged ${COMMAND})\nfake-pnpm --filter @memry/desktop ipc:check\n`
       )
     })
   })

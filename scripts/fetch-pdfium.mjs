@@ -7,7 +7,7 @@
  *   node scripts/fetch-pdfium.mjs [--target <darwin-arm64|darwin-x64|win32-x64|win32-arm64|linux-x64|linux-arm64>] [--out <dir>]
  *
  * Writes `<out>/<library>` and `<out>/LICENSE`. The default `<out>` is
- * `apps/desktop-tauri/src-tauri/resources/pdfium` (gitignored), which debug builds of the app
+ * `apps/desktop/src-tauri/resources/pdfium` (gitignored), which debug builds of the app
  * read; a release bundle places the same files in its resource dir under `pdfium/`. Verified
  * archives are cached under `MEMRY_PDFIUM_CACHE_DIR` (default: per-user OS cache dir,
  * `memry-pdfium`), so fresh worktrees and release sidecar builds extract locally without hitting
@@ -190,9 +190,7 @@ async function main() {
   const target = option('--target') ?? `${process.platform}-${process.arch}`
   const pin = PINS[target]
   if (!pin) throw new Error(`no pdfium pin for ${target}; known: ${Object.keys(PINS).join(', ')}`)
-  const out = resolve(
-    option('--out') ?? join(repoRoot, 'apps/desktop-tauri/src-tauri/resources/pdfium')
-  )
+  const out = resolve(option('--out') ?? join(repoRoot, 'apps/desktop/src-tauri/resources/pdfium'))
   await syncPdfium({ target, pin, out })
 }
 

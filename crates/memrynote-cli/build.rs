@@ -2,14 +2,14 @@ use std::path::Path;
 
 fn main() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
-    // `apps/desktop-tauri`: the directory memry-tauri's build script hashes into the profile
+    // `apps/desktop`: the directory memry-tauri's build script hashes into the profile
     // identifier of an unpackaged `dev` device. Built from the same parts, so the hash agrees.
     let checkout_dir = Path::new(&manifest_dir)
         .parent()
         .and_then(Path::parent)
         .expect("crates/memrynote-cli sits two levels below the repo root")
         .join("apps")
-        .join("desktop-tauri");
+        .join("desktop");
     println!(
         "cargo:rustc-env=MEMRY_CHECKOUT_DIR={}",
         checkout_dir.display()

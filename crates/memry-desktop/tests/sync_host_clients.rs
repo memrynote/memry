@@ -37,7 +37,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "the image link a person pastes as a custom icon, one GET",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/custom_icons.rs",
+        "apps/desktop/src-tauri/src/commands/custom_icons.rs",
         "the image link a person pastes as a custom icon, one GET",
     ),
     (
@@ -45,7 +45,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "the image link a person pastes as a cover or attachment, one GET",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/attachment_sources.rs",
+        "apps/desktop/src-tauri/src/commands/attachment_sources.rs",
         "the image link a person pastes as a cover or attachment, one GET",
     ),
     (
@@ -53,7 +53,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "api.unsplash.com",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/unsplash.rs",
+        "apps/desktop/src-tauri/src/commands/unsplash.rs",
         "api.unsplash.com",
     ),
     ("crates/memry-desktop/src/readwise/client.rs", "readwise.io"),
@@ -66,7 +66,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "user-chosen ICS feed hosts: a conditional GET with no credentials, redirects followed by hand over http(s)",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/calendar_ics.rs",
+        "apps/desktop/src-tauri/src/commands/calendar_ics.rs",
         "user-chosen ICS feed hosts, through calendar_providers::ics_fetch",
     ),
     (
@@ -82,7 +82,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "user-chosen CalDAV hosts, through calendar_providers::caldav_transport",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/calendar_providers.rs",
+        "apps/desktop/src-tauri/src/commands/calendar_providers.rs",
         "user-chosen CalDAV hosts, through calendar_providers::caldav_transport",
     ),
     (
@@ -130,11 +130,11 @@ const ALLOWED: &[(&str, &str)] = &[
         "the inline AI provider's status reason only; its requests go through ai::proxy",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/ai.rs",
+        "apps/desktop/src-tauri/src/commands/ai.rs",
         "the inline AI provider the person picked or their local Ollama, through ai::catalog",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/shell/services.rs",
+        "apps/desktop/src-tauri/src/shell/services.rs",
         "builds the inline AI proxy's client, the provider the person picked or their local Ollama",
     ),
     (
@@ -150,11 +150,11 @@ const ALLOWED: &[(&str, &str)] = &[
         "the status of a failed local agent step; only the status type, no request",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/agent.rs",
+        "apps/desktop/src-tauri/src/commands/agent.rs",
         "the local agent provider the person configured, through ai::local_provider::probe",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/agent_backends.rs",
+        "apps/desktop/src-tauri/src/commands/agent_backends.rs",
         "the local agent provider the person configured, its status through ai::local_provider::probe",
     ),
     (
@@ -174,11 +174,11 @@ const ALLOWED: &[(&str, &str)] = &[
         "none: hyper's server types serve the loopback MCP endpoint on 127.0.0.1, no request",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/updater/velopack_backend.rs",
+        "apps/desktop/src-tauri/src/updater/velopack_backend.rs",
         "the update feed on github.com, fetched by Velopack; only its error type is named here",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/updater/velopack_backend/tests.rs",
+        "apps/desktop/src-tauri/src/updater/velopack_backend/tests.rs",
         "builds Velopack's error values, no request",
     ),
     (
@@ -186,7 +186,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "api.openai.com, the voice transcription's OpenAI engine, with only the person's OpenAI key",
     ),
     (
-        "apps/desktop-tauri/src-tauri/src/commands/voice.rs",
+        "apps/desktop/src-tauri/src/commands/voice.rs",
         "builds the voice OpenAI engine's client; its endpoint is the fixed api.openai.com constant",
     ),
 ];
@@ -278,7 +278,7 @@ fn only_allowlisted_files_name_an_unpinned_http_client() {
     for dir in [
         "crates/memry-desktop/src",
         "crates/memry-desktop-kernel/src",
-        "apps/desktop-tauri/src-tauri/src",
+        "apps/desktop/src-tauri/src",
     ] {
         rust_files(&root.join(dir), &mut files);
     }
