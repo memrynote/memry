@@ -826,6 +826,47 @@ describe('auth routes', () => {
       expect(isActiveDeviceKey).toHaveBeenCalledWith(env.DB, 'user-1', 'device-key')
     })
 
+    it('checks isActiveDeviceKey concurrently with setup token signing', async () => {
+      const { getOrCreateUserByEmail } = await import('../services/user')
+      const { signSetupToken } = await import('../services/auth')
+      const { isActiveDeviceKey } = await import('../services/device')
+      vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
+        user: { id: 'user-1', kdf_salt: 'salt', key_confirmed_at: 1_700_000_000 },
+        isNewUser: false
+      } as never)
+
+      let resolveToken!: (token: string) => void
+      vi.mocked(signSetupToken).mockReturnValueOnce(
+        new Promise<string>((resolve) => {
+          resolveToken = resolve
+        })
+      )
+      vi.mocked(isActiveDeviceKey).mockResolvedValueOnce(true)
+
+      const responsePromise = app.request(
+        '/auth/otp/verify',
+        jsonPost('/auth/otp/verify', {
+          email: 'test@example.com',
+          code: '123456',
+          devicePublicKey: 'device-key'
+        }),
+        env
+      )
+
+      await vi.waitFor(() => {
+        expect(signSetupToken).toHaveBeenCalledTimes(1)
+      })
+      expect(isActiveDeviceKey).toHaveBeenCalledTimes(1)
+
+      resolveToken('parallel-setup-token')
+      const res = await responsePromise
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        knownDevice: true,
+        setupToken: 'parallel-setup-token'
+      })
+    })
+
     it('reports isPaid and encryptionKeyState without altering needsSetup', async () => {
       const { getOrCreateUserByEmail } = await import('../services/user')
       vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
@@ -1752,17 +1793,40 @@ describe('auth routes', () => {
   })
 
   describe('GET /auth/recovery-info', () => {
-    it('should return configured recovery info', async () => {
+    it('should return configured recovery info and encryptionKeyState when key is confirmed', async () => {
       vi.mocked(getUserById).mockResolvedValueOnce({
         id: 'user-1',
         kdf_salt: 'salt-1',
-        key_verifier: 'verifier-1'
+        key_verifier: 'verifier-1',
+        key_confirmed_at: 1_700_000_000
       } as ReturnType<typeof getUserById> extends Promise<infer T> ? T : never)
 
       const res = await app.request('/auth/recovery-info', { method: 'GET' }, env)
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ kdfSalt: 'salt-1', keyVerifier: 'verifier-1' })
+      expect(await res.json()).toEqual({
+        kdfSalt: 'salt-1',
+        keyVerifier: 'verifier-1',
+        encryptionKeyState: 'configured'
+      })
+    })
+
+    it('should report unconfigured when legacy key is unconfirmed and cloud is empty', async () => {
+      vi.mocked(getUserById).mockResolvedValueOnce({
+        id: 'user-1',
+        kdf_salt: 'salt-1',
+        key_verifier: 'verifier-1',
+        key_confirmed_at: null
+      } as ReturnType<typeof getUserById> extends Promise<infer T> ? T : never)
+
+      const res = await app.request('/auth/recovery-info', { method: 'GET' }, env)
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        kdfSalt: 'salt-1',
+        keyVerifier: 'verifier-1',
+        encryptionKeyState: 'unconfigured'
+      })
     })
 
     it('should return 404 when recovery user is missing', async () => {

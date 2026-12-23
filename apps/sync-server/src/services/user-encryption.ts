@@ -5,16 +5,51 @@ import type { User } from './user'
  * Tables that hold synced cloud state for an account. A row in any of these
  * proves ciphertext or sync metadata already exists under the stored key, so a
  * legacy unconfirmed key (`key_confirmed_at IS NULL`) must never be replaced.
+ *
+ * Every table here must have a `user_id`-leading index (enforced by
+ * `schema/d1.test.ts`) so `hasAnySyncedCloudData` and confirmed `POST /auth/setup`
+ * stay indexed per table.
  */
 export const SYNCED_CLOUD_DATA_TABLES = [
   'sync_vaults',
   'sync_items',
   'crdt_updates',
   'crdt_snapshots',
+  'crdt_sequence_floors',
   'blob_chunks',
+  'attachment_chunk_holds',
+  'upload_sessions',
   'pack_index',
+  'pack_watermarks',
   'server_cursor_sequence',
   'device_sync_state'
+] as const
+
+/**
+ * Every other D1 table that carries a `user_id` column without proving synced
+ * encrypted vault state under the stored key. `schema/d1.test.ts` enforces
+ * that every `user_id`-bearing table in the migrated schema appears in either
+ * `SYNCED_CLOUD_DATA_TABLES` or this allowlist so a new sync table cannot
+ * silently bypass the legacy-key overwrite guard.
+ */
+export const NON_SYNC_USER_TABLES = [
+  // Auth & device session state (created before paid sync / recovery key setup)
+  'user_identities',
+  'devices',
+  'refresh_tokens',
+  'consumed_setup_tokens',
+  'linking_sessions',
+  // Billing & entitlement state (created on checkout before recovery key confirmation)
+  'sync_entitlements',
+  'paddle_grants',
+  'app_store_grants',
+  // Device-local Google Calendar push webhook registrations (not E2EE vault data)
+  'google_calendar_channels',
+  // Transient rate-limit, queue-dedup, and cron GC/sweep bookkeeping (no vault ciphertext)
+  'bootstrap_sessions',
+  'pack_bootstrap_enqueues',
+  'pack_replaced_objects',
+  'pack_orphan_sweep'
 ] as const
 
 const HAS_ANY_SYNCED_CLOUD_DATA_SQL = `SELECT 1 AS found WHERE ${SYNCED_CLOUD_DATA_TABLES.map(

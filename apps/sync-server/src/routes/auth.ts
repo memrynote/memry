@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { jwtVerify, createRemoteJWKSet, SignJWT } from 'jose'
 
 import { z } from 'zod'
@@ -265,6 +265,68 @@ const resolveAuthAccountState = async (
   }
 }
 
+interface CompleteSignInParams {
+  user: User
+  email: string
+  isNewUser: boolean
+  sessionNonce?: string
+  devicePublicKey?: string
+  includeKnownDevice: boolean
+  analyticsProperties: Record<string, string>
+}
+
+const completeSignIn = async (
+  c: Context<AppContext>,
+  {
+    user,
+    email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice,
+    analyticsProperties
+  }: CompleteSignInParams
+): Promise<Response> => {
+  await ensureLocalAdminPaidSyncAccess(
+    c.env.DB,
+    c.env.ENVIRONMENT,
+    email,
+    user.id,
+    c.env.LOCAL_ADMIN_SYNC_EMAILS
+  )
+
+  const [{ isPaid, encryptionKeyState }, setupToken, knownDevice] = await Promise.all([
+    resolveAuthAccountState(c.env.DB, user),
+    signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
+      devicePublicKey
+    }),
+    includeKnownDevice && Boolean(user.kdf_salt)
+      ? isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)
+      : Promise.resolve(false)
+  ])
+
+  safeWaitUntil(
+    c,
+    captureBusinessEvent(
+      c.env,
+      isNewUser ? 'user_signed_up' : 'user_logged_in',
+      user.id,
+      analyticsProperties
+    )
+  )
+  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
+
+  return c.json({
+    success: true,
+    isNewUser,
+    needsSetup: !user.kdf_salt,
+    ...(includeKnownDevice ? { knownDevice } : {}),
+    isPaid,
+    encryptionKeyState,
+    setupToken
+  })
+}
+
 export const auth = new Hono<AppContext>()
 
 // POST /otp/request
@@ -299,38 +361,15 @@ auth.post('/otp/verify', otpIpRateLimit, async (c) => {
   })
 
   await updateUser(c.env.DB, user.id, { email_verified: 1 })
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
+
+  return completeSignIn(c, {
+    user,
     email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const [{ isPaid, encryptionKeyState }, setupToken] = await Promise.all([
-    resolveAuthAccountState(c.env.DB, user),
-    signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-      devicePublicKey
-    })
-  ])
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
-      auth_method: 'otp'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
     isNewUser,
-    needsSetup: !user.kdf_salt,
-    knownDevice:
-      Boolean(user.kdf_salt) && (await isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)),
-    isPaid,
-    encryptionKeyState,
-    setupToken
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: true,
+    analyticsProperties: { auth_method: 'otp' }
   })
 })
 
@@ -420,39 +459,17 @@ auth.post('/oauth/:provider/callback', async (c) => {
     authProviderId: claims.sub
   })
 
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
-    claims.email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const [{ isPaid, encryptionKeyState }, setupToken] = await Promise.all([
-    resolveAuthAccountState(c.env.DB, user),
-    signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-      devicePublicKey
-    })
-  ])
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
+  return completeSignIn(c, {
+    user,
+    email: claims.email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: true,
+    analyticsProperties: {
       auth_method: 'oauth',
       auth_provider: 'google'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
-    isNewUser,
-    needsSetup: !user.kdf_salt,
-    knownDevice:
-      Boolean(user.kdf_salt) && (await isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)),
-    isPaid,
-    encryptionKeyState,
-    setupToken
+    }
   })
 })
 
@@ -495,38 +512,18 @@ auth.post('/oauth/:provider/native', async (c) => {
     authProviderId: claims.sub
   })
 
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
-    claims.email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const [{ isPaid, encryptionKeyState }, setupToken] = await Promise.all([
-    resolveAuthAccountState(c.env.DB, user),
-    signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-      devicePublicKey
-    })
-  ])
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
+  return completeSignIn(c, {
+    user,
+    email: claims.email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: false,
+    analyticsProperties: {
       auth_method: 'oauth',
       auth_provider: 'google',
       surface: 'mobile'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
-    isNewUser,
-    needsSetup: !user.kdf_salt,
-    isPaid,
-    encryptionKeyState,
-    setupToken
+    }
   })
 })
 
@@ -744,7 +741,8 @@ auth.get('/recovery-info', setupAuthMiddleware, async (c) => {
 
   return c.json({
     kdfSalt: user.kdf_salt,
-    keyVerifier: user.key_verifier
+    keyVerifier: user.key_verifier,
+    encryptionKeyState: await resolveEncryptionKeyState(c.env.DB, user)
   })
 })
 

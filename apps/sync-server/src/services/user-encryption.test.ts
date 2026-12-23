@@ -7,7 +7,7 @@ import { RecoveryDataResponseSchema, VerifyOtpResponseSchema } from '@memry/cont
 import { createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
 import { errorHandler } from '../lib/errors'
 import { auth } from '../routes/auth'
-import { issueTokens } from './auth'
+import { issueTokens, signSetupToken } from './auth'
 import { upsertSyncEntitlement } from './entitlements'
 import { getUserById } from './user'
 import {
@@ -121,6 +121,14 @@ const seedSyncedCloudTableRow = (table: SyncedCloudTable, userId: string, device
         )
         .run(`snap-${userId}`, userId, deviceId)
       return
+    case 'crdt_sequence_floors':
+      harness.raw
+        .prepare(
+          `INSERT INTO crdt_sequence_floors (user_id, vault_id, note_id, floor, purge_cursor)
+           VALUES (?, 'default', 'note-deleted', 5, 10)`
+        )
+        .run(userId)
+      return
     case 'blob_chunks':
       harness.raw
         .prepare(
@@ -130,6 +138,23 @@ const seedSyncedCloudTableRow = (table: SyncedCloudTable, userId: string, device
         )
         .run(`chunk-${userId}`, userId)
       return
+    case 'attachment_chunk_holds':
+      harness.raw
+        .prepare(
+          `INSERT INTO attachment_chunk_holds (user_id, vault_id, holder_id, chunk_hash, created_at)
+           VALUES (?, 'default', 'holder-1', 'chunk-hash-1', 1)`
+        )
+        .run(userId)
+      return
+    case 'upload_sessions':
+      harness.raw
+        .prepare(
+          `INSERT INTO upload_sessions
+             (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, expires_at, created_at)
+           VALUES (?, ?, 'default', 'att-1', 'file.bin', 128, 1, 9999999999, 1)`
+        )
+        .run(`upload-${userId}`, userId)
+      return
     case 'pack_index':
       harness.raw
         .prepare(
@@ -138,6 +163,15 @@ const seedSyncedCloudTableRow = (table: SyncedCloudTable, userId: string, device
            VALUES (?, ?, 'default', 'pack-1', 'record', 1, 1, 1, 128, 1)`
         )
         .run(`pack-${userId}`, userId)
+      return
+    case 'pack_watermarks':
+      harness.raw
+        .prepare(
+          `INSERT INTO pack_watermarks
+             (user_id, vault_id, item_kind, last_sort_value, last_sort_tiebreak, updated_at)
+           VALUES (?, 'default', 'record', 1, '', 1)`
+        )
+        .run(userId)
       return
     case 'server_cursor_sequence':
       harness.raw
@@ -193,7 +227,7 @@ afterEach(() => {
 })
 
 describe('hasAnySyncedCloudData & resolveEncryptionKeyState', () => {
-  it('returns false when the user has no cloud rows, even if another user has rows in all 8 tables', async () => {
+  it('returns false when the user has no cloud rows, even if another user has rows in all synced cloud tables', async () => {
     for (const table of SYNCED_CLOUD_DATA_TABLES) {
       seedSyncedCloudTableRow(table, OTHER_USER_ID, 'device-other')
     }
@@ -452,6 +486,50 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
     expect(await verifyOtp()).toMatchObject({
       needsSetup: false,
       isPaid: true,
+      encryptionKeyState: 'configured'
+    })
+  })
+
+  it('GET /auth/recovery-info reports encryptionKeyState unconfigured for legacy empty account and configured once confirmed or synced', async () => {
+    const setupToken = await signSetupToken(USER_ID, privatePem)
+
+    // Legacy free key (key_confirmed_at = NULL, zero synced cloud rows) -> unconfigured
+    await setupUserEncryptionKey(harness.db, {
+      userId: USER_ID,
+      kdfSalt: 'legacy-salt',
+      keyVerifier: 'legacy-verifier'
+    })
+    const legacyRes = await sendAuthed('/auth/recovery-info', setupToken)
+    expect(legacyRes.status).toBe(200)
+    expect(RecoveryDataResponseSchema.parse(await legacyRes.json())).toEqual({
+      kdfSalt: 'legacy-salt',
+      keyVerifier: 'legacy-verifier',
+      encryptionKeyState: 'unconfigured'
+    })
+
+    // Synced state surviving a purge (crdt_sequence_floors) flips legacy key to configured
+    seedSyncedCloudTableRow('crdt_sequence_floors', USER_ID, DEVICE_ID)
+    const syncedRes = await sendAuthed('/auth/recovery-info', setupToken)
+    expect(syncedRes.status).toBe(200)
+    expect(RecoveryDataResponseSchema.parse(await syncedRes.json())).toEqual({
+      kdfSalt: 'legacy-salt',
+      keyVerifier: 'legacy-verifier',
+      encryptionKeyState: 'configured'
+    })
+
+    // Confirmed key on a separate account with zero cloud rows -> configured
+    await setupUserEncryptionKey(harness.db, {
+      userId: OTHER_USER_ID,
+      kdfSalt: 'confirmed-salt',
+      keyVerifier: 'confirmed-verifier',
+      confirmed: true
+    })
+    const otherSetupToken = await signSetupToken(OTHER_USER_ID, privatePem)
+    const confirmedRes = await sendAuthed('/auth/recovery-info', otherSetupToken)
+    expect(confirmedRes.status).toBe(200)
+    expect(RecoveryDataResponseSchema.parse(await confirmedRes.json())).toEqual({
+      kdfSalt: 'confirmed-salt',
+      keyVerifier: 'confirmed-verifier',
       encryptionKeyState: 'configured'
     })
   })
