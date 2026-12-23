@@ -1,3 +1,4 @@
+import { calendarVersion } from './release-utils.mjs'
 import { TARGETS } from './release/vpk-args.mjs'
 
 export const releaseStepOrder = [
@@ -109,12 +110,22 @@ export function clearStepsFrom(state, step) {
 const finishSteps = ['pack-windows', 'bridge', 'verify', 'upload', 'publish']
 const alwaysRun = new Set(['verify', 'upload', 'publish'])
 
+export function assertCandidateResumable(state, { published = false } = {}) {
+  if (published) {
+    throw new Error('Cannot prepare an already published candidate')
+  }
+  if (isStepDone(state, 'upload') || isStepDone(state, 'publish')) {
+    throw new Error('Cannot prepare a local candidate after upload or publication')
+  }
+}
+
 /**
  * What `pnpm release` does after the download step, in order, and the state to continue from. A
  * fresh download replaced the assets, so the packs and the feeds staged into them are redone. A
  * release already published (a run that stopped after the publish call) is only marked done.
  */
-export function planFinishSteps(state, { downloaded, published }) {
+export function planFinishSteps(state, { downloaded, published, candidateOnly = false }) {
+  if (candidateOnly) assertCandidateResumable(state, { published })
   const next = markStepDone(downloaded ? clearStepsFrom(state, 'download') : state, 'download')
   if (published) return { state: markStepDone(next, 'publish'), steps: [] }
   return {
@@ -123,7 +134,26 @@ export function planFinishSteps(state, { downloaded, published }) {
   }
 }
 
-export function decideWorkflowAction({ state, run }) {
+export async function runFinishSteps(
+  { state, steps, options },
+  { runStep, save, cask, stamp, smoke }
+) {
+  for (const step of steps) {
+    await runStep[step]()
+    state = markStepDone(state, step)
+    save(state)
+    if (options.candidateOnly && step === 'verify') return
+  }
+  if (options.candidateOnly) return
+
+  if (!options.canary) {
+    cask()
+    stamp()
+  }
+  if (options.smoke) smoke()
+}
+
+export function decideWorkflowAction({ state, run, watch = true }) {
   if (!state.runId) {
     return { action: 'dispatch', reason: 'no recorded workflow run' }
   }
@@ -133,10 +163,16 @@ export function decideWorkflowAction({ state, run }) {
   }
 
   if (run.status !== 'completed') {
+    if (!watch) {
+      return { action: 'stop', reason: 'Workflow already dispatched. Omit --no-watch to continue.' }
+    }
     return { action: 'watch', reason: `workflow run ${state.runId} is ${run.status}` }
   }
 
   if (run.conclusion === 'success') {
+    if (!watch) {
+      return { action: 'stop', reason: 'Workflow already dispatched. Omit --no-watch to continue.' }
+    }
     return { action: 'reuse', reason: `workflow run ${state.runId} already succeeded` }
   }
 
@@ -287,7 +323,11 @@ export function selectPreviousFullNupkgAsset(assetNames, target) {
 export function selectPreviousPublishedRelease(releases, { excludeTag } = {}) {
   const published = releases
     .filter(
-      (release) => !release.isDraft && !release.isPrerelease && release.tagName !== excludeTag
+      (release) =>
+        release.isDraft === false &&
+        !release.isPrerelease &&
+        release.tagName !== excludeTag &&
+        calendarVersion(release.tagName) !== null
     )
     .toSorted((left, right) => createdAtTime(right) - createdAtTime(left))
 

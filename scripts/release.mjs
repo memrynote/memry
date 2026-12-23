@@ -49,6 +49,7 @@ import {
   verifyBootstrapper
 } from './release/webview2-bootstrapper.mjs'
 import {
+  assertCandidateResumable,
   buildKeytoolListArgs,
   buildOsslsigncodeVerifyArgs,
   buildSmokeDispatchArgs,
@@ -62,6 +63,7 @@ import {
   parseReleaseState,
   payloadZipName,
   planFinishSteps,
+  runFinishSteps,
   selectPreviousFullNupkgAsset,
   selectPreviousPublishedRelease,
   selectRunArtifacts,
@@ -96,7 +98,7 @@ async function runCli() {
 
   runGh(['auth', 'status'], { stdio: 'inherit' })
 
-  if (options.promote) {
+  if (options.promote !== undefined) {
     await promoteRelease(
       { tag: options.promote, yes: options.yes },
       {
@@ -144,6 +146,7 @@ async function runCli() {
   let state = readState(workDir, draftTag, draftCreatedAt)
   assertSameChannel(state, options)
 
+  if (options.candidateOnly) assertCandidateResumable(state)
   if (isStepDone(state, 'publish')) {
     console.log(`Release ${state.tag} is already published. Nothing to do.`)
     return
@@ -151,6 +154,8 @@ async function runCli() {
 
   if (!isStepDone(state, 'dispatch')) {
     await prepareDraft({ draftTag, options, releases })
+  } else if (options.humanize) {
+    throw new Error('--humanize requires a new build; use --restart')
   }
 
   const runId = await ensureWorkflowRun({ draftTag, options, state, workDir })
@@ -170,7 +175,8 @@ async function runCli() {
   const published = isReleasePublished(draft)
   const plan = planFinishSteps(readState(workDir, draftTag, draftCreatedAt), {
     downloaded,
-    published
+    published,
+    candidateOnly: options.candidateOnly
   })
   state = { ...plan.state, appVersion: metadata.appVersion, tag: metadata.tag }
   writeState(workDir, state)
@@ -206,21 +212,21 @@ async function runCli() {
     }
   }
 
-  for (const step of plan.steps) {
-    await runStep[step]()
-    state = markStepDone(state, step)
-    writeState(workDir, state)
-  }
-
-  // A canary reaches only users who download it by hand: the cask and the agent API reference
-  // follow at promotion.
-  if (!options.canary) {
-    dispatchHomebrewCask(metadata)
-    stampAgentApiReference(metadata)
-  }
-
-  if (options.smoke) {
-    dispatchSmokeTest({ metadata, releases })
+  await runFinishSteps(
+    { state, steps: plan.steps, options },
+    {
+      runStep,
+      save: (next) => writeState(workDir, next),
+      cask: () => dispatchHomebrewCask(metadata),
+      stamp: () => stampAgentApiReference(metadata),
+      smoke: () => dispatchSmokeTest({ metadata, releases })
+    }
+  )
+  if (options.candidateOnly) {
+    console.log(
+      `Verified candidate ${metadata.appVersion}: ${assetDir}. Nothing uploaded or published.`
+    )
+    return
   }
 
   console.log('')
@@ -306,7 +312,7 @@ async function prepareDraft({ draftTag, options, releases }) {
     expectedTag: preview.tag
   })
 
-  printPlan({ canary: options.canary, draft: draftDetails, dryRun: options.dryRun, preview })
+  printPlan({ ...options, draft: draftDetails, preview })
 
   if (!options.yes) {
     const confirmed = await confirmDispatch()
@@ -318,9 +324,12 @@ async function prepareDraft({ draftTag, options, releases }) {
 
 async function ensureWorkflowRun({ draftTag, options, state, workDir }) {
   const existingRun = state.runId ? readWorkflowRun(state.runId) : null
-  const decision = decideWorkflowAction({ state, run: existingRun })
+  const decision = decideWorkflowAction({ state, run: existingRun, watch: options.watch })
   console.log(`Workflow: ${decision.reason}`)
 
+  if (decision.action === 'stop') {
+    return null
+  }
   if (decision.action === 'reuse') {
     return state.runId
   }
@@ -806,7 +815,7 @@ function runHumanizeReleaseNotes(options) {
   }
 }
 
-function printPlan({ canary, draft, dryRun, preview }) {
+function printPlan({ canary, candidateOnly, draft, dryRun, preview }) {
   console.log('')
   console.log('Release draft')
   console.log(`  Tag: ${draft.tagName}`)
@@ -816,8 +825,14 @@ function printPlan({ canary, draft, dryRun, preview }) {
   console.log(`  Existing assets: ${draft.assets?.length ?? 0}`)
   console.log('')
   console.log('Publish workflow')
-  console.log(`  Mode: ${dryRun ? 'build and download only' : 'build, sign on this Mac, publish'}`)
-  if (canary) {
+  console.log(
+    `  Mode: ${candidateOnly ? 'build, sign and verify only; no upload or publication' : dryRun ? 'build and download only' : 'build, sign on this Mac, publish'}`
+  )
+  if (candidateOnly) {
+    console.log(
+      '  Channel: local candidate (state recorded as canary; resume with --candidate-only or --canary)'
+    )
+  } else if (canary) {
     console.log('  Channel: canary (prerelease, not latest, no Homebrew cask bump)')
   }
   console.log(`  Final tag: ${preview.tag}`)
@@ -1014,6 +1029,9 @@ Options:
   --dry-run      Build in GitHub Actions and download the artifacts. No signing,
                  no upload, no publish. The draft must already be humanized
                  (pnpm release:humanize -- --tag <draft>): the workflow packs its notes.
+  --candidate-only
+                 Build, sign and verify locally. No upload, publish or downstream
+                 dispatch. Resume with --candidate-only or publish with --canary.
   --humanize     Humanize draft release notes before dispatching publish. Not with --dry-run.
   --no-watch     Dispatch the workflow and stop. Re-run to finish the release.
   --restart      Discard saved progress for this draft and start over.

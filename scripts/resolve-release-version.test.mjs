@@ -13,7 +13,7 @@ const program = path.join(
 // A kill for a hung child, not a performance bound: generous for a cold start on a loaded runner.
 const SPAWN_TIMEOUT_MS = 60_000
 
-// publish-release.yml runs this program on `gh release list --json tagName,isDraft,createdAt`
+// publish-release.yml runs this program on `gh release list --json tagName,isDraft,isPrerelease,createdAt`
 // output and reads `tag` and `app_version` from GITHUB_OUTPUT.
 describe('resolve-release-version CLI', () => {
   let dir
@@ -69,8 +69,18 @@ describe('resolve-release-version CLI', () => {
 
   it('takes the next same-day suffix when that day is already tagged', () => {
     writeReleases([
-      { createdAt: '2026-05-02T08:00:00Z', isDraft: false, tagName: 'v2026-05-02' },
-      { createdAt: '2026-05-01T08:00:00Z', isDraft: false, tagName: 'v2026-05-01' }
+      {
+        createdAt: '2026-05-02T08:00:00Z',
+        isDraft: false,
+        isPrerelease: true,
+        tagName: 'v2026-05-02'
+      },
+      {
+        createdAt: '2026-05-01T08:00:00Z',
+        isDraft: false,
+        isPrerelease: false,
+        tagName: 'v2026-05-01'
+      }
     ])
     const result = resolved(['--releases-file', releasesFile, '--date', '2026-05-02T10:00:00Z'])
     assert.equal(result.tag, 'v2026-05-02.2')
