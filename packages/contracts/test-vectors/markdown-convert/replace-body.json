@@ -148,7 +148,17 @@
                 "kind": "addition",
                 "visibleText": "added",
                 "start": 2,
-                "end": 7
+                "end": 7,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-10-2uovvg",
@@ -156,7 +166,17 @@
                 "visibleText": "gone",
                 "start": 10,
                 "end": 14,
-                "originalText": "gone"
+                "originalText": "gone",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 10,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 14,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -560,7 +580,17 @@
                 "kind": "addition",
                 "visibleText": "added",
                 "start": 2,
-                "end": 7
+                "end": 7,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-10-2uovvg",
@@ -568,7 +598,17 @@
                 "visibleText": "gone",
                 "start": 10,
                 "end": 14,
-                "originalText": "gone"
+                "originalText": "gone",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 10,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 14,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -972,7 +1012,17 @@
                 "kind": "addition",
                 "visibleText": "added",
                 "start": 2,
-                "end": 7
+                "end": 7,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-10-2uovvg",
@@ -980,7 +1030,17 @@
                 "visibleText": "gone",
                 "start": 10,
                 "end": 14,
-                "originalText": "gone"
+                "originalText": "gone",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 10,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 14,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -1384,7 +1444,17 @@
                 "kind": "addition",
                 "visibleText": "added",
                 "start": 2,
-                "end": 7
+                "end": 7,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-10-2uovvg",
@@ -1392,7 +1462,17 @@
                 "visibleText": "gone",
                 "start": 10,
                 "end": 14,
-                "originalText": "gone"
+                "originalText": "gone",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 10,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 14,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],

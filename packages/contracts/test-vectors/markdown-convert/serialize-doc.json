@@ -3971,7 +3971,7 @@
           "outcome": "critic-marks",
           "canonical": "EDIT a added b",
           "noteBody": {
-            "markdown": "EDIT a added b",
+            "markdown": "EDIT a {++added++} b",
             "writing": {
               "alternatives": {},
               "overflow": []
@@ -4163,7 +4163,7 @@
           "outcome": "critic-marks",
           "canonical": "EDIT a new",
           "noteBody": {
-            "markdown": "EDIT <!--ghost-->a<!--/ghost--> new",
+            "markdown": "EDIT <!--ghost-->a<!--/ghost--> {++new++}",
             "writing": {
               "alternatives": {},
               "overflow": []
