@@ -1,6 +1,5 @@
 // Custom statuses, task moves, bulk actions, saved filters and the Kanban board, ported from
-// Electron's `tasks-kanban.e2e.ts` (Step 21, #3538). Electron's `window.api.tasks.*` and
-// `window.api.savedFilters.*` calls are the `tasks_*` and `saved_filters_*` commands.
+// Electron's `tasks-kanban.e2e.ts` (Step 21, #3538).
 import { navigateTo, showAllTasksScope } from '../../harness/app-helpers'
 import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'

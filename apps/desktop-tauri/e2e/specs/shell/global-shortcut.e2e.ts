@@ -1,24 +1,14 @@
 import { test, expect } from '../../harness/test'
 import { invokeTest } from '../../harness/invoke-test'
-import type { Page } from '../../harness/pw-compat/page'
+import type { GlobalCaptureResult } from '../../../src/generated/bindings'
+import { appReady } from '../../harness/app-ready'
+import { invoke } from '../../harness/vault-commands'
 
 interface ShortcutState {
   configured: string | null
   fallback: boolean
   presses: number
 }
-
-interface CaptureResult {
-  status: 'unbound' | 'registered' | 'in_use' | 'unsupported'
-  fallbackRegistered: boolean
-}
-
-const rendererReady = (page: Page) =>
-  expect
-    .poll(() => page.evaluate(() => typeof window.api?.settings?.setGlobalCapture), {
-      timeout: 30_000
-    })
-    .toBe('function')
 
 // Parallel runs share one keyboard: a chord no other spec or app binds. F9 is in every
 // keymap (the F19 grab was refused under the Linux CI Xvfb) and Windows reserves only F12.
@@ -32,41 +22,40 @@ test('a saved binding is registered, replaces the fallback, and survives a read'
   app,
   page
 }) => {
-  await rendererReady(page)
-  const saved = await page.evaluate(
-    (binding) => window.api.settings.setGlobalCapture(binding),
-    BINDING
-  )
-  expect(saved as CaptureResult).toEqual({ status: 'registered', fallbackRegistered: false })
+  await appReady(page)
+  const saved = await invoke<GlobalCaptureResult>(page, 'shortcut_set_global_capture', {
+    binding: BINDING
+  })
+  expect(saved).toEqual({ status: 'registered', fallbackRegistered: false })
 
   const state = await invokeTest<ShortcutState>(app, 'e2e_global_shortcut_state')
   expect(state.configured).toBe(ACCELERATOR)
   expect(state.fallback).toBe(false)
 
-  const stored = await page.evaluate(
-    async () => (await window.api.settings.getKeyboardSettings()).globalCapture
-  )
-  expect(stored).toMatchObject({ key: 'F9' })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'keyboard' })).toMatchObject({
+    globalCapture: { key: 'F9' }
+  })
 
-  const cleared = await page.evaluate(() => window.api.settings.setGlobalCapture(null))
-  expect((cleared as CaptureResult).status).toBe('unbound')
+  const cleared = await invoke<GlobalCaptureResult>(page, 'shortcut_set_global_capture', {
+    binding: null
+  })
+  expect(cleared.status).toBe('unbound')
   expect((await invokeTest<ShortcutState>(app, 'e2e_global_shortcut_state')).configured).toBeNull()
 })
 
 test('a binding the OS cannot parse is refused and not saved', async ({ app, page }) => {
-  await rendererReady(page)
-  await page.evaluate((binding) => window.api.settings.setGlobalCapture(binding), BINDING)
+  await appReady(page)
+  await invoke(page, 'shortcut_set_global_capture', { binding: BINDING })
 
   // The non-ASCII key macOS reports for an Option combination.
-  const refused = await page.evaluate(() =>
-    window.api.settings.setGlobalCapture({ key: 'å', modifiers: { alt: true } })
-  )
-  expect((refused as CaptureResult).status).toBe('unsupported')
+  const refused = await invoke<GlobalCaptureResult>(page, 'shortcut_set_global_capture', {
+    binding: { key: 'å', modifiers: { alt: true } }
+  })
+  expect(refused.status).toBe('unsupported')
 
-  const stored = await page.evaluate(
-    async () => (await window.api.settings.getKeyboardSettings()).globalCapture
-  )
-  expect(stored).toMatchObject({ key: 'F9' })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'keyboard' })).toMatchObject({
+    globalCapture: { key: 'F9' }
+  })
   expect((await invokeTest<ShortcutState>(app, 'e2e_global_shortcut_state')).configured).toBe(
     ACCELERATOR
   )

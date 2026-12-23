@@ -2,8 +2,10 @@
 //! menu with `e2e_menu_tree`, runs an item with `e2e_menu_activate`, and drives context menus
 //! through a queued answer.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_desktop::i18n::{self, Args};
+use memry_desktop::locale::LocaleService;
 use memry_desktop::shell::menu_spec::MenuNode;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Wry};
@@ -11,6 +13,11 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::menu::popup::ContextMenuItem;
 use crate::windows::registry::WindowRegistry;
+
+#[tauri::command]
+pub fn e2e_translate_in_main(app: AppHandle<Wry>, key: String) -> String {
+    i18n::t(app.state::<Arc<LocaleService>>().get(), &key, &Args::new())
+}
 
 /// The next answer a context menu gives, and the items of the last one shown.
 #[derive(Default)]

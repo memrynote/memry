@@ -7,6 +7,7 @@ import { blockText, editorDocument, glide, openNoteWithLines } from '../../harne
 import { NOTE_EDITOR, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 
 interface BlockSummary {
   type: string
@@ -219,7 +220,7 @@ test('Colors from the block menu colours every marquee-selected block', async ({
 
 test('sticky toolbar block type select retypes every marquee-selected block', async ({ page }) => {
   await vaultOpen(page)
-  await page.evaluate(() => window.api.settings.setEditorSettings({ toolbarMode: 'sticky' }))
+  await invoke(page, 'settings_set_group', { group: 'editor', patch: { toolbarMode: 'sticky' } })
   await openNoteWithLines(page, label('Marquee block type'), ['One', 'Two', 'Three', 'Last line'])
   await expect.poll(() => blocks(page)).toHaveLength(4)
 
@@ -240,7 +241,7 @@ test('sticky toolbar block type select retypes every marquee-selected block', as
 
 test('sticky toolbar retypes marquee-selected blocks, not the last line', async ({ page }) => {
   await vaultOpen(page)
-  await page.evaluate(() => window.api.settings.setEditorSettings({ toolbarMode: 'sticky' }))
+  await invoke(page, 'settings_set_group', { group: 'editor', patch: { toolbarMode: 'sticky' } })
   await openNoteWithLines(page, label('Marquee toolbar'), ['One', 'Two', 'Three', 'Last line'])
   await expect.poll(() => blocks(page)).toHaveLength(4)
   await page.evaluate(() => {

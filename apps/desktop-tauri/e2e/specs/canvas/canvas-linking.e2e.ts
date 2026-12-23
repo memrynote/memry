@@ -6,7 +6,7 @@
 // Excalidraw's canvas and binds to the rectangles on hover; no custom connect gesture is needed.
 //
 // Bound arrows live in the scene blob (no new tables). Persistence and bindings are asserted
-// through the scene JSON `canvas_get` returns (Electron's `window.api.canvas.get`), per §18 B4.
+// through the scene JSON `canvas_get` returns, per §18 B4.
 // The tool is selected with the stable numeric shortcut '5'; cards are aimed by their overlay DOM
 // boundingBox. The canvas helpers live in this file, as in Electron's.
 import {
@@ -54,9 +54,7 @@ interface Scene {
 async function openVault(page: Page): Promise<void> {
   await appReady(page)
   await waitForAppReady(page)
-  // Electron's `waitForVaultReady` reads `window.api.vault`, which the Tauri renderer does not
-  // carry; `appReady` polls the same status through `vault_get_status`. The rest of it: wait for
-  // the tour anchor so the dismissal cannot race the tour's effect.
+  // Wait for the tour anchor so dismissal cannot race the tour's effect.
   await page
     .locator('[data-tour="new-note"]')
     .waitFor({ state: 'attached', timeout: 10_000 })
@@ -65,11 +63,7 @@ async function openVault(page: Page): Promise<void> {
 }
 
 async function setSpatialCanvasFlag(page: Page, enabled: boolean): Promise<void> {
-  const result = await page.evaluate(
-    async (value: boolean) => window.api.settings.setFeaturesSettings({ spatialCanvas: value }),
-    enabled
-  )
-  if (!result?.success) throw new Error(result?.error ?? 'setFeaturesSettings failed')
+  await invoke(page, 'settings_set_group', { group: 'features', patch: { spatialCanvas: enabled } })
   await page.reload()
   await openVault(page)
 }

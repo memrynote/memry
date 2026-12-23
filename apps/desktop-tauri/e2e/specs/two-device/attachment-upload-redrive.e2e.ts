@@ -1,8 +1,7 @@
 // Port of apps/desktop/tests/e2e/attachment-upload-redrive.e2e.ts (#2651). A file that lands in a
 // note's attachments folder without a save event is queued only by the backfill, and a reconnect
 // re-runs the backfill and the outbox drain: a file added after the start reaches the server once
-// the connection comes back, without a restart. Electron's `window.api.notes.*` and
-// `syncOps.triggerSync` are the `notes_*` and `sync_trigger` commands its renderer port invokes.
+// the connection comes back, without a restart.
 //
 // Electron set `currentVault` through `__memryDebug.store` because its harness opened the vault
 // without recording it; the Tauri harness opens `currentVault` itself (HOOKS.md), and the backfill

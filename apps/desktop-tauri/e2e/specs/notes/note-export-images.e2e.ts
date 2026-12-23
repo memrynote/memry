@@ -1,9 +1,8 @@
 // Electron's `note-export-images.e2e.ts` (#1935): a note whose markdown embeds an uploaded image
 // shows that image, decoded at its own size, both for a small image and for one far past the URL
 // length ceiling a `data:` URL hits (#3531 14f-3d); the exported HTML keeps the image after the
-// file moves, and the exported PDF embeds it (Step 34, #3551). Export goes through the commands,
-// as Electron's spec calls `window.api.notes.export*`; the commands take no path, so the e2e
-// dialog queue answers their save dialog.
+// file moves, and the exported PDF embeds it (Step 34, #3551). The native export commands take
+// no path, so the e2e dialog queue answers their save dialog.
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

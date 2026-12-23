@@ -1,5 +1,3 @@
-// Electron's `inbox-bulk-actions.e2e.ts` (Step 27, #3544): its `window.api.inbox.*` calls are the
-// `inbox_*` commands they reach, the image capture over the raw body `captureImage` sends.
 import { PNG_BYTES } from '../../harness/attachments'
 import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'
@@ -7,7 +5,7 @@ import { invoke } from '../../harness/vault-commands'
 import { test } from '../tasks/task-specs'
 import type { BulkResponse, CaptureResponse, InboxItem } from './inbox-specs'
 
-/** `window.api.inbox.captureImage`: the image is the request body, the rest its metadata. */
+/** Image bytes travel in the request body, the rest as metadata. */
 function captureImage(page: Page, meta: Record<string, unknown>): Promise<CaptureResponse> {
   return page.evaluate(
     ([base64, metadata]: [string, Record<string, unknown>]) => {

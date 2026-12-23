@@ -6,6 +6,7 @@ import { createNote, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { restart } from '../../harness/tauri-lifecycle'
+import { invoke } from '../../harness/vault-commands'
 import { sleep } from '../../harness/wait'
 
 const KEY_PREFIX = 'memry_tab_state:'
@@ -33,10 +34,10 @@ test('with "Restore session on start" off, a relaunch does not restore the previ
 }) => {
   test.slow()
   await vaultOpen(page)
-  const written = await page.evaluate(() =>
-    window.api.settings.setTabSettings({ restoreSessionOnStart: false })
-  )
-  expect((written as { success: boolean }).success).toBe(true)
+  await invoke(page, 'settings_set_group', {
+    group: 'tabs',
+    patch: { restoreSessionOnStart: false }
+  })
 
   const title = `Not Restored ${Math.random().toString(36).slice(2, 8)}`
   const note = await createNote(page, { title, content: 'Body.' })

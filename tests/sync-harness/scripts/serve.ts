@@ -131,6 +131,48 @@ const entitle = async (email: string): Promise<void> => {
     .run()
   process.stdout.write(`${JSON.stringify({ harnessEntitled: meta.changes > 0 })}\n`)
 }
+const attachmentPlan = async (plan: string): Promise<void> => {
+  const limits = {
+    plus: ['active', 5, 1],
+    believer: ['active', 200, 50],
+    free: ['inactive', 0, 0]
+  } as const
+  if (plan !== 'plus' && plan !== 'believer' && plan !== 'free') {
+    throw new Error('Unknown attachment test plan')
+  }
+  const [status, fileMiB, storageGiB] = limits[plan]
+  const storage = storageGiB * 1024 ** 3
+  const { meta } = await accountDb
+    .prepare(
+      `UPDATE sync_entitlements SET plan = ?, status = ?, max_file_size = ?, storage_limit = ?
+       WHERE user_id = ?`
+    )
+    .bind(plan, status, fileMiB * 1024 ** 2, storage, userId)
+    .run()
+  await accountDb
+    .prepare('UPDATE users SET storage_limit = ? WHERE id = ?')
+    .bind(storage, userId)
+    .run()
+  process.stdout.write(`${JSON.stringify({ harnessPlan: meta.changes === 1 ? plan : null })}\n`)
+}
+
+const attachmentUsage = async (): Promise<void> => {
+  const used = await accountDb
+    .prepare('SELECT storage_used FROM users WHERE id = ?')
+    .bind(userId)
+    .first<number>('storage_used')
+  const chunks = await accountDb
+    .prepare('SELECT ref_count FROM blob_chunks WHERE user_id = ? ORDER BY hash')
+    .bind(userId)
+    .all<{ ref_count: number }>()
+  const holds = await accountDb
+    .prepare('SELECT COUNT(*) AS n FROM attachment_chunk_holds WHERE user_id = ?')
+    .bind(userId)
+    .first<number>('n')
+  const refs = chunks.results.map((chunk) => chunk.ref_count)
+  process.stdout.write(`${JSON.stringify({ harnessUsage: { used, refs, holds } })}\n`)
+}
+
 // The user's plan allows files up to `bytes` (`entitlements.ts:189`, a 413 above it).
 const fileLimit = async (bytes: string): Promise<void> => {
   const db = await server.getD1()
@@ -205,6 +247,8 @@ commands.on('line', (line) => {
       process.stdout.write(`${JSON.stringify({ harnessSnapshots: ids })}\n`)
     })
   }
+  if (command === 'attachment-plan' && args.length === 1) void attachmentPlan(args[0])
+  if (command === 'attachment-usage') void attachmentUsage()
   if (command === 'purge') void purge()
   if (command === 'otp' && args.length === 2) void otp(args[0], args[1])
   if (command === 'entitle' && args.length === 1) void entitle(args[0])

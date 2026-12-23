@@ -1,5 +1,4 @@
-// What the task specs of Step 21 (#3538) share: the Electron specs' `window.api.tasks.*` calls
-// over the `tasks_*` commands, and the note editor they seed task blocks into.
+// Shared task commands and the note editor used to seed task blocks.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 

@@ -6,6 +6,13 @@
 // Path A: with telemetry disabled and the build channel `staging` (so the toggle is the only gate),
 // the same warn ships nothing to /telemetry/logs, across the shutdown flush too.
 import * as http from 'node:http'
+import type {
+  DiagnosticPreview,
+  DiagnosticSendResult,
+  TelemetrySettings
+} from '../../../src/generated/bindings'
+import { appReady } from '../../harness/app-ready'
+import { invoke } from '../../harness/vault-commands'
 
 import { test, expect } from '../../harness/test'
 import type { Page } from '../../harness/pw-compat/page'
@@ -49,11 +56,6 @@ test.use({
   extraEnv: { MEMRY_ENV: 'staging' }
 })
 
-const rendererReady = (page: Page) =>
-  expect
-    .poll(() => page.evaluate(() => typeof window.api?.telemetry), { timeout: 30_000 })
-    .toBe('object')
-
 /** A warn with the secret in its message and in a field, through the renderer's log command. */
 const logSecretWarn = (page: Page) =>
   page.evaluate(
@@ -71,24 +73,23 @@ test('Path B: a sent incident report carries the incident id and no secret', asy
   app,
   page
 }) => {
-  await rendererReady(page)
-  await page.evaluate(() => window.api.telemetry.setEnabled(false))
+  await appReady(page)
+  await invoke(page, 'telemetry_set_enabled', { enabled: false })
   await logSecretWarn(page)
   expect(await waitForMainLog(app, MESSAGE)).toBe(true)
 
-  const preview = await page.evaluate(() =>
-    window.api.diagnostics.previewReport({ source: 'manual' })
-  )
+  const preview = await invoke<DiagnosticPreview>(page, 'diagnostics_preview_report', {
+    trigger: { source: 'manual' }
+  })
   expect(preview.success).toBe(true)
   const previewText = JSON.stringify(preview.report)
   expect(previewText).toContain(MESSAGE)
   expect(previewText).toContain('<redacted>')
   expect(previewText).not.toContain(SECRET_CORE)
 
-  const sent = await page.evaluate(
-    (report) => window.api.diagnostics.sendReport(report),
-    preview.report
-  )
+  const sent = await invoke<DiagnosticSendResult>(page, 'diagnostics_send_report', {
+    report: preview.report
+  })
   expect(sent.success).toBe(true)
   expect(sent.incidentId).toMatch(/^MEMRY-[A-Z0-9]{6,12}$/)
 
@@ -112,9 +113,9 @@ test('Path A: nothing ships to /telemetry/logs while telemetry is disabled', asy
   app,
   page
 }) => {
-  await rendererReady(page)
-  await page.evaluate(() => window.api.telemetry.setEnabled(false))
-  expect((await page.evaluate(() => window.api.telemetry.getSettings())).enabled).toBe(false)
+  await appReady(page)
+  await invoke(page, 'telemetry_set_enabled', { enabled: false })
+  expect((await invoke<TelemetrySettings>(page, 'telemetry_get_settings')).enabled).toBe(false)
 
   await logSecretWarn(page)
   expect(await waitForMainLog(app, MESSAGE)).toBe(true)

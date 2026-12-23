@@ -1,6 +1,4 @@
-// Agent chat steps for the Tauri specs: the port of Electron's
-// apps/desktop/tests/e2e/utils/agent-chat-helpers.ts over the pw-compat adapter, with the
-// `window.api.agent.*` and `window.api.tasks.*` calls as the `agent_*` and `tasks_*` commands.
+// Agent chat steps use the native `agent_*` and `tasks_*` commands.
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -110,7 +108,6 @@ export async function approveAgentToolCall(page: Page, toolName: string | RegExp
   await agentChat.getByRole('button', { name: /^(Allow once|Apply once|Apply)$/ }).click()
 }
 
-/** Whether a task titled `title` exists, through `tasks_list` as `window.api.tasks.list`. */
 export async function hasTaskTitled(page: Page, title: string): Promise<boolean> {
   const result = await invoke<{ tasks: Array<{ title: string }> }>(page, 'tasks_list', {
     input: { limit: 100 }

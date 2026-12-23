@@ -4,10 +4,7 @@
 //   as the image it is;
 // - an embedded PDF is fetched over `memry-file`, decoded by pdf.js in its worker and painted on
 //   a canvas;
-// - skipped until #4209: an image file in the vault reopens from a restored tab in the image
-//   viewer, and a PDF file in the PDF viewer. The app never lists either file. Electron imported
-//   them through `notes.importFiles`, which Step 32 (#3549) ports; here they are written into the
-//   vault, where the import would copy them.
+// - vault files reopen in restored image and PDF viewer tabs after watcher discovery.
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -111,7 +108,6 @@ test('renders an embedded PDF through the pdf.js worker onto a canvas', async ({
 })
 
 test('restores an image file in its viewer tab', async ({ page, testVaultPath }) => {
-  test.skip(true, 'non-markdown vault files are not indexed (#4209)')
   await vaultOpen(page)
   const title = `e2e-import-${stamp()}`
   const image = await seedVaultFile(page, testVaultPath, `${title}.png`, PNG_BYTES)
@@ -119,7 +115,8 @@ test('restores an image file in its viewer tab', async ({ page, testVaultPath })
   const file = await invoke<{ absolutePath: string } | null>(page, 'notes_get_file', {
     id: image.id
   })
-  expect(await served(page, file!.absolutePath)).toEqual({
+  if (!file) throw new Error(`notes_get_file did not resolve ${image.id}`)
+  expect(await served(page, file.absolutePath)).toEqual({
     status: 200,
     contentType: 'image/png',
     byteLength: PNG_BYTES.length
@@ -127,22 +124,25 @@ test('restores an image file in its viewer tab', async ({ page, testVaultPath })
 
   await restoreFileTab(page, image.id, title)
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('img', { name: title })).toBeVisible()
+  const viewer = page.getByRole('img', { name: title })
+  await expect(viewer).toBeVisible()
+  await expect.poll(() => viewer.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
 })
 
 test('renders a PDF file in the PDF viewer through the pdf.js worker', async ({
   page,
   testVaultPath
 }) => {
-  test.skip(true, 'non-markdown vault files are not indexed (#4209)')
   await vaultOpen(page)
   const title = `e2e-pdf-${stamp()}`
   const pdf = await seedVaultFile(page, testVaultPath, `${title}.pdf`, minimalPdfBytes())
 
+  expect(pdf.fileType).toBe('pdf')
   await restoreFileTab(page, pdf.id, title)
   // The toolbar shows page 1 of 1 once pdf.js has loaded the file, and the page is painted on a
   // canvas: both only happen when the worker ran.
   await expect(page.getByTestId('pdf-page-input')).toHaveValue('1', { timeout: 30_000 })
   await expect(page.getByText('/ 1')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
+  const canvas = page.getByTestId('pdf-page-view').locator('.react-pdf__Page__canvas').first()
+  await expect(canvas).toBeVisible({ timeout: 30_000 })
 })

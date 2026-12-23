@@ -1,7 +1,5 @@
 // Port of apps/desktop/tests/e2e/sync-field-merge-queue.e2e.ts, case for case, over the
-// `tasks_*` and `notes_*` commands. Electron opened Settings > Account through
-// `window.api.quickCapture`, which this port lacks, so the spec clicks Settings and Account as
-// billing-entitlement.e2e.ts does. Electron's notes writes answer `{ success }`; these commands
+// `tasks_*` and `notes_*` commands. Electron’s note writes answer `{ success }`; these commands
 // reject on failure, so a resolved call is the success the Electron spec asserted. The harness
 // `expect` has no `expect.any`, so the server tombstone check reads `deleted_at` as a number flag.
 import type { Page } from '../../harness/pw-compat/page'

@@ -1,10 +1,7 @@
 // Port of apps/desktop/tests/e2e/attachment-on-demand-download.e2e.ts (#5616). The setting says
 // files "download only when you open them", so device B, with the setting off, holds neither an
 // embedded image nor a binary note's file after the pull, and gets each one when the note is
-// opened. Electron's `window.api` calls are the commands its renderer port invokes
-// (`settings_set_group`, `notes_create`, `notes_upload_attachment`, `notes_update`,
-// `notes_list_attachments`, `sync_trigger`), and `__memryDebug.query` is `e2e_debug_query`: the
-// note row is `notes`, and the vault path is `note_files` (Electron's `note_metadata` held both).
+// opened. `e2e_debug_query` reads the row from `notes` and the vault path from `note_files`.
 //
 // Electron set `currentVault` through `__memryDebug.store` because its harness opened the vault
 // without recording it; the Tauri harness opens `currentVault` itself (HOOKS.md).

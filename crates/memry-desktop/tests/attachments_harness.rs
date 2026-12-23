@@ -31,12 +31,16 @@
 
 #![cfg(feature = "harness")]
 
+#[path = "attachments_harness/batch.rs"]
+mod batch;
 #[path = "attachments_harness/canvas_sync.rs"]
 mod canvas_sync;
 #[path = "device_key/mod.rs"]
 mod device_key;
 #[path = "attachments_harness/echo.rs"]
 mod echo;
+#[path = "attachments_harness/entitlements.rs"]
+mod entitlements;
 #[path = "attachments_harness/events.rs"]
 mod events;
 #[path = "attachments_harness/file_note_refs.rs"]
@@ -146,6 +150,7 @@ struct Wire {
     inner: Arc<dyn Transport>,
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
+    unmount_batch: std::sync::atomic::AtomicBool,
     held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
@@ -155,6 +160,7 @@ impl Wire {
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
+            unmount_batch: Default::default(),
             held: Mutex::new(None),
         })
     }
@@ -215,6 +221,18 @@ impl Transport for Wire {
         {
             // Not retried by the client: the connection is gone, as when the process dies.
             return Err(TransportError::Cancelled);
+        }
+        if self
+            .unmount_batch
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && request.url.ends_with("/sync/attachments/manifests/batch")
+        {
+            // Exercise the Worker's own 404 without synthesizing any response.
+            let mut missing = request;
+            missing.url.push_str("/unmounted");
+            let response = self.inner.send(missing).await.expect("Worker route probe");
+            assert_eq!(response.status, 404);
+            return Ok(response);
         }
         self.inner.send(request).await
     }
@@ -398,8 +416,9 @@ fn chunk_gets(sent: &[Sent]) -> Vec<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
-    let server = Server::start();
+    let mut server = Server::start();
     let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let before = entitlements::usage(&mut server);
     let plain = content(20 * MIB, 7);
     a.write(REL, &plain);
 
@@ -414,6 +433,16 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
     let session = serde_json::from_slice::<Value>(&upload[0].body).unwrap();
     assert_eq!(session["attachmentId"], id.as_str(), "{session}");
     assert_eq!(session["chunkCount"], 3);
+    let wire_bytes: usize = upload
+        .iter()
+        .filter(|s| s.method == "PUT")
+        .map(|s| s.body.len())
+        .sum();
+    assert_eq!(wire_bytes, plain.len() + 3 * 40);
+    assert_eq!(session["totalSize"], plain.len());
+    assert_eq!(session["encryptedSize"], wire_bytes);
+    let charged = entitlements::usage(&mut server);
+    assert!(charged.used >= before.used + wire_bytes as u64);
     let complete = upload.last().unwrap();
     let mut puts: Vec<String> = routes(&upload[2..upload.len() - 1]);
     puts.sort();
@@ -473,6 +502,7 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
 
     a.wire.clear();
     let again = a.upload(REL, std::slice::from_ref(&id)).await.unwrap();
+    assert_eq!(entitlements::usage(&mut server), charged);
     assert_eq!(again, id, "the same bytes reuse the attachment id");
     assert_eq!(
         routes(&a.wire.sent())

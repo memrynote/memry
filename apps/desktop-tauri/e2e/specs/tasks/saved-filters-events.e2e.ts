@@ -2,8 +2,7 @@
 // (Step 21, #3538). CRUD itself is covered by `tasks-kanban.e2e.ts`; this covers the event
 // fan-out to the renderer's `onSavedFilterCreated/Updated/Deleted`, which subscribe through the
 // generated `events.savedFilter*Event` bindings. The e2e build exposes them as
-// `window.__memryE2eSavedFilterEvents` (renderer `main.tsx`), where Electron's spec used
-// `window.api.onSavedFilter*`.
+// `window.__memryE2eSavedFilterEvents` (renderer `main.tsx`).
 import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'

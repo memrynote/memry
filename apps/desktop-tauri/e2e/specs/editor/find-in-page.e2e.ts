@@ -4,6 +4,7 @@
 import { createNote, openFromSidebar, vaultOpen, NOTE_EDITOR } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 
 /** Share of the pixels of `word`'s box in a window screenshot that show the current-match fill. */
 async function currentMatchShare(page: Page, word: string): Promise<number> {
@@ -55,10 +56,7 @@ async function currentMatchShare(page: Page, word: string): Promise<number> {
 
 test('find in page paints its matches through the CSS Custom Highlight API', async ({ page }) => {
   await vaultOpen(page)
-  const saved = await page.evaluate(() =>
-    window.api.settings.setGeneralSettings({ theme: 'light' })
-  )
-  expect(saved).toMatchObject({ success: true })
+  await invoke(page, 'settings_set_group', { group: 'general', patch: { theme: 'light' } })
   // `useThemeSync` hands the theme to next-themes, which caches it and clears the `dark` class.
   await expect
     .poll(() =>

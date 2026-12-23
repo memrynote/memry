@@ -153,7 +153,7 @@ impl Server {
         .expect("snapshotted note ids")
     }
 
-    fn command(&mut self, line: &str) -> Value {
+    pub(super) fn command(&mut self, line: &str) -> Value {
         let stdin = self.child.stdin.as_mut().expect("its stdin");
         stdin
             .write_all(format!("{line}\n").as_bytes())

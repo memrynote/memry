@@ -1,10 +1,10 @@
-// The Settings pages render with the not-ported shim underneath the ported `window.api.settings`:
-// a name the port lacks must reject, never throw, or the tab error boundary replaces the page.
+// Verify that every Settings page renders without triggering the tab error boundary.
 // Pages and drill-ins: `pages/settings/settings-navigation.ts` and `pages/settings.tsx`
 // (`SettingsNav`, `SettingsPageContent`). Electron opens only Account, Calendar, AI, Templates and
 // Shortcuts (`apps/desktop/tests/e2e/session-context-settings-states.e2e.ts:182`).
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
+import { appReady } from '../../harness/app-ready'
 
 interface PageCase {
   /** Settings nav item. */
@@ -37,9 +37,7 @@ const CASES: PageCase[] = [
 ]
 
 async function openSettings(page: Page): Promise<void> {
-  await expect
-    .poll(() => page.evaluate(() => typeof window.api?.settings), { timeout: 30_000 })
-    .toBe('object')
+  await appReady(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
 }
 

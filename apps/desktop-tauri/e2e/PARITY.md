@@ -17,12 +17,11 @@ A `dropped` row names one of these reasons first:
 - `electron-updater`: exercises electron-updater, which the Tauri updater replaces.
 - `pdfjs-worker-chromium`: exercises the pdf.js worker under Electron's Chromium.
 - `playwright-memry-attach`: exercises the playwright-memry attach to a running Electron app.
-- `crdt-store-process`: exercises the Electron-only CRDT store process (`crdt-store-late-open`, `in-memory-session-edits-survive-store`, `restored-tab-in-memory-keeps-note-body`).
 
 <!-- prettier-ignore -->
 | Electron spec | Tauri spec | Reason |
 | --- | --- | --- |
-| `account-sync` | pending | revoke case skipped in the port (account-sync.e2e.ts:52): a revoked device reports idle, not device_revoked (OWNER-SYNC-REVOKE-STATUS) |
+| `account-sync` | `specs/two-device/account-sync.e2e.ts` | |
 | `agent-chat-codex-create-task` | `specs/agent/agent-chat-codex-create-task.e2e.ts` | |
 | `agent-chat-create-task` | `specs/agent/agent-chat-create-task.e2e.ts` | |
 | `agent-chat-text-editing` | `specs/agent/agent-chat-text-editing.e2e.ts` | |
@@ -30,12 +29,12 @@ A `dropped` row names one of these reasons first:
 | `app-rail-order` | `specs/shell/app-rail-order.e2e.ts` | |
 | `apply-template-note-menu` | `specs/notes/apply-template-note-menu.e2e.ts` | |
 | `attachment-block-menu` | `specs/notes/attachment-block-menu.e2e.ts` | |
-| `attachment-file-note-embed` | pending | its one case is skipped in the port (attachment-file-note-embed.e2e.ts:28): embedded file notes do not sync (OWNER-BINARY-FILE-NOTES) |
-| `attachment-file-note-startup` | pending | its one case is skipped in the port (attachment-file-note-startup.e2e.ts:26): file notes indexed at startup do not sync (OWNER-BINARY-FILE-NOTES) |
-| `attachment-linked-path` | pending | its one case is skipped in the port (attachment-linked-path.e2e.ts:33): linked-path attachments do not sync (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
-| `attachment-on-demand-download` | pending | its one case is skipped in the port (attachment-on-demand-download.e2e.ts:66): on-demand binary note download does not index the file (OWNER-BINARY-FILE-NOTES) |
+| `attachment-file-note-embed` | `specs/two-device/attachment-file-note-embed.e2e.ts` | |
+| `attachment-file-note-startup` | `specs/two-device/attachment-file-note-startup.e2e.ts` | |
+| `attachment-linked-path` | `specs/two-device/attachment-linked-path.e2e.ts` | |
+| `attachment-on-demand-download` | `specs/two-device/attachment-on-demand-download.e2e.ts` | |
 | `attachment-self-heal` | `specs/notes/attachment-self-heal.e2e.ts` | |
-| `attachment-upload-redrive` | pending | API-body-write case skipped in the port (attachment-upload-redrive.e2e.ts:77): an API body write does not upload its embeds (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
+| `attachment-upload-redrive` | `specs/two-device/attachment-upload-redrive.e2e.ts` | |
 | `auth-state-machine` | `specs/settings/auth-state-machine.e2e.ts` | |
 | `body-crdt-coverage-variants` | `specs/two-device/body-crdt-coverage-variants.e2e.ts` | |
 | `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
@@ -46,24 +45,24 @@ A `dropped` row names one of these reasons first:
 | `body-crdt-same-note-merge` | `specs/two-device/body-crdt-same-note-merge.e2e.ts` | |
 | `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
-| `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `calendar-comprehensive` | `specs/calendar/calendar-comprehensive.e2e.ts` | |
 | `calendar-google-two-way-sync` | `specs/calendar/calendar-google-two-way-sync.e2e.ts` | |
 | `calendar-google-writeback` | `specs/calendar/calendar-google-writeback.e2e.ts` | |
 | `calendar-inbox-snooze-click` | `specs/calendar/calendar-inbox-snooze-click.e2e.ts` | |
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
-| `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |
-| `calendar-promote-external` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `calendar-overlap` | `specs/calendar/calendar-overlap.e2e.ts` | |
+| `calendar-promote-external` | `specs/calendar/calendar-promote-external.e2e.ts` | |
 | `calendar-push-channels` | `specs/calendar/calendar-push-channels.e2e.ts` | |
 | `calendar-week-scroll` | `specs/calendar/calendar-week-scroll.e2e.ts` | |
-| `canvas-cards` | pending | Add card picker task case is `test.fixme` in the port (canvas-cards.e2e.ts:158): a task made in the session never reaches quick search |
+| `canvas-cards` | `specs/canvas/canvas-cards.e2e.ts` | |
 | `canvas-editing` | `specs/canvas/canvas-editing.e2e.ts` | |
 | `canvas-folder-rename` | `specs/canvas/canvas-folder-rename.e2e.ts` | |
 | `canvas-linking` | `specs/canvas/canvas-linking.e2e.ts` | |
 | `canvas-management` | `specs/canvas/canvas-management.e2e.ts` | |
-| `canvas-project-file-cards` | pending | filed-image case skipped in the port (canvas-project-file-cards.e2e.ts:161): non-markdown vault files are not indexed (#4209) |
+| `canvas-project-file-cards` | `specs/canvas/canvas-project-file-cards.e2e.ts` | |
 | `canvas-surface` | `specs/canvas/canvas-surface.e2e.ts` | |
 | `crdt-preflight-crash` | `specs/editor/core-readonly-window.e2e.ts` | no CRDT preflight child on Tauri; a store that cannot be written opens read-only |
-| `crdt-store-late-open` | dropped | crdt-store-process: a late store answer after the probe timeout (MEMRY_TEST_CRDT_PROBE_DELAY_MS) |
+| `crdt-store-late-open` | `specs/editor/crdt-store-late-open.e2e.ts` | |
 | `critic-markup-review` | `specs/editor/critic-markup-review.e2e.ts` | |
 | `diagnostics-report` | `specs/settings/diagnostics-report.e2e.ts` | |
 | `dual-device-isolation` | `specs/two-device/dual-device-isolation.e2e.ts` | |
@@ -85,12 +84,12 @@ A `dropped` row names one of these reasons first:
 | `home-journal-widget-upcoming` | `specs/home/home-journal-widget-upcoming.e2e.ts` | |
 | `home-widget-bookmarks` | `specs/home/home-widget-bookmarks.e2e.ts` | |
 | `home-widget-recently-edited` | `specs/home/home-widget-recently-edited.e2e.ts` | |
-| `i18n` | pending | main-process namespace case skipped in the port (i18n.e2e.ts:119): needs e2e hook: e2e_translate_in_main |
-| `imported-task-affordances` | pending | failed-conversion case is `test.fixme` in the port (imported-task-affordances.e2e.ts:93): needs e2e hook: e2e_delete_all_task_projects |
-| `in-memory-session-edits-survive-store` | dropped | crdt-store-process: the in-memory session after a preflight crash |
+| `i18n` | `specs/shell/i18n.e2e.ts` | |
+| `imported-task-affordances` | `specs/tasks/imported-task-affordances.e2e.ts` | |
+| `in-memory-session-edits-survive-store` | `specs/two-device/in-memory-session-edits-survive-store.e2e.ts` | |
 | `inbox` | `specs/inbox/inbox.e2e.ts` | |
 | `inbox-bulk-actions` | `specs/inbox/inbox-bulk-actions.e2e.ts` | |
-| `inbox-review-reminder` | pending | needs e2e hook: e2e_seed_inbox_item, e2e_set_inbox_review_settings, e2e_force_inbox_review_tick |
+| `inbox-review-reminder` | `specs/inbox/inbox-review-reminder.e2e.ts` | |
 | `inline-date-ghost` | `specs/tasks/inline-date-ghost.e2e.ts` | |
 | `inline-subtasks` | `specs/tasks/inline-subtasks.e2e.ts` | |
 | `inline-tag-header` | `specs/notes/inline-tag-header.e2e.ts` | |
@@ -122,12 +121,12 @@ A `dropped` row names one of these reasons first:
 | `outside-edit-after-writeback` | `specs/notes/outside-edit-after-writeback.e2e.ts` | |
 | `pdf-embed-resize` | `specs/notes/pdf-embed-resize.e2e.ts` | |
 | `project-hub` | `specs/projects/project-hub.e2e.ts` | |
-| `project-unassign` | pending | file chips case skipped in the port (project-unassign.e2e.ts:142): notes_list has no row for an imported image file (#4209) |
+| `project-unassign` | `specs/projects/project-unassign.e2e.ts` | |
 | `property-space-input` | `specs/notes/property-space-input.e2e.ts` | |
 | `property-status-options` | `specs/notes/property-status-options.e2e.ts` | |
 | `quick-capture` | `specs/inbox/quick-capture.e2e.ts` | |
 | `readwise-takeover` | `specs/two-device/readwise-takeover.e2e.ts` | |
-| `restored-tab-in-memory-keeps-note-body` | dropped | crdt-store-process: the in-memory session after a preflight crash |
+| `restored-tab-in-memory-keeps-note-body` | `specs/two-device/restored-tab-in-memory-keeps-note-body.e2e.ts` | |
 | `save-note-as-template` | `specs/notes/save-note-as-template.e2e.ts` | |
 | `saved-filters-events` | `specs/tasks/saved-filters-events.e2e.ts` | |
 | `search-command-palette` | `specs/notes/search-command-palette.e2e.ts` | |
@@ -153,7 +152,7 @@ A `dropped` row names one of these reasons first:
 | `sync-cursor-skip` | `specs/two-device/sync-cursor-skip.e2e.ts` | |
 | `sync-download-manager` | `specs/two-device/sync-download-manager.e2e.ts` | |
 | `sync-equal-clock-echo` | `specs/two-device/sync-equal-clock-echo.e2e.ts` | |
-| `sync-field-merge-queue` | pending | both cases skipped in the port (sync-field-merge-queue.e2e.ts:137, :257): offline pending count (OWNER-OFFLINE-PENDING-COUNT) |
+| `sync-field-merge-queue` | `specs/two-device/sync-field-merge-queue.e2e.ts` | |
 | `sync-fresh-device-bootstrap` | `specs/two-device/sync-fresh-device-bootstrap.e2e.ts` | |
 | `sync-inline-changes` | `specs/two-device/sync-inline-changes.e2e.ts` | |
 | `sync-pack-bootstrap` | `specs/two-device/sync-pack-bootstrap.e2e.ts` | |

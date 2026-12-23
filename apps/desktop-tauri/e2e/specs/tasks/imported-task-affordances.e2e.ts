@@ -6,16 +6,15 @@
 //
 // The renderer marks a row it cannot act on `aria-busy` and strips its controls, so "an inert
 // control is on screen" is exactly INERT_TASK_ROW surviving after the editor settles.
-//
-// Electron's third case (a conversion that cannot complete leaves the line a plain checkbox) needs
-// the `e2e_delete_all_task_projects` command, which no Tauri build has yet; it is registered as
-// fixme until that command lands.
 import { SELECTORS } from '../../harness/app-helpers'
+import { invokeTest } from '../../harness/invoke-test'
 import { createNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { openInEditor } from '../../harness/seeded-note'
+import { createTaskProject } from '../../harness/tasks'
 import { expect } from '../../harness/test'
-import { test } from './task-specs'
+import { invoke } from '../../harness/vault-commands'
+import { TASK_BLOCK, test, testOnTasksView } from './task-specs'
 
 // The editor debounces a checkbox-to-task conversion by 600 ms and then makes a command round
 // trip per line. Give the whole pass room to finish before deciding what is on screen; the
@@ -90,5 +89,42 @@ test.describe('imported checkbox lines', () => {
     await expect(notice).toBeEnabled()
   })
 
-  test.fixme('a conversion that cannot complete leaves the line a plain checkbox', async () => {})
+  testOnTasksView(
+    'a conversion that cannot complete leaves the line a plain checkbox',
+    async ({ app, page }) => {
+      // Inbox cannot be deleted. Let the editor learn a disposable +project before it disappears.
+      const name = 'E2eMissingProject'
+      const projectId = await createTaskProject(page, name)
+      await page.getByRole('combobox', { name: 'Select project' }).click()
+      const option = page.getByRole('option', { name })
+      await expect(option).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(option).toHaveCount(0)
+
+      await invokeTest(app, 'e2e_delete_fixture_project', { projectId })
+      const refused = await invoke<{ success: boolean; error: string }>(page, 'tasks_create', {
+        input: { projectId, title: 'Missing project probe' }
+      })
+      expect(refused.success).toBe(false)
+      expect(refused.error).toBe('errors:task.projectMissing')
+
+      const lines = ['Buy milk', 'Call the plumber', 'Renew passport']
+      const body = lines.map((line, i) => `- [${i === 1 ? 'x' : ' '}] ${line} +${name}`).join('\n')
+      await seedAndOpenNote(page, 'Groceries without a home', body)
+
+      await expect(page.locator(TASK_BLOCK)).toHaveCount(0)
+      expect(await page.locator(TASK_ROW).count()).toBe(0)
+      expect(await page.locator(INERT_TASK_ROW).count()).toBe(0)
+      const items = page.locator(CHECKLIST_ITEM)
+      await expect(items).toHaveCount(3)
+      for (const [i, line] of lines.entries()) {
+        const item = items.nth(i)
+        await expect(item).toContainText(`${line} +${name}`)
+        const box = item.locator('input[type="checkbox"]')
+        await expect(box).toBeVisible()
+        if (i === 1) await expect(box).toBeChecked()
+        else await expect(box).not.toBeChecked()
+      }
+    }
+  )
 })

@@ -1,9 +1,7 @@
 // Port of apps/desktop/tests/e2e/attachment-file-note-embed.e2e.ts (#2812): an embedded vault file
 // that is a file note of its own, across two devices. Device A has `sources/photo.png`, indexed
 // as a file note, and a note that embeds it. The bytes reach the server once, with the file note,
-// and device B ends with one copy at `sources/photo.png`. Electron's `window.api` calls are the
-// commands its renderer port invokes (`notes_create`, `notes_update`, `sync_trigger`), and its
-// `note_metadata` reads are `data.db` reads (`harness/attachment-sync.ts`).
+// and device B ends with one copy at `sources/photo.png`. Read file metadata from `data.db`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 

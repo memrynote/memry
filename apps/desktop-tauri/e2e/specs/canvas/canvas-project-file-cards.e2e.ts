@@ -4,10 +4,8 @@
 // Both are placed through the Add card picker the way a user places them, and both are asserted
 // against the scene JSON the store holds: the card is a rectangle carrying only
 // `{ entityType, entityId }`, never the project's or file's content. Rename, move and delete run
-// through the `tasks_project_*` and `notes_*` commands (Electron's `window.api`), so the card is
-// seen following the entity rather than a stale copy. The canvas helpers live in this file, as in
-// Electron's.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+// through the `tasks_project_*` and `notes_*` commands so the card follows the entity.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -41,9 +39,7 @@ function uniqueLabel(label: string): string {
 async function openVault(page: Page): Promise<void> {
   await appReady(page)
   await waitForAppReady(page)
-  // Electron's `waitForVaultReady` reads `window.api.vault`, which the Tauri renderer does not
-  // carry; `appReady` polls the same status through `vault_get_status`. The rest of it: wait for
-  // the tour anchor so the dismissal cannot race the tour's effect.
+  // Wait for the tour anchor so dismissal cannot race the tour's effect.
   await page
     .locator('[data-tour="new-note"]')
     .waitFor({ state: 'attached', timeout: 10_000 })
@@ -52,10 +48,7 @@ async function openVault(page: Page): Promise<void> {
 }
 
 async function enableSpatialCanvas(page: Page): Promise<void> {
-  const result = await page.evaluate(async () =>
-    window.api.settings.setFeaturesSettings({ spatialCanvas: true })
-  )
-  if (!result?.success) throw new Error(result?.error ?? 'setFeaturesSettings failed')
+  await invoke(page, 'settings_set_group', { group: 'features', patch: { spatialCanvas: true } })
   await page.reload()
   await openVault(page)
 }
@@ -154,11 +147,9 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
 
   test('a filed image is found, previewed, follows rename and move, opens in the viewer, and dangles on delete', async ({
     app,
-    page
+    page,
+    testVaultPath
   }) => {
-    // The import lands in the vault, but the app lists no image as a file item (CI run
-    // 46793806933: `notes_list` holds only the two markdown notes after 30 s).
-    test.skip(true, 'non-markdown vault files are not indexed (#4209)')
     test.setTimeout(TIMEOUT_MS)
     await openVault(page)
     await enableSpatialCanvas(page)
@@ -204,9 +195,13 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
       await invoke(page, 'notes_create_folder', { path: 'Filed' })
       await invoke(page, 'notes_move', { id: fileId, newFolder: 'Filed' })
       await expect(card).toContainText('Filed', { timeout: 20000 })
+      const movedPath = join(testVaultPath, 'Filed', `${renamed}.png`)
+      expect(readFileSync(movedPath).equals(PNG_BYTES)).toBe(true)
 
       await card.getByRole('button', { name: 'Open in tab' }).click()
       await expect(page.getByRole('tab', { name: renamed })).toBeVisible({ timeout: 20000 })
+
+      await expect(page.getByRole('img', { name: renamed })).toBeVisible()
 
       await invoke(page, 'notes_delete', { id: fileId, permanent: null })
       await page

@@ -3,6 +3,7 @@
 // assertions. Electron sent `settings:openSection` from main; here `e2e_emit` sends the
 // `settings-open-section-event` the Rust shell sends, and `e2e_menu_tree` reads the native menu
 // that Electron read through `Menu.getApplicationMenu()`.
+import { appReady } from '../../harness/app-ready'
 import { test, expect } from '../../harness/empty-vault'
 import { chooseLanguage, openGeneralSettings } from '../../harness/i18n'
 import { invokeTest } from '../../harness/invoke-test'
@@ -72,9 +73,12 @@ test.describe('i18n', () => {
     await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0)
   })
 
-  // Electron read `system:notification.reminder.note` ("Note reminder") and
-  // `system:dialog.exportPdf.title` ("Export as PDF") through the `translateInMain` hook.
-  test.skip('main-process system namespace renders in English by default (needs the e2e_translate_in_main command)', async () => {})
+  test('main-process system namespace renders in English by default', async ({ app, page }) => {
+    await appReady(page)
+    const translate = (key: string) => invokeTest<string>(app, 'e2e_translate_in_main', { key })
+    expect(await translate('system:notification.reminder.note')).toBe('Note reminder')
+    expect(await translate('system:dialog.exportPdf.title')).toBe('Export as PDF')
+  })
 
   test('toasts surface renders post locale switch (Phase G burn-down)', async ({ app, page }) => {
     // Every migrated toast string shares the Sonner surface and the i18next runtime; the

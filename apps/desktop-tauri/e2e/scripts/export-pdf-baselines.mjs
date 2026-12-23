@@ -32,6 +32,12 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import {
+  exportPdf,
+  noteIdByPath,
+  vaultIsOpen
+} from '../../../../scripts/electron-fixtures/export-pdf.mjs'
+
 const FIXTURES = fileURLToPath(new URL('../fixtures/export-pdf', import.meta.url))
 const OUTPUT = fileURLToPath(new URL('../fixtures/export-pdf-baselines.json', import.meta.url))
 const NOTES = ['headings', 'code', 'table', 'image', 'long']
@@ -103,16 +109,11 @@ async function exportFromElectron(root, pdfDir) {
       electron: process.versions.electron,
       chromium: process.versions.chrome
     }))
-    await poll('the vault', () =>
-      page.evaluate(async () => (await window.api.vault.getStatus())?.isOpen)
-    )
+    await poll('the vault', () => page.evaluate(vaultIsOpen))
     const ids = {}
     for (const note of NOTES) {
       ids[note] = await poll(`notes/${note}.md`, () =>
-        page.evaluate(
-          async (path) => (await window.api.notes.getByPath(path))?.id,
-          `notes/${note}.md`
-        )
+        page.evaluate(noteIdByPath, `notes/${note}.md`)
       )
     }
     for (const note of NOTES) {
@@ -123,7 +124,7 @@ async function exportFromElectron(root, pdfDir) {
         await app.evaluate(({ dialog }, filePath) => {
           dialog.showSaveDialog = async () => ({ canceled: false, filePath })
         }, target)
-        const result = await page.evaluate((input) => window.api.notes.exportPdf(input), {
+        const result = await page.evaluate(exportPdf, {
           noteId: ids[note],
           includeMetadata: true,
           pageSize

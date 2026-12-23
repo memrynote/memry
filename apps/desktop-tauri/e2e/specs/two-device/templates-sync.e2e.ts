@@ -1,5 +1,4 @@
-// Port of apps/desktop/tests/e2e/templates-sync.e2e.ts. Electron called `window.api.templates.*`
-// from the page; here the page invokes the `templates_*` commands
+// The page invokes the `templates_*` commands
 // (src-tauri/src/commands/templates.rs), which return the list and the template directly
 // instead of Electron's `{ success, templates | template }` envelope.
 import {

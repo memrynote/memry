@@ -4,44 +4,47 @@
 import { test, expect } from '../../harness/test'
 import { invokeTest } from '../../harness/invoke-test'
 import { restart } from '../../harness/tauri-lifecycle'
-import type { Page } from '../../harness/pw-compat/page'
+import { appReady } from '../../harness/app-ready'
 import { invoke } from '../../harness/vault-commands'
 
-type Written = { success: boolean; error?: string }
-
-/** The renderer installs `window.api` while its bundle loads; a script that runs first would fail. */
-const rendererReady = (page: Page) =>
-  expect
-    .poll(() => page.evaluate(() => typeof window.api?.settings), { timeout: 30_000 })
-    .toBe('object')
-
 test('settings groups persist and a synced field gets a per-path clock', async ({ app, page }) => {
-  await rendererReady(page)
-  const writes = await page.evaluate(async () => {
-    const api = window.api
-    return Promise.all([
-      api.settings.setGeneralSettings({ theme: 'dark', clockFormat: '24h' }),
-      api.settings.setEditorSettings({ width: 'full' }),
-      api.settings.setTabSettings({ restoreSessionOnStart: true, tabCloseButton: 'always' }),
-      api.settings.setJournalSettings({ showSchedule: false }),
-      // AI is on by default, so Electron's `enabled: true` would prove nothing: write the opposite.
-      api.settings.setAISettings({ enabled: false, imageEmbeddings: false })
+  await appReady(page)
+  await page.evaluate(async () => {
+    const { invoke: invokeCommand } = window.__TAURI__.core
+    await Promise.all([
+      invokeCommand('settings_set_group', {
+        group: 'general',
+        patch: { theme: 'dark', clockFormat: '24h' }
+      }),
+      invokeCommand('settings_set_group', { group: 'editor', patch: { width: 'full' } }),
+      invokeCommand('settings_set_group', {
+        group: 'tabs',
+        patch: { restoreSessionOnStart: true, tabCloseButton: 'always' }
+      }),
+      invokeCommand('settings_set_group', { group: 'journal', patch: { showSchedule: false } }),
+      // AI is on by default, so write the opposite.
+      invokeCommand('settings_set_ai', { patch: { enabled: false, imageEmbeddings: false } })
     ])
   })
-  expect((writes as Written[]).find((write) => !write.success)).toBeUndefined()
 
-  const read = await page.evaluate(async () => ({
-    general: await window.api.settings.getGeneralSettings(),
-    editor: await window.api.settings.getEditorSettings(),
-    tabs: await window.api.settings.getTabSettings(),
-    journal: await window.api.settings.getJournalSettings(),
-    ai: await window.api.settings.getAISettings()
-  }))
-  expect(read.general).toMatchObject({ theme: 'dark', clockFormat: '24h' })
-  expect(read.editor).toMatchObject({ width: 'full' })
-  expect(read.tabs).toMatchObject({ restoreSessionOnStart: true, tabCloseButton: 'always' })
-  expect(read.journal).toMatchObject({ showSchedule: false })
-  expect(read.ai).toMatchObject({ enabled: false, imageEmbeddings: false })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'general' })).toMatchObject({
+    theme: 'dark',
+    clockFormat: '24h'
+  })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'editor' })).toMatchObject({
+    width: 'full'
+  })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'tabs' })).toMatchObject({
+    restoreSessionOnStart: true,
+    tabCloseButton: 'always'
+  })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'journal' })).toMatchObject({
+    showSchedule: false
+  })
+  expect(await invoke<unknown>(page, 'settings_get_ai')).toMatchObject({
+    enabled: false,
+    imageEmbeddings: false
+  })
 
   // `general.theme` syncs and `tabs.*` is device-local, so only the first has a clock row.
   const clocks = await invokeTest<{ path: string }[]>(app, 'e2e_debug_query', {
@@ -53,20 +56,28 @@ test('settings groups persist and a synced field gets a per-path clock', async (
 })
 
 test('a rejected value leaves the group as it was', async ({ page }) => {
-  await rendererReady(page)
-  const result = await page.evaluate(() =>
-    window.api.settings.setGeneralSettings({ zoomFactor: 99 })
+  await appReady(page)
+  const before = await invoke(page, 'settings_get_group', { group: 'general' })
+  const rejection = await page.evaluate(() =>
+    window.__TAURI__.core
+      .invoke('settings_set_group', {
+        group: 'general',
+        patch: { zoomFactor: 99 }
+      })
+      .then(
+        () => null,
+        (error: unknown) => error
+      )
   )
-  expect((result as Written).success).toBe(false)
-  const general = await page.evaluate(() => window.api.settings.getGeneralSettings())
-  expect((general as { zoomFactor?: number }).zoomFactor ?? 1).toBeLessThanOrEqual(2)
+  expect(rejection).toMatchObject({ code: 'settings_invalid_value' })
+  expect(await invoke<unknown>(page, 'settings_get_group', { group: 'general' })).toEqual(before)
 })
 
 test('theme and language are applied from the startup state after a restart', async ({
   app,
   page
 }) => {
-  await rendererReady(page)
+  await appReady(page)
   await invoke(page, 'settings_set_group', { group: 'general', patch: { theme: 'dark' } })
   await invoke(page, 'locale_set', { locale: 'ar' })
 

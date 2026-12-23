@@ -23,6 +23,7 @@ mod shell_integrations;
 pub(crate) use shell_integrations::before_close_version;
 pub mod sticky;
 mod sync;
+mod tasks;
 pub mod terminal_command;
 mod updater;
 pub mod vault_writeback;
