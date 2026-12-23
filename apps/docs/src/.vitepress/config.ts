@@ -244,6 +244,7 @@ function unifiedSidebar() {
         { text: 'Desktop App', link: '/contribute/desktop-tauri' },
         { text: 'Electron profile format', link: '/contribute/electron-profile-format' },
         { text: 'Releasing', link: '/contribute/releasing' },
+        { text: 'Release Parity Checklist', link: '/contribute/release-checklist' },
         { text: 'Common Gotchas', link: '/contribute/gotchas' }
       ]
     },

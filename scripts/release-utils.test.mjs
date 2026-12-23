@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { buildHumanizedReleaseMarker } from './release-notes-utils.mjs'
 import {
@@ -18,7 +23,12 @@ import {
   selectDispatchedWorkflowRun,
   selectDraftRelease
 } from './release-utils.mjs'
-import { markStepDone, parseReleaseState } from './velopack-release-utils.mjs'
+import {
+  markStepDone,
+  parseReleaseState,
+  planFinishSteps,
+  runFinishSteps
+} from './velopack-release-utils.mjs'
 
 describe('release helpers', () => {
   it('builds publish-day date tags and semver-safe app versions', () => {
@@ -114,6 +124,7 @@ describe('release helpers', () => {
       parseReleaseArgs(['--', '--tag', 'vnext', '--humanize', '--no-watch', '--yes']),
       {
         canary: false,
+        candidateOnly: false,
         dryRun: false,
         help: false,
         humanize: true,
@@ -178,6 +189,7 @@ describe('release helpers', () => {
   it('parses the local pipeline flags', () => {
     assert.deepEqual(parseReleaseArgs(['--restart', '--smoke']), {
       canary: false,
+      candidateOnly: false,
       dryRun: false,
       help: false,
       humanize: false,
@@ -221,6 +233,128 @@ describe('release helpers', () => {
     }
   })
 
+  it('rejects empty selectors, swallowed flags and modes that cannot run the requested steps', () => {
+    for (const args of [
+      ['--promote='],
+      ['--promote', '  '],
+      ['--promote', ' v2026-01-02'],
+      ['--promote=v2026-01-02 '],
+      ['--promote', '--yes'],
+      ['--tag='],
+      ['--tag', ' vnext'],
+      ['--tag', 'vnext '],
+      ['--tag', '.'],
+      ['--tag', '..'],
+      ['--tag', '--dry-run'],
+      ['--tag=a', '--tag=b'],
+      ['--promote=v2026-02-29'],
+      ['--promote=v2026-01-02', '--promote=v2026-01-03'],
+      ['--dry-run', '--smoke'],
+      ['--dry-run', '--no-watch'],
+      ['--no-watch', '--smoke'],
+      ...['--no-watch', '--dry-run', '--smoke', '--canary', '--promote=v2026-01-01'].map((flag) => [
+        '--candidate-only',
+        flag
+      ])
+    ])
+      assert.throws(() => parseReleaseArgs(args), args.join(' '))
+  })
+
+  it('handles --help and rejects invalid flag combinations in the real CLI before calling gh', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'release-cli-'))
+    const log = path.join(dir, 'gh-calls')
+    const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'release.mjs')
+    try {
+      writeFileSync(
+        path.join(dir, 'gh'),
+        `#!${process.execPath}\nrequire('node:fs').appendFileSync(process.env.LOG, JSON.stringify(process.argv.slice(2)) + '\\n')`,
+        { mode: 0o755 }
+      )
+      const invoke = (args) => {
+        writeFileSync(log, '')
+        const result = spawnSync(process.execPath, [cli, ...args], {
+          encoding: 'utf8',
+          env: { PATH: dir, LOG: log }
+        })
+        assert.ifError(result.error)
+        return { ...result, calls: readFileSync(log, 'utf8') }
+      }
+
+      const help = invoke(['--help'])
+      assert.equal(help.status, 0, help.stderr)
+      assert.equal(help.calls, '')
+      for (const flag of ['--candidate-only', '--canary', '--promote', '--dry-run']) {
+        assert.match(help.stdout, new RegExp(flag))
+      }
+
+      for (const args of [
+        ['--candidate-only', '--canary'],
+        ['--dry-run', '--no-watch'],
+        ['--promote=v2026-02-29']
+      ]) {
+        const failed = invoke(args)
+        assert.equal(failed.status, 1, args.join(' '))
+        assert.equal(failed.calls, '', args.join(' '))
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('stops a candidate at fresh verification, including on resume, until explicitly released as a canary', async () => {
+    const options = parseReleaseArgs(['--candidate-only', '--yes'])
+    const calls = []
+    let state = markStepDone(parseReleaseState(null, { draftTag: 'vnext' }), 'dispatch', {
+      canary: options.canary
+    })
+    const record = (name) => () => calls.push(name)
+    const runner = {
+      runStep: {
+        'pack-windows': record('pack'),
+        bridge: record('bridge'),
+        verify: record('verify'),
+        upload: record('upload'),
+        publish: record('publish')
+      },
+      save: (next) => {
+        state = next
+      },
+      cask: record('cask'),
+      stamp: record('stamp'),
+      smoke: record('smoke')
+    }
+    const finish = (flags) => {
+      assertSameChannel(state, flags)
+      return runFinishSteps(
+        {
+          ...planFinishSteps(state, {
+            downloaded: false,
+            published: false,
+            candidateOnly: flags.candidateOnly
+          }),
+          options: flags
+        },
+        runner
+      )
+    }
+    await finish(options)
+    assert.deepEqual(calls, ['pack', 'bridge', 'verify'])
+    assert.equal(state.completed.at(-1), 'verify')
+    assert.throws(() => finish(parseReleaseArgs([])), /--canary/)
+    calls.length = 0
+    runner.runStep.verify = () => {
+      throw new Error('bad signature')
+    }
+    await assert.rejects(finish(options), /bad signature/)
+    assert.deepEqual(calls, [])
+    runner.runStep.verify = record('verify')
+    await finish(options)
+    assert.deepEqual(calls, ['verify'])
+    calls.length = 0
+    await finish(parseReleaseArgs(['--canary', '--smoke']))
+    assert.deepEqual(calls, ['verify', 'upload', 'publish', 'smoke'])
+  })
+
   it('reads the app version back from a release tag', () => {
     for (const date of ['2026-05-08T10:00:00Z', '2026-12-02T10:00:00Z']) {
       for (const existingTags of [[], ['v2026-05-08', 'v2026-12-02', 'v2026-12-02.2']]) {
@@ -231,6 +365,15 @@ describe('release helpers', () => {
         })
         assert.equal(appVersionFromReleaseTag(tag), appVersion, tag)
       }
+    }
+    for (const tag of [
+      'v2026-02-29',
+      'v2026-01-10.1',
+      'v2026-01-10.02',
+      'v2026-01-10.9007199254740992',
+      'v2026-12-02\n'
+    ]) {
+      assert.throws(() => appVersionFromReleaseTag(tag), /Invalid calendar release tag/, tag)
     }
     for (const tag of ['vnext', 'ort-static-1.31.0-r3', 'v2026-12-2', 'v2026-12-02-rc']) {
       assert.throws(() => appVersionFromReleaseTag(tag), /is not a release tag/, tag)

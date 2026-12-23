@@ -14,8 +14,17 @@ import { assetNames } from './vpk-args.mjs'
 export const MIN_MAC_DARWIN = '22.0.0'
 
 // Whether a release also bridges Electron's Windows and Linux installs: `latest.yml`, its
-// `MemryNote-V-setup.exe` copy and `latest-linux.yml`. Step 44 (#3561) owns the rule that flips
-// it. `latest-mac.yml` has no flag: it is always published.
+// `MemryNote-V-setup.exe` copy and `latest-linux.yml`.
+//
+// Retention rule: flip `BRIDGES_WIN_LINUX` to `false` in a PR only after the telemetry query
+// "distinct install ids with any event on an app version below the first Tauri version in the
+// last 60 days, platform Windows or Linux" returns 0 for 60 consecutive days and the query
+// evidence is pasted on the PR. `MemryNote-V-setup.exe` stays while `latest.yml` stays; the
+// baseline Electron release and older Electron release assets are never deleted.
+//
+// `latest-mac.yml` has no flag and stays in every release: macOS 12 installs remain on Electron
+// and `minimumSystemVersion: 22.0.0` keeps them error-free. Removing `latest-mac.yml` requires a
+// separate recorded GitHub issue decision.
 export const BRIDGES_WIN_LINUX = true
 
 /** `{ url, sha512, size }` for the exact bytes that get uploaded (hash after signing). */

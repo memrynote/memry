@@ -24,9 +24,9 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '../..')
 const script = path.join(here, 'check-continuity.mjs')
-const desktopRequire = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))
-const Y = desktopRequire('yjs')
-const { LeveldbPersistence } = desktopRequire('y-leveldb')
+const continuityRequire = createRequire(path.join(repoRoot, 'package.json'))
+const Y = continuityRequire('yjs')
+const { LeveldbPersistence } = continuityRequire('y-leveldb')
 
 const VAULT_UUID = '6f1c2a40-8d1e-4c55-9b0e-2f3a4b5c6d7e'
 const NOTES = ['note-a', 'note-b', 'note-c']
@@ -94,7 +94,7 @@ async function fixture({ renamedFrom } = {}) {
 
   const electron = migrated(
     path.join(vault, '.memry', 'data.db'),
-    path.join(repoRoot, 'apps/desktop/src/main/database/drizzle-data'),
+    path.join(repoRoot, 'crates/memry-desktop/tests/fixtures/electron-schema/drizzle-data'),
     '--> statement-breakpoint'
   )
   electron

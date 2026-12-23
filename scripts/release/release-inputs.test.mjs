@@ -62,13 +62,37 @@ describe('release-inputs CLI', () => {
       writeFileSync(
         releases,
         JSON.stringify([
+          ...['ort-static-1', 'v2026-11-31', 'v2026-11-11.1', 'v1.1.1'].map((tagName) => ({
+            tagName,
+            isDraft: false,
+            isPrerelease: false,
+            createdAt: '2026-11-17T08:00:00Z'
+          })),
+          {
+            tagName: 'v2026-11-16',
+            isDraft: false,
+            isPrerelease: true,
+            createdAt: '2026-11-16T08:00:00Z'
+          },
           { tagName: 'v2026-11-18', isDraft: true, createdAt: '2026-11-18T08:00:00Z' },
-          { tagName: 'v2026-11-11', isDraft: false, createdAt: '2026-11-11T08:00:00Z' },
-          { tagName: 'v2026-11-08', isDraft: false, createdAt: '2026-11-08T08:00:00Z' }
+          {
+            tagName: 'v2026-11-11',
+            isDraft: false,
+            isPrerelease: false,
+            createdAt: '2026-11-11T08:00:00Z'
+          },
+          {
+            tagName: 'v2026-11-08',
+            isDraft: false,
+            isPrerelease: false,
+            createdAt: '2026-11-08T08:00:00Z'
+          }
         ])
       )
       const previous = (exclude) => runCli(['previous', releases, '--exclude-tag', exclude])
       assert.equal(previous('v2026-11-18'), 'v2026-11-11')
+      writeFileSync(releases, JSON.stringify([{ tagName: 'v2026-11-11', isDraft: false }]))
+      assert.throws(() => previous('vnext'), /isPrerelease/)
       writeFileSync(releases, '[]')
       assert.equal(previous('v2026-11-18'), '')
     }))

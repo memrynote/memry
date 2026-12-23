@@ -259,3 +259,46 @@ describe('Linux AppDir desktop entry normalization', () => {
     })
   }
 })
+
+describe('publish-release.yml release inputs', { skip }, () => {
+  it('fetches isPrerelease so release-inputs.mjs previous skips canaries and non-calendar tags', () => {
+    const resolveStep = stepRun(
+      workflow('publish-release.yml'),
+      'Resolve publish-day version'
+    ).replaceAll(
+      'scripts/resolve-release-version.mjs',
+      path.join(repo, 'scripts/resolve-release-version.mjs')
+    )
+    const releaseInputs = path.join(repo, 'scripts/release/release-inputs.mjs')
+    const ghStub = `
+case "$*" in
+  *isPrerelease*)
+    cat <<'JSON'
+[
+  {"tagName":"v2026-12-20","isDraft":false,"isPrerelease":true,"createdAt":"2026-12-20T08:00:00Z"},
+  {"tagName":"ort-static-1.31.0-r3","isDraft":false,"isPrerelease":false,"createdAt":"2026-12-19T08:00:00Z"},
+  {"tagName":"vnext","isDraft":true,"isPrerelease":false,"createdAt":"2026-12-21T08:00:00Z"},
+  {"tagName":"v2026-12-02","isDraft":false,"isPrerelease":false,"createdAt":"2026-12-02T08:00:00Z"}
+]
+JSON
+    ;;
+  *)
+    cat <<'JSON'
+[
+  {"tagName":"v2026-12-20","isDraft":false,"createdAt":"2026-12-20T08:00:00Z"},
+  {"tagName":"v2026-12-02","isDraft":false,"createdAt":"2026-12-02T08:00:00Z"}
+]
+JSON
+    ;;
+esac`
+    const result = bash(
+      `export GITHUB_OUTPUT="$RUNNER_TEMP/github-output"\n${resolveStep}\nnode "${releaseInputs}" previous "$RUNNER_TEMP/releases.json" --exclude-tag vnext`,
+      {
+        env: { DRAFT_TAG: 'vnext' },
+        stubs: { gh: ghStub }
+      }
+    )
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.equal(result.stdout.trim().split('\n').at(-1), 'v2026-12-02')
+  })
+})

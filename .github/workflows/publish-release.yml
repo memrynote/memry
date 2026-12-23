@@ -127,7 +127,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh release list --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          gh release list --limit 100 --json tagName,isDraft,isPrerelease,createdAt > "$RUNNER_TEMP/releases.json"
           node scripts/resolve-release-version.mjs \
             --releases-file "$RUNNER_TEMP/releases.json" \
             --ignore-tag "$DRAFT_TAG"

@@ -62,10 +62,12 @@ import { parseArgs } from 'node:util'
 import { isMain } from '../release/is-main.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-// The Electron app's own copies, so the store is read with the code that wrote it.
-const desktopRequire = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))
-const Y = desktopRequire('yjs')
-const { getLevelUpdates, LeveldbPersistence } = desktopRequire('y-leveldb')
+// Resolve yjs and y-leveldb from the workspace root (or an explicit VM override) so the check
+// stays independent of both apps/desktop and Rust's rusty-leveldb importer.
+const moduleBase = process.env.CONTINUITY_MODULES_FROM || path.join(repoRoot, 'package.json')
+const continuityRequire = createRequire(moduleBase)
+const Y = continuityRequire('yjs')
+const { getLevelUpdates, LeveldbPersistence } = continuityRequire('y-leveldb')
 
 const CONFIG_FILE = 'memry-config.json'
 /** `crates/memry-desktop/src/electron_import/vault_db/mod.rs:44` `CORE_DIR`. */

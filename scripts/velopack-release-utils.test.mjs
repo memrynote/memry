@@ -17,6 +17,7 @@ import {
   payloadZipName,
   planFinishSteps,
   releaseStepOrder,
+  runFinishSteps,
   selectRunArtifacts,
   selectPreviousFullNupkgAsset,
   selectPreviousPublishedRelease,
@@ -309,6 +310,63 @@ describe('finish steps', () => {
     assert.deepEqual(plan.steps, [])
     assert.deepEqual(plan.state.completed, releaseStepOrder)
   })
+
+  it('rejects --candidate-only once upload or publish completed or the release is published', () => {
+    assert.throws(
+      () =>
+        planFinishSteps(
+          stateWith([
+            'dispatch',
+            'build',
+            'download',
+            'pack-windows',
+            'bridge',
+            'verify',
+            'upload'
+          ]),
+          { downloaded: false, published: false, candidateOnly: true }
+        ),
+      /after upload or publication/
+    )
+    assert.throws(
+      () =>
+        planFinishSteps(stateWith(releaseStepOrder), {
+          downloaded: false,
+          published: false,
+          candidateOnly: true
+        }),
+      /after upload or publication/
+    )
+    assert.throws(
+      () =>
+        planFinishSteps(stateWith(['dispatch', 'build', 'download']), {
+          downloaded: false,
+          published: true,
+          candidateOnly: true
+        }),
+      /already published candidate/
+    )
+  })
+
+  it('never runs cask, stamp or smoke in --candidate-only mode even when steps is empty', async () => {
+    const calls = []
+    const record = (name) => () => calls.push(name)
+    await runFinishSteps(
+      {
+        state: stateWith(['dispatch', 'build', 'download', 'pack-windows', 'bridge', 'verify']),
+        steps: [],
+        options: { candidateOnly: true, canary: false, smoke: true }
+      },
+      {
+        runStep: {},
+        save: record('save'),
+        cask: record('cask'),
+        stamp: record('stamp'),
+        smoke: record('smoke')
+      }
+    )
+    assert.deepEqual(calls, [])
+  })
 })
 
 describe('workflow run resume', () => {
@@ -353,6 +411,30 @@ describe('workflow run resume', () => {
         state: { runId: '42' }
       }),
       { action: 'dispatch', reason: 'workflow run 42 concluded failure' }
+    )
+  })
+
+  it('stops under --no-watch for in-progress and succeeded runs, while still dispatching failed or missing runs', () => {
+    for (const run of [
+      { conclusion: null, databaseId: 42, status: 'in_progress' },
+      { conclusion: 'success', databaseId: 42, status: 'completed' }
+    ]) {
+      assert.deepEqual(decideWorkflowAction({ run, state: { runId: '42' }, watch: false }), {
+        action: 'stop',
+        reason: 'Workflow already dispatched. Omit --no-watch to continue.'
+      })
+    }
+    assert.equal(
+      decideWorkflowAction({
+        run: { conclusion: 'failure', databaseId: 42, status: 'completed' },
+        state: { runId: '42' },
+        watch: false
+      }).action,
+      'dispatch'
+    )
+    assert.equal(
+      decideWorkflowAction({ run: null, state: { runId: '42' }, watch: false }).action,
+      'dispatch'
     )
   })
 })
@@ -581,11 +663,35 @@ describe('previous release lookup', () => {
   it('sorts releases without a creation date last', () => {
     assert.equal(
       selectPreviousPublishedRelease([
-        { isDraft: false, tagName: 'v-undated' },
-        { createdAt: '2026-05-07T10:00:00Z', isDraft: false, tagName: 'v2026-05-07' }
+        { isDraft: false, isPrerelease: false, tagName: 'v2026-05-06' },
+        {
+          createdAt: '2026-05-07T10:00:00Z',
+          isDraft: false,
+          isPrerelease: false,
+          tagName: 'v2026-05-07'
+        }
       ]),
       'v2026-05-07'
     )
+  })
+
+  it('skips non-calendar published tags even when isPrerelease is false', () => {
+    const releases = [
+      ...['ort-static-1.31.0-r3', 'v1.1.1', 'v2026-02-29', 'v2026-05-07.1'].map((tagName) => ({
+        createdAt: '2026-05-09T10:00:00Z',
+        isDraft: false,
+        isPrerelease: false,
+        tagName
+      })),
+      {
+        createdAt: '2026-05-07T10:00:00Z',
+        isDraft: false,
+        isPrerelease: false,
+        tagName: 'v2026-05-07'
+      }
+    ]
+
+    assert.equal(selectPreviousPublishedRelease(releases), 'v2026-05-07')
   })
 
   it('returns null when only drafts exist', () => {

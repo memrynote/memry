@@ -161,9 +161,9 @@ function parseFeed(text) {
  * Every way the bridge feeds in `assetDir` disagree with the staged files: electron-updater
  * refuses a download whose bytes do not match the listed `sha512` and `size`.
  */
-export function feedProblems(assetDir, version) {
+export function feedProblems(assetDir, version, names = readdirSync(assetDir)) {
   const problems = []
-  const feeds = readdirSync(assetDir).filter((name) => /^latest(-mac|-linux)?\.yml$/.test(name))
+  const feeds = names.filter((name) => /^latest(-mac|-linux)?\.yml$/.test(name))
   for (const feed of feeds) {
     const {
       files,

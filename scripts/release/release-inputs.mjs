@@ -2,7 +2,7 @@
 // What every build job of publish-release.yml reads from the draft and the previous release.
 // Usage:
 //   node scripts/release/release-inputs.mjs previous <releases.json> --exclude-tag <draft tag>
-//     prints the tag of the newest published release (`gh release list --json tagName,isDraft,createdAt`)
+//     prints the tag of the newest published release (`gh release list --json tagName,isDraft,isPrerelease,createdAt`)
 //   node scripts/release/release-inputs.mjs write <out-dir> --tag T --draft-tag D
 //     --body <draft-body.md> --previous-tag P --previous-assets <names.json>
 //     writes release-notes.md (the humanized notes of the draft, for `vpk --releaseNotes`) and
@@ -44,9 +44,13 @@ export function runCli(argv) {
   const [command, subject] = positionals
 
   if (command === 'previous' && subject && values['exclude-tag']) {
-    return (
-      selectPreviousPublishedRelease(readJson(subject), { excludeTag: values['exclude-tag'] }) ?? ''
-    )
+    const releases = readJson(subject)
+    if (releases.some((release) => !release.isDraft && typeof release.isPrerelease !== 'boolean')) {
+      throw new Error(
+        'Include isPrerelease in gh release list --json before selecting a delta base'
+      )
+    }
+    return selectPreviousPublishedRelease(releases, { excludeTag: values['exclude-tag'] }) ?? ''
   }
   if (
     command === 'write' &&
