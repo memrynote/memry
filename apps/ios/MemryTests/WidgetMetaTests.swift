@@ -133,8 +133,7 @@ struct WidgetMetaTests {
         await writer.request().value
 
         #expect(group.store.read(WidgetMeta.self).value?.showContent == false)
-        let affected = WidgetMetaExporter().kinds + [WidgetKind.note, WidgetKind.notes]
-        #expect(reloads.kinds == affected.sorted())
+        #expect(reloads.kinds == WidgetMetaExporter().kinds.sorted())
     }
 
     /// Every data widget reads meta.json first, so a meta write (module or
