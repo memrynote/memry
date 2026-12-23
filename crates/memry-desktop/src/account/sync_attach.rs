@@ -182,5 +182,6 @@ fn keychain_unavailable() -> SyncStatus {
         pending: 0,
         offline_since: None,
         keychain_unavailable: true,
+        socket_version_incompatible: false,
     })
 }

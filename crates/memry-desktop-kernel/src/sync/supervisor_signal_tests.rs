@@ -17,10 +17,10 @@ use super::super::gate::{Entitlement, VaultBinding};
 use super::super::realtime::SocketEnd;
 use super::super::result::SyncNowBlockedReason;
 use super::super::signals::{AuthSignal, SessionEndReason};
-use super::super::status::SyncStatusValue;
+use super::super::status::{SyncStatusValue, VERSION_INCOMPATIBLE};
 use super::super::triggers::PUSH_DEBOUNCE;
 use super::SyncSupervisor;
-use super::rig::{PASS, Rig, lock, settle};
+use super::rig::{PASS, Rig, ScriptedSocketTransport, lock, settle};
 
 fn unauthorized() -> SyncError {
     SyncError::Api {
@@ -476,4 +476,124 @@ async fn a_pass_stopped_at_the_page_cap_is_not_caught_up_until_one_drains() {
     sleep(Duration::from_secs(1)).await;
     settle().await;
     assert!(supervisor.caught_up(), "the next pass drained");
+}
+
+type StatusPoint = (SyncStatusValue, Option<SyncErrorCategory>, Option<String>);
+
+fn status_points(rig: &Rig) -> Vec<StatusPoint> {
+    lock(&rig.events)
+        .iter()
+        .map(|(_, s)| (s.status, s.error_category, s.error.clone()))
+        .collect()
+}
+
+fn version_error() -> StatusPoint {
+    (
+        SyncStatusValue::Error,
+        Some(SyncErrorCategory::VersionIncompatible),
+        Some(VERSION_INCOMPATIBLE.to_owned()),
+    )
+}
+
+async fn assert_current(supervisor: &SyncSupervisor, expected: &StatusPoint) {
+    for s in [supervisor.status(), supervisor.status_now().await] {
+        assert_eq!(&(s.status, s.error_category, s.error), expected);
+    }
+}
+
+async fn assert_version_incompatible_flow(
+    rig: &Rig,
+    supervisor: &SyncSupervisor,
+    transport: &ScriptedSocketTransport,
+    mut expected: Vec<StatusPoint>,
+) {
+    assert_eq!(status_points(rig), expected);
+    assert_current(supervisor, &version_error()).await;
+
+    sleep(Duration::from_secs(35)).await;
+    assert_eq!(transport.opens(), 1, "no reconnect past backoff");
+
+    let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
+    assert!(result.success, "HTTP passes continue: {result:?}");
+    assert_eq!(transport.opens(), 1, "socket stays off");
+    expected.extend([(SyncStatusValue::Syncing, None, None), version_error()]);
+    assert_eq!(status_points(rig), expected);
+    assert_current(supervisor, &version_error()).await;
+
+    supervisor.stop().await;
+    settle().await;
+    assert_eq!(status_points(rig), expected, "no post-stop regression");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_handshake_426_over_core_socket_surfaces_version_incompatible_and_keeps_http_passes() {
+    let rig = Rig::new();
+    let transport =
+        ScriptedSocketTransport::with_errors([TransportError::HandshakeRejected { status: 426 }]);
+    rig.backend.driver.mount_core_socket(Arc::clone(&transport));
+    let supervisor = rig.start().await;
+    assert_version_incompatible_flow(
+        &rig,
+        &supervisor,
+        &transport,
+        vec![(SyncStatusValue::Syncing, None, None), version_error()],
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_socket_close_4009_over_core_socket_surfaces_version_incompatible() {
+    let rig = Rig::new();
+    let transport = Arc::new(ScriptedSocketTransport::default());
+    rig.backend.driver.mount_core_socket(Arc::clone(&transport));
+    let supervisor = rig.start().await;
+    assert_eq!(transport.opens(), 1);
+
+    transport.latest().on_open();
+    settle().await;
+    let idle = (SyncStatusValue::Idle, None, None);
+    assert_current(&supervisor, &idle).await;
+    let mut expected = status_points(&rig);
+    assert_eq!(expected.last(), Some(&idle));
+
+    transport
+        .latest()
+        .on_closed(4009, "upgrade required".into());
+    settle().await;
+    expected.push(version_error());
+    assert_version_incompatible_flow(&rig, &supervisor, &transport, expected).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reconnectable_503_over_core_socket_reconnects_without_version_incompatible() {
+    let rig = Rig::new();
+    let transport =
+        ScriptedSocketTransport::with_errors([TransportError::HandshakeRejected { status: 503 }]);
+    rig.backend.driver.mount_core_socket(Arc::clone(&transport));
+    let supervisor = rig.start().await;
+    assert_eq!(transport.opens(), 1);
+
+    sleep(Duration::from_secs(5)).await;
+    assert!(transport.opens() >= 2, "CoreSocket reconnected after 503");
+    transport.latest().on_open();
+    settle().await;
+    let idle = (SyncStatusValue::Idle, None, None);
+    assert_current(&supervisor, &idle).await;
+
+    let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
+    assert!(result.success, "{result:?}");
+    assert_current(&supervisor, &idle).await;
+    let history = status_points(&rig);
+    assert_eq!(history.last(), Some(&idle));
+    assert!(
+        history
+            .iter()
+            .all(|(_, cat, _)| *cat != Some(SyncErrorCategory::VersionIncompatible)),
+        "503 never surfaces VersionIncompatible: {history:?}"
+    );
+
+    supervisor.stop().await;
+    settle().await;
+    assert_eq!(transport.closes(), 1, "stop closed the live socket");
+    assert_eq!(status_points(&rig), history, "no post-stop regression");
 }

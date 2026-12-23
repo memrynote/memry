@@ -1,18 +1,23 @@
 //! The supervisor's test rig: a fake driver, socket and backend over a real `data.db`, run on a
 //! paused tokio clock.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError, TransportError};
+use memry_core::protocol::http::{ClientIdentity, TokenProvider};
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::storage::{Db, open_data};
 use memry_core::sync::driver::progress::{InitialSyncPhase, InitialSyncProgress, InitialSyncSink};
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::policy::ServerClock;
 use memry_core::sync::pull::PullReport;
-use memry_core::sync::socket::HintSink;
+use memry_core::sync::socket::{HintSink, RealtimeClient};
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::{PassTrigger, SyncState};
 use tokio::sync::broadcast;
@@ -22,7 +27,7 @@ use super::super::backend::{SyncBackend, SyncPasses};
 use super::super::events::SyncEvent;
 use super::super::first_sync_running::FirstSyncRunning;
 use super::super::gate::{AuthFacts, Entitlement, SyncStartGate, VaultBinding};
-use super::super::realtime::{RealtimeSocket, SocketEnd};
+use super::super::realtime::{CoreSocket, PinWatch, RealtimeSocket, SocketEnd};
 use super::super::signals::AuthSignals;
 use super::super::status::SyncStatus;
 use super::{SupervisorParts, SyncSupervisor};
@@ -32,6 +37,17 @@ pub use crate::session::lock;
 pub const PASS: Duration = Duration::from_millis(50);
 /// How long each pass reports its push took: less than the whole pass.
 pub const PASS_PUSH: Duration = Duration::from_millis(7);
+
+/// Optional factory replacing `FakeSocket` in [`SyncPasses::realtime`].
+pub type RealtimeFactory = Arc<
+    dyn Fn(
+            Arc<dyn HintSink>,
+            Arc<TerminalLatch>,
+            Arc<dyn Fn() + Send + Sync>,
+        ) -> Arc<dyn RealtimeSocket>
+        + Send
+        + Sync,
+>;
 
 #[derive(Default)]
 pub struct FakeDriver {
@@ -56,6 +72,8 @@ pub struct FakeDriver {
     pub has_more: AtomicBool,
     /// Sockets end at once with this; `None` holds them quietly until stopped.
     pub socket_end: Mutex<Option<SocketEnd>>,
+    /// Custom realtime socket factory; `None` keeps `FakeSocket`.
+    pub realtime_factory: Mutex<Option<RealtimeFactory>>,
     /// Sockets opened.
     pub sockets: AtomicUsize,
     /// Sockets running now, and stops asked of them.
@@ -90,6 +108,23 @@ pub struct FakeDriver {
 impl FakeDriver {
     pub fn passes(&self) -> usize {
         lock(&self.passes).len()
+    }
+
+    /// Mounts a real [`CoreSocket`] + [`PinWatch`] + [`RealtimeClient`] over `transport`.
+    pub fn mount_core_socket(&self, transport: Arc<impl Transport + 'static>) {
+        let transport: Arc<dyn Transport> = transport;
+        *lock(&self.realtime_factory) = Some(Arc::new(move |sink, latch, on_connected| {
+            let watch = PinWatch::new(Arc::clone(&transport));
+            let tokens: Arc<dyn TokenProvider> = Arc::new(StaticTokens);
+            let client = RealtimeClient::new(
+                Arc::clone(&watch) as Arc<dyn Transport>,
+                "https://sync.example",
+                ClientIdentity::new("desktop", "1.2.3").unwrap(),
+                Arc::clone(&tokens),
+                sink,
+            );
+            Arc::new(CoreSocket::new(client, tokens, &watch, latch, on_connected))
+        }));
     }
 
     async fn until_paused(&self) {
@@ -239,11 +274,14 @@ impl SyncPasses for FakeDriver {
     }
     fn realtime(
         &self,
-        _sink: Arc<dyn HintSink>,
-        _latch: Arc<TerminalLatch>,
-        _on_connected: Arc<dyn Fn() + Send + Sync>,
+        sink: Arc<dyn HintSink>,
+        latch: Arc<TerminalLatch>,
+        on_connected: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<dyn RealtimeSocket> {
         self.sockets.fetch_add(1, Ordering::SeqCst);
+        if let Some(factory) = lock(&self.realtime_factory).clone() {
+            return factory(sink, latch, on_connected);
+        }
         Arc::new(FakeSocket {
             end: *lock(&self.socket_end),
             stopped: tokio::sync::Notify::new(),
@@ -472,6 +510,73 @@ impl Rig {
 
     pub fn closes(&self) -> usize {
         self.backend.closes.load(Ordering::SeqCst)
+    }
+}
+
+/// Scripted `Transport` for real [`CoreSocket`] tests inside [`SyncSupervisor`].
+#[derive(Default)]
+pub struct ScriptedSocketTransport {
+    errors: Mutex<VecDeque<TransportError>>,
+    listeners: Mutex<Vec<Arc<dyn SocketListener>>>,
+    closes: Arc<AtomicUsize>,
+}
+
+impl ScriptedSocketTransport {
+    pub fn with_errors(errors: impl IntoIterator<Item = TransportError>) -> Arc<Self> {
+        Arc::new(Self {
+            errors: Mutex::new(errors.into_iter().collect()),
+            ..Self::default()
+        })
+    }
+    pub fn opens(&self) -> usize {
+        lock(&self.listeners).len()
+    }
+    pub fn latest(&self) -> Arc<dyn SocketListener> {
+        lock(&self.listeners).last().cloned().expect("socket")
+    }
+    pub fn closes(&self) -> usize {
+        self.closes.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl Transport for ScriptedSocketTransport {
+    async fn send(&self, _request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        unreachable!("socket transport handles no HTTP requests")
+    }
+    fn open_socket(
+        &self,
+        _request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        lock(&self.listeners).push(Arc::clone(&listener));
+        if let Some(error) = lock(&self.errors).pop_front() {
+            tokio::spawn(async move { listener.on_error(error) });
+        }
+        Ok(Arc::new(ScriptedHandle(Arc::clone(&self.closes))))
+    }
+}
+
+struct ScriptedHandle(Arc<AtomicUsize>);
+
+impl SocketHandle for ScriptedHandle {
+    fn send(&self, _payload: Vec<u8>) -> Result<(), TransportError> {
+        Ok(())
+    }
+    fn close(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+struct StaticTokens;
+
+#[async_trait::async_trait]
+impl TokenProvider for StaticTokens {
+    async fn access_token(&self) -> Option<String> {
+        Some("token".to_owned())
+    }
+    async fn refresh(&self, stale: &str) -> Result<String, ApiError> {
+        Ok(stale.to_owned())
     }
 }
 

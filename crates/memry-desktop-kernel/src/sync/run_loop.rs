@@ -105,6 +105,8 @@ pub(super) struct Loop {
     socket_latch: Arc<TerminalLatch>,
     /// A terminal close or a pin failure: no socket again in this loop.
     socket_off: bool,
+    /// The socket was refused 426 or closed 4009; persists for this loop's life like `socket_off`.
+    socket_version_incompatible: bool,
     /// The handshake was refused 401: no socket until a pass succeeds.
     socket_refused: bool,
     last_pull: Option<Instant>,
@@ -175,6 +177,7 @@ impl Loop {
             socket_generation: 0,
             socket_latch: Arc::default(),
             socket_off: false,
+            socket_version_incompatible: false,
             socket_refused: false,
             last_pull: None,
             socket: None,
@@ -497,6 +500,7 @@ impl Loop {
             pending: self.pending,
             offline_since: self.offline_since,
             keychain_unavailable: self.keychain.is_some(),
+            socket_version_incompatible: self.socket_version_incompatible,
         }
     }
 

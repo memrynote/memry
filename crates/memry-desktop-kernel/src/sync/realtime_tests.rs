@@ -155,6 +155,48 @@ async fn a_handshake_refused_403_ends_the_run_without_claiming_revocation() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_handshake_refused_426_ends_the_run_as_version_incompatible() {
+    let running = start(None);
+    settle().await;
+    let fake = Arc::clone(&running.fake);
+    let latch = Arc::clone(&running.latch);
+    let listener = crate::session::lock(&fake.listeners)[0].clone();
+    listener.on_error(TransportError::HandshakeRejected { status: 426 });
+    assert_eq!(
+        end(running).await,
+        SocketEnd::Terminal(Terminal::VersionIncompatible)
+    );
+    assert_eq!(latch.get(), Some(Terminal::VersionIncompatible));
+    assert_eq!(
+        crate::session::lock(&fake.listeners).len(),
+        1,
+        "no reconnect"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_socket_close_4009_ends_the_run_as_version_incompatible() {
+    let running = start(None);
+    settle().await;
+    let fake = Arc::clone(&running.fake);
+    let latch = Arc::clone(&running.latch);
+    let listener = crate::session::lock(&fake.listeners)[0].clone();
+    listener.on_open();
+    settle().await;
+    listener.on_closed(4009, "upgrade required".into());
+    assert_eq!(
+        end(running).await,
+        SocketEnd::Terminal(Terminal::VersionIncompatible)
+    );
+    assert_eq!(latch.get(), Some(Terminal::VersionIncompatible));
+    assert_eq!(
+        crate::session::lock(&fake.listeners).len(),
+        1,
+        "no reconnect"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn another_failure_takes_the_ladder_until_stopped() {
     let running = start(None);
     settle().await;

@@ -64,6 +64,8 @@ pub struct StatusFacts {
     pub offline_since: Option<i64>,
     /// The keychain did not answer; sync waits on its retry ladder (`keychain-retry.ts`).
     pub keychain_unavailable: bool,
+    /// The realtime socket was refused 426 or closed 4009.
+    pub socket_version_incompatible: bool,
 }
 
 /// `KEYCHAIN_UNAVAILABLE_STATUS`'s message, a renderer translation key.
@@ -71,6 +73,9 @@ pub const KEYCHAIN_UNAVAILABLE: &str = "errors:sync.keychainUnavailable";
 
 /// `errors:sync.deviceRevoked`, the message of a revoked device's status.
 pub const DEVICE_REVOKED: &str = "errors:sync.deviceRevoked";
+
+/// Message surfaced for `SyncErrorCategory::VersionIncompatible`.
+pub const VERSION_INCOMPATIBLE: &str = "Update Memry to keep syncing changes";
 
 /// The status of a revoked device once its supervisor stopped: Electron keeps the engine's
 /// `error` / `device_revoked` until sign-out (`error-recovery-handler.ts:64-71`), with the queue
@@ -107,6 +112,7 @@ pub fn idle() -> SyncStatus {
         pending: 0,
         offline_since: None,
         keychain_unavailable: false,
+        socket_version_incompatible: false,
     })
 }
 
@@ -137,13 +143,20 @@ pub fn derive(facts: &StatusFacts) -> SyncStatus {
             }
             Some(SyncState::BlockedUpgrade) => {
                 error = Some((
-                    "Update Memry to keep syncing changes".to_owned(),
+                    VERSION_INCOMPATIBLE.to_owned(),
                     SyncErrorCategory::VersionIncompatible,
                 ));
                 V::Error
             }
             _ if facts.last_error.is_some() => {
                 error.clone_from(&facts.last_error);
+                V::Error
+            }
+            _ if facts.socket_version_incompatible => {
+                error = Some((
+                    VERSION_INCOMPATIBLE.to_owned(),
+                    SyncErrorCategory::VersionIncompatible,
+                ));
                 V::Error
             }
             _ => V::Idle,
@@ -195,6 +208,7 @@ mod tests {
             pending: 2,
             offline_since: None,
             keychain_unavailable: false,
+            socket_version_incompatible: false,
         }
     }
 
@@ -336,5 +350,91 @@ mod tests {
             );
             assert_eq!(unnamed.error_note_title, None);
         }
+    }
+
+    #[test]
+    fn socket_version_incompatible_surfaces_when_idle_and_yields_to_higher_precedence() {
+        let base = StatusFacts {
+            socket_version_incompatible: true,
+            ..started()
+        };
+        let status = derive(&base);
+        assert_eq!(status.status, V::Error);
+        assert_eq!(
+            status.error_category,
+            Some(SyncErrorCategory::VersionIncompatible)
+        );
+        assert_eq!(status.error.as_deref(), Some(VERSION_INCOMPATIBLE));
+
+        assert_eq!(
+            derive(&StatusFacts {
+                paused: true,
+                ..base.clone()
+            })
+            .status,
+            V::Paused
+        );
+        assert_eq!(
+            derive(&StatusFacts {
+                online: false,
+                ..base.clone()
+            })
+            .status,
+            V::Offline
+        );
+        assert_eq!(
+            derive(&StatusFacts {
+                syncing: true,
+                ..base.clone()
+            })
+            .status,
+            V::Syncing
+        );
+        assert_eq!(
+            derive(&StatusFacts {
+                engine: Some(SyncState::Unentitled),
+                ..base.clone()
+            })
+            .status,
+            V::LocalOnly
+        );
+        let read_only = derive(&StatusFacts {
+            engine: Some(SyncState::ReadOnly),
+            ..base.clone()
+        });
+        assert_eq!(read_only.status, V::Error);
+        assert_eq!(
+            read_only.error_category,
+            Some(SyncErrorCategory::ServerError)
+        );
+
+        for (message, category) in [
+            (DEVICE_REVOKED, SyncErrorCategory::DeviceRevoked),
+            ("errors:sync.authExpired", SyncErrorCategory::AuthExpired),
+            (
+                "errors:sync.certificatePinFailed",
+                SyncErrorCategory::CertificatePinFailed,
+            ),
+            ("rate limited", SyncErrorCategory::RateLimited),
+        ] {
+            let masked = derive(&StatusFacts {
+                last_error: Some((message.into(), category)),
+                ..base.clone()
+            });
+            assert_eq!(masked.status, V::Error);
+            assert_eq!(masked.error_category, Some(category));
+            assert_eq!(masked.error.as_deref(), Some(message));
+        }
+
+        let resurfaced = derive(&StatusFacts {
+            last_error: None,
+            ..base
+        });
+        assert_eq!(resurfaced.status, V::Error);
+        assert_eq!(
+            resurfaced.error_category,
+            Some(SyncErrorCategory::VersionIncompatible)
+        );
+        assert_eq!(resurfaced.error.as_deref(), Some(VERSION_INCOMPATIBLE));
     }
 }
