@@ -272,8 +272,11 @@ test.describe('Billing entitlement', () => {
   })
 })
 
-// `resolve_for_sync_start` (`crates/memry-desktop/src/billing/service.rs`) over a restart: the
-// verdict cached in `memry-config.json` at sign-in decides an offline launch.
+// `resolve_for_sync_start` (`crates/memry-desktop/src/billing/service_sync.rs`) over a restart:
+// the verdict cached in `memry-config.json` at sign-in decides an offline launch. Since #7950, a
+// cold launch still attempts one `GET /auth/billing` check (even with a fresh unpaid verdict) so
+// upgrades completed while closed are detected immediately, falling back to the cached verdict
+// when the server is unreachable.
 test.describe('Billing entitlement on an offline launch', () => {
   test('a cached paid verdict starts sync once the network returns', async ({
     app,
@@ -287,8 +290,11 @@ test.describe('Billing entitlement on an offline launch', () => {
       billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
     ).toBeGreaterThan(0)
 
-    const launchedAt = Date.now()
-    await restart(app, async () => cutNetwork(syncProxy))
+    let launchedAt = 0
+    await restart(app, async () => {
+      cutNetwork(syncProxy)
+      launchedAt = Date.now()
+    })
     await goOffline(app)
     await expect
       .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
@@ -323,7 +329,7 @@ test.describe('Billing entitlement on an offline launch', () => {
     ).toHaveLength(0)
   })
 
-  test('a fresh unpaid verdict shows local_only without asking the server for the plan', async ({
+  test('a fresh unpaid verdict falls back to local_only after one cold-launch check when offline', async ({
     app,
     page,
     syncBootstrap,
@@ -338,15 +344,38 @@ test.describe('Billing entitlement on an offline launch', () => {
       billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
     ).toBeGreaterThan(0)
 
-    const restartedAt = Date.now()
-    await restart(app, async () => cutNetwork(syncProxy))
+    let restartedAt = 0
+    await restart(app, async () => {
+      cutNetwork(syncProxy)
+      restartedAt = Date.now()
+    })
     await expect
       .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
       .toBe('local_only')
-    // The verdict is read at startup with no request to wait on, so this is an absence check:
-    // a stale verdict's request lands well inside this wait.
-    await page.waitForTimeout(5_000)
-    expect(billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)).toHaveLength(0)
+    // #7950 runs one cold-launch `GET /auth/billing` check (retrying within the single HTTP call
+    // when severed) to detect upgrades completed while closed, then falls back to the cached
+    // `local_only` verdict without starting sync or polling again.
+    await expect
+      .poll(() => billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length, {
+        timeout: 15_000
+      })
+      .toBeGreaterThan(0)
+    // Wait for the single cold-launch request's retry ladder (0s, +2s, +4s) to finish, then confirm
+    // no further billing or sync requests are sent while offline.
+    await expect
+      .poll(
+        async () => {
+          const before = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length
+          await page.waitForTimeout(5_000)
+          const after = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length
+          return before === after
+        },
+        { timeout: 25_000 }
+      )
+      .toBe(true)
+    expect(
+      syncProxy.requests({ pathPrefix: '/sync/' }).filter((entry) => entry.at >= restartedAt)
+    ).toHaveLength(0)
     expect((await syncState(page)).status).toBe('local_only')
   })
 })
