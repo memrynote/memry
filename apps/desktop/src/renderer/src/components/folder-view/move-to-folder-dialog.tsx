@@ -38,6 +38,8 @@ interface FolderItem {
   displayName: string
   /** Custom folder icon (raw emoji or "icon:Name"); falls back to the default glyph */
   icon?: string | null
+  /** Pastel badge color ID for custom folder icon */
+  iconColor?: string | null
   isRoot?: boolean
   isSuggestion?: boolean
   confidence?: number
@@ -177,6 +179,7 @@ function MoveToFolderDialogSession({
     const items: FolderItem[] = []
     const query = searchQuery.toLowerCase()
     const iconByPath = new Map(allFolders.map((f) => [f.path, f.icon ?? null]))
+    const iconColorByPath = new Map(allFolders.map((f) => [f.path, f.iconColor ?? null]))
     // A folder cannot move into itself or anything below it.
     const isMovedFolder = (path: string): boolean =>
       folderPaths.some((folder) => isDescendantOrSelf(folder, path))
@@ -191,6 +194,7 @@ function MoveToFolderDialogSession({
           path: s.path,
           displayName: s.path || 'Notes (root)',
           icon: iconByPath.get(s.path) ?? null,
+          iconColor: iconColorByPath.get(s.path) ?? null,
           isSuggestion: true,
           confidence: s.confidence,
           reason: s.reason
@@ -235,7 +239,8 @@ function MoveToFolderDialogSession({
       allFolderItems.push({
         path,
         displayName: path,
-        icon: iconByPath.get(path) ?? null
+        icon: iconByPath.get(path) ?? null,
+        iconColor: iconColorByPath.get(path) ?? null
       })
     })
 
@@ -433,10 +438,7 @@ function MoveToFolderDialogSession({
                             {index + 1}
                           </span>
                           {item.icon ? (
-                            <NoteIconDisplay
-                              value={item.icon}
-                              className="h-4 w-4 flex-shrink-0 text-center text-[15px] leading-none"
-                            />
+                            <NoteIconDisplay value={item.icon} badge iconColor={item.iconColor} />
                           ) : (
                             <Folder className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                           )}
@@ -489,10 +491,7 @@ function MoveToFolderDialogSession({
                         )}
                       >
                         {item.icon ? (
-                          <NoteIconDisplay
-                            value={item.icon}
-                            className="h-4 w-4 flex-shrink-0 text-center text-[15px] leading-none"
-                          />
+                          <NoteIconDisplay value={item.icon} badge iconColor={item.iconColor} />
                         ) : (
                           <Folder className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                         )}

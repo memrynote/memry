@@ -227,6 +227,7 @@ struct SearchablePDFBuilderTests {
         let sample = Self.renderTextImage(lines: ["Contract Check"], size: CGSize(width: 800, height: 400))
         let syncPayload = try #require(AttachmentPayload.scan([sample], at: fixedDate))
         #expect(syncPayload.filename == "scan-19700101T000000.pdf")
+        #expect(syncPayload.name.wholeMatch(of: /Scan \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}\.pdf/) != nil)
         #expect(syncPayload.mimeType == "application/pdf")
         #expect(PDFDocument(data: syncPayload.bytes)?.pageCount == 1)
 

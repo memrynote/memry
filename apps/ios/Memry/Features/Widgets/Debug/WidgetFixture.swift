@@ -139,8 +139,6 @@ private struct Seed {
         _ = try add("Fixture urgent call", work, due: todayKey, priority: 4)
         _ = try add("Fixture review draft", home, due: todayKey, priority: 2)
         _ = try add("Fixture water plants", home, due: todayKey, priority: 1, repeat: Self.daily)
-        let calendarTask = try add("Fixture stretch", home, due: day(1), repeat: Self.daily)
-        _ = try tasks.setDue(id: calendarTask, date: day(1), time: "09:00")
         let done = try add("Fixture done today", home, due: todayKey)
         _ = try tasks.complete(id: done, localNow: localNow)
         let trip = try add("Fixture plan trip", work, due: todayKey, priority: 2)
@@ -182,6 +180,9 @@ private struct Seed {
         }
         try timed("Fixture standup", todayKey, hour: 9, minutes: 30)
         try timed("Fixture design review", todayKey, hour: 15, minutes: 60)
+        // #4925: an event late enough that Up Next has a timed item today
+        // whenever a placement test runs.
+        try timed("Fixture late call", todayKey, hour: 23, minutes: 30)
         try allDay("Fixture offsite", todayKey)
         try timed("Fixture dentist", day(1), hour: 11, minutes: 45)
         try allDay("Fixture holiday", day(1))
@@ -208,7 +209,8 @@ private struct Seed {
 
     // MARK: Notes
 
-    /// Six notes in two folders, two of them favorites.
+    /// Six notes in two folders, two of them bookmarked, then today's
+    /// journal day bookmarked (#4928); one note tagged `fixture`.
     private func notes() throws {
         let writer = try vault.notesWriter(store: store)
         let folders = ["Fixture Projects", "Fixture Personal"]
@@ -221,25 +223,18 @@ private struct Seed {
             try writer.createFolder(path: folder, icon: nil)
             for title in titles {
                 let id = try writer.create(title: title, folderPath: folder)
-                let body = title == "Fixture roadmap"
-                    ? "\(title) body: [[Fixture launch checklist|Launch notes]] and review."
-                    : "\(title) body: the first lines a widget shows."
-                let blockId = Self.newBlockId()
-                let dateOnly = title == "Fixture meeting notes"
-                let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: dateOnly ? "@" : body, newBlockId: blockId)
+                let body = "\(title) body: the first lines a widget shows. What comes after the first hundred "
+                    + "characters stays in the vault."
+                let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
                 _ = try writer.editBlock(noteId: id, edit: edit)
-                if dateOnly {
-                    _ = try writer.editBlock(noteId: id, edit: .insertInline(
-                        blockId: blockId, start: 0, end: 1, kind: "dateMention", text: "",
-                        attrs: ["dateISO": "2099-07-15T12:00:00.000Z", "dateFormat": "full", "hasTime": "false"]
-                    ))
-                }
-                if title == "Fixture roadmap" {
-                    try writer.setTags(id: id, tags: ["planning", "work"])
-                }
                 if favorites.contains(title) { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
+                if title == "Fixture roadmap" { try writer.setTags(id: id, tags: ["fixture"]) }
             }
         }
+        guard let today = try vault.journal(store: store).entryId(date: todayKey) else {
+            throw FixtureError.noId("journal \(todayKey)")
+        }
+        _ = try writer.toggleBookmark(itemType: "journal", itemId: today)
     }
 
     // MARK: Inbox

@@ -1906,6 +1906,142 @@ describe('useDragHandlers', () => {
       })
     })
 
+    it('retimes a repeating task from its occurrence on another day, keeping the series date', () => {
+      const dueDate = new Date('2026-07-10T00:00:00')
+      const tasks = [createTask({ id: 'task-1', dueDate, dueTime: '09:00' })]
+      const onUpdateTask = vi.fn()
+
+      const { result } = renderHook(() =>
+        useDragHandlers({
+          tasks,
+          projects: [createProject()],
+          onUpdateTask,
+          onDeleteTask: vi.fn(),
+          onReorder: vi.fn()
+        })
+      )
+
+      act(() => {
+        result.current.handleDragEnd(
+          createDragEvent({
+            active: {
+              id: 'task:task-1:2026-07-17',
+              data: { current: { type: 'calendar-task', taskId: 'task-1', keepsDueDate: true } }
+            },
+            over: {
+              id: 'date-2026-07-22',
+              data: {
+                current: { type: 'date', date: new Date('2026-07-22T00:00:00'), dueTime: '14:30' }
+              }
+            }
+          }),
+          createDragState({ overType: 'date' })
+        )
+      })
+
+      expect(onUpdateTask).toHaveBeenCalledWith('task-1', {
+        dueDate: new Date('2026-07-10T14:30:00'),
+        dueTime: '14:30'
+      })
+    })
+
+    describe('a repeating task dragged by a future occurrence keeps its date', () => {
+      const occurrenceDrag = (over: Record<string, unknown>): DragEndEvent =>
+        createDragEvent({
+          active: {
+            id: 'task:task-1:2026-07-17',
+            data: { current: { type: 'calendar-task', taskId: 'task-1', keepsDueDate: true } }
+          },
+          over
+        })
+      const seriesDate = new Date('2026-07-10T00:00:00')
+      const setup = () => {
+        const tasks = [
+          createTask({ id: 'task-1', dueDate: seriesDate, dueTime: '09:00' }),
+          createTask({ id: 'task-2', dueDate: new Date('2026-07-01T00:00:00'), dueTime: '09:00' })
+        ]
+        const onUpdateTask = vi.fn()
+        const { result } = renderHook(() =>
+          useDragHandlers({
+            tasks,
+            projects: [createProject()],
+            onUpdateTask,
+            onDeleteTask: vi.fn(),
+            onReorder: vi.fn()
+          })
+        )
+        return { result, onUpdateTask }
+      }
+
+      it('dropped with other selected tasks on a date cell: only the others take the date', () => {
+        const { result, onUpdateTask } = setup()
+
+        act(() => {
+          result.current.handleDragEnd(
+            occurrenceDrag({
+              id: 'date-2026-07-22',
+              data: {
+                current: { type: 'date', date: new Date('2026-07-22T00:00:00'), dueTime: '14:30' }
+              }
+            }),
+            createDragState({ overType: 'date', activeIds: ['task-2', 'task-1'] })
+          )
+        })
+
+        expect(onUpdateTask).toHaveBeenCalledWith('task-1', {
+          dueDate: new Date('2026-07-10T14:30:00'),
+          dueTime: '14:30'
+        })
+        expect(onUpdateTask).toHaveBeenCalledWith('task-2', {
+          dueDate: new Date('2026-07-22T14:30:00'),
+          dueTime: '14:30'
+        })
+      })
+
+      it.each([
+        ['section', { type: 'section', date: new Date('2026-07-22T00:00:00'), label: 'Later' }],
+        ['weekday', { type: 'weekday', date: new Date('2026-07-22T00:00:00'), label: 'Wed' }]
+      ])('dropped on a %s: the series keeps its date, the others move', (overType, current) => {
+        const { result, onUpdateTask } = setup()
+
+        act(() => {
+          result.current.handleDragEnd(
+            occurrenceDrag({ id: `${overType}-target`, data: { current } }),
+            createDragState({ overType, activeIds: ['task-1', 'task-2'] } as Partial<DragState>)
+          )
+        })
+
+        expect(onUpdateTask).toHaveBeenCalledTimes(1)
+        expect(onUpdateTask).toHaveBeenCalledWith('task-2', {
+          dueDate: new Date('2026-07-22T00:00:00')
+        })
+      })
+
+      it('dropped alone on a row of another due-date section: nothing changes', () => {
+        const { result, onUpdateTask } = setup()
+
+        act(() => {
+          result.current.handleDragEnd(
+            occurrenceDrag({
+              id: 'task-3',
+              data: {
+                current: {
+                  type: 'task',
+                  sectionId: 'tomorrow',
+                  sectionTaskIds: ['task-3'],
+                  task: createTask({ id: 'task-3', dueDate: new Date('2026-07-22T00:00:00') })
+                }
+              }
+            }),
+            createDragState({ sourceContainerId: 'today', overSectionId: 'tomorrow' })
+          )
+        })
+
+        expect(onUpdateTask).not.toHaveBeenCalled()
+        expect(mockToast.success).not.toHaveBeenCalled()
+      })
+    })
+
     it('sets dueTime when the drop target specifies a time string', () => {
       const tasks = [createTask({ id: 'task-1', dueDate: null, dueTime: null })]
       const onUpdateTask = vi.fn()

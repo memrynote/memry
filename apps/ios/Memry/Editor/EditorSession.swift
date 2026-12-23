@@ -978,7 +978,9 @@ final class EditorSession {
         focusedProps[prop] = name
         withFocused { [weak self] model, blockId in
             await model.setProp(blockId, prop, name)
-            self?.history.record(.prop(blockId: blockId, name: prop, from: previous, to: name, label: "Colour"))
+            self?.history.record(
+                .prop(blockId: blockId, name: prop, from: previous, to: name, label: String(localized: "Colour"))
+            )
         }
     }
 
@@ -1013,7 +1015,7 @@ final class EditorSession {
                     let lower = UInt32(max(0, start))
                     let upper = UInt32(max(0, end))
                     self?.history.record(EditorUndoStep(
-                        name: "Formatting",
+                        name: String(localized: "Formatting"),
                         backward: .setMark(blockId: blockId, start: lower, end: upper, mark: mark, value: previous),
                         forward: .removeMark(blockId: blockId, start: lower, end: upper, mark: mark)
                     ))
@@ -1335,7 +1337,8 @@ final class EditorSession {
             case .math:
                 await model.setProp(request.blockId, "latex", text)
                 self?.history.record(.prop(
-                    blockId: request.blockId, name: "latex", from: request.source, to: text, label: "Equation"
+                    blockId: request.blockId, name: "latex", from: request.source, to: text,
+                    label: String(localized: "Equation")
                 ))
             case .diagram:
                 // A diagram's source is its plain content: `ReplaceText`
@@ -1566,7 +1569,8 @@ final class EditorSession {
             let edits = block.edits(newId: newId, after: request.after)
             for edit in edits.dropFirst() { await model.apply(edit) }
             self.history.record(EditorUndoStep(
-                name: "Insert block", backward: .delete(blockId: newId), forward: edits[0], forwardProps: Array(edits.dropFirst())
+                name: String(localized: "Insert block"), backward: .delete(blockId: newId), forward: edits[0],
+                forwardProps: Array(edits.dropFirst())
             ))
             await self.didChange()
         }

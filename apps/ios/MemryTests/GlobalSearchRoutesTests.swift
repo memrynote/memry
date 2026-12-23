@@ -46,10 +46,16 @@ struct GlobalSearchRoutesTests {
             // An earlier hit's query its page never took.
             finds.open(.note("n1"), query: "router")
 
-            routes(trail, finds: finds).reopen(QuickOpenRecent(result: recent, query: "rent", stamp: 1))
+            routes(trail, finds: finds).open(RecentItem(result: recent, query: "rent", stamp: 1))
 
             #expect(trail.steps == ["record \(recent.id) rent", "dismiss", opened])
             #expect(finds.pending == nil, "\(recent.kind) left a query waiting")
         }
+    }
+
+    @Test func an_opened_note_is_not_recorded_as_a_search() {
+        let trail = Trail()
+        routes(trail, finds: SearchFindRequests()).open(RecentItem(result: hit("n1", kind: "note"), query: nil, stamp: 1))
+        #expect(trail.steps == ["dismiss", "note n1"])
     }
 }

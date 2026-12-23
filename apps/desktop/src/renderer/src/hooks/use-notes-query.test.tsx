@@ -625,4 +625,49 @@ describe('use-notes-query', () => {
     expect(mocks.notesService.delete.mock.calls[0][0]).toBe('n1')
     expect(queryClient.getQueryData(notesKeys.note('n1'))).toBeUndefined()
   })
+
+  it('serializes concurrent setFolderIcon and setFolderIconColor for the same folder so neither overwrites the other', async () => {
+    let storedConfig: Record<string, unknown> = { template: 'tpl-1', icon: '📁' }
+    let releaseFirstWrite: (() => void) | null = null
+    let setCalls = 0
+
+    mocks.notesService.getFolderConfig.mockImplementation(async () => ({ ...storedConfig }))
+    mocks.notesService.setFolderConfig.mockImplementation(
+      async (_folderPath: string, nextConfig: Record<string, unknown>) => {
+        setCalls += 1
+        if (setCalls === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstWrite = resolve
+          })
+        }
+        storedConfig = { ...nextConfig }
+        return { success: true }
+      }
+    )
+
+    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
+    await waitFor(() => expect(result.current.folders).toHaveLength(1))
+
+    let iconPromise!: Promise<boolean>
+    let colorPromise!: Promise<boolean>
+    act(() => {
+      iconPromise = result.current.setFolderIcon('Work', '🔥')
+      colorPromise = result.current.setFolderIconColor('Work', 'blue')
+    })
+
+    await waitFor(() => expect(releaseFirstWrite).not.toBeNull())
+    releaseFirstWrite!()
+
+    await act(async () => {
+      const [iconOk, colorOk] = await Promise.all([iconPromise, colorPromise])
+      expect(iconOk).toBe(true)
+      expect(colorOk).toBe(true)
+    })
+
+    expect(storedConfig).toEqual({
+      template: 'tpl-1',
+      icon: '🔥',
+      iconColor: 'blue'
+    })
+  })
 })

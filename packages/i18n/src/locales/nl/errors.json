@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Alleen agendabronnen kunnen opnieuw worden geprobeerd",
     "invalidProviderSettings": "Ongeldige instellingen voor de agendadienst",
     "getExternalEventFailed": "Kan deze afspraak niet laden. Die staat nog in je agenda; probeer hem opnieuw te openen.",
-    "listLinkedNotesFailed": "Kan de aan deze afspraak gekoppelde notities niet laden."
+    "listLinkedNotesFailed": "Kan de aan deze afspraak gekoppelde notities niet laden.",
+    "getSeriesScopesFailed": "Kon niet controleren op welke exemplaren deze wijziging van toepassing kan zijn. Je afspraak is ongewijzigd."
   },
   "canvasFolder": {
     "exists": "Er bestaat hier al een canvasmap met die naam.",

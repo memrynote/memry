@@ -67,12 +67,14 @@ interface RowContextMenuProps {
   onDelete?: (noteIds: string[]) => void
   /** Callback to set (or clear, with `null`) the row's icon */
   onSetIcon?: (noteId: string, icon: string | null) => void
+  /** Callback to set (or reset, with `null`) the row's icon badge color */
+  onSetIconColor?: (noteId: string, iconColor: string | null) => void
 }
 
 /** The row actions a host view wires into the menu, all optional. */
 export type RowMenuActions = Pick<
   RowContextMenuProps,
-  'onOpenInNewTab' | 'onMoveToFolder' | 'onDelete' | 'onSetIcon'
+  'onOpenInNewTab' | 'onMoveToFolder' | 'onDelete' | 'onSetIcon' | 'onSetIconColor'
 >
 
 /**
@@ -88,7 +90,8 @@ export function RowContextMenu({
   onOpenInNewTab,
   onMoveToFolder,
   onDelete,
-  onSetIcon
+  onSetIcon,
+  onSetIconColor
 }: RowContextMenuProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const fileActions = useFileActionLabels()
@@ -314,6 +317,10 @@ export function RowContextMenu({
               onSelect={(icon) => handleSetIcon(icon)}
               onRemove={() => handleSetIcon(null)}
               hasEmoji={!!note.emoji}
+              allowColor={canSetIcon && Boolean(onSetIconColor)}
+              currentIcon={note.emoji}
+              iconColor={note.iconColor}
+              onColorChange={onSetIconColor ? (color) => onSetIconColor(note.id, color) : undefined}
             />
           </Suspense>
         </DialogContent>

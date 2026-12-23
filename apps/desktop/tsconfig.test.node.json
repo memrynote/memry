@@ -157,7 +157,6 @@
     "src/main/telemetry/log-ship.test.ts",
     "src/main/telemetry/runtime.test.ts",
     "src/main/test-hooks.test.ts",
-    "src/main/updater.test.ts",
     "src/main/vault/index.test.ts",
     "src/main/vault/note-sync.test.ts",
     "src/main/vault/notes.test.ts",

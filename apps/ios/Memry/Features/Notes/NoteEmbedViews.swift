@@ -33,7 +33,7 @@ struct YouTubeCard: View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             if let destination {
                 Link(destination: destination) { still }
-                    .accessibilityLabel(title?.isEmpty == false ? title ?? "" : "YouTube video")
+                    .accessibilityLabel(title?.isEmpty == false ? title ?? "" : String(localized: "YouTube video"))
                     .accessibilityAddTraits(.isLink)
             } else {
                 still
@@ -148,7 +148,7 @@ private struct BookmarkFallback: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.tight) {
-            Text(title?.isEmpty == false ? title ?? "" : (url ?? "A link is here"))
+            Text(title?.isEmpty == false ? title ?? "" : (url ?? String(localized: "A link is here")))
                 .font(Tokens.Typography.supporting.font.weight(.medium))
                 .foregroundStyle(Tokens.Text.primary.color)
                 .lineLimit(2)

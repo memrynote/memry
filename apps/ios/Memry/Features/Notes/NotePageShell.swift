@@ -35,7 +35,7 @@ struct NoteAttachmentsList: View {
                         Image(systemName: symbol(for: attachment.mimeType))
                             .foregroundStyle(Tokens.Text.secondary.color)
                         VStack(alignment: .leading, spacing: Tokens.Space.tight) {
-                            Text(attachment.filename ?? "Untitled attachment")
+                            Text(attachment.filename ?? String(localized: "Untitled attachment"))
                                 .font(Tokens.Typography.body.font)
                                 .foregroundStyle(Tokens.Text.primary.color)
                             Text(subtitle(for: attachment))
@@ -50,7 +50,8 @@ struct NoteAttachmentsList: View {
                                 Image(systemName: "trash")
                             }
                             .accessibilityLabel(
-                                "Remove \(attachment.filename ?? "this attachment")"
+                                attachment.filename.map { String(localized: "Remove \($0)") }
+                                    ?? String(localized: "Remove this attachment")
                             )
                         }
                     }
@@ -64,10 +65,10 @@ struct NoteAttachmentsList: View {
     /// Downloaded or not, said plainly. A row with no bytes is waiting rather
     /// than broken (FR-045).
     private func subtitle(for attachment: CachedAttachment) -> String {
-        guard attachment.intactPath != nil else { return "Not downloaded yet" }
+        guard attachment.intactPath != nil else { return String(localized: "Not downloaded yet") }
         // A size this device has not been told is **unknown**, not zero: the
         // manifest may not have arrived, and "0 bytes" would be a claim.
-        guard let size = attachment.remoteSize else { return "Downloaded" }
+        guard let size = attachment.remoteSize else { return String(localized: "Downloaded") }
         return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
 

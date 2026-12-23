@@ -14,6 +14,7 @@ import {
   isCoverHeightValue,
   isCoverValue,
   isCoverZoomValue,
+  isUnsplashCreditUrl,
   parseCoverFocus,
   parseCoverFraming,
   parseCoverValue
@@ -132,6 +133,18 @@ describe('cover key value gates', () => {
     expect(isCoverCreditUrlValue('unsplash.com/@ana')).toBe(false)
     expect(isCoverCreditUrlValue('javascript:alert(1)')).toBe(false)
     expect(isCoverCreditUrlValue(null)).toBe(false)
+  })
+
+  it('names Unsplash only for a credit link whose host is unsplash.com or a subdomain', () => {
+    expect(isUnsplashCreditUrl('https://unsplash.com/@ana')).toBe(true)
+    expect(isUnsplashCreditUrl('HTTPS://UNSPLASH.COM/photos/x')).toBe(true)
+    expect(isUnsplashCreditUrl('https://images.unsplash.com/photo-1')).toBe(true)
+    expect(isUnsplashCreditUrl('https://commons.wikimedia.org/wiki/File:Owl.jpg')).toBe(false)
+    expect(isUnsplashCreditUrl('https://notunsplash.com/@ana')).toBe(false)
+    expect(isUnsplashCreditUrl('https://unsplash.com.example.org/@ana')).toBe(false)
+    expect(isUnsplashCreditUrl('https://unsplash.com@example.org/@ana')).toBe(false)
+    expect(isUnsplashCreditUrl('https://example.org/?ref=unsplash.com')).toBe(false)
+    expect(isUnsplashCreditUrl('not a link')).toBe(false)
   })
 })
 

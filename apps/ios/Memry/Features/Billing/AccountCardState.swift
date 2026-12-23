@@ -11,6 +11,10 @@ enum AccountCardState: Equatable {
     case unlockNeeded(email: String?, plan: String?)
     /// Signed in, and this vault is the local one the account could not take.
     case needsPlan(email: String?)
+    /// Signed in on a paid plan whose synced vaults are all used, and this
+    /// vault is the local one the account could not take. Never "needs a
+    /// plan": the user has one.
+    case vaultLimit(BillingStatus)
     /// Signed in with no paid plan (or the status has not loaded yet).
     case free(email: String?)
     /// Signed in on a paid plan, whatever its status.
@@ -31,7 +35,10 @@ enum AccountCardState: Equatable {
             let resolvedPlan = billing.flatMap { EncryptionGateState.displayPlanName($0.plan) }
             return .unlockNeeded(email: billing?.email, plan: resolvedPlan)
         }
-        if vaultIsUnattached { return .needsPlan(email: billing?.email) }
+        if vaultIsUnattached {
+            if let billing, billing.plan != "free", !BillingFacts.isKnownUnpaid(billing) { return .vaultLimit(billing) }
+            return .needsPlan(email: billing?.email)
+        }
         guard let billing, billing.plan != "free" else { return .free(email: billing?.email) }
         return .paid(billing)
     }

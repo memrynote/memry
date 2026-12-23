@@ -11,6 +11,7 @@ import type {
   GeneralSettings,
   GlobalCaptureResult,
   InboxSettings,
+  ReminderSettings,
   StickySettings,
   StickyShortcutResult,
   KeyboardShortcuts,
@@ -421,6 +422,16 @@ export const settingsRpc = defineDomain({
     setInboxSettings: defineMethod<(settings: Partial<InboxSettings>) => SuccessResponse>({
       channel: SettingsChannels.invoke.SET_INBOX_SETTINGS,
       params: ['settings']
+    }),
+    getReminderSettings: defineMethod<() => Promise<ReminderSettings>>({
+      channel: SettingsChannels.invoke.GET_REMINDER_SETTINGS
+    }),
+    setReminderSettings: defineMethod<(settings: Partial<ReminderSettings>) => SuccessResponse>({
+      channel: SettingsChannels.invoke.SET_REMINDER_SETTINGS,
+      params: ['settings']
+    }),
+    sendTestReminderNotification: defineMethod<() => Promise<{ supported: boolean }>>({
+      channel: SettingsChannels.invoke.SEND_TEST_REMINDER_NOTIFICATION
     }),
     getStickySettings: defineMethod<() => Promise<StickySettings>>({
       channel: SettingsChannels.invoke.GET_STICKY_SETTINGS

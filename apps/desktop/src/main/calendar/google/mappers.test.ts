@@ -261,19 +261,37 @@ describe('mapCalendarEventToGoogleInput', () => {
     ])
   })
 
-  it('emits only EXDATE lines when exceptions exist without an rrule', () => {
-    // #given a one-off edit that collected exceptions via another path (edge case)
-    const noRrule: CalendarEvent = {
+  it('writes an all-day series exception as a date, whatever the event zone', () => {
+    // An all-day exception is the occurrence's UTC-midnight day. Read as a wall
+    // time in New York it would land on the day before.
+    const allDay: CalendarEvent = {
       ...LOCAL_EVENT_BASE,
-      timezone: 'UTC',
-      recurrenceRule: null,
-      recurrenceExceptions: ['2026-05-10T09:00:00.000Z']
+      isAllDay: true,
+      timezone: 'America/New_York',
+      recurrenceRule: { rrule: 'FREQ=DAILY' },
+      recurrenceExceptions: ['2026-05-10T00:00:00.000Z']
     }
 
-    const input = mapCalendarEventToGoogleInput(noRrule)
-
-    expect(input.recurrence).toEqual(['EXDATE:20260510T090000Z'])
+    expect(mapCalendarEventToGoogleInput(allDay).recurrence).toEqual([
+      'RRULE:FREQ=DAILY',
+      'EXDATE;VALUE=DATE:20260510'
+    ])
   })
+
+  it.each([null, {}])(
+    'sends no recurrence for cancelled starts without a rule (%o)',
+    (recurrenceRule) => {
+      // An event that stopped repeating keeps no meaning for its old exceptions (#7731).
+      const noRrule: CalendarEvent = {
+        ...LOCAL_EVENT_BASE,
+        timezone: 'UTC',
+        recurrenceRule,
+        recurrenceExceptions: ['2026-05-10T09:00:00.000Z']
+      }
+
+      expect(mapCalendarEventToGoogleInput(noRrule).recurrence).toBeNull()
+    }
+  )
 
   it('returns null recurrence when neither rrule nor exceptions are present', () => {
     const input = mapCalendarEventToGoogleInput(LOCAL_EVENT_BASE)

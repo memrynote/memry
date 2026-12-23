@@ -201,7 +201,17 @@
       "tooMany": "Masyadong maraming file ang naghihintay na ma-import. Mag-drop ng mas kaunting file at subukang muli.",
       "notAFile": "Hindi maaaring mag-drop ng folder dito. I-drop na lang ang mga file sa loob nito.",
       "unreadable": "Hindi mabasa ang mga idinrop na file. Subukang i-drop muli ang mga ito."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Ngayong araw",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Magpadala ng feedback",
       "feedbackDescription": "Sabihin sa amin kung ano ang gumagana, ano ang sira, o ano ang gusto mong gawin ng MemryNote. Binabasa namin ang bawat mensahe.",
       "feedbackPlaceholder": "Ang iyong feedback…",
-      "feedbackEmailHint": "Idagdag ang iyong email kung gusto mo ng sagot.",
+      "feedbackEmailHint": "Sinasagot namin ang bawat mensahe. Idagdag ang iyong email para makatanggap ng sagot.",
       "feedbackEmailLabel": "Email (opsyonal)",
       "feedbackReplyExplanation": "Sinasagot namin ang bawat mensahe. Idagdag ang iyong email para makatanggap ng sagot.",
       "feedbackPrivacyTitle": "Ano ang ipinapadala",

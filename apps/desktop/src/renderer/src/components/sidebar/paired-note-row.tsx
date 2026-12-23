@@ -19,6 +19,7 @@ interface PairedNoteIconProps {
   hasChildren: boolean
   onToggleExpand: () => void
   onIconChange: (icon: string | null) => void
+  onColorChange?: (color: string | null) => void
   pickerOpen: boolean
   onPickerOpenChange: (open: boolean) => void
 }
@@ -34,6 +35,7 @@ export function PairedNoteIcon({
   hasChildren,
   onToggleExpand,
   onIconChange,
+  onColorChange,
   pickerOpen,
   onPickerOpenChange
 }: PairedNoteIconProps): React.JSX.Element {
@@ -71,6 +73,10 @@ export function PairedNoteIcon({
       leading={chevron}
       hasIcon={!!note.emoji}
       onIconChange={onIconChange}
+      allowColor={Boolean(onColorChange)}
+      currentIcon={note.emoji}
+      iconColor={note.iconColor}
+      onColorChange={onColorChange}
       ariaLabel={t('tree.actions.setIcon')}
       pickerOpen={pickerOpen}
       onPickerOpenChange={onPickerOpenChange}
@@ -121,7 +127,9 @@ export function PairedFolderMenuItems({
   return (
     <>
       <ContextMenuSeparator />
-      <ContextMenuItem onClick={() => openPage(folderTabData(folderPath, folder.icon))}>
+      <ContextMenuItem
+        onClick={() => openPage(folderTabData(folderPath, folder.icon, folder.iconColor))}
+      >
         <LayoutGrid className="me-2 h-4 w-4" />
         {t('tree.actions.openFolderView')}
       </ContextMenuItem>

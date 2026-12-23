@@ -32,6 +32,12 @@ struct AuthRootView: View {
     @AppStorage("localVault.id") private var localVaultId: String?
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
+    @State private var reconnecting = false
+    /// This install has been signed in. Signed out again with no local vault,
+    /// it opens on sign-in, not on the choice that starts a local vault: a
+    /// returning user who took that choice ended up with a vault their plan
+    /// could not sync beside the account's own.
+    @AppStorage("account.everSignedIn") private var everSignedIn = false
     /// The local vault's browse model, held so a re-render does not reopen it.
     @State private var localVaults: VaultSelectionViewModel?
 
@@ -47,9 +53,16 @@ struct AuthRootView: View {
                 AccountShell(state: model.state, account: startup.account) {
                     if model.state == .registered {
                         registeredContent(for: model)
+                    } else if let vaults = Self.shownVaults(vaults, in: model.state) {
+                        VaultListView(model: vaults, reconnect: model.state == .sessionExpired ? {
+                            reconnecting = true
+                        } : nil)
                     } else {
                         entry(model)
                     }
+                }
+                .sheet(isPresented: $reconnecting) {
+                    SignInView(model: model, onBack: { reconnecting = false })
                 }
                 .environment(\.encryptionGate, gate)
                 .onChange(of: model.state, initial: true) { _, state in
@@ -163,15 +176,15 @@ struct AuthRootView: View {
         }
     }
 
-    /// The signed-in vault list, only while the session is registered.
-    ///
-    /// `route(for:)` drops `vaults` in an `onChange`, one render after a
-    /// sign-out publishes its state. In that render `AccountShell` swaps its
-    /// branch, which rebuilt the vault shell: every store reopened against the
-    /// keychain the sign-out had just emptied (`auth.malformedToken`) and the
-    /// account screen called the server with no session.
+    /// Expiry retains an unlocked vault and its keys. Sign-out and revocation
+    /// must hide the vault in the very render in which those keys are gone.
     static func shownVaults(_ vaults: VaultSelectionViewModel?, in state: AuthState) -> VaultSelectionViewModel? {
-        state == .registered ? vaults : nil
+        if state == .registered { return vaults }
+        guard state == .sessionExpired, let vaults else { return nil }
+        switch vaults.phase {
+        case .loading, .opening, .opened, .failedToOpen: return vaults
+        case .choosing, .empty, .unreadable, .offline: return nil
+        }
     }
 
     /// Sets up or tears down the registered session's gate and models.
@@ -180,22 +193,36 @@ struct AuthRootView: View {
             // "Sign in again" on an expired session signs out first. The
             // sign-in form is what the user asked for, not the welcome pages
             // or a local vault.
-            if state == .sessionExpired { wantsSignIn = true }
+            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) {
+                wantsSignIn = true
+            }
+            if state == .revoked { reconnecting = false }
             gate = nil
             unlock = nil
             link = nil
-            vaults = nil
-            vaultsAllowSync = nil
+            if state == .sessionExpired {
+                if vaults == nil, let localVaultId, LocalVaultStore().isUnattached(localVaultId) {
+                    vaults = startup.localVaultModel()
+                }
+                vaults?.pauseSync()
+                vaultsAllowSync = nil
+            } else {
+                vaults = nil
+                vaultsAllowSync = nil
+            }
             setup = nil
             let billing = StoreKitBilling.shared
             billing.entitlementChanged = nil
             billing.account = nil
             return
         }
+        reconnecting = false
         // Signed in: the local vault now lives inside the signed-in session.
+        everSignedIn = true
         wantsSignIn = false
         localVaults = nil
         ensureGate(for: state)
+        syncPresentation(for: state)
     }
 
     private func ensureGate(for state: AuthState) {
@@ -272,7 +299,8 @@ private struct AuthUnavailableView: View {
             // sentence. A mapped error without guidance has none to give, so
             // this one says the only thing that is true on every screen that
             // can show it — nothing on the phone was touched.
-            detail: error.guidance ?? "Nothing on this \(ThisDevice.noun) was changed. Open Memry again later."
+            detail: error.guidance
+                ?? String(localized: "Nothing on this \(ThisDevice.noun) was changed. Open Memry again later.")
         ) {
             EmptyView()
         }

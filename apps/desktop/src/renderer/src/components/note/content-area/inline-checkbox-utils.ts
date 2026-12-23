@@ -94,7 +94,8 @@ function promoteCellContent(content: any): { content: any; didChange: boolean } 
 
 /**
  * Walks table cells only. Both cell shapes, exactly as `normalizeTableContent`
- * in wiki-link-utils.ts handles them: a bare inline-content array, and the
+ * in `@memry/editor-schema/inline/wiki-link-normalize.ts` handles them: a bare
+ * inline-content array, and the
  * `{ type: 'tableCell', content }` object BlockNote writes once a cell carries
  * props (a background colour, an alignment).
  */

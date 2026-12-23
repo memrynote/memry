@@ -135,7 +135,7 @@ struct InboxDetailContent: View {
 
     private var dimensions: String? {
         guard let width = (meta["width"] as? NSNumber)?.intValue, let height = (meta["height"] as? NSNumber)?.intValue else { return nil }
-        return "\(width) × \(height)"
+        return String(localized: "\(width) × \(height)", comment: "Image dimensions in pixels")
     }
 
     private var pdfBody: some View {

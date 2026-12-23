@@ -16,16 +16,16 @@ enum LensOutputMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .searchablePDF: "Searchable PDF"
-        case .images: "Image"
-        case .ocrText: "Text only (OCR)"
-        case .documentAndText: "Document + Text"
+        case .searchablePDF: String(localized: "Searchable PDF")
+        case .images: String(localized: "Image", comment: "Lens output mode: save one page as an image")
+        case .ocrText: String(localized: "Text only (OCR)")
+        case .documentAndText: String(localized: "Document + Text")
         }
     }
 
     /// Singular "Image" for one page, plural "Images" for multiple pages.
     func title(pageCount: Int) -> String {
-        if self == .images, pageCount > 1 { return "Images" }
+        if self == .images, pageCount > 1 { return String(localized: "Images") }
         return title
     }
 
@@ -94,10 +94,10 @@ enum LensDestination: Equatable, Hashable, Sendable {
 
         var title: String {
             switch self {
-            case .currentNote: "Current Note"
-            case .newNote: "New Note"
-            case .existingNote: "Existing Note"
-            case .journal: "Journal"
+            case .currentNote: String(localized: "Current Note")
+            case .newNote: String(localized: "New Note")
+            case .existingNote: String(localized: "Existing Note")
+            case .journal: String(localized: "Journal")
             case .inbox: InboxCopy.title
             }
         }
@@ -234,64 +234,91 @@ struct LensLiveDependencies {
 }
 
 enum LensCopy {
-    static let destinationHeading = "Save to"
-    static let newNoteTitlePlaceholder = "Note title"
-    static let folderLabel = "Folder"
-    static let vaultRoot = "Vault root"
-    static let chooseFolderTitle = "Choose folder"
-    static let chooseNotePlaceholder = "Choose a note"
-    static let chooseNoteTitle = "Choose note"
-    static let searchNotesPrompt = "Search notes"
-    static let today = "Today"
-    static let pickDate = "Pick date"
-    static let inboxSummary = "Saves to Inbox for later triage"
-    static let untitledNote = "Untitled"
-    static let cancel = "Cancel"
+    static let destinationHeading = String(localized: "Save to")
+    static let newNoteTitlePlaceholder = String(localized: "Note title")
+    static let folderLabel = String(localized: "Folder")
+    static let vaultRoot = String(localized: "Vault root")
+    static let chooseFolderTitle = String(localized: "Choose folder")
+    static let chooseNotePlaceholder = String(localized: "Choose a note")
+    static let chooseNoteTitle = String(localized: "Choose note")
+    static let searchNotesPrompt = String(localized: "Search notes")
+    static let today = String(localized: "Today", comment: "Button: pick today's journal day")
+    static let pickDate = String(localized: "Pick date")
+    static let inboxSummary = String(localized: "Saves to Inbox for later triage")
+    static let untitledNote = String(localized: "Untitled")
+    static let cancel = String(localized: "Cancel")
 
     static func savedMessage(for destination: LensDestination, itemCount: Int = 1) -> String {
         switch destination {
-        case .currentNote: "Added to current note"
-        case .existingNote: "Added to note"
-        case .newNote: "Saved as new note"
+        case .currentNote: String(localized: "Added to current note")
+        case .existingNote: String(localized: "Added to note")
+        case .newNote: String(localized: "Saved as new note")
         case let .journal(date):
-            date == LensDestination.defaultJournalDate()
-                ? "Added to today's journal"
-                : "Added to journal (\(date))"
+            if date == LensDestination.defaultJournalDate() {
+                String(localized: "Added to today's journal")
+            } else {
+                String(localized: "Added to journal (\(date))")
+            }
         case .inbox:
-            itemCount > 1 ? "Added \(itemCount) items to Inbox" : "Added to Inbox"
+            if itemCount > 1 {
+                String(localized: "Added \(itemCount) items to Inbox")
+            } else {
+                String(localized: "Added to Inbox")
+            }
         }
+    }
+}
+
+extension LensDestination {
+    /// A scan PDF stored as `<prefix>-scan-<stamp>.pdf`, whatever the title:
+    /// a long or CJK title never reaches the file system or desktop's download
+    /// sanitize. Only its card shows `scanName` (#6669).
+    func scanPayload(_ pdf: Data, at date: Date) -> AttachmentPayload {
+        let filename = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
+        return AttachmentPayload(filename: filename, mimeType: "application/pdf", bytes: pdf, name: scanName(at: date))
+    }
+
+    /// The scan PDF's name on its card: a new note's title, otherwise
+    /// `Scan <date> at <time>`.
+    func scanName(at date: Date, timeZone: TimeZone = .current) -> String {
+        if case let .newNote(title, _) = self {
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasSuffix(".pdf") { return trimmed }
+            if !trimmed.isEmpty { return "\(trimmed).pdf" }
+        }
+        return AttachmentPayload.scanName(at: date, timeZone: timeZone)
     }
 }
 
 extension ErrorMapping {
     static let lensEmptyPayload = UserFacingError(
         code: "lens.emptyPayload",
-        title: "Nothing to save.",
-        guidance: "Scan a page or choose an output mode with content.",
+        title: String(localized: "Nothing to save."),
+        guidance: String(localized: "Scan a page or choose an output mode with content."),
         recourse: .blocked,
         isUserVisible: true
     )
 
     static let lensInvalidDestination = UserFacingError(
         code: "lens.invalidDestination",
-        title: "Choose a valid destination.",
-        guidance: "Pick a note, journal day, or Inbox before saving.",
+        title: String(localized: "Choose a valid destination."),
+        guidance: String(localized: "Pick a note, journal day, or Inbox before saving."),
         recourse: .blocked,
         isUserVisible: true
     )
 
     static let lensEditorInsertFailed = UserFacingError(
         code: "lens.editorInsertFailed",
-        title: "The scan could not be inserted into this note.",
-        guidance: "Try saving again, or choose New Note.",
+        title: String(localized: "The scan could not be inserted into this note."),
+        guidance: String(localized: "Try saving again, or choose New Note."),
         recourse: .retry,
         isUserVisible: true
     )
 
     static let lensInboxCaptureFailed = UserFacingError(
         code: "lens.inboxCaptureFailed",
-        title: "The scan could not be saved to Inbox.",
-        guidance: "Try again.",
+        title: String(localized: "The scan could not be saved to Inbox."),
+        guidance: String(localized: "Try again."),
         recourse: .retry,
         isUserVisible: true
     )

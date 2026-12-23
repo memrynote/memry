@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Une nouvelle tentative n'est possible que pour les sources de calendrier",
     "invalidProviderSettings": "Paramètres du fournisseur de calendrier non valides",
     "getExternalEventFailed": "Impossible de charger cet événement. Il figure toujours dans votre calendrier ; essayez de le rouvrir.",
-    "listLinkedNotesFailed": "Impossible de charger les notes liées à cet événement."
+    "listLinkedNotesFailed": "Impossible de charger les notes liées à cet événement.",
+    "getSeriesScopesFailed": "Impossible de vérifier quelles occurrences cette modification peut concerner. Votre événement n’a pas été modifié."
   },
   "canvasFolder": {
     "exists": "Un dossier de canevas portant ce nom existe déjà à cet emplacement.",

@@ -18,6 +18,7 @@ const serializeFolder = (local: Record<string, unknown>): Record<string, unknown
   vaultId: local.vaultId,
   path: local.path,
   icon: local.icon ?? null,
+  iconColor: local.iconColor ?? null,
   clock: local.clock,
   deletedAt: local.deletedAt ?? null
 })

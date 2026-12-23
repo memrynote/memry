@@ -40,7 +40,9 @@ function RowIcon({ candidate }: { candidate: AddCardCandidate }): React.JSX.Elem
     return detail.emoji ? (
       <NoteIconDisplay
         value={detail.emoji}
-        className="flex size-4 shrink-0 items-center justify-center text-sm"
+        badge
+        iconColor={detail.iconColor}
+        badgeClassName="size-5 rounded-[6px] text-[12px]"
       />
     ) : (
       <FileText className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />

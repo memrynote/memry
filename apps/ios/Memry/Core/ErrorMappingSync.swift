@@ -82,8 +82,10 @@ extension ErrorMapping {
     /// and a string that reaches an alert can reach a screenshot.
     static let attachmentUnverified = UserFacingError(
         code: "sync.attachmentUnverified",
-        title: "This attachment could not be verified.",
-        guidance: "Memry will not open a file it cannot confirm came from one of your devices. Your note is unchanged.",
+        title: String(localized: "This attachment could not be verified."),
+        guidance: String(localized: """
+            Memry will not open a file it cannot confirm came from one of your devices. Your note is unchanged.
+            """),
         recourse: .blocked,
         isUserVisible: true
     )
@@ -97,8 +99,8 @@ extension ErrorMapping {
     /// wrong, and fetching them again is a reasonable thing to do.
     static let attachmentCorrupt = UserFacingError(
         code: "sync.attachmentCorrupt",
-        title: "This attachment did not download correctly.",
-        guidance: "The file was incomplete or damaged in transit. Try again.",
+        title: String(localized: "This attachment did not download correctly."),
+        guidance: String(localized: "The file was incomplete or damaged in transit. Try again."),
         recourse: .retry,
         isUserVisible: true
     )
@@ -113,8 +115,10 @@ extension ErrorMapping {
     /// (`DESIGN.md` §"Error copy, in detail", spec-defect 111).
     static let locked = UserFacingError(
         code: "sync.locked",
-        title: "This \(ThisDevice.noun) holds no key for your account.",
-        guidance: "Nothing has been lost. Unlock Memry on this \(ThisDevice.noun) before it can download your notes.",
+        title: String(localized: "This \(ThisDevice.noun) holds no key for your account."),
+        guidance: String(localized: """
+            Nothing has been lost. Unlock Memry on this \(ThisDevice.noun) before it can download your notes.
+            """),
         recourse: .blocked,
         isUserVisible: true
     )
@@ -126,8 +130,8 @@ extension ErrorMapping {
     /// **Permanent, and the copy says so.** The id is not in the sentence.
     static let unknownNote = UserFacingError(
         code: "sync.unknownNote",
-        title: "This vault has no record of that note.",
-        guidance: "It may have been deleted on another device. Nothing else was changed.",
+        title: String(localized: "This vault has no record of that note."),
+        guidance: String(localized: "It may have been deleted on another device. Nothing else was changed."),
         recourse: .blocked,
         isUserVisible: true
     )

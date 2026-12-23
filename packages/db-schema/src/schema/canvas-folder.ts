@@ -23,6 +23,7 @@ export const canvasFolders = sqliteTable(
     /** Forward-slashed, relative to `canvases/`. Never empty. */
     path: text('path').notNull(),
     icon: text('icon'),
+    iconColor: text('icon_color'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     /** Soft delete: tombstones must stay visible to sync. */

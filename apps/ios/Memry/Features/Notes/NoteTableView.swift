@@ -164,9 +164,11 @@ struct NoteTableView: View {
         withText: Bool
     ) -> String {
         let text = NoteTableCellView.plainText(of: cell)
-        var parts = withText ? [text.isEmpty ? "Empty" : text] : []
+        let empty = String(localized: "Empty", comment: "VoiceOver: a table cell with no text")
+        var parts = withText ? [text.isEmpty ? empty : text] : []
         if cell.isHeader {
-            return (parts + ["header", "column \(column + 1)"]).joined(separator: ", ")
+            let header = [String(localized: "header"), String(localized: "column \(column + 1)")]
+            return (parts + header).joined(separator: ", ")
         }
         if let heading = headerText(forColumn: column, in: table) {
             parts.append(heading)
@@ -174,7 +176,7 @@ struct NoteTableView: View {
         if let heading = headerText(forRow: row, in: table) {
             parts.append(heading)
         }
-        parts.append("row \(row + 1), column \(column + 1)")
+        parts.append(String(localized: "row \(row + 1), column \(column + 1)"))
         return parts.joined(separator: ", ")
     }
 

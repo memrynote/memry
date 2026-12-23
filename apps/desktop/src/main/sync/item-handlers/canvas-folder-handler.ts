@@ -26,6 +26,7 @@ function toPayload(row: CanvasFolderRow, clock: VectorClock | null): CanvasFolde
     vaultId: row.vaultId,
     path: row.path,
     icon: row.icon ?? null,
+    iconColor: row.iconColor ?? null,
     clock: clock ?? undefined,
     deletedAt: row.deletedAt ?? null
   }
@@ -71,11 +72,19 @@ class CanvasFolderHandler extends BaseItemHandler<CanvasFolderSyncPayload> {
           log.warn('Concurrent canvas folder edit, using last-write-wins', { itemId })
         }
 
+        // An explicit null is the user CLEARING the icon; `?? existing.icon`
+        // would read that as "absent" and never propagate the clear.
+        const nextIcon = data.icon !== undefined ? data.icon : existing.icon
+        const nextIconColor =
+          data.iconColor !== undefined
+            ? data.iconColor
+            : nextIcon === null
+              ? null
+              : existing.iconColor
         const next = {
           path: data.path ?? existing.path,
-          // An explicit null is the user CLEARING the icon; `?? existing.icon`
-          // would read that as "absent" and never propagate the clear.
-          icon: data.icon !== undefined ? data.icon : existing.icon,
+          icon: nextIcon,
+          iconColor: nextIconColor,
           deletedAt: data.deletedAt ?? null
         }
         tx.update(canvasFolders)
@@ -93,6 +102,7 @@ class CanvasFolderHandler extends BaseItemHandler<CanvasFolderSyncPayload> {
             id: itemId,
             path: next.path,
             icon: next.icon ?? null,
+            iconColor: next.iconColor ?? null,
             createdAt: existing.createdAt,
             updatedAt: now
           },
@@ -117,6 +127,7 @@ class CanvasFolderHandler extends BaseItemHandler<CanvasFolderSyncPayload> {
           vaultId,
           path,
           icon: data.icon ?? null,
+          iconColor: data.iconColor ?? null,
           createdAt: now,
           updatedAt: now,
           deletedAt: data.deletedAt ?? null,
@@ -126,7 +137,14 @@ class CanvasFolderHandler extends BaseItemHandler<CanvasFolderSyncPayload> {
         .run()
 
       ctx.emit(CanvasFolderChannels.events.CREATED, {
-        folder: { id: itemId, path, icon: data.icon ?? null, createdAt: now, updatedAt: now }
+        folder: {
+          id: itemId,
+          path,
+          icon: data.icon ?? null,
+          iconColor: data.iconColor ?? null,
+          createdAt: now,
+          updatedAt: now
+        }
       })
       return 'applied'
     })

@@ -56,6 +56,10 @@ struct NotesSplitView: View {
                 rootList
                     .navigationDestination(for: NotesScope.self) { list(for: $0) }
             }
+            // Under the keyboard too: the list's own background stops at the
+            // keys, and beside a note the editor's toolbar strip is clear,
+            // so the band above the keys showed the sidebar's grey.
+            .background(Tokens.Canvas.background.color.ignoresSafeArea())
         } detail: {
             NotesDetailColumn(model: model, router: router)
         }
@@ -134,9 +138,10 @@ struct NotesSplitView: View {
         )
         .navigationTitle(VaultTab.notes.title)
         .toolbar {
+            QuickCaptureToolbarItem()
             ToolbarItem(placement: .topBarTrailing) { NotesViewMenu(sort: $sort) }
         }
-        .notesCreate(model, in: nil, place: "At the top of this vault.", open: open)
+        .notesCreate(model, in: nil, place: String(localized: "At the top of this vault."), open: open)
     }
 
     @ViewBuilder private func list(for scope: NotesScope) -> some View {

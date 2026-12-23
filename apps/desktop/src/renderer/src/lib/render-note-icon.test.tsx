@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
+import { getIconColorCss } from '@memry/contracts/icon-colors'
 import { FOLDER_CUSTOM_ICON_CLASS, NoteIconDisplay } from './render-note-icon'
 
 // The library is a module store fed by IPC. Only two cases matter here: an id
@@ -118,5 +119,61 @@ describe('NoteIconDisplay emoji', () => {
     const { container } = render(<NoteIconDisplay value="🚀" className="text-base" />)
 
     expect(container.querySelector('span')?.className).toContain('h-[1em] w-[1em]')
+    expect(container.querySelector('[data-icon-badge]')).toBeNull()
+  })
+})
+
+describe('NoteIconDisplay badge mode', () => {
+  const serializeStyle = (color: string | null | undefined) => {
+    const probe = document.createElement('span')
+    Object.assign(probe.style, getIconColorCss(color))
+    return {
+      backgroundColor: probe.style.backgroundColor,
+      borderColor: probe.style.borderColor,
+      color: probe.style.color
+    }
+  }
+
+  it('renders a default gray rounded-square badge when iconColor is omitted or null', () => {
+    const { container, getByTestId } = render(
+      <NoteIconDisplay value="icon:StarIcon" badge iconColor={null} />
+    )
+
+    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    const expected = serializeStyle(null)
+    expect(badge).not.toBeNull()
+    expect(badge?.getAttribute('data-icon-color')).toBe('default')
+    expect(badge?.style.backgroundColor).toBe(expected.backgroundColor)
+    expect(badge?.style.borderColor).toBe(expected.borderColor)
+    expect(badge?.style.color).toBe(expected.color)
+    expect(getByTestId('huge-icon').className).toContain('h-[65%] w-[65%]')
+  })
+
+  it('applies named color styles for library icons, emojis, and custom icons', () => {
+    const emojiView = render(<NoteIconDisplay value="🔥" badge iconColor="orange" />)
+    const emojiBadge = emojiView.container.querySelector('[data-icon-badge]') as HTMLElement | null
+    expect(emojiBadge?.getAttribute('data-icon-color')).toBe('orange')
+    expect(emojiBadge?.style.backgroundColor).toBe(serializeStyle('orange').backgroundColor)
+    expect(emojiBadge?.textContent).toBe('🔥')
+    expect(emojiBadge?.className).toContain('overflow-hidden')
+    expect(emojiBadge?.querySelector('span')?.className).toContain('text-[0.85em]')
+
+    const customView = render(<NoteIconDisplay value="custom:known" badge iconColor="teal" />)
+    const customBadge = customView.container.querySelector(
+      '[data-icon-badge]'
+    ) as HTMLElement | null
+    expect(customBadge?.getAttribute('data-icon-color')).toBe('teal')
+    expect(customBadge?.style.backgroundColor).toBe(serializeStyle('teal').backgroundColor)
+    const img = customView.container.querySelector('img')
+    expect(img?.className).toContain('h-[72%] w-[72%]')
+    expect(img?.className).toContain('object-contain')
+  })
+
+  it('normalizes unknown color ids back to default gray', () => {
+    const { container } = render(<NoteIconDisplay value="📚" badge iconColor="not-a-real-color" />)
+
+    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    expect(badge?.getAttribute('data-icon-color')).toBe('default')
+    expect(badge?.style.backgroundColor).toBe(serializeStyle('default').backgroundColor)
   })
 })

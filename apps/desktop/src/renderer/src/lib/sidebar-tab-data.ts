@@ -17,6 +17,7 @@ interface NoteLike {
   id: string
   path: string
   emoji?: string | null
+  iconColor?: string | null
   fileType?: string | null
   journalDate?: string | null
 }
@@ -51,6 +52,7 @@ export const noteTabData = (note: NoteLike): OpenTargetTab => {
     title: getDisplayName(note.path),
     icon: getTabIconForFileType(fileType),
     emoji: isMarkdown ? note.emoji : undefined,
+    iconColor: isMarkdown ? note.iconColor : undefined,
     path: isMarkdown ? `/notes/${note.id}` : `/file/${note.id}`,
     entityId: note.id,
     isPinned: false,
@@ -65,12 +67,14 @@ export const noteTabData = (note: NoteLike): OpenTargetTab => {
  * component, and the canvas tree already holds the `common` namespace.
  */
 export const canvasTabData = (
-  canvas: { id: string; title?: string | null },
+  canvas: { id: string; title?: string | null; icon?: string | null; iconColor?: string | null },
   untitledLabel: string
 ): OpenTargetTab => ({
   type: 'canvas',
   title: canvas.title || untitledLabel,
   icon: 'pen-tool',
+  emoji: canvas.icon ?? undefined,
+  iconColor: canvas.iconColor ?? undefined,
   path: `/canvas/${canvas.id}`,
   entityId: canvas.id,
   isPinned: false,
@@ -79,11 +83,16 @@ export const canvasTabData = (
   isDeleted: false
 })
 
-export const folderTabData = (folderPath: string, icon?: string | null): OpenTargetTab => ({
+export const folderTabData = (
+  folderPath: string,
+  icon?: string | null,
+  iconColor?: string | null
+): OpenTargetTab => ({
   type: 'folder',
   title: folderPath.split('/').pop() || 'Folder',
   icon: 'folder',
   emoji: icon ?? undefined,
+  iconColor: iconColor ?? undefined,
   path: `/folder/${encodeURIComponent(folderPath)}`,
   entityId: folderPath,
   isPinned: false,

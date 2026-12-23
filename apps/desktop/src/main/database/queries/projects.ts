@@ -723,6 +723,7 @@ export function getProjectContents(db: DataDb, projectId: string): ProjectConten
       id: noteMetadata.id,
       title: noteMetadata.title,
       emoji: noteMetadata.emoji,
+      iconColor: noteMetadata.iconColor,
       fileType: noteMetadata.fileType,
       mimeType: noteMetadata.mimeType,
       fileSize: noteMetadata.fileSize,
@@ -760,6 +761,7 @@ export function getProjectContents(db: DataDb, projectId: string): ProjectConten
       id: row.id,
       title: row.title,
       emoji: row.emoji,
+      iconColor: row.iconColor,
       modifiedAt: row.modifiedAt,
       pinned: row.pinned === 1
     }))

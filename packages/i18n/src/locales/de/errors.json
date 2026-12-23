@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Nur bei Kalenderquellen ist ein erneuter Versuch möglich",
     "invalidProviderSettings": "Ungültige Einstellungen des Kalenderanbieters",
     "getExternalEventFailed": "Dieser Termin konnte nicht geladen werden. Er ist weiterhin in deinem Kalender – versuch, ihn erneut zu öffnen.",
-    "listLinkedNotesFailed": "Die mit diesem Termin verknüpften Notizen konnten nicht geladen werden."
+    "listLinkedNotesFailed": "Die mit diesem Termin verknüpften Notizen konnten nicht geladen werden.",
+    "getSeriesScopesFailed": "Es konnte nicht geprüft werden, welche Termine von der Änderung betroffen sein können. Dein Termin ist unverändert."
   },
   "canvasFolder": {
     "exists": "Hier gibt es bereits einen Canvas-Ordner mit diesem Namen.",

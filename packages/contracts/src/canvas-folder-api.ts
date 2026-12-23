@@ -43,11 +43,15 @@ export const CanvasFolderMoveSchema = z.object({
   parent: z.string().nullable()
 })
 
-export const CanvasFolderSetIconSchema = z.object({
-  path: z.string().min(1),
-  icon: z.string().nullable(),
-  iconColor: z.string().nullable().optional()
-})
+export const CanvasFolderSetIconSchema = z
+  .object({
+    path: z.string().min(1),
+    icon: z.string().nullable().optional(),
+    iconColor: z.string().nullable().optional()
+  })
+  .refine((data) => data.icon !== undefined || data.iconColor !== undefined, {
+    message: 'At least one of icon or iconColor must be provided'
+  })
 
 export const CanvasFolderDeleteSchema = z.object({
   path: z.string().min(1)

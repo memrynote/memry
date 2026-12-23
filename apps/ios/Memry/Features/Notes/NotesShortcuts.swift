@@ -68,8 +68,10 @@ struct ShortcutsTitleRow: View {
         .buttonStyle(.plain)
         .pointerHover(.row)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
-        .accessibilityHint(isCollapsed ? "Shows this section." : "Hides this section.")
+        .accessibilityValue(isCollapsed ? String(localized: "Collapsed") : String(localized: "Expanded"))
+        .accessibilityHint(
+            isCollapsed ? String(localized: "Shows this section.") : String(localized: "Hides this section.")
+        )
         .shortcutRow()
     }
 }
@@ -105,14 +107,16 @@ struct BookmarksSection: View {
 
     var body: some View {
         if !bookmarks.isEmpty {
-            ShortcutsTitleRow(title: "Bookmarks", isCollapsed: $isCollapsed)
+            ShortcutsTitleRow(title: String(localized: "Bookmarks"), isCollapsed: $isCollapsed)
         }
         if !bookmarks.isEmpty, !isCollapsed {
             ForEach(bookmarks.prefix(NotesShortcutsLimit.root), id: \.id) { bookmark in
                 BookmarkRow(bookmark: bookmark)
             }
             if bookmarks.count > NotesShortcutsLimit.root {
-                ShowAllRow(title: "Show all \(bookmarks.count) bookmarks", route: BookmarkListRoute())
+                ShowAllRow(
+                    title: String(localized: "Show all \(bookmarks.count) bookmarks"), route: BookmarkListRoute()
+                )
             }
         }
     }
@@ -126,7 +130,7 @@ struct TagsSection: View {
 
     var body: some View {
         if !tags.isEmpty {
-            ShortcutsTitleRow(title: "Tags", isCollapsed: $isCollapsed)
+            ShortcutsTitleRow(title: String(localized: "Tags"), isCollapsed: $isCollapsed)
         }
         if !tags.isEmpty, !isCollapsed {
             FlowLayout(spacing: Tokens.Space.small) {
@@ -139,13 +143,17 @@ struct TagsSection: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("\(tag.name), \(tag.noteCount) \(tag.noteCount == 1 ? "note" : "notes")")
+                    .accessibilityLabel(
+                        tag.noteCount == 1
+                            ? String(localized: "\(tag.name), 1 note")
+                            : String(localized: "\(tag.name), \(tag.noteCount) notes")
+                    )
                 }
             }
             .padding(.horizontal, Tokens.Space.small)
             .shortcutRow()
             if tags.count > NotesShortcutsLimit.root {
-                ShowAllRow(title: "Show all \(tags.count) tags", route: TagListRoute())
+                ShowAllRow(title: String(localized: "Show all \(tags.count) tags"), route: TagListRoute())
             }
         }
     }
@@ -191,20 +199,18 @@ struct BookmarkRow: View {
             iconColor: bookmark.iconColor,
             symbol: BookmarkDisplay.symbol(for: bookmark.itemType),
             symbolTint: Tokens.Text.tertiary.color,
-            title: title.isEmpty ? "Untitled" : title,
+            title: title.isEmpty ? String(localized: "Untitled") : title,
             isPlaceholderTitle: title.isEmpty,
             isEmphasized: false
         ) { EmptyView() }
         .contentShape(.rect)
     }
 
-    /// A journal day is named by its date, as the Journal tab names it.
     static func title(of bookmark: BookmarkEntry) -> String {
         if let date = bookmark.journalDate { return BookmarkDisplay.journalTitle(date) }
         if bookmark.itemType == "tag" { return "#" + (bookmark.title ?? bookmark.itemId) }
         return bookmark.title ?? ""
     }
-
 }
 
 /// Every bookmark, with a search field over their titles.

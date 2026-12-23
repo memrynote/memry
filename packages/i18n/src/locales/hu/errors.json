@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Csak naptárforrások próbálhatók újra",
     "invalidProviderSettings": "Érvénytelen naptárszolgáltató-beállítások",
     "getExternalEventFailed": "Nem sikerült betölteni ezt az eseményt. Továbbra is szerepel a naptárában; próbálja meg újra megnyitni.",
-    "listLinkedNotesFailed": "Nem sikerült betölteni az eseményhez csatolt jegyzeteket."
+    "listLinkedNotesFailed": "Nem sikerült betölteni az eseményhez csatolt jegyzeteket.",
+    "getSeriesScopesFailed": "Nem sikerült ellenőrizni, mely előfordulásokra vonatkozhat a módosítás. Az esemény nem változott."
   },
   "canvasFolder": {
     "exists": "Itt már létezik ilyen nevű vászonmappa.",

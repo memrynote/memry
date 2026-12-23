@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 
-import { detectOS, type DetectedOS } from './download.ts'
+import {
+  detectOS,
+  downloadStartedHref,
+  parseDownloadPlatform,
+  type DetectedOS
+} from './download.ts'
+
+it('preserves the Windows ARM64 installer through the download confirmation page', () => {
+  const url = new URL(downloadStartedHref('windows-arm64'), 'https://memrynote.com')
+  assert.equal(parseDownloadPlatform(url.searchParams.get('platform')), 'windows-arm64')
+})
 
 const MAC_SAFARI =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'

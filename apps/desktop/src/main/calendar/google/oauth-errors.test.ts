@@ -148,7 +148,19 @@ describe('userMessageForCalendarApiError', () => {
 
   it('#given the token works but lacks the Calendar scope #when status is 403 #then explains the missing Calendar permission', () => {
     expect(userMessageForCalendarApiError({ status: 403 })).toBe(SCOPE_MISSING)
+    expect(
+      userMessageForCalendarApiError({ status: 403, apiReason: 'insufficientPermissions' })
+    ).toBe(SCOPE_MISSING)
   })
+
+  it.each(['requiredAccessLevel', 'virtualCalendarManipulation'])(
+    '#given a write to a calendar the account can only read #when Google answers 403 %s #then says the calendar is read-only, not that permission is missing (#7367)',
+    (apiReason) => {
+      expect(userMessageForCalendarApiError({ status: 403, apiReason })).toBe(
+        'googleCalendar.calendarReadOnly'
+      )
+    }
+  )
 
   it('#given Google signals PERMISSION_DENIED in the body while the HTTP status is not 403 #when mapped #then still explains the missing Calendar permission', () => {
     expect(userMessageForCalendarApiError({ status: 400, apiStatus: 'PERMISSION_DENIED' })).toBe(

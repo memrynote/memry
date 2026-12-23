@@ -240,7 +240,7 @@ vi.mock('@/contexts/tabs', () => ({
       activeGroupId: 'pane-1'
     }
   }),
-  useTabActions: () => ({ openTab: mocks.openTab })
+  useTabActions: () => ({ openTab: mocks.openTab, updateTabTitleByEntityId: vi.fn() })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({

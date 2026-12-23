@@ -14,6 +14,8 @@ struct SearchRowText: Equatable {
     }
 
     let title: String
+    /// Title without the inline emoji prefix, for rows that render `StoredIconView` beside the title.
+    let plainTitle: String
     let caption: Caption?
     /// "also: <alias>" when the query matched an alias the title does not
     /// hold.
@@ -24,30 +26,41 @@ struct SearchRowText: Equatable {
          locale: Locale = .autoupdatingCurrent) {
         let snippet = hit.snippet.map(\.text).joined()
         let alias = hit.matchedName.flatMap { $0.isEmpty ? nil : $0 }
-        also = alias.map { "also: \($0)" }
-        let spokenAlias = alias.map { "also \($0)" } ?? ""
+        also = alias.map { String(localized: "also: \($0)", comment: "Search row: the query matched this alias") }
+        let spokenAlias = alias.map {
+            String(localized: "also \($0)", comment: "VoiceOver: the query matched this alias")
+        } ?? ""
         switch hit.kind {
         case "journal":
             let date = hit.journalDate.flatMap { $0.isEmpty ? nil : $0 }
             title = date.map { SearchDayLabel.text($0, now: now, calendar: calendar, locale: locale) } ?? hit.title
+            plainTitle = title
             caption = .journal
             let spoken = date.map { SearchDayLabel.spoken($0, now: now, calendar: calendar, locale: locale) } ?? hit.title
-            accessibilityLabel = Self.joined(["Journal", spoken, spokenAlias, snippet])
+            let kind = String(localized: "Journal", comment: "Search result kind: journal day")
+            accessibilityLabel = Self.joined([kind, spoken, spokenAlias, snippet])
         case "task":
             title = hit.title.isEmpty ? TasksCopy.untitledTask : hit.title
+            plainTitle = title
             caption = nil
             accessibilityLabel = Self.joined([title, snippet])
         case "inbox":
             title = hit.title.isEmpty ? InboxCopy.untitled : hit.title
+            plainTitle = title
             caption = nil
             accessibilityLabel = Self.joined([InboxCopy.title, title, snippet])
         default:
-            let name = hit.title.isEmpty ? "Untitled note" : hit.title
+            let name = hit.title.isEmpty ? String(localized: "Untitled note") : hit.title
             let emoji = ProjectIconValue.emoji(hit.emoji)
             let folder = hit.folderPath.map(SearchFolderPath.segments).flatMap { $0.isEmpty ? nil : $0.joined(separator: "/") }
             title = emoji.map { "\($0) \(name)" } ?? name
+            plainTitle = name
             caption = folder.map(Caption.folder)
-            accessibilityLabel = Self.joined([emoji ?? "", name, spokenAlias, folder.map { "Folder \($0)" } ?? "", snippet])
+            let spokenFolder = folder.map {
+                String(localized: "Folder \($0)", comment: "VoiceOver: the note's folder path")
+            } ?? ""
+            let spokenIcon = StoredIconKind.parse(hit.emoji).accessibilityLabel ?? ""
+            accessibilityLabel = Self.joined([spokenIcon, name, spokenAlias, spokenFolder, snippet])
         }
     }
 

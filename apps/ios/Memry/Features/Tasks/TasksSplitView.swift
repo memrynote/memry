@@ -157,6 +157,6 @@ private struct TasksEmptyDetail: View {
 }
 
 extension TasksCopy {
-    static let noTaskOpen = "No task open"
-    static let noTaskOpenDetail = "Choose a task from the list."
+    static let noTaskOpen = String(localized: "No task open")
+    static let noTaskOpenDetail = String(localized: "Choose a task from the list.")
 }

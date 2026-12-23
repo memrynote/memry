@@ -31,7 +31,8 @@ struct ReminderNotificationsCalendarAlertsTests {
             fireAtMs: ms,
             targetTitle: title,
             targetExists: true,
-            targetCompleted: false
+            targetCompleted: false,
+            targetDueDate: nil, targetDueTime: nil, targetProject: nil
         )
     }
 
@@ -359,5 +360,43 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: zones).isEmpty)
         await scheduler.refill()
         #expect(center.pending.isEmpty)
+    }
+
+    @Test func vault_calendar_event_reminders_and_upcoming_alerts_round_trip() throws {
+        let (_, _, calendar) = try Self.openTestVault()
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+        let start = now.addingTimeInterval(3600)
+        let end = start.addingTimeInterval(1800)
+        let reminders = CalendarEventRemindersValue.singlePopup(minutes: 15)
+
+        let created = try calendar.createEvent(draft: CalendarEventDraft(
+            title: "Architecture sync",
+            description: "PRIVATE AGENDA TEXT",
+            location: nil,
+            startAt: CalendarDates.iso(start),
+            endAt: CalendarDates.iso(end),
+            timezone: "UTC",
+            isAllDay: false,
+            targetCalendarId: nil,
+            color: nil,
+            remindersJson: reminders.encodedJson
+        ))
+        #expect(CalendarEventRemindersValue(json: created.remindersJson) == reminders)
+
+        let zone = CalendarZone(identifier: "UTC", baseOffsetMs: 0, transitions: [])
+        let alerts = try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: SeriesZoneTables(device: zone, named: [:]))
+        #expect(alerts.count == 1)
+        #expect(alerts[0].eventId == created.id)
+        #expect(alerts[0].minutesBefore == 15)
+
+        // Clear reminders via updateEvent
+        let updated = try calendar.updateEvent(id: created.id, changes: CalendarEventChanges(
+            title: nil, description: .keep, location: .keep, startAt: nil, endAt: .keep,
+            timezone: nil, isAllDay: nil, targetCalendarId: .keep, color: .keep,
+            remindersJson: .clear
+        ))
+        #expect(updated.remindersJson == nil)
+        #expect(try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: SeriesZoneTables(device: zone, named: [:])).isEmpty)
     }
 }

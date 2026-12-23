@@ -292,13 +292,14 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
   )
 
   const handleOpenFolderView = useCallback(
-    (folderPath: string, icon?: string | null) => {
+    (folderPath: string, icon?: string | null, iconColor?: string | null) => {
       const folderName = folderPath.split('/').pop() || 'Folder'
       openPage({
         type: 'folder',
         title: folderName,
         icon: 'folder',
         emoji: icon ?? undefined,
+        iconColor: iconColor ?? undefined,
         path: `/folder/${encodeURIComponent(folderPath)}`,
         entityId: folderPath,
         isPinned: false,
@@ -352,6 +353,7 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
           title: getDisplayName(newNote.path),
           icon: 'file-text',
           emoji: newNote.emoji,
+          iconColor: newNote.iconColor,
           path: `/notes/${newNote.id}`,
           entityId: newNote.id,
           isPinned: false,

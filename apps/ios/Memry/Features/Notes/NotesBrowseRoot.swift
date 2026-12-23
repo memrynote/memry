@@ -12,16 +12,16 @@ struct NotesViewMenu: View {
 
     var body: some View {
         Menu {
-            Menu("Sort notes") {
-                Section("Folders stay A \u{2192} Z under every time mode.") {
-                    Picker("Sort notes", selection: $sort) {
-                        ForEach(BrowseSort.allCases) { option in
-                            Text(option.label).tag(option)
-                        }
+            Section("Folders stay A \u{2192} Z under every time mode.") {
+                Picker("Sort notes", selection: $sort) {
+                    ForEach(BrowseSort.allCases) { option in
+                        Text(option.label).tag(option)
                     }
                 }
             }
-            NoteRowStylePicker()
+            Section("Show notes as") {
+                NoteRowStylePicker()
+            }
         } label: {
             Label("View options", systemImage: "ellipsis")
         }
@@ -101,7 +101,7 @@ private struct VaultOutlineList: View {
             // names Collections beside Bookmarks and Tags. A vault with
             // neither keeps the tree unlabelled.
             if hasShortcuts {
-                ShortcutsTitleRow(title: "Collections", isCollapsed: $collectionsCollapsed)
+                ShortcutsTitleRow(title: String(localized: "Collections"), isCollapsed: $collectionsCollapsed)
             }
             if !hasShortcuts || !collectionsCollapsed {
                 treeRows

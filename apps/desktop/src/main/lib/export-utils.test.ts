@@ -216,6 +216,18 @@ describe('export-utils', () => {
 
       expect(html).toContain('<span class="note-emoji">&lt;img src=x onerror=alert(1)&gt;</span>')
     })
+
+    it('wraps the rendered icon in a light-mode badge using the resolved iconColor', () => {
+      const colored = renderNoteAsHtml({ ...note, emoji: ':)', iconColor: 'orange' })
+      expect(colored).toContain(
+        '<span class="note-emoji-badge" style="background-color:#FFEDE0;border-color:#F7BC91;color:#A63E12"><span class="note-emoji">:)</span></span>'
+      )
+
+      const fallback = renderNoteAsHtml({ ...note, emoji: ':)', iconColor: null })
+      expect(fallback).toContain(
+        '<span class="note-emoji-badge" style="background-color:#EFEFEE;border-color:#D8D8D4;color:#52514E"><span class="note-emoji">:)</span></span>'
+      )
+    })
   })
 
   it('renderNoteAsHtml omits metadata when disabled', () => {

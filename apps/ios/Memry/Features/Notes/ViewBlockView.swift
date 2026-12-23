@@ -198,9 +198,9 @@ extension EnvironmentValues {
 /// Desktop's `notes.json` `editor.viewBlock.*`, except `untitled`, which is
 /// its `editor.title.untitled`.
 enum ViewBlockCopy {
-    static let allNotes = "All notes"
-    static let empty = "Nothing matches this view yet."
-    static let folderMissing = "This folder is not in the vault any more. Pick another source."
-    static let loadFailed = "Could not load this view. The notes themselves are untouched."
-    static let untitled = "Untitled"
+    static let allNotes = String(localized: "All notes")
+    static let empty = String(localized: "Nothing matches this view yet.")
+    static let folderMissing = String(localized: "This folder is not in the vault any more. Pick another source.")
+    static let loadFailed = String(localized: "Could not load this view. The notes themselves are untouched.")
+    static let untitled = String(localized: "Untitled")
 }

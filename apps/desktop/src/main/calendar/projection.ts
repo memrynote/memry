@@ -13,18 +13,24 @@ import {
   calendarEventColorFromColorId
 } from '@memry/contracts/calendar-colors'
 import { calendarBindings } from '@memry/db-schema/schema/calendar-bindings'
-import { calendarEvents } from '@memry/db-schema/schema/calendar-events'
+import { calendarEvents, type CalendarAttendee } from '@memry/db-schema/schema/calendar-events'
 import { calendarExternalEvents } from '@memry/db-schema/schema/calendar-external-events'
 import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import { reminders } from '@memry/db-schema/schema/reminders'
 import { tasks } from '@memry/db-schema/schema/tasks'
+import { upcomingDueDates, type RepeatConfig } from '@memry/domain-tasks'
+import { createLogger } from '../lib/logger'
 import { inboxItems } from '@memry/db-schema/schema/inbox'
 import { noteCache, noteProperties } from '@memry/db-schema/schema/notes-cache'
 import type { DataDb, IndexDb } from '../database'
 import { allDayDate } from './all-day-date'
+import { expandSeries, occurrenceKey, seriesRrule } from './event-recurrence'
+import { occurrencesOfMemrySeries } from './google/memry-series-instances'
 import { sourceCapabilities } from './provider/capabilities'
 
 const LOCAL_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+const log = createLogger('Calendar:Projection')
 
 function getDescriptionPreview(value: string | null | undefined): string | null {
   if (!value) return null
@@ -156,8 +162,22 @@ function sortProjectionItems(items: CalendarProjectionItem[]): CalendarProjectio
   })
 }
 
+type EventRow = typeof calendarEvents.$inferSelect
+
+const eventEditability: CalendarProjectionEditability = {
+  canMove: true,
+  canResize: true,
+  canEditText: true,
+  canDelete: true
+}
+
+/**
+ * Native events in the range. A repeating event (#7731) projects one item per
+ * occurrence, keyed by its original start; its edited occurrences are rows of
+ * their own and project like any single event.
+ */
 function loadMemryEvents(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {
-  const rows = db
+  const singles = db
     .select()
     .from(calendarEvents)
     .where(
@@ -169,6 +189,9 @@ function loadMemryEvents(db: DataDb, input: GetCalendarRangeInput): CalendarProj
     )
     .orderBy(asc(calendarEvents.startAt))
     .all()
+    .filter((row) => seriesRrule(row) === null)
+  const series = loadSeriesRows(db, input)
+  const rows = [...singles, ...series.map((entry) => entry.row)]
 
   const bindings = loadBindingsBySource(
     db,
@@ -177,35 +200,109 @@ function loadMemryEvents(db: DataDb, input: GetCalendarRangeInput): CalendarProj
   )
   const calendarColors = rows.length > 0 ? loadGoogleCalendarColors(db) : new Map<string, string>()
 
-  const editability: CalendarProjectionEditability = {
-    canMove: true,
-    canResize: true,
-    canEditText: true,
-    canDelete: true
-  }
-
-  const items: CalendarProjectionItem[] = rows.map((row) => ({
-    projectionId: `event:${row.id}`,
+  const toItem = (
+    row: EventRow,
+    timing: { startAt: string; endAt: string | null },
+    occurrence?: { originalStartTime: string; rrule: string }
+  ): CalendarProjectionItem => ({
+    projectionId: occurrence
+      ? `event:${row.id}:${occurrence.originalStartTime}`
+      : `event:${row.id}`,
     sourceType: 'event',
     sourceId: row.id,
     title: row.title,
     descriptionPreview: getDescriptionPreview(row.description),
-    ...(row.isAllDay
-      ? toLocalAllDaySpan(row.startAt, row.endAt ?? null)
-      : { startAt: row.startAt, endAt: row.endAt ?? null }),
+    ...(row.isAllDay ? toLocalAllDaySpan(timing.startAt, timing.endAt) : timing),
     isAllDay: row.isAllDay,
     timezone: row.timezone,
     visualType: 'event',
-    editability,
+    editability: eventEditability,
     source: nativeSource('memrynote'),
     binding: bindings.get(row.id) ?? null,
     snoozeOffsetMinutes: null,
     ...eventColors(
       row.colorId,
       calendarColors.get(bindings.get(row.id)?.remoteCalendarId ?? row.targetCalendarId ?? '')
+    ),
+    responseStatus: ownResponseStatus(row.attendees),
+    ...(occurrence
+      ? {
+          recurrence: {
+            seriesId: row.id,
+            originalStartTime: occurrence.originalStartTime,
+            rrule: occurrence.rrule
+          }
+        }
+      : {})
+  })
+
+  const items = [
+    ...singles.map((row) => toItem(row, { startAt: row.startAt, endAt: row.endAt ?? null })),
+    ...series.flatMap(({ row, overridden }) => {
+      const expansion = expandSeries(row, input, overridden)
+      if (!expansion) {
+        log.warn('repeating event has a rule that cannot be read; showing its first occurrence', {
+          eventId: row.id
+        })
+        return [toItem(row, { startAt: row.startAt, endAt: row.endAt ?? null })]
+      }
+      if (expansion.truncated) {
+        log.warn('repeating event stopped at the occurrence limit', { eventId: row.id })
+      }
+      const rrule = seriesRrule(row) ?? ''
+      return expansion.occurrences.map((occurrence) =>
+        toItem(row, occurrence, { originalStartTime: occurrence.originalStartTime, rrule })
+      )
+    })
+  ]
+  return items.filter((item) => overlapsRange(item, input))
+}
+
+/** Repeating events that start before the range ends, with the occurrences their overrides replace. */
+function loadSeriesRows(
+  db: DataDb,
+  input: GetCalendarRangeInput
+): Array<{ row: EventRow; overridden: Set<string> }> {
+  const rows = db
+    .select()
+    .from(calendarEvents)
+    .where(
+      and(
+        isNull(calendarEvents.archivedAt),
+        isNotNull(calendarEvents.recurrenceRule),
+        sql`${calendarEvents.startAt} < ${input.endAt}`
+      )
+    )
+    .all()
+    .filter((row) => seriesRrule(row) !== null)
+  if (rows.length === 0) return []
+
+  const overrides = db
+    .select({
+      parentEventId: calendarEvents.parentEventId,
+      originalStartTime: calendarEvents.originalStartTime
+    })
+    .from(calendarEvents)
+    .where(
+      and(
+        isNull(calendarEvents.archivedAt),
+        inArray(
+          calendarEvents.parentEventId,
+          rows.map((row) => row.id)
+        ),
+        isNotNull(calendarEvents.originalStartTime)
+      )
+    )
+    .all()
+
+  return rows.map((row) => ({
+    row,
+    overridden: new Set(
+      overrides
+        .filter((override) => override.parentEventId === row.id)
+        .map((override) => occurrenceKey(row.isAllDay, override.originalStartTime!))
     )
   }))
-  return items.filter((item) => overlapsRange(item, input))
 }
 
 /**
@@ -218,6 +315,17 @@ function eventColors(
 ): Pick<CalendarProjectionItem, 'color' | 'displayColor'> {
   const color = calendarEventColorFromColorId(colorId)
   return { color, displayColor: color ? calendarColorHex(color) : (calendarHex ?? null) }
+}
+
+/**
+ * The user's reply to an invite: the attendee the provider marks as `self`.
+ * The organiser's own event is theirs, not an invite, so it carries none.
+ */
+function ownResponseStatus(
+  attendees: CalendarAttendee[] | null
+): CalendarProjectionItem['responseStatus'] {
+  const self = attendees?.find((attendee) => attendee.self === true)
+  return self && !self.organizer ? (self.responseStatus ?? null) : null
 }
 
 /** Display colour of each synced Google calendar, keyed by its Google calendar id. */
@@ -249,6 +357,88 @@ const taskEditability = (canResize: boolean): CalendarProjectionEditability => (
   canDelete: true
 })
 
+type TaskRow = typeof tasks.$inferSelect
+
+const READ_ONLY: CalendarProjectionEditability = {
+  canMove: false,
+  canResize: false,
+  canEditText: false,
+  canDelete: false
+}
+
+function taskTiming(
+  row: TaskRow,
+  dueDate: string
+): Pick<CalendarProjectionItem, 'startAt' | 'endAt' | 'isAllDay'> & { canResize: boolean } {
+  const isAllDay = !row.dueTime
+  const startAt = toLocalInstant(dueDate, row.dueTime ?? null)
+  const blockMinutes = isAllDay ? null : row.durationMinutes
+  return {
+    startAt,
+    endAt: isAllDay
+      ? toLocalAllDayEnd(dueDate)
+      : blockMinutes
+        ? new Date(Date.parse(startAt) + blockMinutes * 60_000).toISOString()
+        : null,
+    isAllDay,
+    canResize: blockMinutes !== null
+  }
+}
+
+/**
+ * The dates an open repeating task will next be due, from today on. Only the
+ * current occurrence is a task row; completing it creates the next one, which
+ * then projects as a real task. An occurrence can be moved and resized, which
+ * retimes the series (#7731); its date and text stay the series'.
+ */
+function loadTaskOccurrenceItems(
+  db: DataDb,
+  dueRange: { startDate: string; endDate: string }
+): CalendarProjectionItem[] {
+  const today = toLocalDateString(new Date())
+  const from = today > dueRange.startDate ? today : dueRange.startDate
+  const rows = db
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        isNotNull(tasks.repeatConfig),
+        isNotNull(tasks.dueDate),
+        lt(tasks.dueDate, dueRange.endDate),
+        isNull(tasks.completedAt),
+        isNull(tasks.archivedAt)
+      )
+    )
+    .all()
+
+  return rows.flatMap((row) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the column is untyped JSON; upcomingDueDates reads it the way completing the task does
+    const repeatConfig = row.repeatConfig as RepeatConfig | null
+    const { dates, truncated } = upcomingDueDates({ ...row, repeatConfig }, from, dueRange.endDate)
+    if (truncated) log.warn('repeating task previews stopped at the step limit', { taskId: row.id })
+    return dates.map((dueDate): CalendarProjectionItem => {
+      const { startAt, endAt, isAllDay, canResize } = taskTiming(row, dueDate)
+      return {
+        projectionId: `task:${row.id}:${dueDate}`,
+        sourceType: 'task',
+        sourceId: row.id,
+        title: row.title,
+        descriptionPreview: getDescriptionPreview(row.description),
+        startAt,
+        endAt,
+        isAllDay,
+        timezone: LOCAL_TIMEZONE,
+        visualType: 'task',
+        editability: { ...READ_ONLY, canMove: true, canResize },
+        source: nativeSource('memrynote Tasks'),
+        binding: null,
+        snoozeOffsetMinutes: null,
+        isOccurrence: true
+      }
+    })
+  })
+}
+
 function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {
   const dueRange = getLocalDueDateRange(input)
   if (!dueRange) return []
@@ -274,10 +464,8 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
     rows.map((row) => row.id)
   )
 
-  return rows.map((row) => {
-    const isAllDay = !row.dueTime
-    const startAt = toLocalInstant(row.dueDate!, row.dueTime ?? null)
-    const blockMinutes = isAllDay ? null : row.durationMinutes
+  const items = rows.map((row): CalendarProjectionItem => {
+    const { canResize, ...timing } = taskTiming(row, row.dueDate!)
 
     return {
       projectionId: `task:${row.id}`,
@@ -285,16 +473,10 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
       sourceId: row.id,
       title: row.title,
       descriptionPreview: getDescriptionPreview(row.description),
-      startAt,
-      endAt: isAllDay
-        ? toLocalAllDayEnd(row.dueDate!)
-        : blockMinutes
-          ? new Date(Date.parse(startAt) + blockMinutes * 60_000).toISOString()
-          : null,
-      isAllDay,
+      ...timing,
       timezone: LOCAL_TIMEZONE,
       visualType: 'task',
-      editability: taskEditability(blockMinutes !== null),
+      editability: taskEditability(canResize),
       source: nativeSource('memrynote Tasks'),
       binding: bindings.get(row.id) ?? null,
       snoozeOffsetMinutes: null,
@@ -305,6 +487,7 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
       }
     }
   })
+  return input.includeTaskOccurrences ? [...items, ...loadTaskOccurrenceItems(db, dueRange)] : items
 }
 
 function loadReminderItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {
@@ -527,6 +710,7 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     )
     .orderBy(asc(calendarExternalEvents.startAt))
     .all()
+  const hidden = occurrencesOfMemrySeries(db, rows)
 
   // Events from a writable provider become editable by promotion into a
   // memrynote event. A provider with no write path (a subscribed feed, or one
@@ -545,24 +729,27 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     canDelete: false
   }
 
-  const items: CalendarProjectionItem[] = rows.map(({ event, source }) => ({
-    projectionId: `external_event:${event.id}`,
-    sourceType: 'external_event',
-    sourceId: event.id,
-    title: event.title,
-    descriptionPreview: getDescriptionPreview(event.description),
-    ...(event.isAllDay
-      ? toLocalAllDaySpan(event.startAt, event.endAt ?? null)
-      : { startAt: event.startAt, endAt: event.endAt ?? null }),
-    isAllDay: event.isAllDay,
-    timezone: event.timezone ?? source.timezone ?? LOCAL_TIMEZONE,
-    visualType: 'external_event',
-    editability: sourceCapabilities(source).supportsWrite ? promotable : readOnly,
-    source: externalSource(source),
-    binding: null,
-    snoozeOffsetMinutes: null,
-    ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color))
-  }))
+  const items: CalendarProjectionItem[] = rows
+    .filter(({ event }) => !hidden.has(event.id))
+    .map(({ event, source }) => ({
+      projectionId: `external_event:${event.id}`,
+      sourceType: 'external_event',
+      sourceId: event.id,
+      title: event.title,
+      descriptionPreview: getDescriptionPreview(event.description),
+      ...(event.isAllDay
+        ? toLocalAllDaySpan(event.startAt, event.endAt ?? null)
+        : { startAt: event.startAt, endAt: event.endAt ?? null }),
+      isAllDay: event.isAllDay,
+      timezone: event.timezone ?? source.timezone ?? LOCAL_TIMEZONE,
+      visualType: 'external_event',
+      editability: sourceCapabilities(source).supportsWrite ? promotable : readOnly,
+      source: externalSource(source),
+      binding: null,
+      snoozeOffsetMinutes: null,
+      ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color)),
+      responseStatus: ownResponseStatus(event.attendees)
+    }))
   return items.filter((item) => overlapsRange(item, input))
 }
 

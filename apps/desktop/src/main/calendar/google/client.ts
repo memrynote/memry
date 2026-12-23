@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { allDayDateRange } from '../all-day-date'
+import { recurrenceOfLines } from '../ical/ical-write'
 import { createLogger } from '../../lib/logger'
 import { markExpectedWarning } from '../../telemetry/expected-conditions'
 import {
@@ -33,7 +34,8 @@ const GoogleCalendarListItemSchema = z.object({
   summary: z.string().optional(),
   timeZone: z.string().optional(),
   backgroundColor: z.string().optional(),
-  primary: z.boolean().optional()
+  primary: z.boolean().optional(),
+  accessRole: z.string().optional()
 })
 
 const GoogleCalendarListSchema = z.object({
@@ -106,7 +108,8 @@ const GoogleEventSchema = z.object({
   colorId: z.string().optional(),
   conferenceData: GoogleConferenceDataSchema.optional(),
   recurringEventId: z.string().optional(),
-  originalStartTime: GoogleEventDateSchema.optional()
+  originalStartTime: GoogleEventDateSchema.optional(),
+  recurrence: z.array(z.string()).optional()
 })
 
 // Items stay unknown at the page level and are parsed one by one in listEvents, so a single
@@ -117,10 +120,14 @@ const GoogleEventsListSchema = z.object({
   nextSyncToken: z.string().optional()
 })
 
-// What a deletion needs even when the rest of the event is malformed.
+// What a deletion needs even when the rest of the event is malformed. Google
+// guarantees only these fields on a cancelled event, and on a cancelled
+// occurrence also the series it belongs to and its original start.
 const GoogleCancelledEventStubSchema = z.object({
   id: z.string().min(1),
-  status: z.literal('cancelled')
+  status: z.literal('cancelled'),
+  recurringEventId: z.string().optional().catch(undefined),
+  originalStartTime: GoogleEventDateSchema.optional().catch(undefined)
 })
 
 const GoogleTokenRefreshSchema = z.object({
@@ -159,7 +166,8 @@ function mapCalendar(item: z.infer<typeof GoogleCalendarListItemSchema>): Google
     title: item.summary ?? item.id,
     timezone: item.timeZone ?? null,
     color: item.backgroundColor ?? null,
-    isPrimary: item.primary ?? false
+    isPrimary: item.primary ?? false,
+    accessRole: item.accessRole ?? null
   }
 }
 
@@ -254,6 +262,8 @@ function mapRemoteEvent(
     conferenceData,
     recurringEventId: raw.recurringEventId ?? null,
     originalStartTime: resolveOriginalStartTime(raw),
+    // An occurrence says nothing about its series' rule.
+    ...(raw.recurringEventId ? {} : { seriesRecurrence: recurrenceOfLines(raw.recurrence ?? []) }),
     raw: raw
   }
 }
@@ -290,7 +300,8 @@ function toGoogleEventPayload(event: GoogleCalendarUpsertEventInput): Record<str
     }
   }
 
-  if (event.recurrence && event.recurrence.length > 0) {
+  // An empty list clears the rule on an update (see withDroppedRecurrence).
+  if (event.recurrence) {
     payload.recurrence = event.recurrence
   }
 
@@ -446,7 +457,7 @@ async function throwCalendarApiFailure(
     ...requestContext
   })
   const error = new Error(
-    userMessageForCalendarApiError({ status: response.status, apiStatus })
+    userMessageForCalendarApiError({ status: response.status, apiStatus, apiReason })
   ) as Error & {
     status?: number
     apiStatus?: string
@@ -600,18 +611,24 @@ export function createGoogleCalendarClient(
           // again until Google changes it. A cancelled one is still applied as a deletion,
           // so a malformed tombstone cannot leave the event visible locally.
           const stub = GoogleCancelledEventStubSchema.safeParse(item)
-          log.warn('Skipping malformed Google Calendar event', {
-            calendarId: input.calendarId,
-            eventId: stub.success ? stub.data.id : eventIdOf(item),
-            issuePaths: event.error.issues.map((issue) => issue.path.join('.')),
-            keptAsCancelled: stub.success
-          })
+          const issuePaths = event.error.issues.map((issue) => issue.path.join('.'))
+          // Google's minimal cancellation (no start) is a normal shape, not a malformed one.
+          if (!stub.success || issuePaths.some((path) => path !== 'start')) {
+            log.warn('Skipping malformed Google Calendar event', {
+              calendarId: input.calendarId,
+              eventId: stub.success ? stub.data.id : eventIdOf(item),
+              issuePaths,
+              keptAsCancelled: stub.success
+            })
+          }
           if (stub.success) {
             events.push(
               mapRemoteEvent(input.calendarId, {
                 id: stub.data.id,
                 status: 'cancelled',
-                start: { date: '1970-01-01' }
+                start: { date: '1970-01-01' },
+                recurringEventId: stub.data.recurringEventId,
+                originalStartTime: stub.data.originalStartTime
               })
             )
           }
@@ -695,7 +712,8 @@ export function createGoogleCalendarClient(
         }
       })
 
-      if (!response.ok && response.status !== 404) {
+      // 404 and 410 (an event already cancelled, as by another device's delete): it is gone.
+      if (!response.ok && response.status !== 404 && response.status !== 410) {
         await throwCalendarApiFailure(response, 'delete Google calendar event')
       }
     },

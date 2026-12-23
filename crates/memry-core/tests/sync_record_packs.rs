@@ -1604,6 +1604,7 @@ async fn an_entry_that_does_not_verify_is_pulled_and_not_recorded_corrupt() {
     assert_eq!(report.record_packs.entries_unusable, 1);
     assert_eq!(report.record_packs.tail_start, 2);
     assert!(!notes(&db)["n3"].0);
+    assert_eq!(report.metadata_corrupt, 1);
     assert_eq!(live_ids(&db).len(), 4);
 }
 

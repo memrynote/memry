@@ -13,14 +13,32 @@ export function buildDateReleaseVersion({
   const baseTag = `v${year}-${pad2(month)}-${pad2(day)}`
   const releaseIndex = nextReleaseIndex(baseTag, existingTags, ignoreTag)
   const tag = releaseIndex === 1 ? baseTag : `${baseTag}.${releaseIndex}`
-  const monthDay = `${month}${pad2(day)}`
 
   return {
-    appVersion: `${year}.${monthDay}.${releaseIndex}`,
+    appVersion: appVersionFromReleaseTag(tag),
     releaseIndex,
     releaseName: `Memry ${tag}`,
     tag
   }
+}
+
+export function appVersionFromReleaseTag(tag) {
+  const match = /^v([1-9]\d{3})-(\d{2})-(\d{2})(?:\.([1-9]\d*))?$/.exec(tag)
+  const invalidTag = 'Invalid calendar release tag; use vYYYY-MM-DD or vYYYY-MM-DD.N (N ≥ 2).'
+  if (!match || match[0] !== tag) throw new Error(`${tag} is not a release tag. ${invalidTag}`)
+
+  const [, year, month, day, suffix] = match
+  const isoDate = `${year}-${month}-${day}`
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  if (
+    !Number.isFinite(date.getTime()) ||
+    !date.toISOString().startsWith(isoDate) ||
+    (suffix && (suffix === '1' || !Number.isSafeInteger(Number(suffix))))
+  ) {
+    throw new Error(invalidTag)
+  }
+
+  return `${year}.${Number(`${month}${day}`)}.${suffix ?? '1'}`
 }
 
 export function selectDraftRelease(releases, tag) {
@@ -164,21 +182,6 @@ export function parseReleaseArgs(argv) {
   }
 
   return options
-}
-
-/**
- * The app version a release tag `v<YYYY>-<MM>-<DD>[.n]` carries, the inverse of
- * `buildDateReleaseVersion`.
- */
-export function appVersionFromReleaseTag(tag) {
-  const match = /^v(\d{4})-(\d{2})-(\d{2})(?:\.(\d+))?$/.exec(tag)
-
-  if (!match) {
-    throw new Error(`${tag} is not a release tag (v<YYYY>-<MM>-<DD>[.n])`)
-  }
-
-  const [, year, month, day, index = '1'] = match
-  return `${year}.${Number(month)}${day}.${Number(index)}`
 }
 
 const promoteDispatches = ['cask', 'discord']

@@ -2,40 +2,15 @@ import Foundation
 import MemryCore
 import Observation
 
-// T153 and T154. Unlocking this phone by scanning the code a signed-in
-// computer is showing (FR-020, chapter 03), and **the production call site
-// `DeviceLink` did not have** (spec-defect 114).
-//
-// One flow and one view model: the scan and the comparison are two screens of
-// the same 300-second session, and splitting the state across two objects is
-// how "which session is this SAS for" becomes a question.
-//
-// **Linking replaces the recovery phrase, not the sign-in.** The phone has
-// already signed in and already registered its device by the time this screen
-// exists — `AuthState.registered` is what routes to it — so nothing here
-// registers anything. What linking supplies is the master key, which the
-// phrase path otherwise derives from 24 words.
-//
-// **The shell drives the camera, not the core** (spec-defect 107). Nothing in
-// the generated Swift accepts a `CodeCapture`, so this file calls `scan()`
-// itself and hands the decoded string to `DeviceLink.scan(qrPayload:)`
-// unread — the seam's rule, kept: the core is the only parser of a
-// security-relevant format.
-//
-// **The poll timer is the shell's, and that is normative** (§3.9, amended for
-// spec-defect 126). `pollOnce()` issues exactly one request and never sleeps.
-// The cadence below is desktop's 3 s — 20 requests per 60 s against §3.4's
-// budget of 30 — and `PollBudgetExhausted` is honoured by waiting the
-// `retryInMs` the core computed, never by polling harder.
-//
-// **Nothing here can cancel a call in flight** (spec-defect 108). `scan` and
-// `pollOnce` are async and uncancellable, so no screen offers a Cancel over
-// one. What a user gets instead is `stop()`: it stops the *timer* and calls
-// the blocking `cancel()`, which zeroes the three subkeys.
-//
-// **No payload, secret, session id or SAS code reaches a log.** `Log`'s
-// surface is a `StaticString` plus a closed `LogDetail`, so there is nowhere
-// to put one.
+// The scan and comparison share one linking session.
+// Linking replaces the recovery phrase, not sign-in (`AuthState.registered` routes here)
+// and supplies the master key without registering a new device.
+// The shell drives `CodeCapture` (spec-defect 107) and passes decoded strings unread to
+// `DeviceLink.scan(qrPayload:)` so the core remains the sole parser.
+// The shell owns the 3 s poll timer (§3.9, 20 req / 60 s against §3.4's cap of 30) and
+// honours `PollBudgetExhausted` via `retryInMs`. In-flight `scan`/`pollOnce` calls are
+// uncancellable (spec-defect 108); `stop()` stops the timer and calls blocking `cancel()`
+// to zero subkeys. No payload, secret, session id or SAS code reaches `Log`.
 
 @MainActor
 @Observable
@@ -71,6 +46,10 @@ final class DeviceLinkingViewModel {
     /// every 3 s, which is 20 per 60 s; matching it stays comfortably inside a
     /// cap a client that cannot count its own requests could not honour.
     static let pollInterval = Duration.seconds(3)
+    /// How long "Checking that code" waits for `DeviceLink.scan` before the
+    /// screen gives the user their buttons back. The call itself cannot be
+    /// cancelled (spec-defect 108); its late answer is dropped.
+    static let answerTimeout = Duration.seconds(15)
 
     private(set) var phase: Phase = .idle
     /// §3.6's six decimal digits, shown on both screens. Not key material: a
@@ -88,6 +67,7 @@ final class DeviceLinkingViewModel {
     /// the screen or holds the camera. The scan keeps running and picks up
     /// when the camera is back; the screen says why and offers the code field.
     private(set) var cameraInterruption: CameraInterruption?
+    /// The running camera, for the viewfinder. Set only while scanning.
     private(set) var preview: CameraPreview?
     /// What the user pastes when the camera cannot be used. First-class: the
     /// simulator and CI have no camera at all (research R13).
@@ -100,8 +80,12 @@ final class DeviceLinkingViewModel {
     private let keyConfirmation: AccountKeyConfirmationStore
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
+    private let wait: @Sendable (Duration) async throws -> Void
     private var pollTask: Task<Void, Never>?
     private var cameraTask: Task<String, any Error>?
+    /// Bumped by each submission and by giving up on one, so an answer that
+    /// arrives for an abandoned submission is recognised and dropped.
+    private var submission = 0
 
     init(
         link: any DeviceLinkProtocol,
@@ -110,9 +94,11 @@ final class DeviceLinkingViewModel {
         executor: CoreExecutor,
         keyConfirmation: AccountKeyConfirmationStore = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
-        notifications: NotificationCenter = .default
+        notifications: NotificationCenter = .default,
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.notifications = notifications
+        self.wait = wait
         self.link = link
         self.capture = capture
         self.secureStore = secureStore
@@ -256,8 +242,16 @@ final class DeviceLinkingViewModel {
         }
         error = nil
         phase = .submitting
+        submission += 1
+        let mine = submission
+        let watchdog = Task { [weak self, wait] in
+            guard (try? await wait(Self.answerTimeout)) != nil else { return }
+            self?.giveUp(on: mine)
+        }
+        defer { watchdog.cancel() }
         do {
             let scan = try await link.scan(qrPayload: payload)
+            guard submission == mine else { return await dropLateAnswer() }
             sasCode = scan.sasCode
             expiresAt = scan.expiresAt
             typedPayload = ""
@@ -265,10 +259,30 @@ final class DeviceLinkingViewModel {
             Log.auth.notice("device linking scan accepted")
             startPolling()
         } catch let raised as LinkingError {
+            guard submission == mine else { return }
             record(raised, phase: phaseAfterScanFailure(raised))
         } catch {
+            guard submission == mine else { return }
             record(error, phase: .failed)
         }
+    }
+
+    /// The scan took too long: the screen goes back to scannable with a
+    /// reason and a retry, instead of a spinner with no way out.
+    private func giveUp(on attempt: Int) {
+        guard submission == attempt, phase == .submitting else { return }
+        submission += 1
+        error = ErrorMapping.linkingNoAnswer
+        phase = .idle
+        Log.auth.error("device linking scan got no answer", .code(ErrorMapping.linkingNoAnswer.code))
+    }
+
+    /// A scan answered after the screen gave up on it. Its session is
+    /// dropped so the next code starts clean, unless a newer one is running.
+    private func dropLateAnswer() async {
+        Log.auth.notice("device linking dropped a late scan answer")
+        guard phase != .submitting, phase != .confirming else { return }
+        try? await executor.run { [link] in link.cancel() }
     }
 
     /// A code that was never readable leaves the user on the scan screen,
@@ -322,20 +336,20 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    /// §3.4: the budget refusal costs no request, carries the wait the core
-    /// computed, and is not a failure of the link — so it is logged and waited
-    /// out rather than shown. Every other refusal ends the poll.
+    /// §3.4's budget refusal waits what the core computed. A rate limit or a
+    /// dropped connection keeps the core's session (`is_terminal`), so the poll
+    /// goes on: ending it left a session no screen showed, and the core refused
+    /// every later code. Not failures, so logged, not shown. The rest end it.
     private func waitAfter(_ raised: LinkingError) -> Duration? {
-        if case let .PollBudgetExhausted(retryInMs) = raised {
-            Log.auth.notice("device linking poll deferred", .code(ErrorMapping.userFacing(raised).code))
-            return .milliseconds(retryInMs)
+        let wait: Duration
+        switch raised {
+        case let .PollBudgetExhausted(retryInMs): wait = .milliseconds(retryInMs)
+        case .Api(.RateLimited), .Api(.Transport): wait = Self.pollInterval
+        case .SessionExpired: record(raised, phase: .expired); return nil
+        default: record(raised, phase: .failed); return nil
         }
-        if case .SessionExpired = raised {
-            record(raised, phase: .expired)
-            return nil
-        }
-        record(raised, phase: .failed)
-        return nil
+        Log.auth.notice("device linking poll deferred", .code(ErrorMapping.userFacing(raised).code))
+        return wait
     }
 
     // MARK: - Ending

@@ -17,13 +17,13 @@ struct SearchSnippetText: View {
         }
     }
 
-    static func attributed(_ segments: [SnippetSegment]) -> AttributedString? {
+    static func attributed(_ segments: [SnippetSegment], font: Font = Tokens.Typography.supporting.font) -> AttributedString? {
         guard !segments.isEmpty else { return nil }
         var text = AttributedString()
         for segment in segments {
             var run = AttributedString(segment.text)
             if segment.highlighted {
-                run.font = Tokens.Typography.supporting.font.weight(.semibold)
+                run.font = font.bold()
             }
             text.append(run)
         }

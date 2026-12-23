@@ -78,7 +78,7 @@ enum NoteInlineLabel {
         guard
             let iso = nonEmpty(run.markAttrs["dateMention.dateISO"]) ?? nonEmpty(run.target),
             let date = parseISO(iso)
-        else { return "Date" }
+        else { return String(localized: "Date", comment: "Date mention label when its date is unreadable") }
 
         let label = run.markAttrs["dateMention.dateFormat"] == "full"
             ? absoluteDate(date, calendar: calendar)
@@ -113,9 +113,9 @@ enum NoteInlineLabel {
         let today = calendar.startOfDay(for: now)
         let days = calendar.dateComponents([.day], from: today, to: start).day ?? 0
         switch days {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
-        case -1: return "Yesterday"
+        case 0: return String(localized: "Today", comment: "Date mention label: a relative day")
+        case 1: return String(localized: "Tomorrow", comment: "Date mention label: a relative day")
+        case -1: return String(localized: "Yesterday", comment: "Date mention label: a relative day")
         default: break
         }
 
@@ -127,12 +127,19 @@ enum NoteInlineLabel {
             let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start
         else { return absoluteDate(date, calendar: calendar) }
 
-        if week == thisWeek { return days >= 2 ? "This \(weekday)" : weekday }
+        if week == thisWeek {
+            return days >= 2
+                ? String(
+                    localized: "weekday.this", defaultValue: "This \(weekday)",
+                    comment: "Date mention label: a weekday in the current week, e.g. This Friday"
+                )
+                : weekday
+        }
         if week == calendar.date(byAdding: .day, value: 7, to: thisWeek) {
-            return "Next \(weekday)"
+            return String(localized: "Next \(weekday)", comment: "Date mention label: a relative day")
         }
         if week == calendar.date(byAdding: .day, value: -7, to: thisWeek) {
-            return "Last \(weekday)"
+            return String(localized: "Last \(weekday)", comment: "Date mention label: a relative day")
         }
         return absoluteDate(date, calendar: calendar)
     }

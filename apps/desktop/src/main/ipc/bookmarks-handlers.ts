@@ -72,7 +72,8 @@ function resolveBookmarkItem(bookmark: Bookmark): BookmarkWithItem {
           itemExists = true
           itemMeta = {
             path: note.path,
-            emoji: note.emoji ?? undefined
+            emoji: note.emoji ?? undefined,
+            ...(note.iconColor ? { iconColor: note.iconColor } : {})
           }
           // Get tags for the note
           const tags = notesQueries.getNoteTags(indexDb, bookmark.itemId)

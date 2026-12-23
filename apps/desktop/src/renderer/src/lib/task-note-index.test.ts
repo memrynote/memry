@@ -41,6 +41,7 @@ describe('task-note-index', () => {
         title: 'NDA review',
         folderPath: 'Acme/Legal/NDA',
         icon: null,
+        iconColor: null,
         taskIds: []
       })
     })

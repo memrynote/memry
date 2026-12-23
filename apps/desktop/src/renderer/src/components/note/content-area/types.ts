@@ -120,6 +120,11 @@ export interface ContentAreaProps {
    */
   notePath?: string
   /**
+   * The journal day (`YYYY-MM-DD`) this editor shows; absent for a note. "Move
+   * to journal day" starts its calendar on the next day and refuses this one.
+   */
+  journalDate?: string
+  /**
    * When false, this editor writes no task rows: no checkbox conversion,
    * automatic or by right-click, and no delete when a task block goes. Either a
    * sibling editor on the same note in this window owns them (R17), or the body

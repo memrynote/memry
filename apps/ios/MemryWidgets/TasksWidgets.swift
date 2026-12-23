@@ -55,14 +55,23 @@ private func sampleEntry(_ list: TaskListSelection) -> TasksEntry {
     TasksEntry(date: .now, list: list, state: .content(.sample(list.key)))
 }
 
-private func tasksTimeline(_ list: TaskListSelection, showCompleted: Bool = false) -> Timeline<TasksEntry> {
+private func tasksTimeline(
+    _ list: TaskListSelection, showCompleted: Bool = false, checkboxes: Bool = false
+) -> Timeline<TasksEntry> {
     TasksTimeline.timeline(
         list,
         showCompleted: showCompleted,
+        checkboxes: checkboxes,
         file: WidgetSnapshotStore.shared.read(TasksSnapshot.self),
         meta: WidgetMeta.loadForTimeline(),
         now: .now
     )
+}
+
+private func tasksTimeline(
+    _ list: TaskListSelection, _ configuration: TasksConfigurationIntent
+) -> Timeline<TasksEntry> {
+    tasksTimeline(list, showCompleted: configuration.showCompleted, checkboxes: configuration.checkboxes)
 }
 
 struct TasksProvider: AppIntentTimelineProvider {
@@ -72,12 +81,12 @@ struct TasksProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: TasksConfigurationIntent, in context: Context) async -> TasksEntry {
         if context.isPreview { return sampleEntry(configuration.selection) }
-        return tasksTimeline(configuration.selection, showCompleted: configuration.showCompleted).entries.first
+        return tasksTimeline(configuration.selection, configuration).entries.first
             ?? sampleEntry(configuration.selection)
     }
 
     func timeline(for configuration: TasksConfigurationIntent, in context: Context) async -> Timeline<TasksEntry> {
-        tasksTimeline(configuration.selection, showCompleted: configuration.showCompleted)
+        tasksTimeline(configuration.selection, configuration)
     }
 }
 

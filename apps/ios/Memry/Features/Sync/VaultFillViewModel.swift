@@ -59,12 +59,6 @@ final class VaultFillViewModel {
         case failed(UserFacingError)
     }
 
-    /// What sits above the vault's contents. Never instead of them.
-    enum Banner: Equatable {
-        case none
-        case failure(UserFacingError)
-    }
-
     private(set) var phase: Phase = .checking
 
     /// Bumped each time the run has landed rows a list shows, so a list on
@@ -158,11 +152,6 @@ final class VaultFillViewModel {
             progress.flatMap { $0.phase == .done ? nil : $0 }
         case .checking, .filled, .failed: nil
         }
-    }
-
-    var banner: Banner {
-        if case let .failed(error) = phase { return .failure(error) }
-        return .none
     }
 
     /// The entry gate, and the reason `isFirstSyncComplete()` exists.

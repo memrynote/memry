@@ -16,6 +16,10 @@ import SwiftUI
 // from "a profile controls this and you cannot"; neither can render as "no
 // code found", because the scan is never started.
 //
+// **The scan shows a viewfinder.** The seam hands the running session over
+// through `QRCodeScanner.onPreview`; a scan resolves on the first QR code the
+// camera reads, with no button to press.
+//
 // Logical leading/trailing only, semantic fonts, every value from `Tokens`.
 
 struct QRLinkView: View {
@@ -67,18 +71,18 @@ struct QRLinkView: View {
             Text("Unlock with a nearby device")
                 .font(Tokens.Typography.screenTitle.font)
                 .foregroundStyle(Tokens.Text.primary.color)
-            Text(
-                "On a device where Memry is already unlocked, open Settings \u{2192} Account \u{2192} Devices "
-                    + "and choose Link new device. Scan the code it shows, or paste it below."
-            )
+            Text(String(localized: """
+                On a device where Memry is already unlocked, open Settings \u{2192} Account \u{2192} Devices \
+                and choose Link new device. Scan the code it shows, or paste it below.
+                """))
             .font(Tokens.Typography.body.font)
             .foregroundStyle(Tokens.Text.secondary.color)
             // Desktop shows no code to an account without a plan, and nothing
             // syncs without one, so the free path is the recovery phrase.
-            Text(
-                "Linking and sync need a plan. Without one, use your recovery phrase "
-                    + "and this \(ThisDevice.noun) keeps its own vault."
-            )
+            Text(String(localized: """
+                Linking and sync need a plan. Without one, use your recovery phrase \
+                and this \(ThisDevice.noun) keeps its own vault.
+                """))
             .font(Tokens.Typography.supporting.font)
             .foregroundStyle(Tokens.Text.secondary.color)
         }
@@ -130,11 +134,17 @@ struct QRLinkView: View {
     /// the way around it is, instead of looking like a scan finding nothing.
     private var scanningLine: String {
         switch model.cameraInterruption {
-        case nil: "Point the camera at the code on your other device"
+        case nil: String(localized: "Point the camera at the code on your other device")
         case .sharedScreen:
-            "The camera is paused while another app shares the screen. Make Memry full screen, or paste the code below."
+            String(localized: """
+                The camera is paused while another app shares the screen. \
+                Make Memry full screen, or paste the code below.
+                """)
         case .inUse:
-            "The camera is paused while another app is using it. Scanning picks up when it is free, or paste the code below."
+            String(localized: """
+                The camera is paused while another app is using it. \
+                Scanning picks up when it is free, or paste the code below.
+                """)
         }
     }
 
@@ -143,10 +153,10 @@ struct QRLinkView: View {
     private var manualSection: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.medium) {
             OrDivider()
-            Text("Your other device offers a copy button beside the code. It is long; pasting is the way in.")
+            Text("Copy the code on your other device, then tap Paste. You can also paste it into the field.")
                 .font(Tokens.Typography.supporting.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
-            FieldGroup(label: "Linking code") {
+            FieldGroup(label: String(localized: "Linking code")) {
                 TextField("", text: $model.typedPayload, axis: .vertical)
                     .font(Tokens.Typography.recoveryMaterial.font)
                     .lineLimit(3...6)
@@ -161,6 +171,19 @@ struct QRLinkView: View {
                     .accessibilityLabel("Linking code")
                     .accessibilityHint("Paste the code your other device is showing.")
             }
+            // One tap from the clipboard to a submitted code, with no
+            // selecting inside a long field. The system button asks no
+            // paste permission.
+            PasteButton(payloadType: String.self) { strings in
+                guard let code = strings.first else { return }
+                Task { @MainActor in
+                    model.typedPayload = code
+                    await model.submitTypedPayload()
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .disabled(model.isWorking)
+            .accessibilityHint("Pastes the code and checks it.")
             Button("Continue") { Task { await model.submitTypedPayload() } }
                 .memryPrimaryAction()
                 .disabled(!model.canSubmitTypedPayload)

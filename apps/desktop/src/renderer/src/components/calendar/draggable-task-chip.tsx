@@ -81,9 +81,10 @@ function DraggableCanvasChipInner({
 }: DraggableTaskChipProps): React.JSX.Element {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     // Namespaced: drag-context matches active.id against the task list, and a
-    // bare event id could collide with a task id there. The entity id travels
-    // in `data`, never parsed back out of this id.
-    id: `canvas-event:${item.sourceId}`,
+    // bare event id could collide with a task id there. A repeating event's
+    // occurrences share sourceId, so each drags under its projectionId while
+    // keeping sourceId in `data.entityId` for canvas drops.
+    id: item.recurrence ? `canvas-event:${item.projectionId}` : `canvas-event:${item.sourceId}`,
     data: {
       type: 'canvas-entity',
       entityType: 'calendar_event',
@@ -122,13 +123,17 @@ function DraggableTaskChipInner({
   onAddToProject
 }: DraggableTaskChipProps): React.JSX.Element {
   // dnd-kit requires the task id here: drag-context resolves multi-select and
-  // draggedTasks by matching active.id against the task list.
+  // draggedTasks by matching active.id against the task list. A repeating
+  // task's future occurrences share that id, so each drags under its own and
+  // names the task in `taskId`; dropping one retimes the series and keeps its
+  // date (#7731).
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: item.sourceId,
+    id: item.isOccurrence ? item.projectionId : item.sourceId,
     data: {
       type: 'calendar-task',
       sourceType: 'calendar',
-      taskId: item.sourceId
+      taskId: item.sourceId,
+      ...(item.isOccurrence ? { keepsDueDate: true } : {})
     }
   })
 

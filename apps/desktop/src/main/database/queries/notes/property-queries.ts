@@ -208,6 +208,7 @@ export function listNotesWithProperty(db: IndexDb, name: string): PropertyNoteUs
       title: noteCache.title,
       path: noteCache.path,
       emoji: noteCache.emoji,
+      iconColor: noteCache.iconColor,
       type: noteProperties.type,
       value: noteProperties.value
     })
@@ -219,6 +220,7 @@ export function listNotesWithProperty(db: IndexDb, name: string): PropertyNoteUs
     .map(({ type, value, ...note }) => ({
       ...note,
       emoji: note.emoji ?? null,
+      iconColor: note.iconColor ?? null,
       mismatch: !valueFitsType(type, value)
     }))
 }

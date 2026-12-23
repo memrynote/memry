@@ -15,7 +15,7 @@ import MemryCore
 // become queries in the core batch.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.tasks, WidgetKind.taskProgress]
+    let kinds = [WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.today]
     /// The defaults suite the Tasks page keeps its view in; nil is the app's.
     var defaultsSuite: String?
 
@@ -92,6 +92,10 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             for id in list.rows + list.done where file.tasks[id] == nil {
                 file.tasks[id] = table.row(id)
             }
+        }
+        for action in context.outbox.pending(now: context.now) where action.vaultId == file.vaultId
+            && context.now.timeIntervalSince(action.createdAt) <= WidgetOutbox.maxAge {
+            file = file.toggling(action.taskId, done: action.kind == .completeTask)
         }
         return file
     }

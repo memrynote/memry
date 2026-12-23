@@ -34,6 +34,7 @@ import {
   type CanvasMenuSubItem
 } from './canvas-row-menu'
 import { CanvasRowNameInput, type CanvasRowEdit } from './canvas-row-name-input'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 
 export interface CanvasFolderRowProps {
   node: CanvasTreeFolderNode
@@ -59,6 +60,7 @@ export interface CanvasFolderRowProps {
   onNewFolder: (path: string) => void
   /** Takes the node, not the path: a materialized folder needs a row minting first. */
   onSetIcon: (node: CanvasTreeFolderNode, icon: string | null) => void
+  onSetIconColor?: (node: CanvasTreeFolderNode, iconColor: string | null) => void
   onRename: (node: CanvasTreeFolderNode) => void
   /** New parent, `null` for the canvases root. */
   onMove: (node: CanvasTreeFolderNode, parent: string | null) => void
@@ -82,6 +84,7 @@ export function CanvasFolderRow({
   onNewCanvas,
   onNewFolder,
   onSetIcon,
+  onSetIconColor,
   onRename,
   onMove,
   onDelete,
@@ -207,7 +210,7 @@ export function CanvasFolderRow({
    */
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (event.defaultPrevented || menus.anyOpen || edit) return
-    if (event.key === 'F2') {
+    if (isF2RenameEvent(event)) {
       event.preventDefault()
       onRename(node)
       return
@@ -249,9 +252,11 @@ export function CanvasFolderRow({
 
           <FolderIconButton
             icon={node.icon}
+            iconColor={node.iconColor}
             isExpanded={isExpanded}
             hasChildren={node.children.length > 0}
             onIconChange={(icon) => onSetIcon(node, icon)}
+            onColorChange={onSetIconColor ? (color) => onSetIconColor(node, color) : undefined}
             pickerOpen={menus.pickerOpen}
             onPickerOpenChange={menus.setPickerOpen}
           />

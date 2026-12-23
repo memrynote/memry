@@ -251,30 +251,37 @@ struct TemplateEditorScreen: View {
 
 /// Desktop `settings.json` `templates.*` wording.
 enum TemplatesCopy {
-    static let builtIn = "Built-in"
-    static let mine = "My Templates"
-    static let new = "New Template"
-    static let create = "Create"
-    static let edit = "Edit"
-    static let duplicate = "Duplicate"
-    static let delete = "Delete"
-    static let namePlaceholder = "Template name"
-    static let icon = "Icon"
-    static let tags = "Tags, separated by commas"
-    static let footer = "Long press for Edit, Duplicate, Delete. Built-in templates can be duplicated, not edited."
-    static let editorFooter = "Title, icon and tags become the defaults for notes made from this template. Shared with your other devices."
+    static let builtIn = String(localized: "Built-in")
+    static let mine = String(localized: "My Templates")
+    static let new = String(localized: "New Template")
+    static let create = String(localized: "Create")
+    static let edit = String(localized: "Edit", comment: "Button: edit the template")
+    static let duplicate = String(localized: "Duplicate", comment: "Button: duplicate the template")
+    static let delete = String(localized: "Delete")
+    static let namePlaceholder = String(localized: "Template name")
+    static let icon = String(localized: "Icon")
+    static let tags = String(localized: "Tags, separated by commas")
+    static let footer = String(
+        localized: "Long press for Edit, Duplicate, Delete. Built-in templates can be duplicated, not edited."
+    )
+    static let editorFooter = String(
+        localized: """
+            Title, icon and tags become the defaults for notes made from this template. Shared with your other \
+            devices.
+            """
+    )
     static func edited(_ iso: String) -> String? {
         guard let date = ISO8601DateFormatter.memryFractional.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
-        return "Edited \(SettingsLabels.relative(date))"
+        return String(localized: "Edited \(SettingsLabels.relative(date))")
     }
-    static func copyName(_ name: String) -> String { "\(name) (Copy)" }
-    static let duplicateTitle = "Duplicate Template"
-    static let duplicateMessage = "Enter a name for the new template copy."
-    static let duplicated = "Template duplicated"
-    static func deleteTitle(_ name: String) -> String { "Delete “\(name)”?" }
-    static let deleteMessage = "Notes already made from it are not changed."
-    static let deleteAction = "Delete template"
-    static let deleted = "Template deleted"
+    static func copyName(_ name: String) -> String { String(localized: "\(name) (Copy)") }
+    static let duplicateTitle = String(localized: "Duplicate Template")
+    static let duplicateMessage = String(localized: "Enter a name for the new template copy.")
+    static let duplicated = String(localized: "Template duplicated")
+    static func deleteTitle(_ name: String) -> String { String(localized: "Delete “\(name)”?") }
+    static let deleteMessage = String(localized: "Notes already made from it are not changed.")
+    static let deleteAction = String(localized: "Delete template")
+    static let deleted = String(localized: "Template deleted")
 }
 
 extension ISO8601DateFormatter {

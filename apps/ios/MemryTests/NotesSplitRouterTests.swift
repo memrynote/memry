@@ -40,6 +40,28 @@ struct NotesSplitRouterTests {
         #expect(relaunched.trail == [NoteRoute(id: "loose")])
     }
 
+    /// `NotesListView` builds a router on every render, and a signed-out
+    /// root re-renders on every `UserDefaults` write: a restore that writes
+    /// spun the app forever after its first note (TestFlight 1017/1018).
+    @Test("restoring a save writes nothing")
+    func restoreWritesNothing() async {
+        let defaults = UserDefaults(suiteName: "notes-split-\(UUID().uuidString)")!
+        let saved = LaunchSnapshot(defaults: defaults)
+        saved.vaultOpened(VaultSummary(id: "vault", name: nil))
+        let router = NotesSplitRouter(snapshot: saved)
+        router.show(.folder("Projects"))
+        router.select(NoteRoute(id: "plan"))
+
+        await confirmation("a UserDefaults write", expectedCount: 0) { wrote in
+            let observer = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
+            ) { _ in wrote() }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            let relaunched = NotesSplitRouter(snapshot: saved)
+            #expect(relaunched.note == NoteRoute(id: "plan"))
+        }
+    }
+
     @Test("a save without the trail, or with nothing at all, still restores")
     func partialSaveRestores() throws {
         let saved = snapshot()

@@ -116,7 +116,7 @@ extension EditorSession {
             }
             if let step = forward.first, let undo = backward.first {
                 self.history.record(EditorUndoStep(
-                    name: "Scan text", backward: undo, forward: step,
+                    name: String(localized: "Scan text"), backward: undo, forward: step,
                     forwardProps: Array(forward.dropFirst()), backwardAfter: Array(backward.dropFirst())
                 ))
                 if focusing, rest.isEmpty, let caret, let blockId = block?.id {

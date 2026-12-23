@@ -2,12 +2,6 @@ import Foundation
 
 // T159's copy. Every sentence a user reads on the way out of an account.
 //
-// **Literals, by decision** (spec-defect 98, Phase 4 Scope decisions):
-// localization is out of scope for this phase and a hard-coded string is not a
-// defect here. The strings are gathered in one file so the conversion, when it
-// comes, is one pass over one file — the shape `SignInCopy.swift` and
-// `GoogleSignInCopy.swift` already set.
-//
 // **Three rules were binding while writing these** (`DESIGN.md` §"Error copy,
 // in detail" and §"Copy and trust"):
 //
@@ -22,27 +16,29 @@ import Foundation
 //   3. *Never accuse, and never promise what does not exist.* There is no
 //      support channel to report this to (spec-defect 94), so none is offered.
 enum AccountCopy {
-    static let signOut = "Sign out"
-    static let signingOut = "Signing out…"
+    static let signOut = String(localized: "Sign out")
+    static let signingOut = String(localized: "Signing out…")
 
-    static let confirmTitle = "Sign out of Memry on this \(ThisDevice.noun)?"
+    static let confirmTitle = String(localized: "Sign out of Memry on this \(ThisDevice.noun)?")
     /// Named effects, not "all local data". A user cannot weigh a phrase that
     /// does not say what it covers.
-    static let confirmMessage = """
+    static let confirmMessage = String(localized: """
         This \(ThisDevice.noun)'s keys, its copy of your notes, and any images downloaded to it are removed. \
         Your account and the notes in it are not deleted, and you can sign in again here at any time.
-        """
+        """)
 
-    static let revokedTitle = "This \(ThisDevice.noun)'s access to your account was turned off."
+    static let revokedTitle = String(
+        localized: "This \(ThisDevice.noun)'s access to your account was turned off."
+    )
     /// No accusation and no mechanism. "Turned off for your account" is what
     /// this device actually knows: the server refused it, and it was not told
     /// by whom or why.
-    static let revokedBody = """
+    static let revokedBody = String(localized: """
         Memry has removed this \(ThisDevice.noun)'s keys and its copy of your notes. \
         Nothing was deleted from your account — your notes are still there, \
         and signing in again brings them back to this \(ThisDevice.noun).
-        """
-    static let revokedAction = "Sign in again"
+        """)
+    static let revokedAction = String(localized: "Sign in again")
 
     /// The keys went and some vault content did not.
     ///
@@ -57,9 +53,13 @@ enum AccountCopy {
     /// the two things that work, and both exist.
     static let contentSurvived = UserFacingError(
         code: "account.contentSurvived",
-        title: "You are signed out, but part of this \(ThisDevice.noun)'s copy could not be removed.",
-        guidance: "Your keys are gone, so nothing left behind can be opened. "
-            + "Signing out again removes the rest; deleting Memry from this \(ThisDevice.noun) also removes it.",
+        title: String(
+            localized: "You are signed out, but part of this \(ThisDevice.noun)'s copy could not be removed."
+        ),
+        guidance: String(localized: """
+            Your keys are gone, so nothing left behind can be opened. \
+            Signing out again removes the rest; deleting Memry from this \(ThisDevice.noun) also removes it.
+            """),
         recourse: .retry,
         isUserVisible: true
     )

@@ -21,7 +21,7 @@ use crate::domain::journal_rules::{
     JournalTemplateFormatted, JournalTemplateProperty, JournalTemplateSettings,
     JournalTemplateSource, apply_journal_template, resolve_journal_template_id,
 };
-use crate::domain::{body_write, notes, settings, templates};
+use crate::domain::{body_write, notes, settings, template_admin, templates};
 use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, StoredPayload, sync_items};
 use crate::sync::outbox;
@@ -120,14 +120,16 @@ pub fn open_day_from_template(
     })
 }
 
-/// The template's seedable parts, read from its stored payload. A template
-/// missing here or deleted is `NotFound`.
+/// The template's seedable parts, read from its stored payload, or from code
+/// for a built-in, which has no vault record. A custom template missing here
+/// or deleted is `NotFound`.
 fn template_source(
     tx: &Connection,
     template_id: &str,
 ) -> Result<JournalTemplateSource, StorageError> {
-    let live = sync_items::load(tx, templates::ITEM_TYPE, template_id)?
-        .is_some_and(|row| row.deleted_at.is_none() && row.payload.is_some());
+    let live = template_admin::is_built_in(template_id)
+        || sync_items::load(tx, templates::ITEM_TYPE, template_id)?
+            .is_some_and(|row| row.deleted_at.is_none() && row.payload.is_some());
     if !live {
         return Err(StorageError::NotFound {
             what: format!("template {template_id} is not on this device"),

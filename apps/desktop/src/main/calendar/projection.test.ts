@@ -1083,4 +1083,58 @@ describe('getCalendarRangeProjection', () => {
       '#4285f4'
     )
   })
+
+  it('keeps events of a Google calendar the account can only read from being edited (#7367)', () => {
+    const range = getLocalDayRange({ year: 2026, monthIndex: 3, day: 14 })
+    const clock = JSON.stringify({ 'device-a': 1 })
+    const at = '2026-04-12T08:00:00.000Z'
+
+    // A holiday calendar, a calendar shared as free/busy, the user's own one,
+    // and a row an older build wrote before access roles were recorded.
+    for (const [id, metadata] of [
+      ['holidays', { accessRole: 'reader' }],
+      ['free-busy', { accessRole: 'freeBusyReader', cursorUnproven: true }],
+      ['own', { accessRole: 'owner' }],
+      ['legacy', null]
+    ] as const) {
+      db.run(sql`
+        INSERT INTO calendar_sources (
+          id, provider, kind, account_id, remote_id, title, is_selected, is_memry_managed,
+          sync_status, metadata, clock, created_at, modified_at
+        )
+        VALUES (
+          ${id}, ${'google'}, ${'calendar'}, ${'google-account-1'}, ${`${id}@example.com`},
+          ${id}, ${1}, ${0}, ${'ok'}, ${metadata ? JSON.stringify(metadata) : null}, ${clock},
+          ${at}, ${at}
+        )
+      `)
+      db.run(sql`
+        INSERT INTO calendar_external_events (
+          id, source_id, remote_event_id, title, start_at, end_at, timezone, is_all_day,
+          status, clock, created_at, modified_at
+        )
+        VALUES (
+          ${`event-${id}`}, ${id}, ${`remote-${id}`}, ${id}, ${'2026-04-14T13:00:00.000Z'},
+          ${'2026-04-14T14:00:00.000Z'}, ${'UTC'}, ${0}, ${'confirmed'}, ${clock}, ${at}, ${at}
+        )
+      `)
+    }
+
+    const result = getCalendarRangeProjection(
+      db as unknown as DataDb,
+      indexDb,
+      { startAt: range.startAt, endAt: range.endAt, includeUnselectedSources: false },
+      []
+    )
+    const editable = Object.fromEntries(
+      result.items.map((item) => [item.sourceId, item.editability.canEditText])
+    )
+
+    expect(editable).toEqual({
+      'event-holidays': false,
+      'event-free-busy': false,
+      'event-own': true,
+      'event-legacy': true
+    })
+  })
 })

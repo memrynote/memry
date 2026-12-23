@@ -1,13 +1,13 @@
 import MemryCore
 import SwiftUI
 
-// The shell an opened vault lives in: Home, Notes, two pages in the user's
+// The shell an opened vault lives in: Notes, three pages in the user's
 // desktop rail order, and Menu for Settings and the pages that did not fit
 // (`VaultTabLayout`). A tab that is not built yet says so.
 //
 // **Regular width is a sidebar** (`DESIGN.md` › Tablet, Q1/D1/D2): the same
 // `TabView` with `.sidebarAdaptable`, every shown page its own row, Settings
-// last in Menu's place, a Search row on top and the vault header above it.
+// in Menu's place, a Search row last and the vault header above them.
 // The Menu tab and its sheet exist only at compact width. Each tab keeps its
 // value across a size-class change, and every page's stack lives on a router
 // here (Notes keeps its own; its tab moves, and its id keeps that stack), so
@@ -40,9 +40,8 @@ import SwiftUI
 // into the wrong one.
 
 struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View {
-    /// Home's switch. `nil` when the account holds one vault and there is
-    /// nothing to switch to.
-    let switchVault: (() -> Void)?
+    /// The vault switch (Notes, sidebar header). `nil` with one vault.
+    let switchVault: (@MainActor @Sendable () -> Void)?
     /// The sidebar header's vault name and sync status (regular width).
     let vaultName: String
     let settings: SettingsContext?
@@ -82,7 +81,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     @State private var commandPalette: CommandPaletteRequest?
     /// Quick capture: Home's "+" and ⇧⌘N open the same sheet from here.
     @State private var capturing = false
-    @State private var captureReceipt: CaptureReceipt?
+    @State private var toast = CaptureToastState<CaptureReceipt>()
     /// A Lens flow to open (#5981), and one Quick Capture asked for, held
     /// until its sheet is gone: one sheet never opens over another.
     @State private var lensRequest: LensEntry?
@@ -135,10 +134,9 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     }
                 }
             )) {
-                if width == .regular {
-                    Tab(value: ShellTab.search, role: .search) { Color.clear }
-                }
-                ForEach(layout.bar, id: \.self) { page in
+                // Keyed by slot, not page (`VaultTabLayout.Slot`).
+                ForEach(layout.slots, id: \.self) { slot in
+                    let page = slot.page
                     Tab(page.title, systemImage: page.symbol, value: ShellTab.page(page)) {
                         shown(page)
                     }
@@ -151,6 +149,14 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 ) {
                     shown(layout.menuContent(for: router.selectedTab))
                 }
+                // Last, where UIKit places a search tab. Declared first, it
+                // put the tab list one ahead of the view controllers, so every
+                // tab update selected the page before the shown one and then
+                // the shown one again; each bounce updated the tabs once more,
+                // and the editor's keys flickered with it.
+                if width == .regular {
+                    Tab(value: ShellTab.search, role: .search) { Color.clear }
+                }
             }
             .tabViewStyle(.sidebarAdaptable)
             // Read before the first frame: a placement set after it does not
@@ -159,6 +165,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             .tabViewSidebarHeader {
                 VaultSidebarHeader(name: vaultName, context: settings, switchVault: switchVault)
             }
+            .background(MenuTabGate(isActive: width == .compact) { showsMenu = true })
         }
         // The window's shape picks the placement, not the keyboard's: in
         // portrait a keyboard or an editor panel leaves less height than
@@ -175,7 +182,6 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 router.selectedTab = page
                 showsMenu = false
             }
-            .presentationDetents([.medium])
         }
         // The Menu sheet is compact-only: a window resized to regular width
         // drops it rather than show it with the sidebar's empty menu.
@@ -188,26 +194,28 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     kinds: CaptureKind.allCases.filter(\.isShown),
                     capture: capture,
                     draft: capture.homeDraft,
-                    captured: { captureReceipt = $0 },
+                    captured: { toast.hold($0) },
                     scan: { (lensAfterCapture, capturing) = (.quickCapture(kind: $0, today: capture.today), false) }
                 )
+                .onAppear(perform: toast.sheetOpened)
             }
         }
-        .task(id: captureReceipt) {
-            guard captureReceipt != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
-            captureReceipt = nil
+        .task(id: toast.showing) {
+            await toast.expire { try await Task.sleep(for: $0) }
         }
+        // D3: a palette over the window at every width (#4426), Quick Open.
         .fullScreenCover(isPresented: $showsSearch) {
             searchView
                 .presentationBackground(.clear)
         }
         .commandPalette($commandPalette, width: width)
-        .lensPresenter($lensRequest, receipt: $captureReceipt, openCapture: openCapture)
+        .lensPresenter($lensRequest, toast: toast, openCapture: openCapture)
     }
 
     private func routes(_ shell: some View) -> some View {
         shell.environment(\.openGlobalSearch, openSearch)
+        .environment(\.openQuickCapture, capture == nil ? nil : openCapture)
+        .environment(\.switchVault, switchVault)
         .environment(router)
         .environment(journalRouter)
         .environment(sideRails)
@@ -257,7 +265,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
     }
 
-    /// Quick Open appears in place, without the full-screen cover's slide.
+    /// Opens Quick Open. The palette appears in place, without the
+    /// full-screen cover's slide.
     private func openSearch() {
         withTransaction(\.disablesAnimations, true) { showsSearch = true }
     }
@@ -302,8 +311,11 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     private func openCapture() { capturing = true }
 
-    /// Quick Capture is gone: open the scan it asked for (#5981).
-    private func openLensAfterCapture() { (lensRequest, lensAfterCapture) = (lensAfterCapture, nil) }
+    /// Quick Capture is gone: show its toast, or open the scan it asked for (#5981).
+    private func openLensAfterCapture() {
+        toast.sheetGone()
+        (lensRequest, lensAfterCapture) = (lensAfterCapture, nil)
+    }
 
     /// ⌘N, or ⇧⌘T's note to scan text into: the Notes page makes it, as its "+" does.
     private func newNote(scanning: Bool = false) {
@@ -314,7 +326,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     /// A capture's "View": the item on its page.
     private func open(_ receipt: CaptureReceipt) {
-        captureReceipt = nil
+        toast.clear()
         switch receipt.kind {
         case .inbox: inboxRouter.openItem(receipt.id, in: router)
         case .task: router.openTask(receipt.id)
@@ -327,8 +339,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// Home shows its own confirmation beside its "+".
     private func shown(_ page: VaultTab) -> some View {
         content(page).overlay(alignment: .bottom) {
-            if page != .home, let captureReceipt {
-                CaptureToast(receipt: captureReceipt) { open(captureReceipt) }
+            if page != .home, let receipt = toast.receipt {
+                CaptureToast(receipt: receipt) { open(receipt) }
                     .frame(maxWidth: Tokens.Size.form)
                     .padding(.horizontal, Tokens.Space.inset)
                     .padding(.bottom, Tokens.Space.medium)
@@ -341,7 +353,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// is built in one place at a time.
     @ViewBuilder private func content(_ page: VaultTab) -> some View {
         switch page {
-        case .home: HomeTab(switchVault: switchVault, receipt: captureReceipt, capture: openCapture) { open($0) }
+        case .home: HomeTab(switchVault: switchVault, receipt: toast.receipt, capture: openCapture) { open($0) }
         case .notes: notes()
         case .inbox: InboxTab(store: inboxStore)
         case .tasks: tasks()
@@ -357,26 +369,4 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 private enum ShellTab: Hashable {
     case page(VaultTab)
     case search
-}
-
-/// A tab that exists in the product and not yet on this phone.
-///
-/// It names the feature, says where it works today, and stops. No date, no
-/// waitlist, no button: `DESIGN.md` rejects promising a mechanism the build
-/// does not have.
-private struct ComingSoonTab: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label(title, systemImage: "hourglass")
-            } description: {
-                Text(detail)
-            }
-            .navigationTitle(title)
-            .background(Tokens.Canvas.background.color)
-        }
-    }
 }

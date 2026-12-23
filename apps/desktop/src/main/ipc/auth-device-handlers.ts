@@ -393,7 +393,15 @@ export function registerAuthDeviceHandlers(): void {
         logSetupTokenFailure('link-via-qr', 'absent')
         return setupSessionExpiredResult(getMainI18n().t('errors:auth.setupSessionExpiredLinking'))
       }
-      return linkViaQr(input.qrData, token)
+      try {
+        return await linkViaQr(input.qrData, token)
+      } catch (err) {
+        // #6319: the scan now carries the setup token, so a token that lapsed
+        // inside the safety margin is refused there, as on the recovery path.
+        if (!isSetupTokenRejection(err)) throw err
+        logSetupTokenFailure('link-via-qr', 'rejected', err)
+        return setupSessionExpiredResult(getMainI18n().t('errors:auth.setupSessionExpiredLinking'))
+      }
     },
     'errors:auth.linkDeviceQrFailed'
   )

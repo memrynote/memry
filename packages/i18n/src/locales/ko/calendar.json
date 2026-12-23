@@ -95,7 +95,22 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -104,7 +119,12 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "started": "In progress",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "일정을 삭제하시겠습니까?",
@@ -248,7 +268,10 @@
       "could-not-reschedule": "작업 일정을 변경하지 못했습니다.",
       "could-not-remove-due-date": "마감일을 제거하지 못했습니다.",
       "could-not-open-note": "노트를 열지 못했습니다."
-    }
+    },
+    "change-due": "기한 {due}. 날짜 또는 시간 변경",
+    "change-series-time": "기한 {due}. 모든 반복 항목의 시간 변경",
+    "series-time-hint": "이후 반복 항목입니다. 이 시간은 작업의 모든 반복 항목에 적용됩니다."
   },
   "eventNotes": {
     "heading": "노트",
@@ -440,5 +463,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "반복 일정 수정",
+    "delete-title": "반복 일정 삭제",
+    "description": "변경 사항을 이 반복 일정의 어느 항목에 적용할지 선택하세요.",
+    "this": "이 일정",
+    "following": "이 일정 및 이후 일정",
+    "all": "모든 일정",
+    "confirm": "확인",
+    "move-failed": "반복 일정을 이동할 수 없습니다. 변경되지 않았습니다.",
+    "this-unavailable": "{provider}은(는) 아직 반복 항목 하나만 변경하는 내용을 저장할 수 없습니다."
   }
 }

@@ -8,7 +8,6 @@ import SwiftUI
 // (goal D3a); device-local rows say so.
 
 struct CalendarSettingsScreen: View {
-    @Environment(\.settingsContext) private var settingsContext
     @Bindable var store: CalendarStore
     @Environment(TasksRouter.self) private var router
     @State private var weekStart = "monday"
@@ -37,7 +36,8 @@ struct CalendarSettingsScreen: View {
                 Picker(CalendarCopy.defaultCalendar, selection: $defaultTarget) {
                     Text(CalendarCopy.memryCalendarDefault).tag(String?.none)
                     ForEach(writable, id: \.id) { source in
-                        Text("\(source.title) · \(CalendarProvider.named(source.provider).title)").tag(Optional(source.id))
+                        Text("\(source.title) · \(CalendarProvider.named(source.provider).title)")
+                            .tag(Optional(source.id))
                     }
                 }
                 .tint(Tokens.Text.secondary.color)
@@ -66,7 +66,9 @@ struct CalendarSettingsScreen: View {
             } footer: {
                 Text(CalendarCopy.showNotesFooter)
             }
-            if let settings = settingsContext?.store { CalendarNotificationsSection(store: settings) }
+            // iPad has no Live Activities.
+            if !ThisDevice.isPad { CalendarLiveActivitySection() }
+            CalendarNotificationsSection(store: store)
             Section {
                 ForEach(datePropertyNames, id: \.self) { name in
                     Toggle(name, isOn: Binding(
@@ -182,10 +184,14 @@ struct CalendarProvider: Identifiable, Equatable {
     let symbol: String
 
     static let all = [
-        CalendarProvider(id: "google", title: "Google Calendar", symbol: "g.circle"),
-        CalendarProvider(id: "caldav", title: "CalDAV", symbol: "server.rack"),
-        CalendarProvider(id: "ics", title: "Subscribed calendars", symbol: "link"),
-        CalendarProvider(id: "apple-eventkit", title: "This \(ThisDevice.noun)", symbol: ThisDevice.symbol)
+        CalendarProvider(id: "google", title: String(localized: "Google Calendar"), symbol: "g.circle"),
+        CalendarProvider(id: "caldav", title: String(localized: "CalDAV"), symbol: "server.rack"),
+        CalendarProvider(id: "ics", title: String(localized: "Subscribed calendars"), symbol: "link"),
+        CalendarProvider(
+            id: "apple-eventkit",
+            title: String(localized: "This \(ThisDevice.noun)"),
+            symbol: ThisDevice.symbol
+        )
     ]
 
     static func named(_ id: String) -> CalendarProvider {
@@ -205,21 +211,32 @@ extension CalendarStore {
 }
 
 extension CalendarCopy {
-    static let accounts = "Accounts"
-    static let defaultCalendar = "Default calendar"
-    static let defaultCalendarFooter = "Where new events, tasks, reminders and snoozes go when you don't pick a calendar. One service holds the default."
-    static let weekStartsOn = "Week starts on"
-    static let sunday = "Sunday"
-    static let monday = "Monday"
-    static let showNotesOnCalendar = "Show notes on calendar"
-    static let showNotesFooter = "Shows every note as an all-day item on the day it was created."
-    static let dateProperties = "Date properties on this \(ThisDevice.noun)"
-    static let datePropertiesFooter = "Notes with these date properties appear on that day. This choice stays on this \(ThisDevice.noun), as on your other devices."
-    static let notConnected = "Not connected"
-    static let notAllowedYet = "Not allowed yet"
-    static let signInHere = "Connected on another device · sign in here"
-    static let caldavHint = "Fastmail · iCloud, Nextcloud and more"
-    static let subscribedHint = "Add a webcal or .ics link"
-    static func linksReadOnly(_ count: Int) -> String { count == 1 ? "1 link · read-only" : "\(count) links · read-only" }
-    static func connectedAccounts(_ count: Int) -> String { count == 1 ? "Connected · 1 account" : "Connected · \(count) accounts" }
+    static let accounts = String(localized: "Accounts")
+    static let defaultCalendar = String(localized: "Default calendar")
+    static let defaultCalendarFooter = String(localized: """
+        Where new events, tasks, reminders and snoozes go when you don't pick a calendar. \
+        One service holds the default.
+        """)
+    static let weekStartsOn = String(localized: "Week starts on")
+    static let sunday = String(localized: "Sunday")
+    static let monday = String(localized: "Monday")
+    static let showNotesOnCalendar = String(localized: "Show notes on calendar")
+    static let showNotesFooter = String(localized: "Shows every note as an all-day item on the day it was created.")
+    static let dateProperties = String(localized: "Date properties on this \(ThisDevice.noun)")
+    static let datePropertiesFooter = String(localized: """
+        Notes with these date properties appear on that day. \
+        This choice stays on this \(ThisDevice.noun), as on your other devices.
+        """)
+    static let notConnected = String(localized: "Not connected")
+    static let notAllowedYet = String(localized: "Not allowed yet")
+    static let signInHere = String(localized: "Connected on another device · sign in here")
+    static let caldavHint = String(localized: "Fastmail · iCloud, Nextcloud and more")
+    static let subscribedHint = String(localized: "Add a webcal or .ics link")
+    static func linksReadOnly(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 link · read-only") : String(localized: "\(count) links · read-only")
+    }
+
+    static func connectedAccounts(_ count: Int) -> String {
+        count == 1 ? String(localized: "Connected · 1 account") : String(localized: "Connected · \(count) accounts")
+    }
 }

@@ -165,6 +165,7 @@ pub enum HitKind {
     /// string reads as `None`.
     Note {
         emoji: Option<String>,
+        icon_color: Option<String>,
         folder_path: Option<String>,
     },
     /// Journals live in `fts_notes` beside notes and are told apart by the
@@ -416,9 +417,24 @@ fn note_kind(data: &Connection, id: &str) -> Result<Option<HitKind>, StorageErro
             .optional()
             .map_err(failed)?
             .unwrap_or_default();
+        let icon_color = match data.query_row(
+            "SELECT icon_color FROM item_icon_colors WHERE item_type = 'note' AND item_id = ?1",
+            params![id],
+            |row| row.get::<_, String>(0),
+        ) {
+            Ok(color) => Some(color),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(rusqlite::Error::SqliteFailure(_, Some(ref msg)))
+                if msg.contains("no such table") =>
+            {
+                None
+            }
+            Err(error) => return Err(failed(error)),
+        };
         let present = |value: Option<String>| value.filter(|value| !value.is_empty());
         return Ok(Some(HitKind::Note {
             emoji: present(emoji),
+            icon_color: present(icon_color),
             folder_path: present(folder_path),
         }));
     }

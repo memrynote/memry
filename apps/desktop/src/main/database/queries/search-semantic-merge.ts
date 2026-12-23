@@ -35,6 +35,7 @@ interface NoteRow {
   path: string
   date: string | null
   emoji: string | null
+  iconColor: string | null
   fileType: NoteResultMetadata['fileType'] | null
   wordCount: number | null
   createdAt: string
@@ -102,7 +103,7 @@ function loadSemanticItems(
 ): Map<ContentType, SearchResultItem[]> {
   const byId = new Map(hits.map((hit) => [hit.id, hit]))
   const rows = indexDb.all<NoteRow>(sql`
-    SELECT nc.id, nc.title, nc.path, nc.date, nc.emoji, nc.file_type as fileType,
+    SELECT nc.id, nc.title, nc.path, nc.date, nc.emoji, nc.icon_color as iconColor, nc.file_type as fileType,
       nc.word_count as wordCount, nc.created_at as createdAt, nc.modified_at as modifiedAt
     FROM note_cache nc
     WHERE nc.id IN (${sql.join(
@@ -123,6 +124,7 @@ function loadSemanticItems(
           path: row.path,
           tags: [],
           emoji: row.emoji,
+          iconColor: row.iconColor,
           fileType: row.fileType ?? undefined,
           wordCount: row.wordCount,
           createdAt: row.createdAt

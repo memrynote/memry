@@ -17,7 +17,8 @@ struct CalendarTargetPicker: View {
             ForEach(providers, id: \.self) { provider in
                 Section(CalendarCopy.providerCalendars(provider)) {
                     ForEach(writable.filter { $0.provider == provider }, id: \.id) { source in
-                        Text(source.isPrimary ? "\(source.title) · primary" : source.title).tag(Optional(source.remoteId))
+                        Text(source.isPrimary ? CalendarCopy.primaryCalendar(source.title) : source.title)
+                            .tag(Optional(source.remoteId))
                     }
                 }
             }
@@ -83,7 +84,7 @@ struct CalendarColorPicker: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name.map(CalendarCopy.colorName) ?? CalendarCopy.defaultColor)
+        .accessibilityLabel(name.map(Tokens.colorDisplayName) ?? CalendarCopy.defaultColor)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("calendar.editor.color.\(name ?? "default")")
     }

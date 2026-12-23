@@ -77,9 +77,9 @@ private struct ProjectStatusRowView: View {
                     row.color = swatch.hex
                 } label: {
                     if swatch.hex.caseInsensitiveCompare(row.color) == .orderedSame {
-                        Label(Copy.colorName(swatch.id), systemImage: "checkmark")
+                        Label(Tokens.colorDisplayName(swatch.id), systemImage: "checkmark")
                     } else {
-                        Text(Copy.colorName(swatch.id))
+                        Text(Tokens.colorDisplayName(swatch.id))
                     }
                 }
             }
@@ -91,7 +91,7 @@ private struct ProjectStatusRowView: View {
                 .contentShape(.rect)
         }
         .accessibilityLabel(Copy.changeStatusColor)
-        .accessibilityValue(ProjectPalette.swatch(for: row.color).map { Copy.colorName($0.id) } ?? row.color)
+        .accessibilityValue(ProjectPalette.swatch(for: row.color).map { Tokens.colorDisplayName($0.id) } ?? row.color)
         .accessibilityIdentifier("tasks.projectEditor.statusColor")
     }
 

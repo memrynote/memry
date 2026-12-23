@@ -3,7 +3,7 @@ import { Img, Link, Section, Text } from 'react-email'
 import { trackedMemryUrl, type WaitlistCampaignId } from './tracking-links'
 
 // The same Discord invite as DISCORD_URL in apps/landing/src/lib/constants.ts.
-const DISCORD_URL = 'https://discord.gg/NkCvW3uE75'
+const DISCORD_URL = 'https://discord.gg/ZrBv4kZeqk'
 
 const footerLinks = [
   { label: 'Download Memrynote', url: '/download', content: 'footer_download' },
@@ -28,21 +28,41 @@ export function EmailFooter({
   logoUrl?: string
   unsubscribeUrl?: string
 }): ReactNode {
+  const legacy = campaign === 'testflight_tauri_2026_11' || campaign === 'beta_update_2026_12'
+  const brand = legacy ? 'Memrynote' : 'MemryNote'
+  const logo = <Img src={logoUrl} alt={brand} width="185" height="26" style={styles.logo} />
+
   return (
     <Section style={styles.footer}>
-      <Img src={logoUrl} alt="Memrynote" width="185" height="26" style={styles.logo} />
+      {legacy ? (
+        logo
+      ) : (
+        <table
+          role="presentation"
+          align="center"
+          cellPadding="0"
+          cellSpacing="0"
+          style={{ margin: '0 auto' }}
+        >
+          <tbody>
+            <tr>
+              <td align="center">{logo}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
 
       <Text style={styles.text}>
         {footerLinks.map((link, index) => (
           <Fragment key={link.label}>
             {index > 0 && ' · '}
             <Link href={trackedMemryUrl(link.url, campaign, link.content)} style={styles.link}>
-              {link.label}
+              {!legacy && link.content === 'footer_download' ? 'Download MemryNote' : link.label}
             </Link>
           </Fragment>
         ))}
         <br />
-        <span style={styles.muted}>© 2026 Memrynote</span>
+        <span style={styles.muted}>{`© 2026 ${brand}`}</span>
         <br />
         <Link href={unsubscribeUrl} style={styles.link}>
           <u>Unsubscribe</u>

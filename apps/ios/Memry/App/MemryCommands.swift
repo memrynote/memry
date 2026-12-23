@@ -120,7 +120,7 @@ enum AppCommand: Hashable {
         case .dayPanel: CommandCopy.dayPanel
         case .splitRight: CommandCopy.splitRight
         case .closeSplit: CommandCopy.closeSplit
-        case let .page(number): "Page \(number)"
+        case let .page(number): String(localized: "Page \(number)")
         }
     }
 
@@ -139,41 +139,41 @@ enum CommandContext {
     case app, journal
 }
 
-/// The catalog's English names: `menu.json` › `commands`, and
-/// `settings.json` › `shortcuts.entries` for a command with a key
-/// (`packages/i18n/src/locales/en/`). iOS has no string catalog.
+/// The catalog's names in the reader's language: `menu.json` › `commands`,
+/// and `settings.json` › `shortcuts.entries` for a command with a key
+/// (`packages/i18n/src/locales/`).
 enum CommandCopy {
-    static let newNote = "New Note"
-    static let newTask = "New Task"
-    static let scanDocument = "Scan Document"
-    static let scanText = "Scan Text"
-    static let search = "Search"
-    static let commandPalette = "Command Palette"
-    static let settings = "Open Settings"
-    static let today = "Go to Today's Journal"
-    static let previousDay = "Previous Journal Period"
-    static let nextDay = "Next Journal Period"
-    static let dayPanel = "Toggle Day Panel"
-    static let splitRight = "Split Right"
-    static let closeSplit = "Close Split Pane"
+    static let newNote = String(localized: "New Note")
+    static let newTask = String(localized: "New Task")
+    static let scanDocument = String(localized: "Scan Document")
+    static let scanText = String(localized: "Scan Text")
+    static let search = String(localized: "Search", comment: "Command: open search")
+    static let commandPalette = String(localized: "Command Palette")
+    static let settings = String(localized: "Open Settings")
+    static let today = String(localized: "Go to Today's Journal")
+    static let previousDay = String(localized: "Previous Journal Period")
+    static let nextDay = String(localized: "Next Journal Period")
+    static let dayPanel = String(localized: "Toggle Day Panel")
+    static let splitRight = String(localized: "Split Right")
+    static let closeSplit = String(localized: "Close Split Pane")
     /// `go.*`: "Go to Home", "Go to Inbox", …
-    static func goTo(_ page: String) -> String { "Go to \(page)" }
+    static func goTo(_ page: String) -> String { String(localized: "Go to \(page)") }
 
     /// The menu bar's short iOS names where they differ from the catalog's.
     /// A page's is the page's own title.
     enum Menu {
-        static let settings = "Settings…"
-        static let today = "Today"
-        static let previousDay = "Previous Day"
-        static let nextDay = "Next Day"
-        static let dayPanel = "Day Panel"
+        static let settings = String(localized: "Settings…")
+        static let today = String(localized: "Today", comment: "Menu item: go to today's journal")
+        static let previousDay = String(localized: "Previous Day")
+        static let nextDay = String(localized: "Next Day")
+        static let dayPanel = String(localized: "Day Panel")
     }
 
     // common.json › commandsPalette
-    static let paletteTitle = "Commands"
-    static let prompt = "Type a command…"
-    static let thisJournal = "This journal"
-    static func empty(_ query: String) -> String { "No commands match “\(query)”" }
+    static let paletteTitle = String(localized: "Commands")
+    static let prompt = String(localized: "Type a command…")
+    static let thisJournal = String(localized: "This journal")
+    static func empty(_ query: String) -> String { String(localized: "No commands match “\(query)”") }
 }
 
 struct MemryCommands: Commands {

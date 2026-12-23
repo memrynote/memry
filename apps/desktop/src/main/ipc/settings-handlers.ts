@@ -22,6 +22,7 @@ import {
   CALENDAR_SETTINGS_DEFAULTS,
   FEATURES_SETTINGS_DEFAULTS,
   INBOX_SETTINGS_DEFAULTS,
+  REMINDER_SETTINGS_DEFAULTS,
   STICKY_SETTINGS_DEFAULTS,
   GENERAL_SYNCABLE_FIELDS,
   INBOX_SYNCABLE_FIELDS,
@@ -46,6 +47,7 @@ import type {
   CalendarSettings,
   FeaturesSettings,
   InboxSettings,
+  ReminderSettings,
   StickySettings,
   StickyShortcutResult
 } from '@memry/contracts/settings-schemas'
@@ -74,6 +76,11 @@ import {
   setVoiceTranscriptionOpenAIApiKey
 } from '../inbox/voice-transcription-keychain'
 import { FEATURES_SYNCABLE_FIELDS } from '../settings/features-settings-sync'
+import {
+  REMINDERS_SYNCABLE_FIELDS,
+  sanitizeRepeatIntervalMinutes
+} from '../settings/reminders-settings-sync'
+import { sendTestReminderNotification } from '../lib/reminder-notifications'
 import {
   syncSettingsUpdates,
   syncSettingsMapEntryUpdates,
@@ -1306,6 +1313,38 @@ export function registerSettingsHandlers(): void {
     SettingsChannels.invoke.SET_INBOX_SETTINGS,
     (_event, updates: Partial<InboxSettings>) => writeInboxReviewSettings(updates)
   )
+  ipcMain.handle(SettingsChannels.invoke.GET_REMINDER_SETTINGS, () => {
+    const settings = readGroupSettings('reminders', REMINDER_SETTINGS_DEFAULTS)
+    return {
+      notificationsEnabled:
+        typeof settings.notificationsEnabled === 'boolean'
+          ? settings.notificationsEnabled
+          : REMINDER_SETTINGS_DEFAULTS.notificationsEnabled,
+      repeatIntervalMinutes: sanitizeRepeatIntervalMinutes(settings.repeatIntervalMinutes)
+    }
+  })
+  ipcMain.handle(
+    SettingsChannels.invoke.SET_REMINDER_SETTINGS,
+    (_event, updates: Partial<ReminderSettings>) => {
+      const sanitized: Partial<ReminderSettings> = {}
+      if (typeof updates.notificationsEnabled === 'boolean') {
+        sanitized.notificationsEnabled = updates.notificationsEnabled
+      }
+      if (Object.prototype.hasOwnProperty.call(updates, 'repeatIntervalMinutes')) {
+        sanitized.repeatIntervalMinutes = sanitizeRepeatIntervalMinutes(
+          updates.repeatIntervalMinutes
+        )
+      }
+      const result = writeGroupSettings('reminders', REMINDER_SETTINGS_DEFAULTS, sanitized)
+      if (result.success) {
+        syncSettingsUpdates('reminders', sanitized, [...REMINDERS_SYNCABLE_FIELDS])
+      }
+      return result
+    }
+  )
+  ipcMain.handle(SettingsChannels.invoke.SEND_TEST_REMINDER_NOTIFICATION, () =>
+    sendTestReminderNotification()
+  )
   ipcMain.handle(SettingsChannels.invoke.GET_STICKY_SETTINGS, () =>
     readGroupSettings(STICKY_SETTINGS_GROUP_KEY, STICKY_SETTINGS_DEFAULTS)
   )
@@ -1681,6 +1720,9 @@ export function unregisterSettingsHandlers(): void {
   ipcMain.removeHandler(SettingsChannels.invoke.SET_FEATURES_SETTINGS)
   ipcMain.removeHandler(SettingsChannels.invoke.GET_INBOX_SETTINGS)
   ipcMain.removeHandler(SettingsChannels.invoke.SET_INBOX_SETTINGS)
+  ipcMain.removeHandler(SettingsChannels.invoke.GET_REMINDER_SETTINGS)
+  ipcMain.removeHandler(SettingsChannels.invoke.SET_REMINDER_SETTINGS)
+  ipcMain.removeHandler(SettingsChannels.invoke.SEND_TEST_REMINDER_NOTIFICATION)
   ipcMain.removeHandler(SettingsChannels.invoke.GET_STICKY_SETTINGS)
   ipcMain.removeHandler(SettingsChannels.invoke.SET_STICKY_SETTINGS)
   ipcMain.removeHandler(SettingsChannels.invoke.REGISTER_GLOBAL_CAPTURE)

@@ -52,14 +52,14 @@ enum EditorKeyCommand: String, CaseIterable {
     /// The name the hold-⌘ overlay lists; `nil` keeps a key out of it.
     var title: String? {
         switch self {
-        case .indent: "Indent"
-        case .outdent: "Outdent"
-        case .bold: "Bold"
-        case .italic: "Italic"
-        case .underline: "Underline"
-        case .strikethrough: "Strikethrough"
-        case .code: "Code"
-        case .link: "Link"
+        case .indent: String(localized: "Indent")
+        case .outdent: String(localized: "Outdent")
+        case .bold: String(localized: "Bold")
+        case .italic: String(localized: "Italic")
+        case .underline: String(localized: "Underline")
+        case .strikethrough: String(localized: "Strikethrough")
+        case .code: String(localized: "Code")
+        case .link: String(localized: "Link")
         case .menuUp, .menuDown, .menuClose, .menuCancel: nil
         }
     }

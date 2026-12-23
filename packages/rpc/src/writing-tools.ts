@@ -26,6 +26,9 @@ export const writingToolsRpc = defineDomain({
     addWordToDictionary: defineMethod<(word: string) => Promise<boolean>>({
       channel: WritingToolsChannels.invoke.ADD_WORD_TO_DICTIONARY,
       params: ['word']
+    }),
+    paste: defineMethod<() => Promise<void>>({
+      channel: WritingToolsChannels.invoke.PASTE
     })
   },
   events: {

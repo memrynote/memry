@@ -554,6 +554,12 @@ export const SettingsChannels = {
     GET_INBOX_SETTINGS: 'settings:getInboxSettings',
     /** Update inbox settings (partial merge) */
     SET_INBOX_SETTINGS: 'settings:setInboxSettings',
+    /** Get reminder notification settings (enabled toggle + repeat interval) */
+    GET_REMINDER_SETTINGS: 'settings:getReminderSettings',
+    /** Update reminder notification settings (partial merge) */
+    SET_REMINDER_SETTINGS: 'settings:setReminderSettings',
+    /** Fire a test reminder notification now, to verify OS delivery/permission */
+    SEND_TEST_REMINDER_NOTIFICATION: 'settings:sendTestReminderNotification',
     /** Get sticky preferences (default kind, tuck edge) */
     GET_STICKY_SETTINGS: 'settings:getStickySettings',
     /** Update sticky preferences (partial merge) */
@@ -831,6 +837,12 @@ export const CalendarChannels = {
     GET_EVENT: 'calendar:get-event',
     UPDATE_EVENT: 'calendar:update-event',
     DELETE_EVENT: 'calendar:delete-event',
+    /** #7731: edit one occurrence, it and the following ones, or a whole repeating event */
+    UPDATE_EVENT_OCCURRENCE: 'calendar:update-event-occurrence',
+    /** #7731: delete one occurrence, it and the following ones, or a whole repeating event */
+    DELETE_EVENT_OCCURRENCE: 'calendar:delete-event-occurrence',
+    /** #7731: which edit scopes a repeating event allows */
+    GET_EVENT_SERIES_SCOPES: 'calendar:get-event-series-scopes',
     LIST_EVENTS: 'calendar:list-events',
     /** #869: title search across every event, for the canvas Add-card picker */
     SEARCH_EVENTS: 'calendar:search-events',
@@ -861,6 +873,10 @@ export const CalendarChannels = {
     GET_EXTERNAL_EVENT: 'calendar:get-external-event',
     /** Notes whose relation properties link to one event, native or mirrored */
     LIST_LINKED_NOTES: 'calendar:list-linked-notes',
+    /** Dismiss an active calendar event alert (stops repeats & clears OS banner) */
+    DISMISS_EVENT_ALERT: 'calendar:dismiss-event-alert',
+    /** Snooze an active calendar event alert until a future ISO timestamp */
+    SNOOZE_EVENT_ALERT: 'calendar:snooze-event-alert',
     // ------------------------------------------------------------------------
     // Compatibility surface: the provider-specific channels below are kept as
     // permanent aliases of the generic ones above (#1392). During a partial
@@ -881,7 +897,10 @@ export const CalendarChannels = {
     UPDATE_ICS_CALENDAR: 'calendar:update-ics'
   },
   events: {
-    CHANGED: 'calendar:changed'
+    CHANGED: 'calendar:changed',
+    WRITE_FAILED: 'calendar:write-failed',
+    EVENT_ALERT_DUE: 'calendar:event-alert-due',
+    EVENT_ALERT_CLICKED: 'calendar:event-alert-clicked'
   }
 } as const
 
@@ -903,6 +922,11 @@ export const CanvasChannels = {
     LIST: 'canvas:list',
     /** Copy scene + canvas_assets rows into a new canvas in the same folder. */
     DUPLICATE: 'canvas:duplicate',
+    /**
+     * Bring back a board deleted with its note (#6668), as a new canvas owned
+     * by the note put back from the Trash.
+     */
+    RESTORE_DELETED: 'canvas:restore-deleted',
     /** Mirrors notes:reveal-in-finder, canvas-id scoped. */
     REVEAL_IN_FINDER: 'canvas:reveal-in-finder',
     /** Mirrors notes:open-external, canvas-id scoped. */
@@ -1310,7 +1334,13 @@ export const WritingToolsChannels = {
      */
     CLAIM_EDITOR_CONTEXT_MENU: 'editor-context-menu:claim',
     /** Add a word to the session spellchecker dictionary */
-    ADD_WORD_TO_DICTIONARY: 'spellcheck:addWord'
+    ADD_WORD_TO_DICTIONARY: 'spellcheck:addWord',
+    /**
+     * The editor menu's Paste: main runs the window's native paste, the same
+     * command as Ctrl/Cmd+V, because the renderer's async clipboard API cannot
+     * read files copied in Explorer or Finder (#7199).
+     */
+    PASTE: 'editor-context-menu:paste'
   },
   events: {
     /** The spelling data of a claimed `context-menu` event */

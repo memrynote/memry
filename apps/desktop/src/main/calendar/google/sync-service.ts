@@ -17,6 +17,7 @@ import { isGoogleAccountDisconnected } from './disconnected-accounts'
 import { nextLocalClock } from '@memry/sync-client/tombstone-clocks'
 import { createGoogleCalendarClient } from './client'
 import { externalEventMatchesRecord, mapGoogleEventToExternalEventRecord } from './mappers'
+import { applyMemrySeriesInstance } from './memry-series-instances'
 import {
   afterCursorRefused,
   afterFullListing,
@@ -174,6 +175,11 @@ export async function discoverGoogleCalendarSources(
       isPrimary: remote.isPrimary,
       isSelected: existing ? existing.isSelected : remote.isPrimary,
       isMemryManaged: existing?.isMemryManaged ?? false,
+      // Whether this account may write here decides if its events can be
+      // edited (#7367). The other keys are the sync-token record, kept as is.
+      metadata: remote.accessRole
+        ? { ...existing?.metadata, accessRole: remote.accessRole }
+        : (existing?.metadata ?? null),
       // Compat: builds before the purge cleared the cursor archived a
       // disconnected calendar with its cursor still set, and that row also
       // reaches this device over sync. Its events were purged, so reviving it
@@ -596,7 +602,9 @@ async function syncGoogleCalendarSourceInner(
     const record = mapGoogleEventToExternalEventRecord(source.id, remoteEvent, now)
     const existing = getCalendarExternalEventById(db, record.id)
 
-    if (remoteEvent.status === 'cancelled') {
+    // Older builds and iOS mirrored the occurrences of a Memry series too;
+    // their copy is archived so the occurrence shows once (#7731).
+    if (applyMemrySeriesInstance(db, remoteEvent) || remoteEvent.status === 'cancelled') {
       if (!existing) continue
       // A tombstone keeps the instant it was archived, so a full listing that
       // lists the cancelled event again changes nothing.

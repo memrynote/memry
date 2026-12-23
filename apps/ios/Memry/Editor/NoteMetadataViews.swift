@@ -67,12 +67,18 @@ private struct NoteCoverPlaceholder: View {
             .fill(Tokens.Canvas.surface.color)
             .frame(height: Tokens.Size.coverHeight)
             .overlay(
-                Text(waiting ? "Cover is still downloading" : "Cover is not on this device")
+                Text(
+                    waiting
+                        ? String(localized: "Cover is still downloading")
+                        : String(localized: "Cover is not on this device")
+                )
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
             )
             .accessibilityLabel(
-                waiting ? "Cover image, still downloading" : "Cover image, not on this device"
+                waiting
+                    ? String(localized: "Cover image, still downloading")
+                    : String(localized: "Cover image, not on this device")
             )
     }
 }
@@ -349,14 +355,23 @@ struct NoteTitleEditor: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             // No icon draws nothing, as on desktop; the page menu's
             // "Change icon" adds one.
-            if let icon, StoredIconKind.parse(icon).isRenderable {
+            if let icon, !icon.isEmpty, StoredIconKind.parse(icon).isRenderable {
                 Button {
                     pickingIcon = true
                 } label: {
-                    StoredIconView(value: icon, badge: true, iconColor: iconColor, badgeSize: 36)
+                    StoredIconView(
+                        value: icon,
+                        badge: true,
+                        iconColor: iconColor,
+                        badgeSize: 36,
+                        cornerRadius: 10
+                    )
                 }
                 .disabled(!canEdit)
-                .accessibilityLabel(StoredIconKind.parse(icon).accessibilityLabel.map { "Icon, \($0)" } ?? "Icon")
+                .accessibilityLabel(
+                    StoredIconKind.parse(icon).accessibilityLabel.map { String(localized: "Icon, \($0)") }
+                        ?? String(localized: "Icon")
+                )
             }
 
             if canEdit {
@@ -566,8 +581,8 @@ struct NoteTitleEditor: View {
             }
         }
         .sheet(isPresented: $pickingIcon) {
-            EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, color in
-                setIcon(chosen, color)
+            EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, chosenColor in
+                setIcon(chosen, chosenColor)
                 pickingIcon = false
             }
         }
@@ -840,8 +855,8 @@ struct NoteTagEditor: View {
     }
 }
 
-/// A coloured chip: the hue as the label, the hue at the contract's alpha as
-/// the fill (`TAG_CHIP_FILL_ALPHA`).
+/// A coloured chip: the hue's readable label (`Tokens.Palette.label(on:)`),
+/// the hue at the contract's alpha as the fill (`TAG_CHIP_FILL_ALPHA`).
 struct Chip: View {
     let text: String
     let color: Color
@@ -855,7 +870,7 @@ struct Chip: View {
             Text(text)
         }
         .font(Tokens.Typography.caption.font.weight(.medium))
-        .foregroundStyle(color)
+        .foregroundStyle(Tokens.Palette.label(on: color))
         .padding(.horizontal, Tokens.Space.small)
         .padding(.vertical, 2)
         .background(color.opacity(Tokens.Palette.chipFillAlpha), in: .rect(cornerRadius: Tokens.Radius.control))
@@ -1068,6 +1083,8 @@ struct NotePropertyEditor: View {
 
     private var kind: NotePropertyKind? { NotePropertyKind.of(property) ?? kindHint }
 
+    private static var empty: String { String(localized: "Empty", comment: "A property with no value") }
+
     private var options: [String] { NotePropertyOptions.values(of: property.optionsJson) }
     private var optionColors: [String: String] { NotePropertyOptions.colors(of: property.optionsJson) }
 
@@ -1220,7 +1237,7 @@ struct NotePropertyEditor: View {
                     .foregroundStyle(draft == "true" ? Tokens.Tint.base.color : Tokens.Text.tertiary.color)
             }
             .accessibilityLabel(property.name)
-            .accessibilityValue(draft == "true" ? "On" : "Off")
+            .accessibilityValue(draft == "true" ? String(localized: "On") : String(localized: "Off"))
 
         case .date:
             // Plain text like every other scalar value, as desktop's
@@ -1232,13 +1249,13 @@ struct NotePropertyEditor: View {
                 if let shown = NotePropertyDate.display(draft) {
                     Text(shown).foregroundStyle(Tokens.Text.primary.color)
                 } else {
-                    Text(draft.isEmpty ? "Empty" : draft)
+                    Text(draft.isEmpty ? Self.empty : draft)
                         .foregroundStyle(Tokens.Text.tertiary.color)
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(property.name)
-            .accessibilityValue(NotePropertyDate.display(draft) ?? "Empty")
+            .accessibilityValue(NotePropertyDate.display(draft) ?? Self.empty)
 
         case .status where !options.isEmpty, .select where !options.isEmpty:
             Menu {
@@ -1249,7 +1266,7 @@ struct NotePropertyEditor: View {
                     }
                 }
             } label: {
-                chip(draft.isEmpty ? "Empty" : draft)
+                chip(draft.isEmpty ? Self.empty : draft)
             }
             .accessibilityLabel(property.name)
             .accessibilityValue(draft)
@@ -1272,7 +1289,7 @@ struct NotePropertyEditor: View {
                 }
             } label: {
                 FlowLayout(spacing: Tokens.Space.tight) {
-                    ForEach(listed.isEmpty ? ["Empty"] : listed, id: \.self) { chip($0) }
+                    ForEach(listed.isEmpty ? [Self.empty] : listed, id: \.self) { chip($0) }
                 }
             }
             .accessibilityLabel(property.name)
@@ -1502,7 +1519,7 @@ struct NoteRelationPicker: View {
                                 .foregroundStyle(Tokens.Text.tertiary.color)
                                 .accessibilityHidden(true)
                         }
-                        Text(note.title.isEmpty ? "Untitled" : note.title)
+                        Text(note.title.isEmpty ? String(localized: "Untitled") : note.title)
                             .foregroundStyle(Tokens.Text.primary.color)
                             .lineLimit(1)
                     }
@@ -1550,7 +1567,7 @@ private struct NoteAddPropertySheet: View {
                         Button {
                             add(name, kind)
                         } label: {
-                            Label(kind.label, systemImage: kind.symbol)
+                            Label(kind.displayLabel, systemImage: kind.symbol)
                                 .foregroundStyle(
                                     blocked ? Tokens.Text.tertiary.color : Tokens.Text.primary.color
                                 )
@@ -1638,14 +1655,20 @@ struct NoteMetadataEditors: View {
             // An empty note gets one quiet row instead of two open fields.
             if metadata.tags.isEmpty, !editingTags {
                 HStack(spacing: Tokens.Space.medium) {
-                    compactAddButton("Tag", accessibility: "Add a tag") { editingTags = true }
+                    compactAddButton(
+                        String(localized: "Tag", comment: "Button: add a tag to the note"),
+                        accessibility: String(localized: "Add a tag")
+                    ) { editingTags = true }
                     if metadata.properties.isEmpty {
-                        compactAddButton("Property", accessibility: "Add a property") {
+                        compactAddButton(
+                            String(localized: "Property", comment: "Button: add a property to the note"),
+                            accessibility: String(localized: "Add a property")
+                        ) {
                             addingProperty = true
                         }
                     }
                     if let addName {
-                        compactAddButton("Name", accessibility: "Add another name", action: addName)
+                        compactAddButton(Self.nameTitle, accessibility: Self.nameAccessibility, action: addName)
                     }
                     Spacer(minLength: 0)
                 }
@@ -1669,7 +1692,7 @@ struct NoteMetadataEditors: View {
                     HStack(spacing: Tokens.Space.medium) {
                         addPropertyButton
                         if let addName {
-                            compactAddButton("Name", accessibility: "Add another name", action: addName)
+                            compactAddButton(Self.nameTitle, accessibility: Self.nameAccessibility, action: addName)
                         }
                     }
                 }
@@ -1690,7 +1713,7 @@ struct NoteMetadataEditors: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Properties, \(restProperties.count)")
-                .accessibilityValue(showsProperties ? "Expanded" : "Collapsed")
+                .accessibilityValue(showsProperties ? String(localized: "Expanded") : String(localized: "Collapsed"))
 
                 if showsProperties {
                     Divider()
@@ -1723,7 +1746,7 @@ struct NoteMetadataEditors: View {
                     HStack(spacing: Tokens.Space.medium) {
                         addPropertyButton
                         if let addName {
-                            compactAddButton("Name", accessibility: "Add another name", action: addName)
+                            compactAddButton(Self.nameTitle, accessibility: Self.nameAccessibility, action: addName)
                         }
                     }
                 }
@@ -1756,6 +1779,12 @@ struct NoteMetadataEditors: View {
             if let guidance = failure?.guidance { Text(guidance) }
         }
     }
+
+    private static var nameTitle: String {
+        String(localized: "Name", comment: "Button: add another name for the note")
+    }
+
+    private static var nameAccessibility: String { String(localized: "Add another name") }
 
     private var tagEditor: some View {
         NoteTagEditor(
@@ -1967,7 +1996,10 @@ struct NoteCoverMenu: View {
             Button {
                 picking = true
             } label: {
-                Label(cover == nil ? "Add a cover" : "Change the cover", systemImage: "photo")
+                Label(
+                    cover == nil ? String(localized: "Add a cover") : String(localized: "Change the cover"),
+                    systemImage: "photo"
+                )
             }
             if let cover {
                 Button {
@@ -1989,7 +2021,9 @@ struct NoteCoverMenu: View {
             Label("Cover", systemImage: "photo.on.rectangle")
                 .labelStyle(.iconOnly)
         }
-        .accessibilityLabel(cover == nil ? "Add a cover" : "Change this note's cover")
+        .accessibilityLabel(
+            cover == nil ? String(localized: "Add a cover") : String(localized: "Change this note's cover")
+        )
         .photosPicker(isPresented: $picking, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }

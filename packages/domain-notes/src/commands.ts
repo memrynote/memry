@@ -19,6 +19,7 @@ export interface UpsertCanonicalNoteInput {
   path: string
   title: string
   emoji?: string | null
+  iconColor?: string | null
   fileType?: FileType
   mimeType?: string | null
   fileSize?: number | null
@@ -76,6 +77,7 @@ export function buildCanonicalNoteMetadata(input: UpsertCanonicalNoteInput): New
     path: input.path,
     title: input.title,
     emoji: input.emoji ?? null,
+    iconColor: input.iconColor,
     fileType: input.fileType ?? 'markdown',
     mimeType: input.mimeType ?? null,
     fileSize: input.fileSize ?? null,

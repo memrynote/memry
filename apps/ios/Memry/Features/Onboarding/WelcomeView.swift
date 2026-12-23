@@ -54,7 +54,7 @@ struct WelcomeView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.inset) {
             PageDots(current: page)
-            Button(page == .promise ? "Get started" : "Continue") { advance() }
+            Button(page == .promise ? String(localized: "Get started") : String(localized: "Continue")) { advance() }
                 .memryPrimaryAction()
             if page == .promise {
                 Button("Already have an account? Sign in", action: onSignIn)
@@ -140,22 +140,25 @@ private struct TrustPage: View {
                 Fact(
                     symbol: "lock",
                     tinted: true,
-                    title: "Encrypted before it leaves",
-                    detail: "Your key never reaches our servers, so we cannot read a single note."
+                    title: String(localized: "Encrypted before it leaves"),
+                    detail: String(localized: "Your key never reaches our servers, so we cannot read a single note.")
                 )
                 Divider().overlay(Tokens.Line.border.color)
                 Fact(
                     symbol: ThisDevice.symbolGenerational,
                     tinted: false,
-                    title: "Works with no signal",
-                    detail: "Everything is stored on this \(ThisDevice.noun) first. Sync catches up when you are back online."
+                    title: String(localized: "Works with no signal"),
+                    detail: String(localized: """
+                        Everything is stored on this \(ThisDevice.noun) first. \
+                        Sync catches up when you are back online.
+                        """)
                 )
                 Divider().overlay(Tokens.Line.border.color)
                 Fact(
                     symbol: ThisDevice.symbolWithLaptop,
                     tinted: false,
-                    title: "Sync when you want it",
-                    detail: "Add an account any time to keep all your devices in step."
+                    title: String(localized: "Sync when you want it"),
+                    detail: String(localized: "Add an account any time to keep all your devices in step.")
                 )
             }
             Spacer()

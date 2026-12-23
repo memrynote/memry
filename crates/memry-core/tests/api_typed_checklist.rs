@@ -339,3 +339,27 @@ fn undo_does_not_delete_a_task_that_was_edited_after_conversion() {
     assert_eq!(task.priority, 2);
     assert_eq!(task.source_note_id.as_deref(), Some(fixture.note.as_str()));
 }
+
+/// Desktop's context menu converts any checkbox with text, `plain` included
+/// (`ContentArea.tsx`, `convertCheckboxToTask`); only the typing analyzer
+/// skips `plain`.
+#[test]
+fn a_plain_checkbox_converts_when_asked() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Passport");
+    fixture.edit(BlockEdit::SetProp {
+        block_id: "c1".to_string(),
+        name: "plain".to_string(),
+        value: "true".to_string(),
+    });
+
+    let id = fixture
+        .tasks
+        .convert_checklist_item(fixture.note.clone(), "c1".to_string(), NOW.to_string())
+        .expect("the conversion")
+        .expect("a task");
+
+    let task = fixture.tasks.get(id).expect("the read").expect("the task");
+    assert_eq!(task.title, "Passport");
+    assert_eq!(fixture.kind("c1"), "taskBlock");
+}

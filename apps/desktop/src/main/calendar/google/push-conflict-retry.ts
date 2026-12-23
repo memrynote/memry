@@ -11,6 +11,13 @@ import { enqueueLocalSyncUpdate } from '../../sync/local-mutations'
 import { initAllFieldClocks } from '@memry/sync-client/field-merge'
 import { CALENDAR_EVENT_SYNCABLE_FIELDS, mergeCalendarEventFields } from '../field-merge-calendar'
 import { emitCalendarChanged } from '../change-events'
+import {
+  generatesOccurrence,
+  remoteRecurrenceChanges,
+  sameRule,
+  seriesRrule
+} from '../event-recurrence'
+import { recurrenceOfLines } from '../ical/ical-write'
 import { ProviderConflictError } from '../provider/errors'
 import {
   mapCalendarEventToGoogleInput,
@@ -27,6 +34,7 @@ import type {
 } from '../types'
 
 const log = createLogger('Calendar:GooglePushConflict')
+const SERIES_TIMING = new Set(['startAt', 'endAt', 'isAllDay', 'timezone'])
 export const MAX_PUSH_CONFLICT_RETRIES = 3
 
 function getNow(): string {
@@ -75,6 +83,21 @@ export function loadSourceAsGoogleEvent(
 }
 
 /**
+ * A series that stopped repeating sends an empty recurrence, which clears the
+ * rule it pushed before. Without it Google's PATCH, which keeps a field it is
+ * not sent, would leave the remote event repeating (#7731).
+ */
+function withDroppedRecurrence(
+  event: GoogleCalendarUpsertEventInput,
+  binding: typeof calendarBindings.$inferSelect | undefined
+): GoogleCalendarUpsertEventInput {
+  const pushed = binding?.lastLocalSnapshot?.recurrence
+  return !event.recurrence && Array.isArray(pushed) && pushed.length > 0
+    ? { ...event, recurrence: [] }
+    : event
+}
+
+/**
  * Upsert with `If-Match`; on a precondition failure (HTTP 412 or
  * `ProviderConflictError`), refetch the remote, merge it into the local event
  * field by field, and retry with the new ETag. Shared by every writable
@@ -102,7 +125,7 @@ export async function pushEventWithConflictRetry(
   let ifMatch: string | null = existingBinding?.remoteVersion ?? null
 
   for (let attempt = 0; attempt < MAX_PUSH_CONFLICT_RETRIES; attempt++) {
-    const localEvent = loadSourceAsGoogleEvent(db, target)
+    const localEvent = withDroppedRecurrence(loadSourceAsGoogleEvent(db, target), existingBinding)
     try {
       return await client.upsertEvent({
         calendarId: resolvedCalendarId,
@@ -122,7 +145,13 @@ export async function pushEventWithConflictRetry(
 
       if (target.sourceType === 'event') {
         const base = options.threeWayMerge ? (existingBinding.lastLocalSnapshot ?? null) : null
-        mergeRemoteEventIntoLocal(db, target.sourceId, remote, base)
+        mergeRemoteEventIntoLocal(
+          db,
+          target.sourceId,
+          remote,
+          base,
+          existingBinding.lastLocalSnapshot ?? null
+        )
       }
 
       ifMatch = remote.etag ?? null
@@ -157,10 +186,29 @@ function mergeRemoteEventIntoLocal(
   db: DataDb,
   eventId: string,
   remote: GoogleCalendarRemoteEvent,
-  base: Record<string, unknown> | null = null
+  base: Record<string, unknown> | null,
+  pushed: Record<string, unknown> | null
 ): void {
   const existing = db.select().from(calendarEvents).where(eq(calendarEvents.id, eventId)).get()
   if (!existing) return
+  // A series' start belongs to its rule (#7731). When the provider's rule is
+  // not Memry's, because either side changed it, the provider's start under
+  // Memry's rule would move or cancel the series: Memry keeps its own timing
+  // and pushes its series whole. Replacing a rule the provider changed is logged.
+  const localRule = seriesRrule(existing)
+  const remoteRule = remote.seriesRecurrence?.rrule ?? null
+  const ruleChanged = remote.seriesRecurrence !== undefined && !sameRule(localRule, remoteRule)
+  const pushedRule = recurrenceOfLines(
+    Array.isArray(pushed?.recurrence) ? pushed.recurrence : []
+  ).rrule
+  const remoteChangedRule = ruleChanged && !sameRule(pushedRule, remoteRule)
+  if (remoteChangedRule) {
+    log.warn("A provider changed how a Memry series repeats; Memry's series replaces it", {
+      eventId,
+      remoteEventId: remote.id,
+      remoteRule
+    })
+  }
 
   const remoteData = mapGoogleEventToCalendarEventChanges(remote)
   const localFC: FieldClocks =
@@ -179,22 +227,39 @@ function mergeRemoteEventIntoLocal(
       field in base &&
       JSON.stringify(base[field] ?? null) === JSON.stringify(remoteVal ?? null)
     remoteForMerge[field] =
-      remoteVal === undefined || remoteUnchanged
+      remoteVal === undefined || remoteUnchanged || (ruleChanged && SERIES_TIMING.has(field))
         ? (existing as Record<string, unknown>)[field]
         : remoteVal
   }
 
   const result = mergeCalendarEventFields(existing, remoteForMerge, localFC, remoteFC)
+  const mergedRow = { ...existing, ...result.merged }
+  // An occurrence cancelled on either side stays cancelled (#7731): the retry
+  // would otherwise push the remote's EXDATE away. Only an occurrence Memry's
+  // rule still has: after a local move, the remote's EXDATEs name old starts.
+  const cancelled =
+    remote.seriesRecurrence && !remoteChangedRule
+      ? remoteRecurrenceChanges(mergedRow, {
+          rrule: seriesRrule(mergedRow),
+          exceptions: [
+            ...(mergedRow.recurrenceExceptions ?? []),
+            ...remote.seriesRecurrence.exceptions.filter((iso) =>
+              generatesOccurrence(mergedRow, iso)
+            )
+          ]
+        }).recurrenceExceptions
+      : undefined
 
   db.update(calendarEvents)
     .set({
       ...result.merged,
+      ...(cancelled ? { recurrenceExceptions: cancelled } : {}),
       fieldClocks: result.mergedFieldClocks,
       modifiedAt: getNow()
     })
     .where(eq(calendarEvents.id, eventId))
     .run()
 
-  enqueueLocalSyncUpdate('calendar_event', eventId, [])
+  enqueueLocalSyncUpdate('calendar_event', eventId, cancelled ? ['recurrenceExceptions'] : [])
   emitCalendarChanged({ entityType: 'calendar_event', id: eventId })
 }

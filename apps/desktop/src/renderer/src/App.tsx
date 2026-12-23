@@ -80,6 +80,7 @@ import { useFolderNoteShortcutsRuntime } from '@/hooks/use-folder-note-shortcuts
 import { onOpenSettingsRequested } from '@/lib/settings-navigation'
 import { useFolderViewEvents } from '@/hooks/use-folder-view-events'
 import { useCalendarChangeEvents } from '@/hooks/use-calendar-change-events'
+import { useCalendarWriteFailures } from '@/hooks/use-calendar-write-failures'
 import { useJournalChangeEvents } from '@/hooks/use-journal-change-events'
 import { useIndexRecoveryNotice } from '@/hooks/use-index-recovery-notice'
 import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice'
@@ -117,6 +118,7 @@ import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
+import { TabIconSync } from '@/components/tabs/tab-icon-sync'
 
 const log = createLogger('App')
 const startupTheme = getStartupTheme()
@@ -281,6 +283,7 @@ const AppContent = (): React.JSX.Element => {
   useVaultLockRestoreNotice() // Says so when a locked note's outside edit was undone
   useFolderViewEvents() // Global cache invalidation for folder-view tabs
   useCalendarChangeEvents() // Global cache invalidation for calendar ranges in background tabs
+  useCalendarWriteFailures() // Says so when a calendar provider refused a change
   useJournalChangeEvents() // Global cache invalidation for journal entries/heatmaps in background tabs
   useCloseTabsOnEntityDelete() // A deleted canvas takes its tabs with it, in every group
   useStickyOpenTarget() // The sticky's Open shows what a send created
@@ -397,6 +400,7 @@ const AppContent = (): React.JSX.Element => {
       <AgentTabTitleSync />
       <CanvasTabTitleSync />
       <HomeTabTitleSync />
+      <TabIconSync />
       {/* No background: the workspace card's ::before draws the surface below the title
           row (main.css); a fill here would cover the title row and the rounded corner.
           Settings takes the workspace while open. The panes stay mounted (hidden) so

@@ -36,6 +36,7 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    var outbox = WidgetOutbox()
     var timeZone: TimeZone = .current
     var installedTaskLists: Set<TaskListSelection> = []
     var placed = WidgetPlacements.Placed()
@@ -237,12 +238,12 @@ final class WidgetSnapshotWriter {
         if scope == .full, hasNotes {
             let last = files.read(NotesSnapshot.self).value
             let sameVault = last.flatMap { $0.vaultId == vault.id() ? $0 : nil }
-            placed = installedNotes ?? WidgetPlacements.Placed(sameVault)
+            placed = installedNotes ?? WidgetPlacements.Placed(sameVault, vaultId: vault.id())
             knownNotes.remember(sameVault, keeping: placed)
         }
         let context = WidgetExportContext(
             vault: vault, secureStore: secureStore, device: device(), now: now(),
-            timeZone: timeZone(), installedTaskLists: installedTaskLists, placed: placed, knownNotes: knownNotes
+            outbox: WidgetOutbox(files), timeZone: timeZone(), installedTaskLists: installedTaskLists, placed: placed, knownNotes: knownNotes
         )
         let zoneChanged = exportedTimeZone.map { $0 != context.timeZone } ?? false
         exportedTimeZone = context.timeZone
@@ -284,6 +285,7 @@ enum WidgetSnapshots {
     /// open. Writes started before the failed removal are dropped either way:
     /// the store's generation moved.
     static func clear(_ files: WidgetSnapshotStore = .shared) {
+        Task { await EventActivities.endAll() }
         defer { WidgetCenter.shared.reloadAllTimelines() }
         let marker = files.failedClearMarker
         do {
@@ -333,9 +335,11 @@ struct WidgetPlacements: Sendable {
     }
 
     /// Nil when WidgetKit cannot report configurations.
-    static func read() async -> WidgetPlacements? {
+    static func read(
+        _ read: @Sendable () async throws -> [WidgetInfo] = { try await WidgetCenter.shared.currentConfigurations() }
+    ) async -> WidgetPlacements? {
         do {
-            let placed = try await WidgetCenter.shared.currentConfigurations()
+            let placed = try await read()
             return WidgetPlacements(
                 notes: Placed(
                     noteSources: Set(placed.lazy.filter { $0.kind == WidgetKind.notes }.compactMap {
@@ -358,8 +362,8 @@ struct WidgetPlacements: Sendable {
 
 extension WidgetPlacements.Placed {
     /// What the last file for this vault was written for.
-    init(_ last: NotesSnapshot?) {
-        guard let last else {
+    init(_ last: NotesSnapshot?, vaultId: String) {
+        guard let last, last.vaultId == vaultId else {
             self.init()
             return
         }

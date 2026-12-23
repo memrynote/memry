@@ -5,48 +5,56 @@ import MemryCore
 // (`filters.advanced.*`) and `rule-labels.ts`.
 
 extension TasksCopy {
-    static let rulesEntry = "Advanced filter"
-    static let rulesEntryHint = "Rules with and, or, not"
-    static let rulesTitle = "Advanced filter"
-    static let rulesMatch = "Match"
-    static let rulesOfThese = "of these"
-    static let rulesAddRule = "Add rule"
-    static let rulesAddGroup = "Add group"
-    static let rulesClear = "Clear rules"
-    static let rulesRemoveRule = "Remove rule"
-    static let rulesRemoveGroup = "Remove group"
-    static let rulesUnknown = "Rule from a newer version"
-    static let rulesEmpty = "No rules yet. Add one to start filtering."
-    static let rulesPick = "Pick…"
-    static let rulesTitlePlaceholder = "Text in the title"
-    static let filterLocation = "Location"
-    static let filterSearchLocations = "Search folders and notes"
-    static let filterNoLocations = "No folders or notes hold tasks yet"
+    static let rulesEntry = String(localized: "Advanced filter")
+    static let rulesEntryHint = String(localized: "Rules with and, or, not")
+    static let rulesTitle = String(localized: "Advanced filter")
+    static let rulesMatch = String(localized: "Match", comment: "Advanced filter: leads 'Match [all] of these'")
+    static let rulesOfThese = String(localized: "of these", comment: "Advanced filter: ends 'Match [all] of these'")
+    static let rulesAddRule = String(localized: "Add rule")
+    static let rulesAddGroup = String(localized: "Add group")
+    static let rulesClear = String(localized: "Clear rules")
+    static let rulesRemoveRule = String(localized: "Remove rule")
+    static let rulesRemoveGroup = String(localized: "Remove group")
+    static let rulesUnknown = String(localized: "Rule from a newer version")
+    static let rulesEmpty = String(localized: "No rules yet. Add one to start filtering.")
+    static let rulesPick = String(localized: "Pick…")
+    static let rulesTitlePlaceholder = String(localized: "Text in the title")
+    static let filterLocation = String(localized: "Location")
+    static let filterSearchLocations = String(localized: "Search folders and notes")
+    static let filterNoLocations = String(localized: "No folders or notes hold tasks yet")
 
-    static func rulesMatchCount(_ count: Int) -> String { count == 1 ? "1 task matches" : "\(count) tasks match" }
-    static func rulesSkipped(_ count: Int) -> String { count == 1 ? "1 rule skipped" : "\(count) rules skipped" }
-    static func rulesCount(_ count: Int) -> String { count == 1 ? "1 rule" : "\(count) rules" }
+    static func rulesMatchCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 task matches") : String(localized: "\(count) tasks match")
+    }
+
+    static func rulesSkipped(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 rule skipped") : String(localized: "\(count) rules skipped")
+    }
+
+    static func rulesCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 rule") : String(localized: "\(count) rules")
+    }
 
     static func ruleMatchLabel(_ match: String) -> String {
         switch match {
-        case "all": "all"
-        case "any": "any"
-        case "none": "none"
+        case "all": String(localized: "all", comment: "Advanced filter: match all of these rules")
+        case "any": String(localized: "any", comment: "Advanced filter: match any of these rules")
+        case "none": String(localized: "none", comment: "Advanced filter: match none of these rules")
         default: match
         }
     }
 
     static func ruleFieldLabel(_ field: String) -> String {
         switch field {
-        case "title": "Title"
-        case "status": "Status"
-        case "priority": "Priority"
-        case "due": "Due date"
-        case "project": "Project"
-        case "location": "Location"
-        case "tags": "Tags"
-        case "repeat": "Repeats"
-        case "hasTime": "Has time"
+        case "title": String(localized: "Title")
+        case "status": String(localized: "Status")
+        case "priority": String(localized: "Priority")
+        case "due": String(localized: "Due date")
+        case "project": String(localized: "Project")
+        case "location": String(localized: "Location")
+        case "tags": String(localized: "Tags")
+        case "repeat": String(localized: "Repeats")
+        case "hasTime": String(localized: "Has time")
         default: field
         }
     }
@@ -54,22 +62,22 @@ extension TasksCopy {
     static func ruleOpLabel(field: String, op: String) -> String {
         if field == "tags" {
             switch op {
-            case "any": return "has any of"
-            case "all": return "has all of"
-            case "none": return "has none of"
+            case "any": return String(localized: "has any of")
+            case "all": return String(localized: "has all of")
+            case "none": return String(localized: "has none of")
             default: break
             }
         }
         switch op {
-        case "contains": return "contains"
-        case "notContains": return "does not contain"
-        case "any": return "is any of"
-        case "none": return "is none of"
-        case "all": return "has all of"
-        case "empty": return "is empty"
-        case "notEmpty": return "is not empty"
-        case "is": return "is"
-        case "isNot": return "is not"
+        case "contains": return String(localized: "contains")
+        case "notContains": return String(localized: "does not contain")
+        case "any": return String(localized: "is any of")
+        case "none": return String(localized: "is none of")
+        case "all": return String(localized: "has all of")
+        case "empty": return String(localized: "is empty")
+        case "notEmpty": return String(localized: "is not empty")
+        case "is": return String(localized: "is")
+        case "isNot": return String(localized: "is not")
         default: return op
         }
     }
@@ -96,9 +104,10 @@ extension TasksCopy {
             return rule.folderPaths.map { $0.split(separator: "/").last.map(String.init) ?? $0 } + rule.noteIds
         case "due":
             return rule.values.map { value in
-                value == "custom"
-                    ? "\(rule.dueStart.map(TaskFilterOptions.displayDate) ?? "…") – \(rule.dueEnd.map(TaskFilterOptions.displayDate) ?? "…")"
-                    : dueFilterLabel(value)
+                guard value == "custom" else { return dueFilterLabel(value) }
+                let start = rule.dueStart.map(TaskFilterOptions.displayDate) ?? "…"
+                let end = rule.dueEnd.map(TaskFilterOptions.displayDate) ?? "…"
+                return String(localized: "\(start) – \(end)", comment: "A custom due date range")
             }
         default:
             return TaskFilterRuleVocabulary.isValueless(rule.op)
@@ -121,14 +130,23 @@ extension TasksCopy {
             let values = ruleValues(node, projects: projects)
             if values.isEmpty, !TaskFilterRuleVocabulary.isValueless(node.op) { return nil }
             let negative = TaskFilterRuleVocabulary.isNegative(node.op)
-            let words = values.isEmpty
-                ? "\(ruleFieldLabel(node.field)) \(ruleOpLabel(field: node.field, op: node.op))"
-                : "\(ruleFieldLabel(node.field)) \(values.joined(separator: ", "))"
-            return negative ? "not \(words)" : words
+            let field = ruleFieldLabel(node.field)
+            let tail = values.isEmpty ? ruleOpLabel(field: node.field, op: node.op) : values.joined(separator: ", ")
+            let words = String(
+                localized: "\(field) \(tail)",
+                comment: "Filter summary: a rule's field, then its operator or values, e.g. 'Tags #work, #home'"
+            )
+            return negative ? String(localized: "not \(words)", comment: "Filter summary: negates a rule") : words
         }
         guard !parts.isEmpty else { return nil }
-        let joined = parts.joined(separator: group.match == "all" ? " and " : " or ")
-        if group.match == "none" { return "not ( \(joined) )" }
+        let joined = parts.joined(
+            separator: group.match == "all"
+                ? String(localized: " and ", comment: "Filter summary: joins rules that all must match")
+                : String(localized: " or ", comment: "Filter summary: joins rules where any may match")
+        )
+        if group.match == "none" {
+            return String(localized: "not ( \(joined) )", comment: "Filter summary: a group where no rule may match")
+        }
         return top || parts.count == 1 ? joined : "( \(joined) )"
     }
 }

@@ -7,7 +7,7 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - **Zero knowledge.** The server stores ciphertext and the metadata it needs to route it. It never sees plaintext or keys. Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. A feature that needs the server to read content is a redesign, not a server change.
 - **Local first.** Each device's SQLite databases and vault files hold the user's data, and the app reads and writes them offline. Sync catches up later. Sync merges note and journal bodies as Yjs CRDTs, and tasks and projects with field-level vector clocks. Item metadata lives in D1 and encrypted payloads in R2, which keeps payloads clear of D1's 1 MB row limit.
 - **Shipped formats are contracts.** Devices on different app versions share one vault and one server. Anything persisted or exchanged between builds accepts data from older and newer versions. See [Compatibility](#compatibility).
-- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop-tauri`, `crates/memry-desktop`, `crates/memry-ml`); iOS is a SwiftUI shell over the same core. Until the cutover step of the Tauri epic deletes it, the Electron app in `apps/desktop` is frozen: only critical bug fixes land there. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
+- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop-tauri`, `crates/memry-desktop`, `crates/memry-ml`); iOS and Android use the same core through SwiftUI and Jetpack Compose, respectively. Until the cutover step of the Tauri epic deletes it, the Electron app in `apps/desktop` is frozen: only critical bug fixes land there. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
 - **One owner per responsibility.** Each decision and each piece of authoritative state has one owner. Callers use the owner's operations. Indexes and caches derive from the owner and can be rebuilt from it. Fix bad state where it is produced, not in every reader.
 
 ## Working agreement
@@ -113,7 +113,7 @@ node scripts/check-line-ceilings.mjs
 node scripts/check-test-timing.mjs
 ```
 
-- `pnpm typecheck` covers the Tauri app (`apps/desktop-tauri`) and skips landing, extension, marketing-emails, iOS, and Rust, and `pnpm lint` covers the Tauri renderer and skips iOS and Rust. Their scoped guides name their gates.
+- `pnpm typecheck` covers the Tauri app (`apps/desktop-tauri`) and skips landing, extension, marketing-emails, iOS, Android, and Rust, and `pnpm lint` covers the Tauri renderer and skips iOS, Android, and Rust. Their scoped guides name their gates.
 - Lint config lives in `oxlint.config.mts`. A rule with a backlog is a warning held at the per-file counts in `scripts/lint-baseline.json`; `pnpm lint` fails on any error or on any count above the baseline. Fix a violation, then run `pnpm lint --update` to lower the baseline. Raising it (`--allow-increase`) needs Kaan's approval. When a rule's backlog reaches zero it becomes an error with no config edit.
 - `scripts/typecheck.mjs` checks exactly the files each tsconfig includes. Code that needs the TypeScript compiler API imports the `typescript-6` alias, because TypeScript 7 has no JS API.
 - A package with its own `test` script runs its tests there. The other shared packages run under desktop's `shared` Vitest project (`pnpm --filter @memry/desktop test:shared`).
@@ -129,7 +129,7 @@ node scripts/check-test-timing.mjs
 - A push to `main` deploys. Docs and landing go to Vercel production. Changes to the sync server or the packages it bundles deploy to staging, after their D1 migrations apply to the remote staging database. Production sync-server deploys run only by manual dispatch. The extension publishes from an `extension-v*` tag, and desktop releases run through `pnpm release`.
 - Use `git status` and `git diff` to inspect repo changes. Do not run `xargs shasum -a 256` or pass large file lists to `shasum`. If bulk checksums are required, confirm the workflow with Kaan before proceeding.
 - Production data is read-only for agents.
-- Keep secrets and user data out of commits, logs, transcripts, screenshots, and chat. Env files are gitignored and linked across worktrees by `pnpm env:link`. Read a value only when the task needs it, and never print it.
+- Keep secrets and user data out of commits, logs, transcripts, screenshots, and chat. Env files are gitignored, and `pnpm env:link` links any that a worktree lacks. Read a value only when the task needs it, and never print it.
 - Commit only when Kaan asks.
 
 ## Git
@@ -140,7 +140,7 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 - Keep new worktrees lean. The local Worktrunk hook links skills, copies env files and on APFS shares unchanged tracked files. Run `pnpm install` only for tasks that need JS dependencies. For omitted media (`marketing/`, `apps/ios/SpikeEvidence/`, `apps/landing/public/email/`, `apps/landing/public/demos/`), add only the required path in the worktree, e.g. `git sparse-checkout add '/apps/landing/public/demos/'`.
 - Before the first Rust build in a worktree, run `python3 ~/.config/worktrunk/memry-cow.py rust` from its root if the helper is installed. Default: host debug. Pass `release` or the actual iOS target/profile for other builds. The helper APFS-clones only the allowlisted Cargo cache directories (`deps`, `build`, `.fingerprint`) from the matching `.worktrees/seed-*` checkout (never the primary checkout) and drops fingerprints for workspace crates that differ from the seed. Keep build outputs local to each worktree; never symlink a writable target to another checkout.
 - Commit only files you changed in this session. Stage explicit paths (`git add <path>...`), and check `git status` before committing.
-- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `core`, `sync`, `cli`, `extension`, `raycast`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
+- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `android`, `core`, `sync`, `cli`, `extension`, `raycast`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
 - Never run `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git commit --no-verify`.
 - On a rebase conflict, resolve only files you modified. For a conflict in any other file, abort and ask. Never force push.
 - Name a branch for its change, such as `fix/folder-view-load-all-pages`. Rename a tool-branded or random name (`codex/`, `claude/`, `cursor/`, `t3code`) before pushing, since pre-push rejects them.
@@ -152,6 +152,7 @@ Read the matching guide in full before starting. Commands and details live there
 - Desktop app, local databases, IPC, native modules, and the shared TypeScript packages: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
 - Tauri desktop app, its renderer copy, command and event rules: [apps/desktop-tauri/AGENTS.md](apps/desktop-tauri/AGENTS.md).
 - iOS app: [apps/ios/AGENTS.md](apps/ios/AGENTS.md).
+- Android app: [apps/android/AGENTS.md](apps/android/AGENTS.md).
 - Rust core, UniFFI bindings, and conformance vectors: [crates/AGENTS.md](crates/AGENTS.md).
 - Sync server, D1, and R2: [apps/sync-server/AGENTS.md](apps/sync-server/AGENTS.md).
 - Sync wire schemas and conformance vectors: `packages/contracts` and `packages/contracts/test-vectors/`.
@@ -172,7 +173,7 @@ Issues live in GitHub Issues for `memrynote/memry` (via `gh`).
 
 ### Triage labels
 
-Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. A step issue carries its epic label (`tauri` for #3517 or `android` for #4550), one `area:*` label matching `Area:` in its first line, and one triage label.
 
 ### Domain docs
 

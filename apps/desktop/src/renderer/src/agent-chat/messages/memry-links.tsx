@@ -29,7 +29,7 @@ import {
   memryLinkClassName
 } from './memry-links-constants'
 import { ProjectIcon } from '@/components/tasks/project-icon'
-import { useVaultItemIcon } from './use-vault-item-icon'
+import { useVaultItemAppearance } from './use-vault-item-icon'
 
 export function useMemryLinkNavigation(): (href: string, title?: string) => boolean {
   const { openTab } = useTabActions()
@@ -313,7 +313,10 @@ export function MemryLinkIcon({
   // The vault is the source of truth for an item's icon; anything the backend
   // or model relayed (source refs, emoji spelled into the label) is a hint
   // that renders instantly and gets replaced when the lookup lands.
-  const vaultIcon = useVaultItemIcon(parsed?.kind, parsed?.id)
+  const { icon: vaultIcon, iconColor: vaultIconColor } = useVaultItemAppearance(
+    parsed?.kind,
+    parsed?.id
+  )
   const resolved = resolveMemryLinkIcon(href, source, vaultIcon ?? source?.icon ?? fallbackIcon)
   if (!resolved) return null
   const iconClassName = cn('size-3.5 shrink-0', className)
@@ -327,7 +330,9 @@ export function MemryLinkIcon({
       {resolved.kind === 'note' ? (
         <NoteIconDisplay
           value={resolved.noteIcon}
-          className={cn(iconClassName, 'text-[0.8125rem]')}
+          badge
+          iconColor={vaultIconColor}
+          badgeClassName={cn('size-4 rounded-[4px] text-[10px]', className)}
         />
       ) : resolved.kind === 'project' ? (
         <ProjectIcon

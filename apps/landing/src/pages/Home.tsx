@@ -5,6 +5,7 @@ import { SplitVsOne } from '@/components/site/SplitVsOne'
 import { UseCasesGallery } from '@/components/site/UseCasesGallery'
 import { Features } from '@/components/sections/Features'
 import { ConnectedShowcase } from '@/components/site/ConnectedShowcase'
+import { IosBetaShowcase } from '@/components/site/IosBetaShowcase'
 import { PrivacyShowcase } from '@/components/site/PrivacyShowcase'
 import { FinalCta } from '@/components/site/FinalCta'
 import { NewsletterSignup } from '@/components/site/NewsletterSignup'
@@ -31,6 +32,8 @@ export function Home() {
         <ConnectedShowcase />
         <SectionRule />
         <UseCasesGallery />
+        <SectionRule />
+        <IosBetaShowcase />
         <SectionRule />
         <PrivacyShowcase />
         <SectionRule />

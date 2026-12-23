@@ -208,6 +208,42 @@ describe('Filter Evaluator', () => {
       })
     })
 
+    describe('comparison with "" (is empty / is not empty)', () => {
+      it('treats a missing property as empty', () => {
+        const note = createMockNote()
+        expect(evaluateFilter(note, 'owner == ""')).toBe(true)
+        expect(evaluateFilter(note, 'owner != ""')).toBe(false)
+      })
+
+      it.each([
+        ['null', null],
+        ['empty text', ''],
+        ['whitespace-only text', '   '],
+        ['empty list', []]
+      ])('treats %s as empty', (_label, value) => {
+        const note = createMockNote({ properties: { status: value } })
+        expect(evaluateFilter(note, 'status == ""')).toBe(true)
+        expect(evaluateFilter(note, 'status != ""')).toBe(false)
+      })
+
+      it.each([
+        ['text', 'active'],
+        ['zero', 0],
+        ['false', false],
+        ['a list', ['work']]
+      ])('treats %s as not empty', (_label, value) => {
+        const note = createMockNote({ properties: { status: value } })
+        expect(evaluateFilter(note, 'status == ""')).toBe(false)
+        expect(evaluateFilter(note, 'status != ""')).toBe(true)
+      })
+
+      it('treats a null built-in as empty', () => {
+        const note = createMockNote({ emoji: null })
+        expect(evaluateFilter(note, 'emoji == ""')).toBe(true)
+        expect(evaluateFilter(note, "emoji != ''")).toBe(false)
+      })
+    })
+
     describe('isNotEmpty', () => {
       it('should match non-empty values', () => {
         const note = createMockNote({ properties: { status: 'active' } })

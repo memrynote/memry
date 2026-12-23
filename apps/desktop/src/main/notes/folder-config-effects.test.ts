@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { folderConfigs } from '@memry/db-schema/schema/folder-configs'
 import { markRecordsPulled, resetSyncDecision } from '@memry/sync-client/sync-eligibility'
 import { createTestDataDb, type TestDatabaseResult } from '@tests/utils/test-db'
@@ -30,7 +31,8 @@ import {
   syncFolderConfigCreate,
   syncFolderConfigDiscovered,
   syncFolderConfigDelete,
-  syncFolderConfigRename
+  syncFolderConfigRename,
+  syncFolderConfigSet
 } from './folder-config-effects'
 
 let testDb: TestDatabaseResult
@@ -74,6 +76,31 @@ describe('syncFolderConfigCreate', () => {
   })
 })
 
+describe('syncFolderConfigSet', () => {
+  it('clears iconColor when icon is cleared via undefined or null without an explicit iconColor', () => {
+    syncFolderConfigSet('Projects', '📁', 'amber')
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: '📁', iconColor: 'amber' })
+
+    syncFolderConfigSet('Projects', undefined)
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: null, iconColor: null })
+
+    syncFolderConfigSet('Projects', '🚀', 'teal')
+    syncFolderConfigSet('Projects', '🔥')
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: '🔥', iconColor: 'teal' })
+
+    syncFolderConfigSet('Projects', null)
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: null, iconColor: null })
+  })
+})
+
 describe('syncFolderConfigDelete', () => {
   it('tombstones descendants too, so they cannot re-create the folder', () => {
     syncFolderConfigCreate('Projects')
@@ -98,15 +125,15 @@ describe('syncFolderConfigRename', () => {
     expect(paths().toSorted()).toEqual(['Work', 'Work/2026/Q1'])
   })
 
-  it('keeps the icon when the watcher already recorded the moved folder', () => {
+  it('keeps the icon and iconColor when the watcher already recorded the moved folder', () => {
     syncFolderConfigCreate('Projects')
-    testDb.db.update(folderConfigs).set({ icon: 'star' }).run()
+    testDb.db.update(folderConfigs).set({ icon: 'star', iconColor: 'amber' }).run()
     syncFolderConfigCreate('Work')
 
     syncFolderConfigRename('Projects', 'Work')
 
     const rows = testDb.db.select().from(folderConfigs).all()
-    expect(rows.map((r) => [r.path, r.icon])).toEqual([['Work', 'star']])
+    expect(rows.map((r) => [r.path, r.icon, r.iconColor])).toEqual([['Work', 'star', 'amber']])
   })
 })
 

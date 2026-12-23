@@ -82,6 +82,7 @@ export function tagItemToRow(
     path: itemPath(item),
     title: item.title,
     emoji: item.emoji,
+    iconColor: item.iconColor,
     folder: item.container ?? '',
     tags: item.tags,
     created: item.created,

@@ -201,7 +201,17 @@
       "tooMany": "Troppi file sono in attesa di importazione. Trascina meno file e riprova.",
       "notAFile": "Qui non è possibile rilasciare cartelle. Rilascia invece i file che contengono.",
       "unreadable": "Impossibile leggere i file trascinati. Prova a rilasciarli di nuovo."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Oggi",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Invia feedback",
       "feedbackDescription": "Dicci cosa funziona, cosa non va o cosa vorresti che Memry facesse. Leggiamo ogni messaggio.",
       "feedbackPlaceholder": "Il tuo feedback…",
-      "feedbackEmailHint": "Aggiungi la tua email se desideri una risposta.",
+      "feedbackEmailHint": "Rispondiamo a ogni messaggio. Aggiungi la tua email per ricevere una risposta.",
       "feedbackEmailLabel": "Email (facoltativa)",
       "feedbackReplyExplanation": "Rispondiamo a ogni messaggio. Aggiungi la tua email per ricevere una risposta.",
       "feedbackPrivacyTitle": "Cosa viene inviato",

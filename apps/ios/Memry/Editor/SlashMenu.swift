@@ -19,10 +19,10 @@ enum BlockCatalog {
 
         var title: String {
             switch self {
-            case .basic: "Basic"
-            case .headings: "Headings"
-            case .insert: "Insert"
-            case .media: "Media"
+            case .basic: String(localized: "Basic", comment: "Block menu section: basic blocks")
+            case .headings: String(localized: "Headings", comment: "Block menu section")
+            case .insert: String(localized: "Insert", comment: "Block menu section: things to insert")
+            case .media: String(localized: "Media", comment: "Block menu section")
             }
         }
     }
@@ -96,70 +96,147 @@ enum BlockCatalog {
     /// build cannot make yet (task, pdf, media, html) join here
     /// one row each as they land; emoji, templates and AI stay desktop-only.
     static let rows: [Row] = [
-        block("paragraph", "Paragraph", "text.alignleft", ["p", "paragraph"], .basic, kind: "paragraph"),
-        block("heading", "Heading 1", "textformat.size.larger", ["h", "heading1", "h1"], .basic, kind: "heading", level: 1),
-        block("heading_2", "Heading 2", "textformat.size", ["h2", "heading2", "subheading"], .basic, kind: "heading", level: 2),
-        block("heading_3", "Heading 3", "textformat.size.smaller", ["h3", "heading3", "subheading"], .basic, kind: "heading", level: 3),
-        block("bullet_list", "Bullet List", "list.bullet", ["ul", "li", "list", "bulletlist", "bullet list"], .basic, kind: "bulletListItem"),
-        block("numbered_list", "Numbered List", "list.number", ["ol", "li", "list", "numberedlist", "numbered list"], .basic, kind: "numberedListItem"),
+        block(
+            "paragraph", String(localized: "Paragraph"), "text.alignleft",
+            ["p", "paragraph"], .basic,
+            kind: "paragraph"
+        ),
+        block(
+            "heading", String(localized: "Heading 1"), "textformat.size.larger",
+            ["h", "heading1", "h1"], .basic,
+            kind: "heading", level: 1
+        ),
+        block(
+            "heading_2", String(localized: "Heading 2"), "textformat.size",
+            ["h2", "heading2", "subheading"], .basic,
+            kind: "heading", level: 2
+        ),
+        block(
+            "heading_3", String(localized: "Heading 3"), "textformat.size.smaller",
+            ["h3", "heading3", "subheading"], .basic,
+            kind: "heading", level: 3
+        ),
+        block(
+            "bullet_list", String(localized: "Bullet List"), "list.bullet",
+            ["ul", "li", "list", "bulletlist", "bullet list"], .basic,
+            kind: "bulletListItem"
+        ),
+        block(
+            "numbered_list", String(localized: "Numbered List"), "list.number",
+            ["ol", "li", "list", "numberedlist", "numbered list"], .basic,
+            kind: "numberedListItem"
+        ),
         // Desktop's `/check` makes a plain checkbox; `/task` and `[] ` make a task.
         block(
-            "check_list", "Check List", "checklist",
+            "check_list", String(localized: "Check List"), "checklist",
             ["ul", "li", "list", "checklist", "check list", "checked list", "checkbox"], .basic,
             kind: "checkListItem", props: ["plain": "true"]
         ),
-        block("toggle_list", "Toggle List", "chevron.right.circle", ["li", "list", "toggleList", "toggle list", "collapsable list"], .basic, kind: "toggleListItem"),
-        block("quote", "Quote", "quote.opening", ["quotation", "blockquote", "bq"], .basic, kind: "quote"),
-        block("callout", "Callout", "exclamationmark.bubble", ["callout", "admonition", "alert", "notice", "tip"], .basic, kind: "callout"),
-        block("code_block", "Code Block", "curlybraces", ["code", "pre"], .basic, kind: "codeBlock"),
-        block("divider", "Divider", "minus", ["divider", "hr", "line", "horizontal rule"], .basic, kind: "divider"),
+        block(
+            "toggle_list", String(localized: "Toggle List"), "chevron.right.circle",
+            ["li", "list", "toggleList", "toggle list", "collapsable list"], .basic,
+            kind: "toggleListItem"
+        ),
+        block(
+            "quote", String(localized: "Quote", comment: "Slash menu row: a quote block (noun)"), "quote.opening",
+            ["quotation", "blockquote", "bq"], .basic,
+            kind: "quote"
+        ),
+        block(
+            "callout", String(localized: "Callout"), "exclamationmark.bubble",
+            ["callout", "admonition", "alert", "notice", "tip"], .basic,
+            kind: "callout"
+        ),
+        block("code_block", String(localized: "Code Block"), "curlybraces", ["code", "pre"], .basic, kind: "codeBlock"),
+        block(
+            "divider", String(localized: "Divider"), "minus",
+            ["divider", "hr", "line", "horizontal rule"], .basic,
+            kind: "divider"
+        ),
         // Desktop's `columns-slash-menu.ts`, in the place its catalog gives them.
         Row(
-            id: "two_columns", title: "Two columns", symbol: "rectangle.split.2x1",
+            id: "two_columns", title: String(localized: "Two columns"), symbol: "rectangle.split.2x1",
             aliases: ["columns", "column", "2 columns", "two columns", "side by side", "split", "layout"],
             section: .basic, action: .columns(count: 2)
         ),
         Row(
-            id: "three_columns", title: "Three columns", symbol: "rectangle.split.3x1",
+            id: "three_columns", title: String(localized: "Three columns"), symbol: "rectangle.split.3x1",
             aliases: ["columns", "column", "3 columns", "three columns", "side by side", "layout"],
             section: .basic, action: .columns(count: 3)
         ),
-        block("heading_4", "Heading 4", "textformat", ["h4", "heading4", "subheading4"], .headings, kind: "heading", level: 4),
-        block("heading_5", "Heading 5", "textformat", ["h5", "heading5", "subheading5"], .headings, kind: "heading", level: 5),
-        block("heading_6", "Heading 6", "textformat", ["h6", "heading6", "subheading6"], .headings, kind: "heading", level: 6),
         block(
-            "toggle_heading", "Toggle Heading 1", "chevron.right.square", ["h", "heading1", "h1", "collapsable"], .headings,
+            "heading_4", String(localized: "Heading 4"), "textformat",
+            ["h4", "heading4", "subheading4"], .headings,
+            kind: "heading", level: 4
+        ),
+        block(
+            "heading_5", String(localized: "Heading 5"), "textformat",
+            ["h5", "heading5", "subheading5"], .headings,
+            kind: "heading", level: 5
+        ),
+        block(
+            "heading_6", String(localized: "Heading 6"), "textformat",
+            ["h6", "heading6", "subheading6"], .headings,
+            kind: "heading", level: 6
+        ),
+        block(
+            "toggle_heading", String(localized: "Toggle Heading 1"), "chevron.right.square",
+            ["h", "heading1", "h1", "collapsable"], .headings,
             kind: "heading", level: 1, props: ["isToggleable": "true"]
         ),
         block(
-            "toggle_heading_2", "Toggle Heading 2", "chevron.right.square", ["h2", "heading2", "subheading", "collapsable"], .headings,
+            "toggle_heading_2", String(localized: "Toggle Heading 2"), "chevron.right.square",
+            ["h2", "heading2", "subheading", "collapsable"], .headings,
             kind: "heading", level: 2, props: ["isToggleable": "true"]
         ),
         block(
-            "toggle_heading_3", "Toggle Heading 3", "chevron.right.square", ["h3", "heading3", "subheading", "collapsable"], .headings,
+            "toggle_heading_3", String(localized: "Toggle Heading 3"), "chevron.right.square",
+            ["h3", "heading3", "subheading", "collapsable"], .headings,
             kind: "heading", level: 3, props: ["isToggleable": "true"]
         ),
         // Desktop's `getTaskSlashMenuItem`. Only where tasks can be written
         // (`EditorSession.offers`).
-        Row(id: "task", title: String(localized: "Task"), symbol: "checkmark.circle", aliases: ["task", "todo", "action"], section: .insert, action: .task),
-        Row(id: "link_to_note", title: "Link to note", symbol: "link", aliases: ["link", "wiki", "wikilink", "note", "backlink"], section: .insert, action: .linkToNote),
-        Row(id: "date", title: "Today", symbol: "calendar", aliases: dateAliases, section: .insert, action: .date(remind: false)),
-        Row(id: "remind", title: "Remind me", symbol: "alarm", aliases: dateAliases, section: .insert, action: .date(remind: true)),
-        block("table", "Table", "tablecells", ["table"], .insert, kind: "table"),
         Row(
-            id: "math", title: "Equation", symbol: "sum",
+            id: "task", title: String(localized: "Task"), symbol: "checkmark.circle",
+            aliases: ["task", "todo", "action"],
+            section: .insert, action: .task
+        ),
+        Row(
+            id: "link_to_note", title: String(localized: "Link to note"), symbol: "link",
+            aliases: ["link", "wiki", "wikilink", "note", "backlink"],
+            section: .insert, action: .linkToNote
+        ),
+        Row(
+            id: "date",
+            title: String(localized: "Today", comment: "Slash menu row: insert today's date"),
+            symbol: "calendar",
+            aliases: dateAliases,
+            section: .insert, action: .date(remind: false)
+        ),
+        Row(
+            id: "remind", title: String(localized: "Remind me"), symbol: "alarm",
+            aliases: dateAliases,
+            section: .insert, action: .date(remind: true)
+        ),
+        block(
+            "table", String(localized: "Table", comment: "Slash menu row: insert a table"), "tablecells",
+            ["table"], .insert,
+            kind: "table"
+        ),
+        Row(
+            id: "math", title: String(localized: "Equation"), symbol: "sum",
             aliases: ["math", "equation", "formula", "latex", "katex", "tex"],
             section: .insert, action: .source(kind: "mathBlock")
         ),
         // Desktop's `/diagram` (`@blocknote/diagram-block`'s English strings).
         Row(
-            id: "diagram", title: "Diagram", symbol: "point.3.connected.trianglepath.dotted",
+            id: "diagram", title: String(localized: "Diagram"), symbol: "point.3.connected.trianglepath.dotted",
             aliases: ["mermaid", "diagram", "flowchart", "chart", "graph"],
             section: .insert, action: .source(kind: "diagram")
         ),
         // Desktop's `/whiteboard` (`getWhiteboardSlashMenuItem`).
         Row(
-            id: "whiteboard", title: "Whiteboard", symbol: "pencil.and.scribble",
+            id: "whiteboard", title: String(localized: "Whiteboard"), symbol: "pencil.and.scribble",
             // `draw` and `sketch` go to the Drawing row instead (#4378).
             aliases: ["whiteboard", "canvas", "excalidraw", "board"],
             section: .insert, action: .whiteboard(ink: false)
@@ -167,47 +244,59 @@ enum BlockCatalog {
         // Mobile's own row (#4378): the same block and canvas, drawn with
         // PencilKit. Desktop opens it as a whiteboard.
         Row(
-            id: "drawing", title: "Drawing", symbol: "applepencil.and.scribble",
+            id: "drawing", title: String(localized: "Drawing"), symbol: "applepencil.and.scribble",
             aliases: ["draw", "drawing", "sketch", "pencil", "ink", "handwriting", "whiteboard"],
             section: .insert, action: .whiteboard(ink: true)
         ),
         // Desktop's `/view` (`getViewSlashMenuItem`).
         Row(
-            id: "view", title: "View", symbol: "list.bullet.rectangle",
+            id: "view",
+            title: String(localized: "View", comment: "Slash menu row: insert a saved view (noun)"),
+            symbol: "list.bullet.rectangle",
             aliases: ["view", "query", "base", "database", "saved view", "embed view"],
             section: .insert, action: .view
         ),
         // Mobile's own rows: desktop makes these from a pasted link instead.
-        Row(id: "bookmark", title: "Bookmark", symbol: "bookmark", aliases: ["bookmark", "link", "url", "web"], section: .insert, action: .link(.bookmark)),
-        Row(id: "youtube", title: "YouTube video", symbol: "play.rectangle", aliases: ["youtube", "video", "embed", "yt"], section: .insert, action: .link(.youtube)),
         Row(
-            id: "image", title: "Image", symbol: "photo",
+            id: "bookmark", title: String(localized: "Bookmark"), symbol: "bookmark",
+            aliases: ["bookmark", "link", "url", "web"],
+            section: .insert, action: .link(.bookmark)
+        ),
+        Row(
+            id: "youtube", title: String(localized: "YouTube video"), symbol: "play.rectangle",
+            aliases: ["youtube", "video", "embed", "yt"],
+            section: .insert, action: .link(.youtube)
+        ),
+        Row(
+            id: "image", title: String(localized: "Image", comment: "Slash menu row: insert an image"), symbol: "photo",
             aliases: ["image", "imageUpload", "upload", "img", "picture", "media", "url", "photo"],
             section: .media, action: .attach(.photos)
         ),
         Row(
-            id: "video", title: "Video", symbol: "film",
+            id: "video", title: String(localized: "Video"), symbol: "film",
             aliases: ["video", "videoUpload", "upload", "mp4", "film", "media", "url"],
             section: .media, action: .attach(.videos)
         ),
         Row(
-            id: "audio", title: "Audio", symbol: "waveform",
+            id: "audio", title: String(localized: "Audio"), symbol: "waveform",
             aliases: ["audio", "audioUpload", "upload", "mp3", "sound", "media", "url"],
             section: .media, action: .attach(.audio)
         ),
         Row(
-            id: "file", title: "File", symbol: "doc",
+            id: "file",
+            title: String(localized: "File", comment: "Slash menu row: attach a file (noun)"),
+            symbol: "doc",
             aliases: ["file", "upload", "embed", "media", "url", "attachment"],
             section: .media, action: .attach(.files)
         ),
         // Mobile's own rows (Lens, #5979): desktop has no camera to scan with.
         Row(
-            id: "scan_document", title: "Scan document", symbol: "doc.viewfinder",
+            id: "scan_document", title: String(localized: "Scan document"), symbol: "doc.viewfinder",
             aliases: ["scan", "document", "pdf", "camera", "lens", "ocr"],
             section: .media, action: .attach(.scan)
         ),
         Row(
-            id: "scan_text", title: "Scan text", symbol: "text.viewfinder",
+            id: "scan_text", title: String(localized: "Scan text"), symbol: "text.viewfinder",
             aliases: ["scan", "text", "ocr", "camera", "live text", "lens"],
             section: .media, action: .attach(.scanText)
         )

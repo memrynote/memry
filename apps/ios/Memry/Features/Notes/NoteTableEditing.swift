@@ -117,7 +117,7 @@ struct NoteTableCellActions: ViewModifier {
                 Menu {
                     Button("Default") { editing.setCellColour(tableId, row, column, "default") }
                     ForEach(Tokens.Content.names, id: \.self) { name in
-                        Button(name.capitalized) {
+                        Button(Tokens.colorDisplayName(name)) {
                             editing.setCellColour(tableId, row, column, name)
                         }
                     }

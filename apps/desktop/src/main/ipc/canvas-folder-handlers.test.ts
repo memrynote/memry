@@ -323,11 +323,33 @@ describe('canvasFolder:set-icon', () => {
     )
 
     // Icons are index-only, so the store takes no vault path here.
-    expect(setCanvasFolderIcon).toHaveBeenCalledWith(db, 'vault-1', 'Work', '🎨')
+    expect(setCanvasFolderIcon).toHaveBeenCalledWith(db, 'vault-1', 'Work', '🎨', undefined)
     expect(broadcastToAllWindows).toHaveBeenCalledWith(CanvasFolderChannels.events.UPDATED, {
       folder: updated
     })
     expect(result).toEqual({ folder: updated })
+  })
+
+  it('forwards color-only and combined icon+iconColor updates', async () => {
+    const { db } = await withWorkingCanvasContext()
+    const updated = { ...folder('Work', '🎨'), iconColor: 'orange' }
+    vi.mocked(setCanvasFolderIcon).mockReturnValue(updated)
+    const handlers = await registerAndGetHandlers()
+
+    await handlers[CanvasFolderChannels.invoke.SET_ICON]({}, { path: 'Work', iconColor: 'orange' })
+    expect(setCanvasFolderIcon).toHaveBeenLastCalledWith(db, 'vault-1', 'Work', undefined, 'orange')
+
+    await handlers[CanvasFolderChannels.invoke.SET_ICON](
+      {},
+      { path: 'Work', icon: 'icon:FolderIcon', iconColor: 'blue' }
+    )
+    expect(setCanvasFolderIcon).toHaveBeenLastCalledWith(
+      db,
+      'vault-1',
+      'Work',
+      'icon:FolderIcon',
+      'blue'
+    )
   })
 
   it('clears the icon with an explicit null', async () => {

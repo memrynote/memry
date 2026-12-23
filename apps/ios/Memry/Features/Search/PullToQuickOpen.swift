@@ -32,7 +32,7 @@ enum PullToQuickOpenMetrics {
 private struct PullToQuickOpen: ViewModifier {
     @Environment(\.openGlobalSearch) private var openGlobalSearch
     @State private var distance: CGFloat = 0
-    @State private var startedAtTop = false
+    private var armed: Bool { dragging && PullToQuickOpenMetrics.arms(overscroll: distance) }
     @State private var dragging = false
 
     func body(content: Content) -> some View {
@@ -43,31 +43,27 @@ private struct PullToQuickOpen: ViewModifier {
             } action: { _, value in
                 distance = value
             }
-            .onScrollPhaseChange { old, phase, context in
-                let offset = context.geometry.contentOffset.y + context.geometry.contentInsets.top
-                if phase == .tracking || (phase == .interacting && old != .tracking) {
-                    // Dragging back to the top isn't the same as starting there.
-                    startedAtTop = offset <= 0.5
-                }
-                if dragging, phase == .decelerating || phase == .idle,
-                   PullToQuickOpenMetrics.arms(overscroll: max(0, -offset)) {
+            .onScrollPhaseChange { _, phase, context in
+                if armed, phase == .decelerating || phase == .idle {
                     openGlobalSearch?()
                 }
-                dragging = phase == .interacting && startedAtTop
+                // Reaching the top while scrolling back through a page isn't a new pull.
+                dragging = phase == .interacting
+                    && context.geometry.contentOffset.y + context.geometry.contentInsets.top <= 0
             }
             .modifier(QuickOpenFeedback(distance: dragging ? distance : 0))
     }
 }
 
 private struct QuickOpenStripPull: ViewModifier {
-    @State private var startedAtTop = false
+    @State private var startedAtTop = true
 
     func body(content: Content) -> some View {
         content
             .scrollBounceBehavior(.always, axes: .vertical)
             .onScrollPhaseChange { old, phase, context in
                 if phase == .tracking || (phase == .interacting && old != .tracking) {
-                    startedAtTop = context.geometry.contentOffset.y + context.geometry.contentInsets.top <= 0.5
+                    startedAtTop = context.geometry.contentOffset.y + context.geometry.contentInsets.top <= 0
                 }
             }
             .modifier(QuickOpenSurfacePull(enabled: startedAtTop))

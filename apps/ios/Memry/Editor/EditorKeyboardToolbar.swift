@@ -12,7 +12,7 @@ import SwiftUI
 /// The toolbar's items. `pinned` stay in view at the row's leading edge;
 /// `scrolling(for:)` is the rest, in the order the scrolling row draws them.
 enum EditorToolbarItem: String, CaseIterable, Identifiable {
-    case insert, format, mention, tag, attach, turnInto, undo, redo
+    case insert, format, mention, tag, wikiLink, attach, turnInto, undo, redo
     case indent, outdent, moveDown, moveUp, more
 
     var id: String { rawValue }
@@ -44,8 +44,11 @@ enum EditorToolbarItem: String, CaseIterable, Identifiable {
 struct EditorKeyboardToolbar: View {
     let session: EditorSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The toolbar row's top on screen, once laid out.
+    /// The toolbar row's top on screen, once it has held there
+    /// (`SuggestionMenuHeight.settle`).
     @State private var rowTop: CGFloat?
+    /// Where the last layout put the row.
+    @State private var laidOutRowTop: CGFloat?
 
     private var showsFormat: Bool { session.formatting && session.panel == .none }
 
@@ -87,7 +90,12 @@ struct EditorKeyboardToolbar: View {
                             .chromeGlass(in: .circle)
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { rowTop = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { laidOutRowTop = $0 }
+                .task(id: laidOutRowTop) {
+                    try? await Task.sleep(for: SuggestionMenuHeight.settle)
+                    guard !Task.isCancelled else { return }
+                    rowTop = laidOutRowTop
+                }
             }
             .measuredColumn(Tokens.Size.reading)
             .padding(.horizontal, Tokens.Space.small)
@@ -110,11 +118,14 @@ struct EditorKeyboardToolbar: View {
     /// the insert grid is open, otherwise hide the keyboard.
     @ViewBuilder private var trailingButton: some View {
         if session.panel == .insert {
-            ToolbarGlyph(symbol: "chevron.down", label: "Back to the keyboard", selected: false) {
+            ToolbarGlyph(symbol: "chevron.down", label: String(localized: "Back to the keyboard"), selected: false) {
                 session.show(.none)
             }
         } else {
-            ToolbarGlyph(symbol: "keyboard.chevron.compact.down", label: "Hide the keyboard", selected: false) {
+            ToolbarGlyph(
+                symbol: "keyboard.chevron.compact.down", label: String(localized: "Hide the keyboard"),
+                selected: false
+            ) {
                 session.dismissKeyboard()
             }
         }
@@ -155,15 +166,20 @@ private struct EditorMainRow: View {
     @ViewBuilder private func itemView(_ item: EditorToolbarItem) -> some View {
         switch item {
         case .insert:
-            ToolbarGlyph(symbol: "plus", label: "Insert a block", selected: session.panel == .insert) {
+            ToolbarGlyph(
+                symbol: "plus", label: String(localized: "Insert a block"),
+                selected: session.panel == .insert
+            ) {
                 session.show(.insert)
             }
         case .format:
-            ToolbarText(text: "Aa", label: "Text formatting") { session.showFormatting(true) }
+            ToolbarText(text: "Aa", label: String(localized: "Text formatting")) { session.showFormatting(true) }
         case .mention:
-            ToolbarText(text: "@", label: "Mention a date or note") { session.startTrigger("@") }
+            ToolbarText(text: "@", label: String(localized: "Mention a date or note")) { session.startTrigger("@") }
         case .tag:
-            ToolbarText(text: "#", label: "Add a tag") { session.startTrigger("#") }
+            ToolbarText(text: "#", label: String(localized: "Add a tag")) { session.startTrigger("#") }
+        case .wikiLink:
+            ToolbarText(text: "[[", label: String(localized: "Link to note")) { session.startWikiLink() }
         case .attach:
             if session.attach != nil {
                 AttachmentMenu(attach: session.openAttachment, scansText: session.scansText)
@@ -171,24 +187,32 @@ private struct EditorMainRow: View {
         case .turnInto:
             TurnIntoButton(session: session)
         case .undo:
-            ToolbarGlyph(symbol: "arrow.uturn.backward", label: "Undo", selected: false) { session.undo() }
-                .disabled(!session.canUndo)
+            ToolbarGlyph(symbol: "arrow.uturn.backward", label: String(localized: "Undo"), selected: false) {
+                session.undo()
+            }
+            .disabled(!session.canUndo)
         case .redo:
-            ToolbarGlyph(symbol: "arrow.uturn.forward", label: "Redo", selected: false) { session.redo() }
-                .disabled(!session.canRedo)
+            ToolbarGlyph(symbol: "arrow.uturn.forward", label: String(localized: "Redo"), selected: false) {
+                session.redo()
+            }
+            .disabled(!session.canRedo)
         case .indent:
-            ToolbarGlyph(symbol: "increase.indent", label: "Indent", selected: false) { session.nest(true) }
-                .disabled(!session.canIndent)
+            ToolbarGlyph(symbol: "increase.indent", label: String(localized: "Indent"), selected: false) {
+                session.nest(true)
+            }
+            .disabled(!session.canIndent)
         case .outdent:
-            ToolbarGlyph(symbol: "decrease.indent", label: "Outdent", selected: false) { session.nest(false) }
-                .disabled(!session.canOutdent)
+            ToolbarGlyph(symbol: "decrease.indent", label: String(localized: "Outdent"), selected: false) {
+                session.nest(false)
+            }
+            .disabled(!session.canOutdent)
         case .moveDown:
-            ToolbarGlyph(symbol: "arrow.down", label: "Move block down", selected: false) {
+            ToolbarGlyph(symbol: "arrow.down", label: String(localized: "Move block down"), selected: false) {
                 session.focusedRunner?.moveDown()
             }
             .disabled(session.focusedSiblings.next == nil)
         case .moveUp:
-            ToolbarGlyph(symbol: "arrow.up", label: "Move block up", selected: false) {
+            ToolbarGlyph(symbol: "arrow.up", label: String(localized: "Move block up"), selected: false) {
                 session.focusedRunner?.moveUp()
             }
             .disabled(session.focusedSiblings.previous == nil)
@@ -206,7 +230,7 @@ private struct EditorFormatRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ToolbarGlyph(symbol: "chevron.backward", label: "Back to the toolbar", selected: false) {
+            ToolbarGlyph(symbol: "chevron.backward", label: String(localized: "Back to the toolbar"), selected: false) {
                 session.showFormatting(false)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -219,12 +243,12 @@ private struct EditorFormatRow: View {
                     }
                     LinkMarkButton(session: session)
                     ToolbarGlyph(
-                        symbol: "chevron.left.forwardslash.chevron.right", label: "Code",
+                        symbol: "chevron.left.forwardslash.chevron.right", label: String(localized: "Code"),
                         selected: session.selectionMarks.contains("code")
                     ) { session.toggleMark("code") }
                 }
                 .disabled(!session.hasSelection)
-                .accessibilityHint(session.hasSelection ? "" : "Select text to format it")
+                .accessibilityHint(session.hasSelection ? "" : String(localized: "Select text to format it"))
             }
         }
         .padding(.horizontal, Tokens.Space.tight)
@@ -237,7 +261,7 @@ private struct TurnIntoButton: View {
 
     var body: some View {
         let name = InsertableBlock.chip(kind: session.focusedKind, level: session.focusedLevel)
-        ToolbarGlyph(symbol: "return", label: "Turn into", selected: session.panel == .block) {
+        ToolbarGlyph(symbol: "return", label: String(localized: "Turn into"), selected: session.panel == .block) {
             session.show(.block)
         }
         .accessibilityValue(name)
@@ -275,9 +299,12 @@ private struct BlockMoreMenu: View {
                 }
                 Button("Copy text", systemImage: "doc.on.doc") { session.copyFocusedText() }
                 if runner.target.canColour {
-                    BlockColourMenu(runner: runner, title: "Text colour", prop: "textColor", symbol: "character")
                     BlockColourMenu(
-                        runner: runner, title: "Background colour", prop: "backgroundColor", symbol: "paintbrush"
+                        runner: runner, title: String(localized: "Text colour"), prop: "textColor", symbol: "character"
+                    )
+                    BlockColourMenu(
+                        runner: runner, title: String(localized: "Background colour"),
+                        prop: "backgroundColor", symbol: "paintbrush"
                     )
                 }
                 Section {
@@ -328,10 +355,10 @@ private struct AttachmentMenu: View {
 /// The marks the format slide toggles, named as BlockNote names them.
 enum EditorMarks {
     static let all: [(id: String, name: String, symbol: String)] = [
-        ("bold", "Bold", "bold"),
-        ("italic", "Italic", "italic"),
-        ("underline", "Underline", "underline"),
-        ("strike", "Strikethrough", "strikethrough"),
+        ("bold", String(localized: "Bold"), "bold"),
+        ("italic", String(localized: "Italic"), "italic"),
+        ("underline", String(localized: "Underline"), "underline"),
+        ("strike", String(localized: "Strikethrough"), "strikethrough"),
     ]
 }
 
@@ -380,7 +407,10 @@ private struct LinkMarkButton: View {
     let session: EditorSession
 
     var body: some View {
-        ToolbarGlyph(symbol: "link", label: "Add a link", selected: session.selectionMarks.contains("link")) {
+        ToolbarGlyph(
+            symbol: "link", label: String(localized: "Add a link"),
+            selected: session.selectionMarks.contains("link")
+        ) {
             session.editLink()
         }
     }
@@ -414,7 +444,9 @@ private struct TagSuggestionList: View {
                     }
                     .buttonStyle(.plain)
                     .pointerHover(.row)
-                    .accessibilityLabel(item.isNew ? "Create tag \(item.tag)" : "Tag \(item.tag)")
+                    .accessibilityLabel(
+                        item.isNew ? String(localized: "Create tag \(item.tag)") : String(localized: "Tag \(item.tag)")
+                    )
                     .suggestionRow(index, session: session)
             }
         }
@@ -498,6 +530,15 @@ private struct SuggestionScroll<Rows: View>: View {
 enum SuggestionMenuHeight {
     static let rows: CGFloat = Tokens.Size.minimumHitArea * 4
 
+    /// How long the row holds its place before the cap follows it (#7285).
+    /// A new menu height is laid out in the accessory's old frame before
+    /// UIKit resizes it, and the keys hiding move the accessory off screen:
+    /// for a layout pass the row sits elsewhere. A cap read from that pass
+    /// gave the menu a new height, and its resize a new pass, so the keyboard
+    /// relaid itself over and over. A real move, such as a rotation or a
+    /// hardware keyboard, holds.
+    static let settle: Duration = .milliseconds(150)
+
     /// `rowTop` is the toolbar row's top on screen, `nil` before layout.
     static func max(rowTop: CGFloat?, safeTop: CGFloat) -> CGFloat {
         guard let rowTop else { return rows }
@@ -547,13 +588,19 @@ struct EditorPanelView: View {
                 case .insert:
                     insertGrid
                 case .block:
-                    section("Turn into") {
+                    section(String(localized: "Turn into")) {
                         grid(InsertableBlock.all.map { ($0.name, $0.symbol) }, checked: currentBlock) {
                             session.turnInto(InsertableBlock.all[$0])
                         }
                     }
-                    colours(prop: "textColor", title: "Text colour", fill: false) { session.setBlockColor("textColor", $0) }
-                    colours(prop: "backgroundColor", title: "Background", fill: true) { session.setBlockColor("backgroundColor", $0) }
+                    colours(prop: "textColor", title: String(localized: "Text colour"), fill: false) {
+                        session.setBlockColor("textColor", $0)
+                    }
+                    colours(
+                        prop: "backgroundColor",
+                        title: String(localized: "Background", comment: "Block background colour"),
+                        fill: true
+                    ) { session.setBlockColor("backgroundColor", $0) }
                 case .none:
                     EmptyView()
                 }
@@ -674,7 +721,7 @@ struct EditorPanelView: View {
                         }
                         .buttonStyle(.plain)
                         .pointerHover(.card(radius: Tokens.Radius.control))
-                        .accessibilityLabel("\(title): \(name == "default" ? "Default" : name.capitalized)")
+                        .accessibilityLabel("\(title): \(Tokens.colorDisplayName(name))")
                         .accessibilityAddTraits(prop != nil && current == name ? [.isSelected] : [])
                 }
             }

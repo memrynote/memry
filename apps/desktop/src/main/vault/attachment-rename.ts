@@ -28,10 +28,9 @@ import { getNoteCacheById } from '@main/database/queries/notes'
 import { getIndexDatabase } from '../database'
 import { NoteError, NoteErrorCode } from '../lib/errors'
 import { createLogger } from '../lib/logger'
-import { sanitizeFilename } from './file-ops'
 import { resolveAttachment } from './attachment-actions'
 import { reconcileDownloadedAttachmentName } from './attachment-rename-reconcile'
-import { getAttachmentRef, getNoteAttachmentsDir } from './attachments'
+import { getAttachmentRef, getNoteAttachmentsDir, sanitizeAttachmentName } from './attachments'
 import { getVaultRoot } from './notes-io'
 import { readVaultFile } from '../lib/paths'
 import { STORED_PREFIX_RE } from './attachment-heal'
@@ -41,22 +40,6 @@ const logger = createLogger('AttachmentRename')
 
 /** How many `-2`, `-3`… suffixes a collision may walk before giving up. */
 const MAX_COLLISION_ATTEMPTS = 100
-
-/**
- * The stored middle segment for a user-typed name.
- *
- * Same shaping as `generateUniqueFilename`: spaces, parens and braces are out
- * (they break markdown image links and terminate the `<!-- file:{…} -->`
- * marker), and the result can never be empty.
- */
-export function sanitizeAttachmentName(requested: string): string {
-  return (
-    sanitizeFilename(requested)
-      .replace(/[\s(){}]+/g, '-')
-      .replace(/-{2,}/g, '-')
-      .replace(/^-|-$/g, '') || 'file'
-  )
-}
 
 /**
  * The stored filename a rename produces, before collision handling.

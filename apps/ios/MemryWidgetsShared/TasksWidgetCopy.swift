@@ -4,34 +4,52 @@ import Foundation
 // holds no vault text.
 
 enum TasksWidgetCopy {
-    static let tasksName = "Tasks"
-    static let tasksDescription = "Your open tasks for Today, Tomorrow, the next 7 days, all, a project or a filter."
-    static let progressName = "Task Progress"
-    static let progressDescription = "How much of today is done."
-    static let newTask = "New Task"
-    static let projectsSection = "Projects"
-    static let filtersSection = "Filters"
+    static let tasksName = String(localized: "Tasks")
+    static let tasksDescription = String(
+        localized: "Your open tasks for Today, Tomorrow, the next 7 days, all, a project or a filter."
+    )
+    static let progressName = String(localized: "Task Progress")
+    static let progressDescription = String(localized: "How much of today is done.")
+    static let newTask = String(localized: "New Task")
+    static let projectsSection = String(localized: "Projects")
+    static let filtersSection = String(localized: "Filters")
     /// A project's or a filter's name with the content switch off.
-    static let projectFallback = "Project"
-    static let filterFallback = "Filter"
+    static let projectFallback = String(localized: "Project", comment: "Widget title: a project whose name is hidden")
+    static let filterFallback = String(
+        localized: "widget.filter.title", defaultValue: "Filter",
+        comment: "Widget title (noun): a saved filter whose name is hidden"
+    )
     /// Desktop's project widget copy (`project-widget.tsx`).
-    static let projectGone = "This project is no longer available"
-    static let filterGone = "This filter is no longer available"
+    static let projectGone = String(localized: "This project is no longer available")
+    static let filterGone = String(localized: "This filter is no longer available")
+
     static let openList = String(localized: "Open this list in Memry")
 
     static func openCount(_ count: Int) -> String {
-        count == 1 ? "1 open task" : "\(count) open tasks"
+        count == 1 ? String(localized: "1 open task") : String(localized: "\(count) open tasks")
+    }
+
+    /// A row's checkbox: what a tap does to the task.
+    static func toggle(_ title: String, done: Bool) -> String {
+        if done {
+            return title.isEmpty ? String(localized: "Reopen") : String(localized: "Reopen \(title)")
+        }
+        return title.isEmpty ? String(localized: "Complete") : String(localized: "Complete \(title)")
     }
 
     static func inline(_ list: String, open: Int) -> String {
-        "\(list): \(openCount(open))"
+        String(localized: "\(list): \(openCount(open))")
     }
 }
 
 extension TasksPage {
     /// The gallery's preview and the placeholder.
     static func sample(_ key: TaskListKey, today: String = TaskDates.key(.now)) -> TasksPage {
-        let titles = ["Plan the week", "Call the bank", "Review the draft", "Water the plants", "Book flights"]
+        let titles = [
+            String(localized: "Plan the week"), String(localized: "Call the bank"),
+            String(localized: "Review the draft"), String(localized: "Water the plants"),
+            String(localized: "Book flights")
+        ]
         var tasks: [String: TasksSnapshot.Row] = [:]
         for (index, title) in titles.enumerated() {
             tasks["sample-\(index)"] = TasksSnapshot.Row(

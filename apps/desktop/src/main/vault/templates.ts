@@ -3,7 +3,7 @@
  *
  * Custom templates are rows in the data DB `templates` table and sync across
  * devices with whole-row LWW. Built-in templates are code constants (see
- * ./built-in-templates) — they have fixed ids, are identical on every device
+ * @memry/app-core/built-in-templates) — they have fixed ids, are identical on every device
  * and immutable, so they are never stored and never synced.
  *
  * Legacy installs kept custom templates as markdown files in
@@ -29,7 +29,7 @@ import type {
   TemplateUpdateInput,
   TemplateProperty
 } from '@memry/contracts/templates-api'
-import { BUILT_IN_TEMPLATES, BUILT_IN_IDS } from './built-in-templates'
+import { BUILT_IN_TEMPLATES, BUILT_IN_IDS } from '@memry/app-core/built-in-templates'
 import { getMemryDir } from './init'
 import { getCurrentVaultPath } from '../store'
 import { getDatabase } from '../database'

@@ -201,7 +201,17 @@
       "tooMany": "Er wachten te veel bestanden op import. Zet minder bestanden neer en probeer het opnieuw.",
       "notAFile": "Mappen kunnen hier niet worden neergezet. Zet in plaats daarvan de bestanden erin neer.",
       "unreadable": "De neergezette bestanden konden niet worden gelezen. Probeer ze opnieuw neer te zetten."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Vandaag",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Feedback sturen",
       "feedbackDescription": "Vertel ons wat goed werkt, wat niet werkt of wat je graag in MemryNote zou zien. We lezen elk bericht.",
       "feedbackPlaceholder": "Je feedback…",
-      "feedbackEmailHint": "Voeg je e-mailadres toe als je een antwoord wilt.",
+      "feedbackEmailHint": "We beantwoorden elk bericht. Voeg je e-mailadres toe om een antwoord te krijgen.",
       "feedbackEmailLabel": "E-mailadres (optioneel)",
       "feedbackReplyExplanation": "We beantwoorden elk bericht. Voeg je e-mailadres toe om een antwoord te krijgen.",
       "feedbackPrivacyTitle": "Wat er wordt verstuurd",

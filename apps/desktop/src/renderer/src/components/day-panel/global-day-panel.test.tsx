@@ -125,6 +125,19 @@ describe('GlobalDayPanel', () => {
     expect(journalPanelRenderCount.current).toBeLessThanOrEqual(2)
   })
 
+  it('dots a day that has a task while no Calendar tab is open', () => {
+    const today = new Date()
+    today.setHours(9, 0, 0, 0)
+    mockUseCalendarRange.mockReturnValue({
+      items: [{ visualType: 'task', startAt: today.toISOString(), endAt: null, isAllDay: false }]
+    })
+
+    renderPanel()
+
+    const selectedDay = document.querySelector('button[aria-pressed="true"]')
+    expect(selectedDay?.querySelector('span[style*="background-color"]')).toBeInTheDocument()
+  })
+
   it('switches between day and agent sidebar tabs', async () => {
     const user = userEvent.setup()
     renderPanel()

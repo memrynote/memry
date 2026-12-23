@@ -8,6 +8,7 @@ import type {
   ExportNoteResponse,
   FileMetadata,
   FolderConfig,
+  FolderConfigUpdatedEvent,
   FolderInfo,
   ImportDialogResponse,
   ImportFilesResponse,
@@ -49,6 +50,7 @@ export type {
   ExportNoteResponse,
   FileMetadata,
   FolderConfig,
+  FolderConfigUpdatedEvent,
   FolderInfo,
   ImportDialogResponse,
   ImportFilesResponse,
@@ -120,6 +122,8 @@ export function onTagsChanged(callback: () => void): () => void {
   return window.api.onTagsChanged(callback)
 }
 
-export function onFolderConfigUpdated(callback: (event: { path: string }) => void): () => void {
+export function onFolderConfigUpdated(
+  callback: (event: FolderConfigUpdatedEvent) => void
+): () => void {
   return window.api.onFolderConfigUpdated(callback)
 }

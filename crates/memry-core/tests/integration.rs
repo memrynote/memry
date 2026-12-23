@@ -541,6 +541,8 @@ mod markdown_seed_details_lines;
 mod markdown_seed_escaped_tags;
 #[path = "markdown_seed_limits.rs"]
 mod markdown_seed_limits;
+#[path = "markdown_seed_link_cards.rs"]
+mod markdown_seed_link_cards;
 #[path = "markdown_seed_mask_leaks.rs"]
 mod markdown_seed_mask_leaks;
 #[path = "markdown_seed_nesting.rs"]

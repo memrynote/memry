@@ -60,7 +60,9 @@ enum CameraTextCapture {
         allows(checker.cameraAuthorizationStatus()) && checker.canCaptureTextFromCamera(on: responder)
     }
 
-    private static func allows(_ status: CaptureAuthorizationStatus) -> Bool {
+    /// Camera access that does not refuse Scan Text. The system's camera
+    /// input never asks for it, so `.notDetermined` scans.
+    static func allows(_ status: CaptureAuthorizationStatus) -> Bool {
         status != .restricted && status != .denied && status != .unrecognized
     }
 

@@ -1,176 +1,209 @@
 import XCTest
 
-// Run on a fresh, signed-out tagged simulator. This uses the real local
-// fixture vault, never the shared staging account.
+// Run on a fresh, signed-out fixture simulator.
 @MainActor
 final class QuickOpenUITests: XCTestCase {
-    private let app = XCUIApplication()
-    private var all: XCUIElementQuery { app.descendants(matching: .any) }
-    private var field: XCUIElement { app.textFields["search.palette.field"] }
-    private var historyNotes: XCUIElementQuery { app.buttons.matching(identifier: "search.recent.note") }
+    let app = XCUIApplication()
 
     override func setUp() async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testFallbackSearchAndPersistentNoteAndDayHistory() throws {
-        launchNotes()
-        pull(0.06)
-        XCTAssertFalse(field.waitForExistence(timeout: 2), "A short pull must not open Quick Open")
-        pull(0.4)
-        XCTAssertTrue(field.waitForExistence(timeout: 8), "A long pull from the Notes list must open Quick Open")
-        let keyboardTip = app.buttons["Continue"].firstMatch
-        if keyboardTip.isHittable { keyboardTip.tap() }
-        XCTAssertTrue(historyNotes.firstMatch.waitForExistence(timeout: 10), "A fresh vault must show modified notes")
-        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture "))
-        XCTAssertFalse(app.buttons["search.recent.journal"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["search.recent.clear"].exists)
-        capture("fallback")
+    func testPullingTheNotesListDownOpensQuickOpen() throws {
+        try openTab("Notes")
+        let palette = app.descendants(matching: .any)["search.palette"]
 
-        field.typeText("Fixture roadmap")
-        let hit = app.buttons.matching(identifier: "search.result.note").matching(
-            NSPredicate(format: "label CONTAINS %@", "Fixture roadmap")
-        ).firstMatch
-        XCTAssertTrue(hit.waitForExistence(timeout: 30), "The pulled palette must accept text and find a real note")
-        capture("search-result")
-        hit.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(all["note.read"].firstMatch.waitForExistence(timeout: 10))
-        let findClose = app.buttons["find.close"].firstMatch
-        if findClose.isHittable { findClose.tap() }
-        XCTAssertTrue(app.textFields["Title"].firstMatch.waitForExistence(timeout: 10))
+        pull(by: 0.06)
+        XCTAssertFalse(palette.waitForExistence(timeout: 2), "a short pull opened Quick Open")
 
-        app.open(URL(string: "memry://journal/today")!)
-        XCTAssertTrue(all["journal.day.header"].firstMatch.waitForExistence(timeout: 15))
-        pull(0.4)
-        XCTAssertTrue(field.waitForExistence(timeout: 8), "A pull on a journal day must open the same palette")
-        let journal = app.buttons["search.recent.journal"].firstMatch
-        XCTAssertTrue(journal.waitForExistence(timeout: 10), "The visible, written day must be in local history")
-        XCTAssertEqual(app.buttons.matching(identifier: "search.recent.journal").count, 1, "Prefetched days must not be recorded")
-        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture roadmap"))
-        XCTAssertEqual(historyNotes.count, 1, "The open and its search reason must not duplicate the note")
-        app.buttons["search.recent.clear"].tap()
-        XCTAssertTrue(app.buttons["search.recent.clear"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture roadmap"), "Clearing searches must not clear local opens")
-        capture("opened-note-and-day")
-
-        app.terminate()
-        launchNotes()
-        app.open(URL(string: "memry://search")!)
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
-        XCTAssertTrue(journal.waitForExistence(timeout: 10), "The open must survive a process restart")
-        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture roadmap"))
-        journal.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(all["journal.day.header"].firstMatch.waitForExistence(timeout: 10))
+        pull(by: 0.4)
+        XCTAssertTrue(palette.waitForExistence(timeout: 5), "the pull did not open Quick Open")
+        let field = app.textFields["search.palette.field"]
+        XCTAssertTrue(field.exists)
+        let recents = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'quickOpen.recent.'"))
+        XCTAssertTrue(recents.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(recents.firstMatch.isSelected)
+        let clear = app.buttons["search.clear"]
+        XCTAssertFalse(clear.exists)
+        field.typeText("fixture")
+        let hit = app.buttons["search.result.note"].firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        XCTAssertFalse(hit.isSelected)
+        field.typeText("zzzznotfound")
+        XCTAssertTrue(app.staticTexts["Check the spelling or try another word."].waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(recents.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(clear.exists)
+        app.buttons["search.close"].tap()
+        XCTAssertTrue(palette.waitForNonExistence(timeout: 5))
     }
 
-    func testPullStartingBelowTheTopOnlyScrollsTheNote() throws {
-        launchNotes()
+    func testRotationKeepsTheQueryAndResultsAboveTheKeyboard() throws {
+        launchFixture()
+        app.primeCommandKeys()
+        app.typeKey("k", modifierFlags: .command)
+        let field = app.textFields["search.palette.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("fixture")
+        let hit = app.buttons["search.result.note"].firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let window = app.windows.firstMatch
+            let rotated = NSPredicate { _, _ in
+                let frame = window.frame
+                return orientation.isLandscape ? frame.width > frame.height : frame.height > frame.width
+            }
+            let wait = XCTNSPredicateExpectation(predicate: rotated, object: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 10), .completed)
+            XCTAssertEqual(field.value as? String, "fixture")
+            XCTAssertTrue(hit.isHittable)
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists {
+                XCTAssertLessThanOrEqual(app.scrollViews["search.results"].firstMatch.frame.maxY, keyboard.frame.minY + 1)
+            }
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = orientation.isLandscape ? "results-landscape" : "results-portrait"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    func testPullInOpenNoteAndFocusedEditor() throws {
+        try openTab("Notes")
+        pull(by: 0.4)
+        let field = app.textFields["search.palette.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Fixture roadmap")
+        let hit = app.buttons["search.result.note"].firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        let block = app.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'note.block.'")).firstMatch
+        XCTAssertTrue(block.waitForExistence(timeout: 10))
+        app.buttons["find.close"].firstMatch.tap()
+        checkPull("note")
+        block.tap()
+        XCTAssertTrue(NSPredicate(format: "hasKeyboardFocus == true").evaluate(with: block))
+        checkPull("editor", from: block.frame.midY / app.frame.height)
+    }
+
+    func testPullInLongNoteScrollsUntilTheTop() throws {
+        try openTab("Notes")
         app.buttons["notes.addButton"].firstMatch.tap()
         let title = app.textFields["Title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        let name = "Quick Open tall \(UUID().uuidString.prefix(8))"
-        title.typeText("\(name)\n")
-        let block = app.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'note.block.'")).firstMatch
-        XCTAssertTrue(block.waitForExistence(timeout: 10))
+        title.typeText("Tall page\n")
+        let blocks = app.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'note.block.'"))
+        XCTAssertTrue(blocks.firstMatch.waitForExistence(timeout: 10))
         app.typeText(String(repeating: "Line\n", count: 40))
+        app.swipeUp()
+        XCTAssertFalse(title.isHittable)
+        capture("long-note-scrolled")
+        pull(by: 0.4)
+        XCTAssertFalse(app.textFields["search.palette.field"].waitForExistence(timeout: 2))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.04)).tap()
+        XCTAssertTrue(title.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        checkPull("long-note")
+    }
 
-        // Reopen without the editor's keyboard and caret scroll adjustments.
-        app.buttons["BackButton"].firstMatch.tap()
-        app.open(URL(string: "memry://search")!)
-        let recent = historyNotes.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-        XCTAssertTrue(recent.waitForExistence(timeout: 10))
-        recent.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        for _ in 0..<8 {
-            if title.isHittable { break }
-            drag(from: 0.29, to: 0.75)
-            XCTAssertFalse(field.exists, "A pull from below the top must not open Quick Open")
+    func testPullInTaskDetail() throws {
+        try openTab("Tasks")
+        openRow("tasks.row.", detail: "tasks.detail")
+        checkPull("task", from: 0.2)
+    }
+
+    func testPullInInboxDetail() throws {
+        try openTab("Inbox")
+        openRow("inbox.row.", detail: "inbox.detail.title")
+        checkPull("inbox")
+    }
+
+    private func openRow(_ prefix: String, detail: String) {
+        let elements = app.descendants(matching: .any)
+        if elements[detail].firstMatch.exists { app.buttons["BackButton"].firstMatch.tap() }
+        let row = elements.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(elements[detail].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testPullInJournalDay() throws {
+        try openTab("Journal")
+        let header = app.descendants(matching: .any)["journal.day.header"].firstMatch
+        if !header.waitForExistence(timeout: 3) {
+            let today = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+            let month = app.buttons["journal.year.month.\(today.month!)"].firstMatch
+            if month.exists { month.tap() }
+            let key = String(format: "%04d-%02d-%02d", today.year!, today.month!, today.day!)
+            let cell = app.buttons["journal.month.day.\(key)"].firstMatch
+            XCTAssertTrue(cell.waitForExistence(timeout: 5))
+            cell.tap()
         }
-        XCTAssertTrue(title.wait(for: \.isHittable, toEqual: true, timeout: 5), "The initial drags must return the editor to the title")
-        drag(from: 0.29, to: 0.42)
-        let topY = title.frame.midY
-        drag(from: 0.51, to: 0.34)
-        XCTAssertLessThan(title.frame.midY, topY - 20, "The note must move below the top before the downward gesture")
-
-        pull(0.55)
-        XCTAssertFalse(field.waitForExistence(timeout: 2), "A drag starting below the top must only scroll")
-        XCTAssertTrue(title.wait(for: \.isHittable, toEqual: true, timeout: 5), "The drag must have reached the top")
-        XCTAssertEqual(title.frame.midY, topY, accuracy: 14)
-        pull(0.4)
-        XCTAssertTrue(field.waitForExistence(timeout: 8), "A new pull starting at the top must open Quick Open")
-        capture("top-guard")
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        checkPull("journal")
     }
 
-    func testUnavailableIndexKeepsModifiedNotesOnEmptyQuery() throws {
-        try openWithUnavailableIndex()
-        app.buttons["search.clear"].tap()
-        XCTAssertTrue(historyNotes.firstMatch.waitForExistence(timeout: 8), "A fresh fixture must still show modified notes")
-        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture "))
-        XCTAssertGreaterThan(historyNotes.count, 1, "A fixture with no recorded opens falls back to several modified notes")
-        capture("unavailable-index-fallback")
+    func testPullFromCalendarStripAboveScrolledHours() throws {
+        try openTab("Menu")
+        app.buttons["menu.calendar"].firstMatch.tap()
+        let day = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'calendar.day.'")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        app.swipeUp()
+        checkPull("calendar", from: 0.18)
+        checkPull("week-strip", from: 0.26)
+        checkPull("all-day", from: 0.35)
     }
 
-    func testUnavailableIndexReturnOnlyOpensAnActionableRow() throws {
-        try openWithUnavailableIndex()
-        field.typeText("\n")
-        XCTAssertFalse(field.waitForNonExistence(timeout: 2), "Return must not route through hidden history")
-
-        app.buttons["search.clear"].tap()
-        let row = historyNotes.firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 8))
-        let label = row.label
-        capture("unavailable-index-local-open")
-        field.typeText("\n")
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Return must open the visible recent")
-        let title = app.textFields["Title"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        let opened = try XCTUnwrap(title.value as? String)
-        XCTAssertFalse(opened.isEmpty)
-        XCTAssertTrue(label.contains(opened), "The opened note must match the displayed row")
+    private func checkPull(_ name: String, from start: CGFloat = 0.3) {
+        capture(name)
+        pull(by: 0.4, from: start)
+        let field = app.textFields["search.palette.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), name)
+        field.typeText("fixture")
+        XCTAssertEqual(field.value as? String, "fixture")
+        capture(name + "-search")
+        app.buttons["search.close"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     }
 
-    /// The host makes the tagged fixture's real index.db path unopenable.
-    private func openWithUnavailableIndex() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["MEMRY_TEST_INDEX_UNAVAILABLE"] == "1")
-        launchNotes()
-        app.open(URL(string: "memry://search")!)
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
-        let tip = app.buttons["Continue"].firstMatch
-        if tip.isHittable { tip.tap() }
-        field.typeText("Fixture roadmap")
-        XCTAssertTrue(app.staticTexts["Search is not available"].firstMatch.waitForExistence(timeout: 10),
-                      "The real index must fail to open while the fixture vault remains readable")
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
-    private func launchNotes() {
-        app.launchArguments = ["-MEMRY_HIDE_TIPS", "YES", "-MEMRY_WIDGET_FIXTURE", "YES"]
-        app.launch()
-        app.open(URL(string: "memry://notes")!)
-        XCTAssertTrue(all["notes.list"].firstMatch.waitForExistence(timeout: 60), "The local fixture vault must open")
-    }
-
-    private func pull(_ fraction: CGFloat) {
-        drag(from: 0.29, to: 0.29 + fraction)
-    }
-
-    private func drag(from: CGFloat, to: CGFloat) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: from))
+    private func pull(by fraction: CGFloat, from y: CGFloat = 0.3) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y))
         start.press(
             forDuration: 0.1,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: to)),
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y + fraction)),
             withVelocity: .slow,
             thenHoldForDuration: 0.3
         )
     }
 
-    private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+    private func launchFixture() {
+        app.launchArguments = ["-MEMRY_HIDE_TIPS", "YES", "-MEMRY_WIDGET_FIXTURE", "YES"]
+        app.launch()
+    }
+
+    private func openTab(_ title: String) throws {
+        launchFixture()
+        let tab = app.buttons[title].firstMatch
+        let signIn = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label IN {'Sign in to Memry', 'Already have an account? Sign in'}"
+        )).firstMatch
+        // A restored note page hides the tab bar: back out of it.
+        let back = app.buttons["BackButton"]
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline, !(tab.exists && tab.isHittable) {
+            if signIn.exists { return XCTFail("The local fixture did not open.") }
+            if back.exists, back.isHittable { back.tap() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        tab.tap()
     }
 }

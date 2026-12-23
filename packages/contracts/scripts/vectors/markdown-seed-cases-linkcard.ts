@@ -19,7 +19,7 @@ export const MARKDOWN_SEED_LINKCARD_CASES: ReadonlyArray<{
   {
     name: 'link card: a wiki link with no marker',
     markdown: '[[Target]]',
-    pins: 'the link stays plain text, as desktop builds it'
+    pins: 'the link is a wikiLink node with the default display, as desktop builds it'
   },
   {
     name: 'link card: a small card over a link',

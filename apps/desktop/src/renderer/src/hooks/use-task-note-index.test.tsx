@@ -85,6 +85,7 @@ describe('useTaskNoteIndex', () => {
       title: 'MSA',
       folderPath: 'Acme/Legal',
       icon: null,
+      iconColor: null,
       taskIds: []
     })
     expect(result.current?.get('note-scratch')?.folderPath).toBe('')

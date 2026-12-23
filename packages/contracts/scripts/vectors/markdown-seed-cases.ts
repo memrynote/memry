@@ -11,10 +11,13 @@
 import { MARKDOWN_SEED_BLOCK_MARKER_CASES } from './markdown-seed-cases-block-markers'
 import { MARKDOWN_SEED_HTML_CASES } from './markdown-seed-cases-html'
 import { MARKDOWN_SEED_LEAK_CASES } from './markdown-seed-cases-leaks'
-import { MARKDOWN_SEED_LINKCARD_CASES } from './markdown-seed-cases-linkcard'
 import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
 import { MARKDOWN_SEED_MENTION_CASES } from './markdown-seed-cases-mentions'
 import { MARKDOWN_SEED_MORE_CASES } from './markdown-seed-cases-more'
+import { MARKDOWN_SEED_LINKCARD_CASES } from './markdown-seed-cases-linkcard'
+import { MARKDOWN_SEED_SIDECAR_CASES } from './markdown-seed-cases-sidecars'
+import { MARKDOWN_SEED_TABLE_CASES } from './markdown-seed-cases-tables'
+import { MARKDOWN_SEED_TOGGLE_FENCE_CASES } from './markdown-seed-cases-toggle-fence'
 
 export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string; pins: string }> =
   [
@@ -41,12 +44,17 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'bold, italic, strike, code and a link'
     },
     {
-      name: 'journal: wiki links and a tag',
+      name: 'journal: wiki links are nodes and a tag stays text',
       markdown: 'Continue from [[2099-06-14]] and [[Project Atlas|Atlas]] #journal',
-      pins: 'the core promotes links, including aliases, and leaves tags as text'
+      pins: 'wiki links are wikiLink nodes (#6673) and tags plain text in the fragment'
     },
     {
       name: 'journal: a line break ends a wiki link',
+      markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] x',
+      pins: 'a target or an alias never holds a line break, so the text and its hard break stay'
+    },
+    {
+      name: 'journal: a valid wiki link after broken links',
       markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] and [[Valid]]',
       pins: 'neither target nor alias crosses a hard break; the next valid link still promotes'
     },
@@ -697,5 +705,8 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       ].join('\n'),
       pins: 'a recognised sidecar applies only to the first parsed block and does not leak to a later table'
     },
+    ...MARKDOWN_SEED_SIDECAR_CASES,
+    ...MARKDOWN_SEED_TABLE_CASES,
+    ...MARKDOWN_SEED_TOGGLE_FENCE_CASES,
     ...MARKDOWN_SEED_LINKCARD_CASES
   ]

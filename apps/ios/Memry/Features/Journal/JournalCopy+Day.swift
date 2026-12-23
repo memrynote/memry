@@ -19,30 +19,31 @@ extension JournalCopy {
     static func weekdayLine(date: String, today: String) -> String {
         let name = weekdayName(weekday(of: date))
         let offset = JournalDates.days(from: today, to: date)
-        return offset == 0 ? name : "\(name) · \(relative(days: offset))"
+        guard offset != 0 else { return name }
+        let distance = relative(days: offset)
+        return String(localized: "\(name) · \(distance)", comment: "Weekday · relative day: Monday · 3 days ago")
     }
 
     /// The serif title: "September 24".
     static func dayTitle(_ date: String) -> String {
-        "\(monthName(JournalDates.yearMonth(date).month)) \(JournalDates.day(date))"
+        JournalDates.display(date) { $0.month(.wide).day() } ?? date
     }
 
     /// The inline navigation title after scroll: "Thu, Sep 24" (J03).
     static func inlineTitle(_ date: String) -> String {
-        let month = monthShort(JournalDates.yearMonth(date).month)
-        return "\(weekdayShort(weekday(of: date))), \(month) \(JournalDates.day(date))"
+        JournalDates.display(date) { $0.weekday(.abbreviated).month(.abbreviated).day() } ?? date
     }
 
     /// VoiceOver reads the header as one heading:
     /// "Thursday, September 24, 2099, Today".
     static func headerLabel(date: String, today: String) -> String {
-        let (year, _) = JournalDates.yearMonth(date)
-        let base = "\(weekdayName(weekday(of: date))), \(dayTitle(date)), \(year)"
-        return "\(base), \(relative(days: JournalDates.days(from: today, to: date)))"
+        let base = JournalDates.display(date) { $0.weekday(.wide).month(.wide).day().year() } ?? date
+        let distance = relative(days: JournalDates.days(from: today, to: date))
+        return String(localized: "\(base), \(distance)", comment: "VoiceOver: full date, relative day")
     }
 
-    static let todayBadge = "TODAY"
-    static let titleMenuHint = "Opens Month, Year and Go to date"
+    static let todayBadge = String(localized: "TODAY", comment: "Badge on the current day")
+    static let titleMenuHint = String(localized: "Opens Month, Year and Go to date")
 
     // MARK: Placeholder (journal.json `editor.placeholder.*`)
 
@@ -53,12 +54,12 @@ extension JournalCopy {
         return offset < 0 ? placeholderPast : placeholderFuture
     }
 
-    static let firstLineLabel = "Write in this day"
-    static let loadingDay = "Opening this day"
+    static let firstLineLabel = String(localized: "Write in this day")
+    static let loadingDay = String(localized: "Opening this day")
 
     // MARK: Navigation (J10)
 
-    static let backToMonth = "Back to month"
+    static let backToMonth = String(localized: "Back to month")
 
     // MARK: Stats footer (journal.json `stats.*`, `count.*`)
 
@@ -79,13 +80,15 @@ extension JournalCopy {
 
     /// "142 words · 812 characters · 1 min read · Modified Sep 24, 2099".
     static func statsLine(words: UInt64, characters: UInt64, modifiedAt: Int64?, createdAt: Int64?) -> String {
-        [
-            self.words(words),
-            self.characters(characters),
-            read(readingTime(words: words)),
-            modified(modifiedDate(modifiedAt: modifiedAt, createdAt: createdAt))
-        ].joined(separator: " · ")
+        let wordCount = self.words(words)
+        let characterCount = self.characters(characters)
+        let time = read(readingTime(words: words))
+        let edited = modified(modifiedDate(modifiedAt: modifiedAt, createdAt: createdAt))
+        return String(
+            localized: "\(wordCount) · \(characterCount) · \(time) · \(edited)",
+            comment: "Stats footer line"
+        )
     }
 
-    static let documentStatistics = "Document statistics"
+    static let documentStatistics = String(localized: "Document statistics")
 }

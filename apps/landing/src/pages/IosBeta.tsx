@@ -266,9 +266,7 @@ export function IosBetaPage() {
               on the phone. Home boards, the graph, canvases and Agent Chat are not on the phone
               yet.
             </p>
-            <p className="mt-3 text-muted">
-              The App Store release is planned for the end of November. Android comes after that.
-            </p>
+            <p className="mt-3 text-muted">There is no Android app yet.</p>
           </section>
 
           <section>

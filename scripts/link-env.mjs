@@ -90,10 +90,11 @@ export function isEnvFileName(name) {
  * recreates per run, and per-worktree scratch keeps two dev servers from
  * stepping on each other.
  *
- * `.claude/skills` is the repo's agent skill set (`/memrynote:user-feedback`,
- * `/memrynote:release-desktop`, `/ipc-contract-change`, ...). The `memrynote`
- * entry is a skills-dir plugin, so its skills load under that namespace and
- * travel with the same link. `.claude/` is gitignored,
+ * `.agents` holds the repo's cross-harness skill set (usually a symlink into
+ * dotfiles, ignored via `/.agents`), shared by Pi, Codex, and Claude Code.
+ *
+ * `.claude/skills` is the repo's Claude Code skill links, pointing into
+ * `.agents/skills`. `.claude/` is gitignored,
  * so an agent session started in a worktree sees none of them and silently
  * falls back to ad hoc answers. Only `skills` is shared: the rest of `.claude`
  * holds per-session state and `.claude/worktrees`, which are real git
@@ -110,30 +111,31 @@ export function isEnvFileName(name) {
  */
 export const SHARED_DIRS = [
   'apps/sync-server/.wrangler/state',
+  '.agents',
   '.claude/skills',
   '.pi/skills',
   '.pi/prompts'
 ]
 
 /**
- * Gitignored *files* of local agent configuration that a worktree needs.
- *
- * `.mcp.json` declares the project's MCP servers -- posthog, vercel, gmail.
- * When it is gitignored, an agent session started inside `.worktrees/<name>`
- * resolves only the global server set and silently loses every project
- * server, with no error anywhere. Linking it keeps one source of truth in the
- * main worktree. `.pi/mcp.json` is tracked, so every checkout already has it.
+ * When a shared source entry is itself a symlink (like `.agents` pointing into
+ * a dotfiles checkout), reuse its target directly instead of chaining symlinks.
+ * Matches worktrunk's setup hook so `pnpm env:check` agrees on the link target.
  */
-export const SHARED_FILES = ['.mcp.json']
+export function resolveLinkTarget(sourcePath) {
+  try {
+    if (lstatSync(sourcePath).isSymbolicLink()) {
+      return path.resolve(path.dirname(sourcePath), readlinkSync(sourcePath))
+    }
+  } catch {
+    // Missing or unreadable source: fall back to the literal path.
+  }
+  return sourcePath
+}
 
 /** Repo-relative paths from SHARED_DIRS that actually exist under `root`. */
 export function findSharedDirs(root, { exists = existsSync } = {}) {
   return SHARED_DIRS.filter((rel) => exists(path.join(root, rel)))
-}
-
-/** Repo-relative paths from SHARED_FILES that actually exist under `root`. */
-export function findSharedFiles(root, { exists = existsSync } = {}) {
-  return SHARED_FILES.filter((rel) => exists(path.join(root, rel)))
 }
 
 /** Recursively collect repo-relative paths of env-looking files under `root`. */
@@ -256,7 +258,7 @@ function main() {
     return
   }
 
-  const files = filterIgnored(source, [...findEnvFiles(source), ...findSharedFiles(source)])
+  const files = filterIgnored(source, findEnvFiles(source))
   const dirs = filterIgnored(source, findSharedDirs(source))
   const entries = [
     ...files.map((rel) => ({ rel, isDir: false })),
@@ -270,7 +272,7 @@ function main() {
   const results = { linked: 0, copied: 0, current: 0, blocked: [], missing: [], skipped: [] }
 
   for (const { rel, isDir } of entries) {
-    const absoluteTarget = path.join(source, rel)
+    const absoluteTarget = resolveLinkTarget(path.join(source, rel))
     const dest = path.join(target, rel)
     const action = planAction(dest, absoluteTarget, { mode, force })
 

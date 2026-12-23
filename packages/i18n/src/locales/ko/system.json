@@ -65,7 +65,10 @@
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDay": "All-day event"
+      "allDay": "All-day event",
+      "started": "In progress",
+      "allDayToday": "All day today",
+      "allDayUpcoming": "All-day event"
     }
   },
   "error": {
@@ -78,7 +81,6 @@
   "startup": {
     "installingUpdate": {
       "title": "업데이트 설치 중…",
-      "subtitle": "MemryNote가 자동으로 다시 열립니다.",
       "subtitleOpenAgain": "잠시 후 MemryNote를 다시 여세요."
     },
     "webview2Missing": {

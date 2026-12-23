@@ -52,12 +52,29 @@ pub fn markdown_plain_text(content: &str, kept: Option<char>) -> String {
     let chars = replace_all(&chars, |c, i| {
         strip_heading(c, i).map(|end| (end, Vec::new()))
     });
-    let chars = replace_all(&chars, |c, i| markdown_link(c, i, kept));
-    let chars = replace_all(&chars, |c, i| wiki_link(c, i, kept));
-    let chars = replace_all(&chars, |c, i| {
-        image(c, i, kept).map(|end| (end, Vec::new()))
-    });
-    let chars = replace_all(&chars, emphasis);
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let paren = next_index(&chars, |c| c == ')');
+        replace_all(&chars, |c, i| markdown_link(c, i, kept, &bracket, &paren))
+    };
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let bracket_or_pipe = next_index(&chars, |c| c == ']' || c == '|');
+        replace_all(&chars, |c, i| {
+            wiki_link(c, i, kept, &bracket_or_pipe, &bracket)
+        })
+    };
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let paren = next_index(&chars, |c| c == ')');
+        replace_all(&chars, |c, i| {
+            image(c, i, kept, &bracket, &paren).map(|end| (end, Vec::new()))
+        })
+    };
+    let chars = {
+        let marker = next_index(&chars, is_emphasis_marker);
+        replace_all(&chars, |c, i| emphasis(c, i, &marker))
+    };
     js_trim(&collapse_whitespace(&chars)).to_owned()
 }
 
@@ -89,11 +106,26 @@ fn replace_all(
     out
 }
 
-/// The index of the first `stop` at or after `from`, when at least one other
+/// `next[i]`: the index of the first `stop` at or after `i`, `chars.len()`
+/// when none follows. Index `chars.len()` itself is valid and holds none.
+fn next_index(chars: &[char], stop: impl Fn(char) -> bool) -> Vec<usize> {
+    let mut next = vec![chars.len(); chars.len() + 1];
+    for i in (0..chars.len()).rev() {
+        next[i] = if stop(chars[i]) { i } else { next[i + 1] };
+    }
+    next
+}
+
+/// The index of the first stop at or after `from` in a [`next_index`] table.
+fn next_stop(next: &[usize], from: usize) -> Option<usize> {
+    let stop = *next.get(from)?;
+    (stop < next.len() - 1).then_some(stop)
+}
+
+/// The index of the first stop at or after `from`, when at least one other
 /// character precedes it (`[^stop]+stop`).
-fn run_until(chars: &[char], from: usize, stop: impl Fn(char) -> bool) -> Option<usize> {
-    let offset = chars.get(from..)?.iter().position(|&c| stop(c))?;
-    (offset > 0).then_some(from + offset)
+fn run_until(next: &[usize], from: usize) -> Option<usize> {
+    next_stop(next, from).filter(|&stop| stop > from)
 }
 
 fn at(chars: &[char], i: usize, expected: char) -> bool {
@@ -144,38 +176,48 @@ fn strip_heading(chars: &[char], i: usize) -> Option<usize> {
 }
 
 /// `/\[([^\]]+)\]\([^)]+\)/g` → `$1`.
-fn markdown_link(chars: &[char], i: usize, kept: Option<char>) -> Option<(usize, Vec<char>)> {
+fn markdown_link(
+    chars: &[char],
+    i: usize,
+    kept: Option<char>,
+    bracket: &[usize],
+    paren: &[usize],
+) -> Option<(usize, Vec<char>)> {
     if !at(chars, i, '[') {
         return None;
     }
-    let close = run_until(chars, i + 1, |c| c == ']')?;
+    let close = run_until(bracket, i + 1)?;
     if !at(chars, close + 1, '(') {
         return None;
     }
-    let paren = run_until(chars, close + 2, |c| c == ')')?;
-    if !droppable(&chars[close + 2..paren], kept) {
-        return None;
-    }
-    Some((paren + 1, chars[i + 1..close].to_vec()))
+    let paren = run_until(paren, close + 2)?;
+    droppable(&chars[close + 2..paren], kept).then(|| (paren + 1, chars[i + 1..close].to_vec()))
 }
 
 /// `/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g` → `wikiLinkLabel(target, alias)`.
-fn wiki_link(chars: &[char], i: usize, kept: Option<char>) -> Option<(usize, Vec<char>)> {
+fn wiki_link(
+    chars: &[char],
+    i: usize,
+    kept: Option<char>,
+    bracket_or_pipe: &[usize],
+    bracket: &[usize],
+) -> Option<(usize, Vec<char>)> {
     if !at(chars, i, '[') || !at(chars, i + 1, '[') {
         return None;
     }
-    let target_end = run_until(chars, i + 2, |c| c == ']' || c == '|')?;
-    let target: String = chars[i + 2..target_end].iter().collect();
-    let (alias, close) = if at(chars, target_end, '|') {
-        let alias_end = run_until(chars, target_end + 1, |c| c == ']')?;
-        let alias: String = chars[target_end + 1..alias_end].iter().collect();
-        (Some(alias), alias_end)
+    let target_end = run_until(bracket_or_pipe, i + 2)?;
+    let has_alias = at(chars, target_end, '|');
+    let close = if has_alias {
+        run_until(bracket, target_end + 1)?
     } else {
-        (None, target_end)
+        target_end
     };
+    // Copy only on a match: a failed opening copying its run is quadratic.
     if !at(chars, close, ']') || !at(chars, close + 1, ']') || !droppable(&chars[i..close], kept) {
         return None;
     }
+    let target: String = chars[i + 2..target_end].iter().collect();
+    let alias: Option<String> = has_alias.then(|| chars[target_end + 1..close].iter().collect());
     let label = wiki_link_label(&target, alias.as_deref());
     Some((close + 2, label.chars().collect()))
 }
@@ -203,15 +245,21 @@ fn wiki_link_label(target: &str, alias: Option<&str>) -> String {
 }
 
 /// `/!\[[^\]]*\]\([^)]+\)/g`: the match end.
-fn image(chars: &[char], i: usize, kept: Option<char>) -> Option<usize> {
+fn image(
+    chars: &[char],
+    i: usize,
+    kept: Option<char>,
+    bracket: &[usize],
+    paren: &[usize],
+) -> Option<usize> {
     if !at(chars, i, '!') || !at(chars, i + 1, '[') {
         return None;
     }
-    let close = i + 2 + chars[i + 2..].iter().position(|&c| c == ']')?;
+    let close = next_stop(bracket, i + 2)?;
     if !at(chars, close + 1, '(') {
         return None;
     }
-    let paren = run_until(chars, close + 2, |c| c == ')')?;
+    let paren = run_until(paren, close + 2)?;
     droppable(&chars[i..paren], kept).then_some(paren + 1)
 }
 
@@ -222,16 +270,17 @@ fn is_emphasis_marker(c: char) -> bool {
 /// `/[*_]{1,3}([^*_]+)[*_]{1,3}/g` → `$1`. Backtracking cannot change the
 /// result: a shorter opening leaves a marker where the body must start, and a
 /// shorter body leaves a non-marker where the closing must start.
-fn emphasis(chars: &[char], i: usize) -> Option<(usize, Vec<char>)> {
+fn emphasis(chars: &[char], i: usize, marker: &[usize]) -> Option<(usize, Vec<char>)> {
     let opening = chars[i..]
         .iter()
+        .take(4)
         .take_while(|&&c| is_emphasis_marker(c))
         .count();
     if opening == 0 || opening > 3 {
         return None;
     }
     let body_start = i + opening;
-    let body_end = run_until(chars, body_start, is_emphasis_marker)?;
+    let body_end = run_until(marker, body_start)?;
     let closing = chars[body_end..]
         .iter()
         .take(3)
@@ -295,5 +344,13 @@ mod tests {
     #[test]
     fn surrogate_split_becomes_replacement_character() {
         assert_eq!(extract_journal_preview("a😀b", 2), "a\u{FFFD}...");
+    }
+
+    #[test]
+    fn unclosed_openings_keep_their_text() {
+        for token in ["[", "[[a|", "[a](", "![", "![](", "*"] {
+            let text = token.repeat(25_000);
+            assert_eq!(markdown_plain_text(&text, None), text);
+        }
     }
 }

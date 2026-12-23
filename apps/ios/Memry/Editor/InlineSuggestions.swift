@@ -279,7 +279,7 @@ enum EditorSuggestions {
             return [EditorSuggestion(id: "alias:\(exact.linkTarget)", title: alias, subtitle: exact.title, symbol: "link", kind: .note(title: exact.linkTarget, alias: alias))]
         }
         var out = ranked.candidates.map { row in
-            let title = row.title.isEmpty ? "Untitled" : row.title
+            let title = row.title.isEmpty ? String(localized: "Untitled") : row.title
             let detail = [row.matchedName.map { _ in "\u{2192} \(title)" }, row.folder].compactMap(\.self)
             return EditorSuggestion(
                 id: "note:\(row.noteId)", title: row.matchedName ?? title,
@@ -288,7 +288,10 @@ enum EditorSuggestions {
             )
         }
         if !search.isEmpty, !ranked.exact {
-            out.append(EditorSuggestion(id: "create:\(search)", title: "Create \u{201c}\(search)\u{201d}", symbol: "plus", kind: .create(title: search, alias: alias)))
+            out.append(EditorSuggestion(
+                id: "create:\(search)", title: String(localized: "Create \u{201c}\(search)\u{201d}"),
+                symbol: "plus", kind: .create(title: search, alias: alias)
+            ))
         }
         return out
     }
@@ -305,7 +308,10 @@ enum EditorSuggestions {
             var minute = now
             minute = calendar.date(bySetting: .second, value: 0, of: minute) ?? minute
             let value = DateMentionValue(dateISO: DateMentionValue.iso(minute), hasTime: true)
-            out.append(EditorSuggestion(id: "now", title: "Now", subtitle: label(value, now: now), symbol: "clock", kind: .date(value)))
+            out.append(EditorSuggestion(
+                id: "now", title: String(localized: "Now"), subtitle: label(value, now: now),
+                symbol: "clock", kind: .date(value)
+            ))
         }
         if let parsed = parseDate(trimmed, now: now, calendar: calendar) {
             let date = DateMentionValue(dateISO: DateMentionValue.iso(parsed.date), hasTime: parsed.hasTime)
@@ -322,13 +328,16 @@ enum EditorSuggestions {
             var remind = DateMentionValue(dateISO: DateMentionValue.iso(remindAt), hasTime: remindHasTime)
             remind.remind = "at"
             out.append(EditorSuggestion(
-                id: "remind", title: "Remind me",
+                id: "remind", title: String(localized: "Remind me"),
                 subtitle: label(DateMentionValue(dateISO: remind.dateISO, hasTime: true), now: now),
                 symbol: "alarm", kind: .date(remind)
             ))
         }
         out += rank(titles, trimmed).prefix(limit).map {
-            EditorSuggestion(id: "note:\($0)", title: $0.isEmpty ? "Untitled" : $0, symbol: "doc.text", kind: .note(title: $0, alias: ""))
+            EditorSuggestion(
+                id: "note:\($0)", title: $0.isEmpty ? String(localized: "Untitled") : $0,
+                symbol: "doc.text", kind: .note(title: $0, alias: "")
+            )
         }
         return out
     }

@@ -201,7 +201,17 @@
       "tooMany": "Terlalu banyak fail menunggu untuk diimport. Lepaskan lebih sedikit fail dan cuba lagi.",
       "notAFile": "Folder tidak boleh dilepaskan di sini. Lepaskan fail di dalamnya sebaliknya.",
       "unreadable": "Fail yang dilepaskan tidak dapat dibaca. Cuba lepaskannya sekali lagi."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Hari ini",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Hantar maklum balas",
       "feedbackDescription": "Beritahu kami apa yang berfungsi, apa yang rosak, atau apa yang anda harap MemryNote boleh lakukan. Kami membaca setiap mesej.",
       "feedbackPlaceholder": "Maklum balas anda…",
-      "feedbackEmailHint": "Tambah e-mel anda jika anda mahu balasan.",
+      "feedbackEmailHint": "Kami membalas setiap mesej. Tambah e-mel anda untuk menerima balasan.",
       "feedbackEmailLabel": "E-mel (pilihan)",
       "feedbackReplyExplanation": "Kami membalas setiap mesej. Tambah e-mel anda untuk menerima balasan.",
       "feedbackPrivacyTitle": "Apa yang dihantar",

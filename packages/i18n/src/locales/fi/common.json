@@ -201,7 +201,17 @@
       "tooMany": "Liian monta tiedostoa odottaa tuontia. Pudota vähemmän tiedostoja ja yritä uudelleen.",
       "notAFile": "Kansioita ei voi pudottaa tähän. Pudota niiden sisältämät tiedostot.",
       "unreadable": "Pudotettuja tiedostoja ei voitu lukea. Yritä pudottaa ne uudelleen."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Tänään",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Lähetä palautetta",
       "feedbackDescription": "Kerro meille, mikä toimii, mikä on rikki tai mitä toivoisit Memryn tekevän. Luemme jokaisen viestin.",
       "feedbackPlaceholder": "Palautteesi…",
-      "feedbackEmailHint": "Lisää sähköpostisi, jos haluat vastauksen.",
+      "feedbackEmailHint": "Vastaamme jokaiseen viestiin. Lisää sähköpostisi, niin saat vastauksen.",
       "feedbackEmailLabel": "Sähköposti (valinnainen)",
       "feedbackReplyExplanation": "Vastaamme jokaiseen viestiin. Lisää sähköpostisi, niin saat vastauksen.",
       "feedbackPrivacyTitle": "Mitä lähetetään",

@@ -20,11 +20,13 @@ export function ObjectChip({
   look,
   title,
   emoji,
+  iconColor,
   className
 }: {
   look: ObjectLook | null
   title: string
   emoji?: string | null
+  iconColor?: string | null
   className?: string
 }): React.JSX.Element {
   const color = look ? getTagColors(look.color, look.tag).text : null
@@ -39,9 +41,12 @@ export function ObjectChip({
       style={color ? { backgroundColor: withAlpha(color, 0.1) } : undefined}
     >
       {emoji ? (
-        <span className="text-[13px] leading-none">
-          <NoteIconDisplay value={emoji} />
-        </span>
+        <NoteIconDisplay
+          value={emoji}
+          badge
+          iconColor={iconColor}
+          badgeClassName="size-4 rounded-[4px] text-[10px]"
+        />
       ) : (
         look && <ObjectAvatar look={look} title={title} size={18} />
       )}
@@ -69,6 +74,7 @@ export function RelationTitles({
             look={ref.targetType === 'note' ? identityOf(ref.targetId) : null}
             title={ref.title}
             emoji={ref.emoji}
+            iconColor={ref.iconColor}
           />
         ))}
     </span>

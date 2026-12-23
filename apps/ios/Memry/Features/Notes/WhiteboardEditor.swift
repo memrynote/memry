@@ -77,14 +77,14 @@ struct WhiteboardEditor: View {
     private func open() async {
         do {
             guard let record = try await boards.board(request.canvasId) else {
-                phase = .unavailable("\(WhiteboardCopy.missingTitle). \(WhiteboardCopy.missingBody)")
+                phase = .unavailable(WhiteboardCopy.missingFull)
                 return
             }
             // Desktop's `unreadable` rule: no editor over a scene it cannot
             // read, or its first save would replace the drawing with nothing.
             guard WhiteboardScene(json: record.scene) != nil else {
                 Telemetry.shared.track(.canvasOpened, surface: .canvas, action: "opened", objectType: "canvas", result: .failed, errorCode: "canvas_unreadable")
-                phase = .unavailable("\(WhiteboardCopy.unreadableTitle). \(WhiteboardCopy.unreadableBody)")
+                phase = .unavailable(WhiteboardCopy.unreadableFull)
                 return
             }
             let canvasId = request.canvasId

@@ -48,7 +48,11 @@ function toAttachmentResult(item: SearchResultItem): RefPickerResult | null {
         kind: 'note',
         id: item.id,
         label: item.title,
-        icon: { kind: 'note', emoji: item.metadata.emoji ?? null }
+        icon: {
+          kind: 'note',
+          emoji: item.metadata.emoji ?? null,
+          iconColor: item.metadata.iconColor ?? null
+        }
       }
     case 'task':
       return {

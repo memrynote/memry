@@ -66,9 +66,9 @@ struct TaskListOptions: DynamicOptionsProvider {
         let (file, showContent) = store.readCatalog(TaskListCatalog.self, module: .tasks)
         let sections = Self.sections(projects: file?.projects, filters: file?.filters, showContent: showContent)
         return ItemCollection(sections: sections.map { section in
-            let items = section.items.map { IntentItem($0.id, title: LocalizedStringResource(stringLiteral: $0.title)) }
+            let items = section.items.map { IntentItem($0.id, title: .verbatim($0.title)) }
             guard let title = section.title else { return ItemSection(items: items) }
-            return ItemSection(LocalizedStringResource(stringLiteral: title), items: items)
+            return ItemSection(.verbatim(title), items: items)
         })
     }
 

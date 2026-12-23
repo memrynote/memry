@@ -65,7 +65,10 @@
       "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
       "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
       "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
-      "allDay": "Tüm gün süren etkinlik"
+      "allDay": "Tüm gün süren etkinlik",
+      "started": "Devam ediyor",
+      "allDayToday": "Bugün tüm gün",
+      "allDayUpcoming": "Tüm gün süren etkinlik"
     }
   },
   "error": {
@@ -78,7 +81,6 @@
   "startup": {
     "installingUpdate": {
       "title": "Güncelleme yükleniyor…",
-      "subtitle": "MemryNote otomatik olarak yeniden açılacak.",
       "subtitleOpenAgain": "Birazdan MemryNote'u yeniden açın."
     },
     "webview2Missing": {

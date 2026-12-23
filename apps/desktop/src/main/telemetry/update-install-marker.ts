@@ -115,19 +115,7 @@ export const markUpdateInstallStarted = (
   }
 }
 
-/**
- * Emit `app_error_seen` when the previous launch handed off an install that
- * never applied. Call once per launch, after the telemetry runtime initializes.
- * The marker is consumed on every launch whatever the verdict, so a stale one
- * can neither accumulate nor report the same failure twice.
- *
- * Returns the failed attempt so the caller can surface it in-app: telemetry
- * tells us, but the user is the one stuck on an old version with no idea why.
- */
-export const detectFailedUpdateInstall = (
-  currentVersion: string,
-  readInstallLayout: () => WindowsInstallLayout = () => detectWindowsInstallLayout(process.execPath)
-): UpdateInstallAttempt | null => {
+export function readUpdateInstallAttempt({ consume = false } = {}): UpdateInstallAttempt | null {
   let raw: string
   try {
     raw = fs.readFileSync(markerPath(), 'utf-8')
@@ -135,15 +123,22 @@ export const detectFailedUpdateInstall = (
     return null // no attempt recorded: normal launch
   }
 
-  try {
-    fs.rmSync(markerPath(), { force: true })
-  } catch (error) {
-    logger.warn('Failed to clear update-install marker; the next launch may re-report', { error })
+  if (consume) {
+    try {
+      fs.rmSync(markerPath(), { force: true })
+    } catch (error) {
+      logger.warn('Failed to clear update-install marker; the next launch may re-report', { error })
+    }
   }
+  return parseAttempt(raw)
+}
 
-  const attempt = parseAttempt(raw)
-  // A corrupt marker proves an install was attempted but not from WHICH
-  // version, and without that the applied/failed split is a coin flip.
+/** Consume the attempt once normal boot has committed and telemetry is ready. */
+export const detectFailedUpdateInstall = (
+  currentVersion: string,
+  readInstallLayout: () => WindowsInstallLayout = () => detectWindowsInstallLayout(process.execPath)
+): UpdateInstallAttempt | null => {
+  const attempt = readUpdateInstallAttempt({ consume: true })
   if (!attempt) return null
 
   const outcome = resolveUpdateInstallOutcome(attempt, currentVersion, readInstallLayout)

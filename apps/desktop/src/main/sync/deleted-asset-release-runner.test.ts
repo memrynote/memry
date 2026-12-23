@@ -27,7 +27,8 @@ vi.mock('../canvas/assets/asset-service-context', () => ({
 }))
 vi.mock('../vault/init', () => ({ isVaultReachable: () => true }))
 vi.mock('../ipc/sync-attachment-handlers', () => ({
-  getAttachmentChunkHashes: async (id: string) => [`chunk-of-${id}`]
+  getAttachmentChunkHashes: async (id: string) => [`chunk-of-${id}`],
+  attachmentUploadedHere: async () => false
 }))
 
 describe('deleted-asset release runner', () => {

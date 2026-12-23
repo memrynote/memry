@@ -40,6 +40,7 @@ export function buildNotePushPayload(itemId: string, operation: string): string 
     return JSON.stringify({
       title: cached.title,
       emoji: cached.emoji,
+      iconColor: cached.iconColor ?? null,
       ...binary,
       attachmentId: cached.attachmentId,
       folderPath,
@@ -69,6 +70,7 @@ export function buildNotePushPayload(itemId: string, operation: string): string 
     properties,
     pinnedTags,
     emoji: cached.emoji,
+    iconColor: cached.iconColor ?? null,
     fileType: cached.fileType,
     folderPath,
     // Ids of server-side attachment blobs this note embeds; the receiving
@@ -133,6 +135,7 @@ export function seedUnclockedNotes(deviceId: string, queue: SyncQueueManager): n
       payload: JSON.stringify({
         title: item.title,
         emoji: item.emoji,
+        iconColor: item.iconColor ?? null,
         fileType: item.fileType,
         folderPath,
         ...(Object.keys(properties).length > 0 ? { properties } : {}),

@@ -5,19 +5,17 @@ import SwiftUI
 /// (`calendar.defaultEventReminderMinutes`) and external calendar alert toggle
 /// (`calendar.notifyExternalEvents`).
 struct CalendarNotificationsSection: View {
-    let store: SettingsStore
+    @Bindable var store: CalendarStore
+    @Environment(\.settingsContext) private var settingsContext
+    @State private var fallbackDefault: UInt32?
+    @State private var fallbackExternal = false
 
     private static let presetMinutes: [UInt32] = [0, 5, 10, 15, 30, 60, 1440]
 
     var body: some View {
         Section {
-            if let failure = store.failure { ErrorNotice(error: failure, code: nil) }
             Picker(CalendarNotificationsCopy.defaultReminder, selection: defaultReminderBinding) {
                 Text(CalendarNotificationsCopy.none).tag(UInt32?.none)
-                if let current = store.calendarNotifications.defaultEventReminderMinutes,
-                   !Self.presetMinutes.contains(current) {
-                    Text(CalendarNotificationsCopy.optionLabel(current)).tag(Optional(current))
-                }
                 ForEach(Self.presetMinutes, id: \.self) { minutes in
                     Text(CalendarNotificationsCopy.optionLabel(minutes)).tag(Optional(minutes))
                 }
@@ -33,32 +31,67 @@ struct CalendarNotificationsSection: View {
         } footer: {
             Text(CalendarNotificationsCopy.footer)
         }
+        .task { await loadFallbackIfNeeded() }
     }
 
     private var defaultReminderBinding: Binding<UInt32?> {
         Binding(
-            get: { store.calendarNotifications.defaultEventReminderMinutes },
+            get: { settingsContext?.store.calendarNotifications.defaultEventReminderMinutes ?? fallbackDefault },
             set: { next in
-                Task { await save(defaultMinutes: next, notifyExternal: store.calendarNotifications.notifyExternalEvents) }
+                let notifyExternal = settingsContext?.store.calendarNotifications.notifyExternalEvents ?? fallbackExternal
+                Task { await save(defaultMinutes: next, notifyExternal: notifyExternal) }
             }
         )
     }
 
     private var externalEventsBinding: Binding<Bool> {
         Binding(
-            get: { store.calendarNotifications.notifyExternalEvents },
+            get: { settingsContext?.store.calendarNotifications.notifyExternalEvents ?? fallbackExternal },
             set: { next in
-                Task { await save(defaultMinutes: store.calendarNotifications.defaultEventReminderMinutes, notifyExternal: next) }
+                let defaultMinutes = settingsContext?.store.calendarNotifications.defaultEventReminderMinutes ?? fallbackDefault
+                Task { await save(defaultMinutes: defaultMinutes, notifyExternal: next) }
             }
         )
     }
 
-    private func save(defaultMinutes: UInt32?, notifyExternal: Bool) async {
-        await store.setCalendarNotifications(defaultEventReminderMinutes: defaultMinutes, notifyExternalEvents: notifyExternal)
-        if store.failure == nil, defaultMinutes != nil || notifyExternal {
-            await ReminderScheduler.shared.requestPermissionIfNeeded()
-            ReminderScheduler.shared.scheduleRefill()
+    private func loadFallbackIfNeeded() async {
+        guard settingsContext == nil else { return }
+        let core = store.core
+        let values = await store.read {
+            (
+                try core.setting(path: "calendar.defaultEventReminderMinutes"),
+                try core.setting(path: "calendar.notifyExternalEvents")
+            )
         }
+        if let raw = values?.0, let number = UInt32(raw), number <= 40_320 {
+            fallbackDefault = number
+        } else {
+            fallbackDefault = nil
+        }
+        fallbackExternal = values?.1 == "true"
+    }
+
+    private func save(defaultMinutes: UInt32?, notifyExternal: Bool) async {
+        if defaultMinutes != nil || notifyExternal {
+            await ReminderScheduler.shared.requestPermissionIfNeeded()
+        }
+        if let settingsStore = settingsContext?.store {
+            await settingsStore.setCalendarNotifications(
+                defaultEventReminderMinutes: defaultMinutes,
+                notifyExternalEvents: notifyExternal
+            )
+        } else {
+            fallbackDefault = defaultMinutes
+            fallbackExternal = notifyExternal
+            let minutesJson = defaultMinutes.map(String.init) ?? "null"
+            let externalJson = notifyExternal ? "true" : "false"
+            await store.write { core in
+                try core.setSetting(path: "calendar.defaultEventReminderMinutes", valueJson: minutesJson)
+                try core.setSetting(path: "calendar.notifyExternalEvents", valueJson: externalJson)
+            }
+        }
+        await store.refreshSources()
+        ReminderScheduler.shared.scheduleRefill()
     }
 }
 

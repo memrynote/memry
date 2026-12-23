@@ -95,7 +95,7 @@ struct SignInView: View {
     private var field: some View {
         switch model.step.field {
         case .email:
-            FieldGroup(label: "Email") {
+            FieldGroup(label: String(localized: "Email")) {
                 // `prompt:`, not the title argument: a bare placeholder string
                 // is drawn in the system accent, which put a blue example
                 // address on a screen with no blue anywhere else.
@@ -116,7 +116,7 @@ struct SignInView: View {
             // `.numberPad` has no return key, which is why the button and not
             // `onSubmit` is the mechanism. Paste still works on it, and so does
             // one-time-code autofill when it eventually arrives.
-            FieldGroup(label: "Six-digit code") {
+            FieldGroup(label: String(localized: "Six-digit code")) {
                 TextField(
                     "",
                     text: $model.code,

@@ -10,6 +10,7 @@ interface NoteRowProps {
   note: ProjectLinkedNote
   onOpen: (noteId: string) => void
   onIconChange: (noteId: string, icon: string | null) => void
+  onColorChange?: (noteId: string, iconColor: string | null) => void
   /** Supplied only in the overview rail, where a pinned note can be unpinned. */
   onUnpin?: (noteId: string) => void
 }
@@ -18,6 +19,7 @@ export const NoteRow = ({
   note,
   onOpen,
   onIconChange,
+  onColorChange,
   onUnpin
 }: NoteRowProps): React.JSX.Element => {
   const { t, i18n } = useT('tasks')
@@ -29,10 +31,19 @@ export const NoteRow = ({
         <IconPickerButton
           hasIcon={!!note.emoji}
           onIconChange={(icon) => onIconChange(note.id, icon)}
+          allowColor={Boolean(onColorChange)}
+          currentIcon={note.emoji}
+          iconColor={note.iconColor}
+          onColorChange={onColorChange ? (color) => onColorChange(note.id, color) : undefined}
           ariaLabel={t('projectHub.rows.setNoteIcon', { title: note.title })}
         >
           {note.emoji ? (
-            <NoteIconDisplay value={note.emoji} className="text-[15px] leading-none" />
+            <NoteIconDisplay
+              value={note.emoji}
+              badge
+              iconColor={note.iconColor}
+              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+            />
           ) : (
             <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
           )}

@@ -138,7 +138,9 @@
 
 html {
   background-color: var(--color-paper);
-  color-scheme: light;
+  /* `only` opts out of Safari's Adaptive Dark Mode (27.3+), which otherwise inverts
+     light pages for users in system dark mode. */
+  color-scheme: light only;
 }
 
 /* The page texture: a dot grid over a fine grain. Declared once here, consumed by

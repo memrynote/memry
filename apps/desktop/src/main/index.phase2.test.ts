@@ -79,7 +79,7 @@ const closeAllDatabasesMock = vi.fn()
 const markShutdownFailureMock = vi.fn()
 const markShutdownStepMock = vi.fn()
 const flushActivityLogMock = vi.fn(async () => undefined)
-const stopEmbeddingModelMock = vi.fn(async () => undefined)
+const shutdownEmbeddingModelMock = vi.fn(async () => undefined)
 const startGoogleCalendarSyncRunnerMock = vi.fn(async () => undefined)
 const stopGoogleCalendarSyncRunnerMock = vi.fn()
 const triggerGoogleCalendarSyncNowMock = vi.fn()
@@ -130,7 +130,10 @@ function createBrowserWindowMock() {
     webContents: {
       send: vi.fn(),
       setWindowOpenHandler: vi.fn(),
-      on: vi.fn()
+      on: vi.fn(),
+      once: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+        eventHandlers.set(`webContents:${event}`, handler)
+      })
     },
     on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
       eventHandlers.set(event, handler)
@@ -248,6 +251,11 @@ vi.mock('./lib/reminders', () => ({
   stopReminderScheduler: vi.fn()
 }))
 
+vi.mock('./calendar/event-alerts', () => ({
+  startCalendarEventAlertScheduler: vi.fn(),
+  stopCalendarEventAlertScheduler: vi.fn()
+}))
+
 vi.mock('./inbox/review-scheduler', () => ({
   startInboxReviewScheduler: vi.fn(),
   stopInboxReviewScheduler: vi.fn()
@@ -263,10 +271,10 @@ vi.mock('./inbox/voice-model', () => ({
 }))
 
 // Keep the real module (other importers use initEmbeddingModel/getModelInfo/etc.);
-// spy only stopEmbeddingModel to assert the embeddings utilityProcess is stopped on quit (#805).
+// spy only shutdownEmbeddingModel to assert the embeddings utilityProcess is stopped on quit (#805).
 vi.mock('./lib/embeddings', async (importOriginal) => ({
   ...(await importOriginal<typeof EmbeddingsModule>()),
-  stopEmbeddingModel: stopEmbeddingModelMock
+  shutdownEmbeddingModel: shutdownEmbeddingModelMock
 }))
 
 vi.mock('./telemetry/runtime', () => ({
@@ -1868,7 +1876,8 @@ describe('main index phase2 exports', () => {
         skipTaskbar: true
       })
     )
-    quickWindow.emitTestEvent('ready-to-show')
+    // Windows never emits ready-to-show for the hidden quick capture window.
+    quickWindow.emitTestEvent('webContents:did-finish-load')
     expect(quickWindow.show).toHaveBeenCalled()
     expect(quickWindow.focus).toHaveBeenCalled()
 
@@ -2070,7 +2079,7 @@ describe('main index phase2 exports', () => {
     expect(disposeTelemetryRuntimeMock).toHaveBeenCalled()
     // Embeddings utilityProcess must be stopped on quit or it lingers as a
     // Memrynote.exe and blocks the Windows NSIS update install (#805).
-    expect(stopEmbeddingModelMock).toHaveBeenCalled()
+    expect(shutdownEmbeddingModelMock).toHaveBeenCalled()
     expect(stopSyncRuntimeMock).toHaveBeenCalled()
     expect(closeVaultMock).toHaveBeenCalled()
   })

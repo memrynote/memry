@@ -10,7 +10,6 @@ enum NoteWidgetCopy {
     static let chooseHidden = String(localized: "Turn on Show Content in Widgets to choose a note")
     static let notLoaded = String(localized: "Open Memry to load this note")
     static let missing = String(localized: "This note is no longer available")
-    static let notPulled = String(localized: "This note is not on this device yet")
     /// The title line with the content switch off, and what VoiceOver reads
     /// where a locked device redacts the title.
     static let hiddenTitle = String(localized: "Note", comment: "Widget name: one note")

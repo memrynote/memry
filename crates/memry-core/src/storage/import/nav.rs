@@ -63,6 +63,7 @@ impl ImportWriter {
             let kind = match row.item_type.as_str() {
                 "note" => HitKind::Note {
                     emoji: None,
+                    icon_color: None,
                     folder_path: None,
                 },
                 // `record` stores the type only; a reader resolves the date.

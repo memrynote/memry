@@ -65,6 +65,7 @@ export interface NoteWithProperties {
   path: string
   title: string
   emoji: string | null
+  iconColor?: string | null
   folder: string
   tags: string[]
   created: string
@@ -81,10 +82,11 @@ export interface NoteWithProperties {
   fileType?: 'markdown' | 'pdf' | 'image' | 'audio' | 'video'
 }
 
-/** One note's icon write. `emoji: null` removes the icon. */
+/** One note's icon/color write. `emoji: null` removes the icon and its color. */
 export interface NoteIconChange {
   noteId: string
-  emoji: string | null
+  emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface AvailableProperty {
@@ -991,13 +993,23 @@ export function useFolderView({
   const updateNoteIcons = useCallback(
     async (changes: readonly NoteIconChange[]): Promise<NoteIconChange[]> => {
       const key = folderViewKeys.notes(scope)
-      const previousEmoji = new Map<string, string | null>()
+      const previousAppearance = new Map<
+        string,
+        { emoji: string | null; iconColor: string | null }
+      >()
       for (const page of queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
         ?.pages ?? []) {
-        for (const note of page.notes) previousEmoji.set(note.id, note.emoji ?? null)
+        for (const note of page.notes) {
+          previousAppearance.set(note.id, {
+            emoji: note.emoji ?? null,
+            iconColor: note.iconColor ?? null
+          })
+        }
       }
 
-      const patchCache = (emojiById: ReadonlyMap<string, string | null>): void => {
+      const patchCache = (
+        patches: ReadonlyMap<string, { emoji?: string | null; iconColor?: string | null }>
+      ): void => {
         queryClient.setQueryData<InfiniteData<ListWithPropertiesResponse>>(key, (old) => {
           if (!old) return old
           return {
@@ -1005,39 +1017,55 @@ export function useFolderView({
             pages: old.pages.map((page) => ({
               ...page,
               notes: page.notes.map((note) => {
-                const emoji = emojiById.get(note.id)
-                return emoji === undefined ? note : { ...note, emoji }
+                const patch = patches.get(note.id)
+                if (!patch) return note
+                const nextEmoji = 'emoji' in patch ? (patch.emoji ?? null) : note.emoji
+                const nextIconColor =
+                  'iconColor' in patch
+                    ? (patch.iconColor ?? null)
+                    : patch.emoji === null
+                      ? null
+                      : note.iconColor
+                return { ...note, emoji: nextEmoji, iconColor: nextIconColor }
               })
             }))
           }
         })
       }
 
-      patchCache(new Map(changes.map((change) => [change.noteId, change.emoji])))
+      patchCache(new Map(changes.map((change) => [change.noteId, change])))
 
       const landed = await Promise.all(
-        changes.map(async ({ noteId, emoji }) => {
+        changes.map(async (change) => {
           try {
-            const result = await notesService.update({ id: noteId, emoji })
+            const result = await notesService.update({
+              id: change.noteId,
+              ...('emoji' in change ? { emoji: change.emoji } : {}),
+              ...('iconColor' in change ? { iconColor: change.iconColor } : {})
+            })
             if (!result.success) {
               throw new Error(result.error ?? 'Failed to update icon')
             }
             return true
           } catch (err) {
-            log.error('Failed to update icon:', { noteId, err })
+            log.error('Failed to update icon:', { noteId: change.noteId, err })
             return false
           }
         })
       )
 
-      const inverse = (change: NoteIconChange): NoteIconChange => ({
-        noteId: change.noteId,
-        emoji: previousEmoji.get(change.noteId) ?? null
-      })
+      const inverse = (change: NoteIconChange): NoteIconChange => {
+        const prev = previousAppearance.get(change.noteId) ?? { emoji: null, iconColor: null }
+        return {
+          noteId: change.noteId,
+          ...('emoji' in change ? { emoji: prev.emoji } : {}),
+          ...('iconColor' in change || change.emoji === null ? { iconColor: prev.iconColor } : {})
+        }
+      }
       const failed = changes.filter((_, i) => !landed[i]).map(inverse)
       if (failed.length > 0) {
         toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
-        patchCache(new Map(failed.map((change) => [change.noteId, change.emoji])))
+        patchCache(new Map(failed.map((change) => [change.noteId, change])))
       }
       return changes.filter((_, i) => landed[i]).map(inverse)
     },

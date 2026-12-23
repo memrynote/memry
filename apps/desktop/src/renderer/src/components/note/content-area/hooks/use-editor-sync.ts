@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { removeAndInsertBlocks, type Block } from '@blocknote/core'
 import { ySyncPluginKey, yUndoPluginKey } from 'y-prosemirror'
 import type * as Y from 'yjs'
-import { extractHeadings, normalizeWikiLinks, normalizeLoadedMarkdown } from '../wiki-link-utils'
+import { extractHeadings, normalizeLoadedMarkdown } from '../wiki-link-utils'
 import { normalizeHashTags, extractInlineTags } from '../hash-tag'
 import { normalizeNoteBlocks } from '../normalize-note-blocks'
 import { normalizeInlineCheckboxes } from '../inline-checkbox-utils'
@@ -16,7 +16,11 @@ import {
   serializeBlocksPreservingBlanks
 } from '../markdown-utils'
 import { recordLoadedMarkdownSource, serializeMarkdownPreservingSource } from '../markdown-source'
-import { normalizeDateMentions, normalizeLinkMentions } from '@memry/editor-schema/inline'
+import {
+  normalizeDateMentions,
+  normalizeLinkMentions,
+  normalizeWikiLinks
+} from '@memry/editor-schema/inline'
 import { fetchLinkPreview, type UrlPreviewData } from '@/lib/url-metadata'
 import type { HeadingInfo, InlineTagsOrigin } from '../types'
 import { createLogger } from '@/lib/logger'
@@ -109,10 +113,9 @@ function replaceInitialBlocksWithoutHistory(editor: any, blocks: Block[]): void 
 /**
  * Promote the raw `[[…]]` text a collaborative document opens with (#1642).
  *
- * Main parses the vault file into the shared Y.Doc with a `wikiLink` spec that
- * has no `parse` rule, so `[[X]]` reaches the doc as plain TEXT — the renderer
- * is the only thing that promotes it (`wiki-link-collab-promotion.test.ts`).
- * The load effect below never did: it returns early for a collaborative
+ * Main promotes `[[X]]` when it seeds the shared Y.Doc (#6673), so this is a
+ * no-op on those docs. It still matters for a doc an older build seeded with
+ * `[[X]]` TEXT (`wiki-link-collab-promotion.test.ts`). The load effect below never did: it returns early for a collaborative
  * document, so `normalizeNoteBlocks` runs on the markdown path only. Promotion
  * on this path was left entirely to `handleChange`, which fires on a change
  * EVENT — in practice the transaction y-prosemirror dispatches when the shared

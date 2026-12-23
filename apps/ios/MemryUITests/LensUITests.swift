@@ -57,8 +57,8 @@ final class LensUITests: XCTestCase {
 
         openFromToast()
         XCTAssertTrue(notePage(title).waitForExistence(timeout: 15), "View did not open the new note")
-        let pdf = scanPDF
-        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF")
+        let pdf = scanPDF(named: "\(run) lens pdf.pdf")
+        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF named for its title")
         app.buttons["BackButton"].firstMatch.tap()
 
         tap("search.open")
@@ -125,8 +125,8 @@ final class LensUITests: XCTestCase {
         tap("lens.mode.documentAndText")
         save()
 
-        let pdf = scanPDF
-        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF")
+        let pdf = scanPDF(named: "Scan ")
+        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF named Scan <date>")
         let text = app.textViews.matching(NSPredicate(
             format: "identifier BEGINSWITH 'note.block.' AND value CONTAINS %@", token
         )).firstMatch
@@ -151,10 +151,10 @@ final class LensUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         deleteNote(title)
 
-        let home = app.buttons["Home"].firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10))
-        home.tap()
-        tap("home.addButton")
+        let notes = app.buttons["Notes"].firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        notes.tap()
+        tap("capture.open")
         XCTAssertTrue(element("capture.scan.document").waitForExistence(timeout: 10))
         XCTAssertFalse(element("capture.scan.text").exists, "Quick Capture offers Scan text without a camera")
         app.swipeDown(velocity: .fast)
@@ -165,10 +165,10 @@ final class LensUITests: XCTestCase {
     /// the scan goes without scrolling the row.
     func testQuickCaptureScanShowsItsInboxDestinationOnScreen() throws {
         try openNotes(fixture: fixture("QUICK CAPTURE"))
-        let home = app.buttons["Home"].firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10))
-        home.tap()
-        tap("home.addButton")
+        let notes = app.buttons["Notes"].firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        notes.tap()
+        tap("capture.open")
         tap("capture.scan.document")
         capturePage()
         reveal(element("lens.destination.newNote"))
@@ -207,8 +207,8 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(waitUntil(30) { !progress.exists }, "Vision did not finish")
     }
 
-    /// Taps Save. The shell's toast lives four seconds from the save, so a
-    /// flow that opens it does not wait for the sheet to go first.
+    /// Taps Save. The shell's toast shows once the sheet is gone and lives
+    /// four seconds from then (#6667).
     private func save() {
         let button = element("lens.review.save")
         XCTAssertTrue(waitUntil { button.isEnabled }, "Save stayed disabled")
@@ -271,9 +271,13 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(block.waitForExistence(timeout: 10))
     }
 
-    /// A saved scan's "Open <prefix>-scan-<time>.pdf" button under its preview.
-    private var scanPDF: XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND label CONTAINS '-scan-'")).firstMatch
+    /// A saved scan's "Open <name>" button under its preview: the new note's
+    /// title or `Scan <date> at <time>.pdf`, never the stored `<prefix>-` name.
+    private func scanPDF(named name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH 'Open ' AND label CONTAINS %@ AND NOT (label MATCHES %@)",
+            name, "Open [0-9a-z]{6}-.*"
+        )).firstMatch
     }
 
     private func notePage(_ title: String) -> XCUIElement {

@@ -91,7 +91,11 @@ note changes.
 
 A cover syncs with the note. Setting, reframing or removing it on one device changes it on the
 others, and a picture you uploaded travels as one of the note's attachments, so it arrives the same
-way an image in the note's body does. Until it has, the band shows the note's wash.
+way an image in the note's body does. A cover in a shared folder of the vault, such as
+`cover: attachments/images/harbour.jpg` in an imported vault, syncs the same way and shows on iPhone.
+For a note in a subfolder, that path means the file beside the note, or, when nothing is there, the
+file in the vault's own `attachments/` folder. The desktop app shows the same file it uploads.
+Until it has, the band shows the note's wash.
 
 A device running an older version of memrynote leaves the cover alone: it neither shows it nor
 removes it. A version that predates zoom and height shows a framed photo centred, unzoomed and at the

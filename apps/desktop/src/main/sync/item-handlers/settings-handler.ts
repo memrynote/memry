@@ -37,6 +37,7 @@ import { createLogger } from '../../lib/logger'
 import { releaseTokenIfClaimedElsewhere } from '../../readwise/release'
 import { applyMergedReadwiseSettings } from '../../readwise/settings'
 import { applyMergedCalendarSettings } from '../../calendar/calendar-settings-sync'
+import { applyMergedRemindersSettings } from '../../settings/reminders-settings-sync'
 import { applyTraySetting } from '../../tray'
 import type {
   SyncItemHandler,
@@ -156,6 +157,19 @@ function propagateMergedSettings(merged: SyncedSettings, emit: EmitToWindows): v
       setSetting(db, 'features', JSON.stringify({ ...current, ...merged.features }))
     } catch (err) {
       log.warn('Failed to propagate merged features settings:', err)
+    }
+  }
+
+  // Reminder notification preferences live in the local data DB as one JSON
+  // row, sanitized to allowed repeat intervals before writing and broadcasting.
+  if (merged.reminders) {
+    try {
+      const patch = applyMergedRemindersSettings(getDatabase(), merged.reminders)
+      if (patch) {
+        emit(SettingsChannels.events.CHANGED, { key: 'reminders', value: patch })
+      }
+    } catch (err) {
+      log.warn('Failed to propagate merged reminders settings:', err)
     }
   }
 

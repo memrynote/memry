@@ -27,6 +27,7 @@ import { compareListItems, isReorderable } from '@/components/sidebar/sidebar-li
 import { OpenTargetMenuItems } from '@/components/sidebar/open-target-menu-items'
 import { useOpenTarget } from '@/hooks/use-open-target'
 import { createTabFromSidebarItem } from '@/contexts/tabs/helpers'
+import { BookmarkItemTypes } from '@memry/contracts/bookmarks-api'
 import { useBookmarks, type BookmarkWithItem } from '@/hooks/use-bookmarks'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { bookmarkIcon, bookmarkSidebarItem } from '@/lib/bookmark-items'
@@ -152,7 +153,11 @@ export function SidebarBookmarkList({
         {visibleBookmarks.map((bookmark) => {
           const Icon = bookmarkIcon(bookmark.itemType)
           const sidebarItem = bookmarkSidebarItem(bookmark, t('home.widget.untitled'))
-          const { title, emoji } = sidebarItem
+          const { title, emoji, iconColor } = sidebarItem
+          const isBadgeBookmark =
+            bookmark.itemType === BookmarkItemTypes.NOTE ||
+            bookmark.itemType === BookmarkItemTypes.FOLDER ||
+            bookmark.itemType === BookmarkItemTypes.CANVAS
 
           return (
             <SortableBookmarkItem key={bookmark.id} id={bookmark.id} disabled={!reorderable}>
@@ -170,7 +175,12 @@ export function SidebarBookmarkList({
                       <span className="size-4" />
                       <span className="flex size-5 items-center justify-center text-base leading-none">
                         {emoji ? (
-                          <NoteIconDisplay value={emoji} className="shrink-0" />
+                          <NoteIconDisplay
+                            value={emoji}
+                            badge={isBadgeBookmark}
+                            iconColor={isBadgeBookmark ? iconColor : undefined}
+                            className={isBadgeBookmark ? undefined : 'shrink-0'}
+                          />
                         ) : (
                           <Icon className="size-4 shrink-0 text-sidebar-foreground" />
                         )}

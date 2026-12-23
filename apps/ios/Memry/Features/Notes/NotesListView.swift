@@ -161,6 +161,8 @@ struct NotesListView: View {
                             BookmarkListView(browse: model)
                         }
                         .toolbar {
+                            SwitchVaultToolbarItem()
+                            QuickCaptureToolbarItem()
                             ToolbarItem(placement: .topBarTrailing) {
                                 // Its own view, and not inline: `body` must stay free
                                 // of every iterating container, because that is the
@@ -173,7 +175,7 @@ struct NotesListView: View {
                         // The page's "+": tap for a note, hold for a folder. Shown
                         // only where a write can actually happen, and only on the
                         // root: a folder's screen carries its own.
-                        .notesCreate(model, in: nil, place: "At the top of this vault.") {
+                        .notesCreate(model, in: nil, place: String(localized: "At the top of this vault.")) {
                             path.append(NoteRoute(id: $0))
                         }
                         // Not a one-off in `.task`: Notes is the first tab, and on a

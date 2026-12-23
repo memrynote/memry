@@ -21,6 +21,9 @@ import { AttachmentSyncService } from './attachments'
 import { generateFileKey } from '../crypto/keys'
 import { recordAttachmentFile, recordedFileOf, referencedVaultFiles } from './attachment-files'
 import type { DrizzleDb } from '@memry/sync-client/item-handlers/types'
+import { eq } from 'drizzle-orm'
+import { syncState } from '@memry/db-schema/schema/sync-state'
+import { SYNC_STATE_KEYS } from './engine/sync-context'
 
 describe('attachment backfill', () => {
   let tempDir: string
@@ -237,6 +240,42 @@ describe('attachment backfill', () => {
       expect(queuedPaths()).toEqual([added])
     })
 
+    // A sync reset deleted every copy this device uploaded under the old key;
+    // the record still says they are up, so only the key-change check offers
+    // them again, and only the ones the server lost.
+    it('after an account key change, queues the recorded files the server no longer has', async () => {
+      addNote('note-gone', { attachmentReferences: ['att-gone'] })
+      const gone = addFile('note-gone', 'cccccc-gone.png')
+      recordAttachmentFile(db, vaultPath, 'note-gone', gone, 'att-gone')
+      addNote('note-live', { attachmentReferences: ['att-live'] })
+      const live = addFile('note-live', 'dddddd-live.png')
+      recordAttachmentFile(db, vaultPath, 'note-live', live, 'att-live')
+      db.insert(syncState)
+        .values({
+          key: SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING,
+          value: '1',
+          updatedAt: new Date()
+        })
+        .run()
+
+      expect(backfillUnsyncedAttachmentsWith({ db, vaultPath }).queued).toBe(0)
+      await settleRevivedNotes({
+        db,
+        vaultPath,
+        chunkHashesOf: async (attachmentId) => (attachmentId === 'att-gone' ? [] : ['chunk-1']),
+        probe: async () => ({ status: 'ok', missing: new Set() })
+      })
+
+      expect(queuedPaths()).toEqual([gone])
+      expect(
+        db
+          .select()
+          .from(syncState)
+          .where(eq(syncState.key, SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING))
+          .get()
+      ).toBeUndefined()
+    })
+
     it('counts the files of a note from before the record and queues what comes after', () => {
       addNote('note-old', { attachmentReferences: ['att-old'] })
       addFile('note-old', 'cccccc-old.png')
@@ -410,6 +449,74 @@ describe('attachment backfill', () => {
       'n1'
     )
     expect(files).toEqual([path.join(path.resolve(vaultPath), 'attachments', 'n1', 'a b.png')])
+  })
+
+  describe('a shared attachments folder (#6677)', () => {
+    const addNoteAt = (id: string, notePath: string, body: string): void => {
+      upsertNoteMetadata(db, {
+        id,
+        path: notePath,
+        title: id,
+        createdAt: '2026-08-21T00:00:00.000Z',
+        modifiedAt: '2026-08-21T00:00:00.000Z',
+        localOnly: false,
+        attachmentReferences: null
+      })
+      fs.mkdirSync(path.dirname(path.join(vaultPath, notePath)), { recursive: true })
+      fs.writeFileSync(path.join(vaultPath, notePath), body)
+    }
+
+    // The demo vault's shape: one shared folder, linked the same way from the
+    // vault root and from a subfolder, by every spelling desktop renders.
+    const body = (prefix: string): string =>
+      [
+        '---',
+        `cover: ${prefix}attachments/images/cover.jpg`,
+        '---',
+        `![photo](${prefix}attachments/images/photo.jpg)`,
+        `<figure><img src="${prefix}attachments/images/figure.png" alt="f"><figcaption>c</figcaption></figure>`,
+        `<!-- file:{"url":"${prefix}attachments/files/spec.pdf","name":"spec.pdf"} -->`
+      ].join('\n')
+
+    const shared = (): string[] =>
+      ['images/cover.jpg', 'images/photo.jpg', 'images/figure.png', 'files/spec.pdf']
+        .map((file) => writeVaultFile(`attachments/${file}`))
+        .toSorted()
+
+    const queuedFor = (noteId: string): string[] =>
+      listPendingUploads(db)
+        .filter((row) => row.noteId === noteId)
+        .map((row) => row.diskPath)
+        .toSorted()
+
+    it('queues every shared file a root note and a nested note reference, in one pass', () => {
+      const files = shared()
+      addNoteAt('root-note', 'Root.md', body(''))
+      addNoteAt('nested-note', 'Projects/Deep/Nested.md', body(''))
+      addNoteAt('climbing-note', 'Projects/Climbing.md', body('../'))
+
+      backfillUnsyncedAttachmentsWith({ db, vaultPath })
+
+      expect(queuedFor('root-note')).toEqual(files)
+      expect(queuedFor('nested-note')).toEqual(files)
+      expect(queuedFor('climbing-note')).toEqual(files)
+    })
+
+    it('reads the shared files from the note body as desktop resolves them', () => {
+      const files = shared()
+      const beside = writeVaultFile('Projects/attachments/images/photo.jpg')
+
+      const found = referencedVaultFiles(
+        body(''),
+        vaultPath,
+        'Projects/Nested.md',
+        'nested-note'
+      ).toSorted()
+
+      expect(found).toEqual(
+        [beside, ...files.filter((file) => !file.endsWith('photo.jpg'))].toSorted()
+      )
+    })
   })
 
   it('queues a file note indexed at startup under its own id, once', () => {

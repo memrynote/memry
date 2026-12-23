@@ -5,7 +5,8 @@ import {
   eventToICalendar,
   excludeOccurrence,
   icalToRemoteEvent,
-  patchICalendar
+  patchICalendar,
+  recurrenceOfLines
 } from './ical-write'
 
 const WINDOW = { startAt: '2026-01-01T00:00:00.000Z', endAt: '2027-01-01T00:00:00.000Z' }
@@ -316,5 +317,81 @@ describe('updates patch the stored object (#1400)', () => {
     })
     const patched = patchICalendar(created, memryEvent({ recurrence: null }))
     expect(patched).not.toContain('RRULE')
+  })
+
+  it('writes no EXDATE without a rule to cancel it from', () => {
+    const series = eventToICalendar(
+      memryEvent({ recurrence: ['RRULE:FREQ=WEEKLY', 'EXDATE:20260617T130000Z'] }),
+      { uid: 'memry-1' }
+    )
+    const patched = patchICalendar(series, memryEvent({ recurrence: ['EXDATE:20260617T130000Z'] }))
+
+    expect(patched).not.toMatch(/RRULE|EXDATE/)
+    expect(
+      eventToICalendar(memryEvent({ recurrence: ['EXDATE:20260617T130000Z'] }), { uid: 'x' })
+    ).not.toContain('EXDATE')
+  })
+
+  it("reads an EXDATE against the object's own VTIMEZONE", () => {
+    // Outlook-style zone name: only the VTIMEZONE in the object says it is UTC+1/+2.
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VTIMEZONE',
+      'TZID:W. Europe Standard Time',
+      'BEGIN:STANDARD',
+      'DTSTART:16010101T030000',
+      'TZOFFSETFROM:+0200',
+      'TZOFFSETTO:+0100',
+      'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10',
+      'END:STANDARD',
+      'BEGIN:DAYLIGHT',
+      'DTSTART:16010101T020000',
+      'TZOFFSETFROM:+0100',
+      'TZOFFSETTO:+0200',
+      'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3',
+      'END:DAYLIGHT',
+      'END:VTIMEZONE',
+      'BEGIN:VEVENT',
+      'UID:outlook-1',
+      'DTSTAMP:20261001T000000Z',
+      'SUMMARY:Standup',
+      'DTSTART;TZID=W. Europe Standard Time:20261006T090000',
+      'DTEND;TZID=W. Europe Standard Time:20261006T100000',
+      'RRULE:FREQ=WEEKLY;BYDAY=TU',
+      'EXDATE;TZID=W. Europe Standard Time:20261013T090000,20261027T090000',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n')
+
+    const remote = icalToRemoteEvent(ics, {
+      href: 'https://dav.example.com/cal/outlook-1.ics',
+      calendarId: 'https://dav.example.com/cal/',
+      etag: '"e1"',
+      remoteEventId: 'https://dav.example.com/cal/outlook-1.ics'
+    })
+
+    expect(remote.seriesRecurrence).toEqual({
+      rrule: 'FREQ=WEEKLY;BYDAY=TU',
+      exceptions: ['2026-10-13T07:00:00.000Z', '2026-10-27T08:00:00.000Z']
+    })
+  })
+
+  it('reads a series rule and its cancelled starts from recurrence lines', () => {
+    expect(
+      recurrenceOfLines([
+        'RRULE:FREQ=WEEKLY;BYDAY=TU',
+        'EXDATE;TZID=Europe/Berlin:20261027T090000',
+        'EXDATE;VALUE=DATE:20261013',
+        'EXDATE:20261103T080000Z'
+      ])
+    ).toEqual({
+      rrule: 'FREQ=WEEKLY;BYDAY=TU',
+      exceptions: [
+        '2026-10-27T08:00:00.000Z',
+        '2026-10-13T00:00:00.000Z',
+        '2026-11-03T08:00:00.000Z'
+      ]
+    })
   })
 })

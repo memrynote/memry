@@ -227,7 +227,7 @@ extension NoteReadViewModel {
     }
 
     var displayTitle: String {
-        title.isEmpty ? "Untitled note" : title
+        title.isEmpty ? String(localized: "Untitled note") : title
     }
 
     /// Fetches the bytes for every attachment this note is still waiting on,

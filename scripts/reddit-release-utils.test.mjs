@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  buildIosRedditPost,
   buildRedditReleasePost,
   extractRedditReleaseSections,
   formatRedditCopyPastePost,
@@ -145,6 +146,48 @@ describe('reddit release helpers', () => {
         'Release body'
       ].join('\n')
     )
+  })
+
+  it('builds the iOS post from TestFlight notes without the tester-only parts', () => {
+    const post = buildIosRedditPost({
+      build: {
+        buildNumber: '1020',
+        version: '0.1.0',
+        whatsNew: [
+          "What's new in build 1020",
+          '',
+          'New: widgets',
+          '• Home Screen widgets: Today, Tasks and Inbox.',
+          '',
+          'New',
+          '• Repeating tasks show on the calendar',
+          '',
+          'Fixed',
+          '• Pasting an image adds it to the note.',
+          '',
+          'Please try',
+          '• Add a widget.',
+          '',
+          'Send feedback from Settings or just reply to the invite email.'
+        ].join('\n')
+      },
+      date: new Date('2026-12-07T22:11:56Z'),
+      timeZone: 'Europe/Istanbul'
+    })
+
+    assert.equal(post.title, 'MemryNote iOS Update - 0.1.0 (build 1020)')
+    assert.match(post.text, /^## 📆 Dec 8, 2026 at 01:11:56 AM$/m)
+    assert.match(
+      post.text,
+      /\*\*0\.1\.0 \(build 1020\)\*\* is on TestFlight with 2 new features and 1 fix\./
+    )
+    assert.match(
+      post.text,
+      /^### New: widgets\n\n\* \*\*Home Screen widgets\*\*\. Today, Tasks and Inbox\.$/m
+    )
+    assert.match(post.text, /^\* Repeating tasks show on the calendar\.$/m)
+    assert.match(post.text, /^### Fixed\n\n\* Pasting an image adds it to the note\.$/m)
+    assert.doesNotMatch(post.text, /Please try|Add a widget|invite email|What's new in build/)
   })
 
   it('rejects release bodies without humanized notes', () => {

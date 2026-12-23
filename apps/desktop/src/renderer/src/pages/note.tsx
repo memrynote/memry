@@ -123,6 +123,7 @@ import { Picker } from '@/components/ui/picker'
 import { Switch } from '@/components/ui/switch'
 import { MoveToFolderDialog } from '@/components/folder-view/move-to-folder-dialog'
 import { WikiLinkCreateDialog } from '@/components/note/wiki-link-create-dialog'
+import { extractFolderFromPath } from '@/components/notes-tree-utils'
 import { MoveNoteTasksDialog } from '@/components/note/move-note-tasks-dialog'
 import {
   NoteAttachmentsDialog,
@@ -1217,6 +1218,28 @@ export function NotePage({ noteId }: NotePageProps) {
     [noteId, isDeleted, refetchNote]
   )
 
+  const handleIconColorChange = useCallback(
+    async (iconColor: string | null) => {
+      if (!noteId || isDeleted) return
+      try {
+        const result = await notesService.update({ id: noteId, iconColor })
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to update icon color')
+        }
+        refetchNote()
+      } catch (err) {
+        log.error('Failed to update note icon color:', err)
+        toast.error(
+          extractErrorMessage(
+            err,
+            getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
+          )
+        )
+      }
+    },
+    [noteId, isDeleted, refetchNote]
+  )
+
   const handleToggleFullWidth = useCallback(
     async (value: boolean) => {
       if (!noteId || isDeleted) return
@@ -1410,12 +1433,13 @@ export function NotePage({ noteId }: NotePageProps) {
     [openLinked, t, scrollToHeadingText, prefersReducedMotion]
   )
 
-  // The confirmed half of the dialog above: byte-identical to the old
-  // auto-create — default folder, open immediately.
+  // The confirmed half of the dialog above. The new note lands next to the
+  // linking note (#6759); a root-level source falls back to `defaultNoteFolder`.
+  const sourceFolder = note ? extractFolderFromPath(note.path) : ''
   const handleWikiLinkCreateConfirm = useCallback(
     async (title: string) => {
       try {
-        const result = await createNote.mutateAsync({ title })
+        const result = await createNote.mutateAsync({ title, folder: sourceFolder || undefined })
         if (!result.success || !result.note) {
           toast.error(t('page.toast.createLinkedFailed'))
           return
@@ -1436,7 +1460,7 @@ export function NotePage({ noteId }: NotePageProps) {
         toast.error(t('page.toast.createLinkedFailed'))
       }
     },
-    [createNote, openLinked, t]
+    [createNote, openLinked, sourceFolder, t]
   )
 
   const handleOpenMentionSource = useCallback(
@@ -1933,9 +1957,11 @@ export function NotePage({ noteId }: NotePageProps) {
             disabled={isLocked}
             noteId={note.id}
             emoji={note.emoji ?? null}
+            iconColor={note.iconColor ?? null}
             title={note.title}
             onTitleChange={(...args) => void handleTitleChange(...args)}
             onIconChange={(icon) => void handleIconChange(icon)}
+            onIconColorChange={(color) => void handleIconColorChange(color)}
             placeholder={isFreshTitle ? NEW_NOTE_TITLE : t('editor.title.untitled')}
             inputRef={titleInputRef}
             fresh={isFreshTitle}

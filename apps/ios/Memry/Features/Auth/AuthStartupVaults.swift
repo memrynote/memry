@@ -41,7 +41,11 @@ extension AuthStartup {
             // read the vault but never write to it.
             secureStore: secureStore,
             session: session,
-            syncable: { !local.isUnattached($0) }
+            syncable: { !local.isUnattached($0) },
+            local: local,
+            localMerge: content.map { content in
+                LocalVaultMerge(files: vaultFiles) { try await !content.isEmpty($0) }
+            }
         )
     }
 

@@ -7,26 +7,32 @@ import SwiftUI
 // `notes.readwise.syncsOn`; the rest is new copy for this screen.
 
 enum ReadwiseCopy {
-    static let title = "Readwise"
-    static let folder = "Folder"
-    static let lastChange = "Last change"
-    static let status = "Status"
-    static let upToDate = "Up to date"
-    static let needsAttention = "Needs attention"
-    static let noChangeYet = "No changes yet"
-    static let notConnected = "Not connected"
-    static let errorTitle = "Readwise needs attention"
-    static let footer = "Readwise is pulled by one device. Change settings or sync from that device."
-    static let notConnectedFooter = "Connect Readwise in memry on another device. Its notes then arrive here."
-    static let anotherDevice = "another device"
-    static func syncsOn(_ device: String) -> String { "Syncs on \(device)" }
+    static let title = String(localized: "Readwise")
+    static let folder = String(localized: "Folder")
+    static let lastChange = String(localized: "Last change")
+    static let status = String(localized: "Status")
+    static let upToDate = String(localized: "Up to date")
+    static let needsAttention = String(localized: "Needs attention")
+    static let noChangeYet = String(localized: "No changes yet")
+    static let notConnected = String(localized: "Not connected")
+    static let errorTitle = String(localized: "Readwise needs attention")
+    static let footer = String(localized: "Readwise is pulled by one device. Change settings or sync from that device.")
+    static let notConnectedFooter = String(
+        localized: "Connect Readwise in memry on another device. Its notes then arrive here."
+    )
+    static let anotherDevice = String(localized: "another device")
+    static func syncsOn(_ device: String) -> String { String(localized: "Syncs on \(device)") }
     static func rejected(_ device: String) -> String {
-        "The token on \(device) was rejected. Open memry there and paste a new token."
+        String(localized: "The token on \(device) was rejected. Open memry there and paste a new token.")
     }
     static func expired(_ device: String) -> String {
-        "The Readwise subscription on \(device) expired. Renew it on readwise.io, then open memry there."
+        String(
+            localized: "The Readwise subscription on \(device) expired. Renew it on readwise.io, then open memry there."
+        )
     }
-    static func generic(_ device: String) -> String { "Open memry on \(device) to see what Readwise needs." }
+    static func generic(_ device: String) -> String {
+        String(localized: "Open memry on \(device) to see what Readwise needs.")
+    }
 }
 
 /// What the screen says, from the core's `ReadwiseStatus` and the account's
@@ -64,9 +70,9 @@ struct ReadwiseDisplay: Equatable {
     /// `Today, 12:04`, `Yesterday, 18:40`, or the date and time.
     static func when(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
-        if calendar.isDate(date, inSameDayAs: now) { return "Today, \(time)" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today, \(time)") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday, \(time)" }
+           calendar.isDate(date, inSameDayAs: yesterday) { return String(localized: "Yesterday, \(time)") }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
@@ -124,7 +130,6 @@ struct ReadwiseScreen: View {
                 .font(Tokens.Typography.body.font)
         }
         .foregroundStyle(failing ? Tokens.Interaction.destructive.color : Tokens.Task.complete.color)
-        .frame(minHeight: Tokens.Size.minimumHitArea)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings.readwise.status")
     }

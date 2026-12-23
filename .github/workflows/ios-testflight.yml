@@ -5,9 +5,15 @@
 # key (cloud-managed distribution certificate), so no certificate or profile
 # lives in the repo or in secrets. The key needs the Admin role for that.
 name: iOS TestFlight
+run-name: iOS TestFlight · ${{ inputs.release_tag }}
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Final desktop release tag (e.g. v2026-12-11 or v2026-12-11.2)'
+        required: true
+        type: string
 
 concurrency:
   group: ios-testflight
@@ -18,12 +24,26 @@ permissions:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # Xcode 27 (#4935): `ToggleTaskIntent.allowedExecutionTargets` is an iOS 27
+    # SDK symbol, and its `.main` target is what runs a widget checkbox in the
+    # app. The macos-26 image has Xcode 26 only; the xcode-27 image carries
+    # Xcode 27.0 to 27.2 and the iOS 27.2 SDK.
+    runs-on: xcode-27
     timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Resolve app version from release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          app_version=$(node --input-type=module -e '
+            import { appVersionFromReleaseTag } from "./scripts/release-utils.mjs"
+            console.log(appVersionFromReleaseTag(process.env.RELEASE_TAG))
+          ')
+          printf 'APP_VERSION=%s\n' "$app_version" >> "$GITHUB_ENV"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -40,11 +60,11 @@ jobs:
           # restores from the repo's 10 GB cache (#7682).
           save-if: false
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
-          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$app" ]; then
-            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+          app=/Applications/Xcode_27.2.app
+          if [ ! -d "$app" ]; then
+            echo "::error::No Xcode 27.2 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
             exit 1
           fi
           sudo xcode-select -s "$app"
@@ -94,6 +114,7 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            MARKETING_VERSION="$APP_VERSION" \
             CURRENT_PROJECT_VERSION=$((1000 + GITHUB_RUN_NUMBER))
 
       - name: Export and upload to TestFlight

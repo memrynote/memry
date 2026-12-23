@@ -103,7 +103,9 @@ const baseDraft: CalendarEventDraft = {
   endAt: '2026-05-10T10:00',
   isAllDay: false,
   targetCalendarId: null,
-  projectId: null
+  projectId: null,
+  color: null,
+  reminders: null
 }
 
 describe('CalendarEventPopover', () => {
@@ -309,5 +311,32 @@ describe('CalendarEventPopover', () => {
 
     fireEvent.keyDown(screen.getByPlaceholderText('form.new-event-placeholder'), { key: 'Enter' })
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('stays open when focus moves into a sibling scope alertdialog', () => {
+    const onDismiss = vi.fn()
+
+    render(
+      <>
+        <CalendarEventPopover
+          anchorRect={{ x: 100, y: 120, width: 40, height: 20 }}
+          mode="edit"
+          draft={baseDraft}
+          isSaving={false}
+          onOpenNote={vi.fn()}
+          onDraftChange={vi.fn()}
+          onSave={vi.fn()}
+          onDismiss={onDismiss}
+        />
+        <div role="alertdialog">
+          <button type="button">confirm scope</button>
+        </div>
+      </>
+    )
+
+    const scopeButton = screen.getByRole('button', { name: 'confirm scope' })
+    fireEvent.focusIn(scopeButton)
+    fireEvent.pointerDown(scopeButton)
+    expect(onDismiss).not.toHaveBeenCalled()
   })
 })

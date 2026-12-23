@@ -7,9 +7,11 @@ import { useT } from '@memry/i18n/renderer'
 
 interface FolderIconButtonProps {
   icon: string | null
+  iconColor?: string | null
   isExpanded: boolean
   hasChildren?: boolean
   onIconChange: (icon: string | null) => void
+  onColorChange?: (color: string | null) => void
   onToggleExpand?: () => void
   pickerOpen?: boolean
   onPickerOpenChange?: (open: boolean) => void
@@ -17,16 +19,18 @@ interface FolderIconButtonProps {
 
 export function FolderIconButton({
   icon,
+  iconColor,
   isExpanded,
   hasChildren = false,
   onIconChange,
+  onColorChange,
   pickerOpen,
   onPickerOpenChange
 }: FolderIconButtonProps) {
   const { t: tPhaseF } = useT('common')
 
   const folderIcon = icon ? (
-    <NoteIconDisplay value={icon} />
+    <NoteIconDisplay value={icon} badge iconColor={iconColor} />
   ) : isExpanded ? (
     <FolderOpen className="h-4 w-4 text-muted-foreground" />
   ) : (
@@ -66,6 +70,10 @@ export function FolderIconButton({
       leading={chevron}
       hasIcon={!!icon}
       onIconChange={onIconChange}
+      allowColor={Boolean(onColorChange)}
+      currentIcon={icon}
+      iconColor={iconColor}
+      onColorChange={onColorChange}
       ariaLabel={tPhaseF('phaseF.componentsFolderIconButton.setFolderIcon')}
       pickerOpen={pickerOpen}
       onPickerOpenChange={onPickerOpenChange}

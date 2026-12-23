@@ -241,6 +241,7 @@ export interface ReminderDeletedEvent {
 export interface ReminderDueEvent {
   reminders: ReminderWithTarget[]
   count: number
+  isRepeat?: boolean
 }
 
 export interface ReminderDismissedEvent {

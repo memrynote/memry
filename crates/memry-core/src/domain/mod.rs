@@ -15,6 +15,7 @@ pub mod agent_message;
 pub mod agent_queue;
 pub mod agent_records;
 pub mod app_settings;
+pub(crate) mod attachment_body_names;
 pub mod attachment_refs;
 pub mod attachment_uploads;
 pub mod attachments;

@@ -17,11 +17,11 @@
  * then `parseNoteMarkdown`, the note pipeline both desktop processes share,
  * with `parseMarkdownToBlocksRepaired` through a `ServerBlockNoteEditor` on
  * desktop's schema (code block options included) and desktop's
- * `serializeBlocks`, then `normalizeLinkMentions` and `normalizeDateMentions`
- * as `prepareFragmentSeed` runs them, and `blocksToYXmlFragment`. The layers
+ * `serializeBlocks`, then `normalizeWikiLinks`, `normalizeLinkMentions` and
+ * `normalizeDateMentions` as `prepareFragmentSeed` runs them, and `blocksToYXmlFragment`. The layers
  * before that pipeline it does not reproduce (CriticMarkup, link references,
  * wiki embeds), and the layers no case here is proven against (colour spans,
- * column regions, other `<!--` comments and sidecar markers, task blocks,
+ * column regions, `<!--` comments that are no marker line, task blocks,
  * plain-checkbox markers), are refused by {@link refuseUnreproduced} rather
  * than skipped. The proof that the result is desktop's is
  * `apps/desktop/src/main/sync/markdown-seed-vectors.test.ts`, which runs the
@@ -35,10 +35,9 @@ import * as Y from 'yjs'
 import { createMemrySchema } from '@memry/editor-schema'
 import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import {
-  createWikiLinkInlineContent,
-  hasWikiLinkMarks,
   normalizeDateMentions,
   normalizeLinkMentions,
+  normalizeWikiLinks,
   writeHtmlCommentTokens
 } from '@memry/editor-schema/inline'
 import { parseNoteMarkdown } from '@memry/editor-schema/note-markdown'
@@ -106,8 +105,10 @@ function refuseUnreproduced(name: string, markdown: string): void {
   const layers: Array<[string, RegExp]> = [
     ['CriticMarkup', /\{(\+\+|--|~~|==|>>)/],
     ['link reference definition', /^ {0,3}\[[^\]]+\]:/m],
-    // File markers, link cards and block/table styles are reproduced. Other HTML comments
-    // and tags the editor handles are not.
+    // Toggle markup lines, file markers and raw HTML the editor has no node for
+    // are reproduced; a tag the editor handles (a mark, a link, an image, a
+    // break, a colour span, a checkbox) and a comment are not. A block colour
+    // or alignment marker, a table marker and a link-card line are.
     [
       'handled HTML, colour span or marker line',
       /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| link-card:\{| colors:\{| table-(?:layout|colors|align):\{[^\r\n]*\} -->| align:(?:center|right|justify) -->)/i
@@ -158,69 +159,18 @@ async function serializeBlocks(blocks: SeedBlock[]): Promise<string> {
  * `prepareFragmentSeed` → `markdownToBlocks` → `markdownToBlocksPreserving` for
  * the reproduced layers: every comment masked before any line is split
  * (`@memry/shared/html-comments`), then the note pipeline both desktop
- * processes run (`@memry/editor-schema/note-markdown`), then the link and date
- * mention promotion `prepareFragmentSeed` runs on the result, in its order.
+ * processes run (`@memry/editor-schema/note-markdown`), then the wiki link,
+ * link mention and date mention promotion `prepareFragmentSeed` runs on the
+ * result, in its order.
  */
-async function markdownToBlocks(markdown: string, promote: boolean): Promise<SeedBlock[]> {
+async function markdownToBlocks(markdown: string): Promise<SeedBlock[]> {
   const blocks = await parseNoteMarkdown<SeedBlock>(
     { parse, serialize: serializeBlocks },
     maskHtmlComments(markdown.replace(/\r\n?/g, '\n'))
   )
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
-  const runs = (promote ? blocks.map(promoteWikiLinks) : blocks) as never[]
-  return normalizeDateMentions(normalizeLinkMentions(runs).blocks).blocks
-}
-
-// The Electron oracle on this branch predates 100f1d33f9. Keep its result
-// independently checkable and apply that revision's run rules to the same
-// parsed fixtures before mention promotion for the core.
-function promoteWikiLinks(block: SeedBlock): SeedBlock {
-  return {
-    ...block,
-    children: (block.children ?? []).map(promoteWikiLinks),
-    content:
-      block.type === 'codeBlock' || block.type === 'diagram'
-        ? block.content
-        : promoteContent(block.content)
-  }
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function promoteContent(content: unknown): unknown {
-  if (Array.isArray(content)) return content.flatMap(promoteRun)
-  if (!record(content)) return typeof content === 'string' ? promoteRun(content) : content
-  if (content.type === 'tableCell') return { ...content, content: promoteContent(content.content) }
-  if (content.type !== 'tableContent' || !Array.isArray(content.rows)) return content
-  return {
-    ...content,
-    rows: content.rows.map((row: unknown) =>
-      record(row) && Array.isArray(row.cells)
-        ? { ...row, cells: row.cells.map(promoteContent) }
-        : row
-    )
-  }
-}
-
-function promoteRun(run: unknown): unknown[] {
-  const item = typeof run === 'string' ? { type: 'text', text: run, styles: {} } : run
-  if (!record(item) || item.type !== 'text' || typeof item.text !== 'string') return [run]
-  const styles = record(item.styles) ? item.styles : {}
-  const parts: unknown[] = []
-  let end = 0
-  for (const match of item.text.matchAll(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g)) {
-    const target = match[1].trim()
-    if (!target) continue
-    if (hasWikiLinkMarks(styles) && match[0].length !== item.text.length) return [run]
-    if (match.index > end) parts.push({ ...item, text: item.text.slice(end, match.index) })
-    parts.push(createWikiLinkInlineContent(target, match[2]?.trim(), styles))
-    end = match.index + match[0].length
-  }
-  if (!end) return [run]
-  if (end < item.text.length) parts.push({ ...item, text: item.text.slice(end) })
-  return parts
+  const links = normalizeWikiLinks(blocks as never[]).blocks
+  return normalizeDateMentions(normalizeLinkMentions(links).blocks).blocks
 }
 
 /** Fixed ids in place of `ensureBlockIds`' random ones; stripped below anyway. */
@@ -236,10 +186,10 @@ export function withoutBlockIds(canonical: string): string {
   return canonical.replace(/^(\d+ element blockContainer) id="[^"]*"/gm, '$1')
 }
 
-async function seededCanonical(markdown: string, promote = false): Promise<string> {
+async function seededCanonical(markdown: string): Promise<string> {
   const doc = new Y.Doc()
   doc.clientID = 0x6d656d72
-  const blocks = withIds(await markdownToBlocks(markdown, promote), 'seed')
+  const blocks = withIds(await markdownToBlocks(markdown), 'seed')
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
   serverEditor().blocksToYXmlFragment(blocks as never, doc.getXmlFragment('prosemirror'))
   return withoutBlockIds(canonicalFragment(doc))
@@ -249,16 +199,11 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
   const cases = []
   for (const entry of MARKDOWN_SEED_CASES) {
     refuseUnreproduced(entry.name, entry.markdown)
-    const expectedCanonical = await seededCanonical(entry.markdown)
-    const promoted = entry.markdown.includes('[[')
-      ? await seededCanonical(entry.markdown, true)
-      : expectedCanonical
     cases.push({
       name: entry.name,
       pins: entry.pins,
       markdown: entry.markdown,
-      expectedCanonical,
-      ...(promoted !== expectedCanonical && { expectedWikiCanonical: promoted })
+      expectedCanonical: await seededCanonical(entry.markdown)
     })
   }
   return {
@@ -268,7 +213,7 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
       canonical: 'packages/contracts/scripts/fragment-canonical.ts',
       fragmentName: 'prosemirror',
       authoredBy:
-        "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
+        "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeWikiLinks, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
       provenAgainst: 'apps/desktop/src/main/sync/markdown-seed-vectors.test.ts',
       blockIds: 'removed from every blockContainer line: BlockNote mints them at random',
       caseCount: cases.length

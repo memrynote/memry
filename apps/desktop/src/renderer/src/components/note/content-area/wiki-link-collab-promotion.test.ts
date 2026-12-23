@@ -1,8 +1,8 @@
 /**
  * The renderer half of "opening a note must not rewrite it" (#1434).
  *
- * Main parses the vault file into the shared Y.Doc with a `wikiLink` spec that
- * has no `parse` rule, so `[[X]]` reaches the doc as plain TEXT. This side then
+ * Main now promotes `[[X]]` when it seeds the shared Y.Doc (#6673), but a doc
+ * an older build seeded still holds `[[X]]` as plain TEXT. This side
  * promotes it: `use-editor-sync.ts`'s `handleChange` runs `normalizeWikiLinks`
  * on every change — it is NOT gated on collaboration — and replaces the
  * document when anything changed. That write lands in the shared Y.Doc through
@@ -15,11 +15,12 @@
  * - the REAL `useEditorSync` hook, whose real `handleChange` does the promoting.
  *
  * What is stood in for: main's `markdownToYFragment` — the fragment is seeded
- * with the block shape that parser produces for `[[X]]` (one plain text run),
+ * with the block shape older builds' parser produced for `[[X]]` (one plain
+ * text run),
  * because importing `src/main` here would drag `node:crypto`, `electron-log`
- * and both databases into the renderer's jsdom project. That main really leaves
- * `[[X]]` as plain text, and that its write-back turns the promoted node back
- * into the identical bytes, is asserted on the other side in
+ * and both databases into the renderer's jsdom project. That main's seed now
+ * holds the node, and that its write-back turns it back into the identical
+ * bytes, is asserted on the other side in
  * `src/main/sync/note-open-byte-stability.test.ts`.
  */
 

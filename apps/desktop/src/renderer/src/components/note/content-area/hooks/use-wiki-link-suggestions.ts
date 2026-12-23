@@ -41,6 +41,7 @@ type NoteSuggestion = {
   path: string
   aliases: string[]
   emoji?: string | null
+  iconColor?: string | null
   modified?: Date | string
   fileType?: 'markdown' | 'pdf' | 'image' | 'audio' | 'video'
   mimeType?: string | null
@@ -180,6 +181,7 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
               path: note.path,
               aliases: note.aliases ?? [],
               emoji: note.emoji,
+              iconColor: note.iconColor,
               modified: note.modified,
               fileType: note.fileType,
               mimeType: note.mimeType,
@@ -322,6 +324,7 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
             : { type: 'noteName' as const, noteTitle: note.title }),
           ...(shared ? { folder: folderOf(note.path) } : {}),
           ...(note.emoji ? { emoji: note.emoji } : {}),
+          ...(note.iconColor ? { iconColor: note.iconColor } : {}),
           lastEdited: note.modified instanceof Date ? note.modified.toISOString() : note.modified,
           ...(note.fileType && note.fileType !== 'markdown' ? { fileType: note.fileType } : {}),
           ...(note.mimeType ? { mimeType: note.mimeType } : {}),

@@ -8,6 +8,7 @@ import { createMockDeps, createMockNetwork, setupTestDb } from '@tests/utils/eng
 import { noteMetadata } from '@memry/db-schema/schema/note-metadata'
 import { recordTombstoneClock } from '@memry/sync-client/tombstone-clocks'
 import { asSyncDb } from '@tests/utils/test-db'
+import { syncState } from '@memry/db-schema/schema/sync-state'
 
 describe('SyncEngine', () => {
   const { getDb } = setupTestDb()
@@ -198,7 +199,8 @@ describe('SyncEngine', () => {
   })
 
   describe('#given engine with crdtProvider and UPDATE note queued #when push called', () => {
-    it('#then does NOT push CRDT snapshot (only CREATEs trigger snapshot)', async () => {
+    const pushQueuedNoteUpdate = async (): Promise<{ pushSnapshotsForNotes: unknown }> => {
+      insertNoteRow('note-1')
       const mockCrdtProvider = {
         pushSnapshotsForNotes: vi
           .fn()
@@ -241,10 +243,31 @@ describe('SyncEngine', () => {
       })
 
       await engine.push()
-
-      expect(mockCrdtProvider.pushSnapshotsForNotes).not.toHaveBeenCalled()
-
       vi.restoreAllMocks()
+      return mockCrdtProvider
+    }
+
+    it('#then does NOT push CRDT snapshot (only CREATEs trigger snapshot)', async () => {
+      const provider = await pushQueuedNoteUpdate()
+
+      expect(provider.pushSnapshotsForNotes).not.toHaveBeenCalled()
+    })
+
+    // A sync reset left the server without the note: dirty recovery pushes it
+    // as an update, and without its body every other device opens it empty.
+    it('#then pushes the CRDT snapshot while a key change left the server copy unverified', async () => {
+      getDb()
+        .db.insert(syncState)
+        .values({
+          key: SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING,
+          value: '1',
+          updatedAt: new Date()
+        })
+        .run()
+
+      const provider = await pushQueuedNoteUpdate()
+
+      expect(provider.pushSnapshotsForNotes).toHaveBeenCalledWith(['note-1'], expect.anything())
     })
   })
 

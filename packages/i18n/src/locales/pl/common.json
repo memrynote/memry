@@ -201,7 +201,17 @@
       "tooMany": "Zbyt wiele plików czeka na import. Upuść mniej plików i spróbuj ponownie.",
       "notAFile": "Nie można tu upuszczać folderów. Upuść zamiast tego znajdujące się w nich pliki.",
       "unreadable": "Nie udało się odczytać upuszczonych plików. Spróbuj upuścić je ponownie."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Dzisiaj",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Wyślij opinię",
       "feedbackDescription": "Napisz nam, co działa, co nie działa albo czego brakuje ci w aplikacji MemryNote. Czytamy każdą wiadomość.",
       "feedbackPlaceholder": "Twoja opinia…",
-      "feedbackEmailHint": "Dodaj swój e-mail, jeśli chcesz otrzymać odpowiedź.",
+      "feedbackEmailHint": "Odpowiadamy na każdą wiadomość. Dodaj swój e-mail, aby otrzymać odpowiedź.",
       "feedbackEmailLabel": "E-mail (opcjonalnie)",
       "feedbackReplyExplanation": "Odpowiadamy na każdą wiadomość. Dodaj swój e-mail, aby otrzymać odpowiedź.",
       "feedbackPrivacyTitle": "Co jest wysyłane",

@@ -95,7 +95,22 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -104,7 +119,12 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "started": "In progress",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "Delete event?",
@@ -248,7 +268,10 @@
       "could-not-reschedule": "Could not reschedule task",
       "could-not-remove-due-date": "Could not remove due date",
       "could-not-open-note": "Could not open note"
-    }
+    },
+    "change-due": "Due {due}. Change the date or time",
+    "change-series-time": "Due {due}. Change the time of every occurrence",
+    "series-time-hint": "This is a later occurrence. Its time applies to every occurrence of the task."
   },
   "eventNotes": {
     "heading": "Notes",
@@ -440,5 +463,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Edit repeating event",
+    "delete-title": "Delete repeating event",
+    "description": "Choose which occurrences of this repeating event the change applies to.",
+    "this": "This event",
+    "following": "This and following events",
+    "all": "All events",
+    "confirm": "OK",
+    "move-failed": "Could not move the repeating event. It is unchanged.",
+    "this-unavailable": "{provider} can't keep a change to one occurrence yet."
   }
 }

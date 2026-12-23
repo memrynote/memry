@@ -468,6 +468,7 @@ jobs:
         # native command's exit code).
         shell: bash
     env:
+      pnpm_config_package_import_method: copy
       VERSION: ${{ needs.setup-release.outputs.app_version }}
 
     steps:

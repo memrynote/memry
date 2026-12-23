@@ -201,7 +201,17 @@
       "tooMany": "För många filer väntar på import. Släpp färre filer och försök igen.",
       "notAFile": "Mappar kan inte släppas här. Släpp filerna i dem i stället.",
       "unreadable": "De släppta filerna kunde inte läsas. Försök att släppa dem igen."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Idag",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Skicka feedback",
       "feedbackDescription": "Berätta vad som fungerar, vad som är trasigt eller vad du önskar att MemryNote gjorde. Vi läser varje meddelande.",
       "feedbackPlaceholder": "Din feedback…",
-      "feedbackEmailHint": "Lägg till din e-post om du vill ha svar.",
+      "feedbackEmailHint": "Vi svarar på alla meddelanden. Lägg till din e-post för att få svar.",
       "feedbackEmailLabel": "E-post (valfritt)",
       "feedbackReplyExplanation": "Vi svarar på alla meddelanden. Lägg till din e-post för att få svar.",
       "feedbackPrivacyTitle": "Det här skickas",

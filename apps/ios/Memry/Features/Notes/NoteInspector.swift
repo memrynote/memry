@@ -60,7 +60,10 @@ struct NoteInspector: ViewModifier {
         .toolbar {
             if fits, let rails {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(shown ? "Hide inspector" : "Show inspector", systemImage: "sidebar.trailing") {
+                    Button(
+                        shown ? String(localized: "Hide inspector") : String(localized: "Show inspector"),
+                        systemImage: "sidebar.trailing"
+                    ) {
                         rails.toggleInspector()
                     }
                     .accessibilityIdentifier("note.inspector.toggle")
@@ -87,7 +90,7 @@ struct NoteInspectorRail: View {
                 NoteOutlineSection(entries: NoteOutlineEntry.of(model.blocks), jump: jump)
                 if let metadata = model.metadata {
                     VStack(alignment: .leading, spacing: Tokens.Space.small) {
-                        NoteInspectorHeading(title: "Properties")
+                        NoteInspectorHeading(title: String(localized: "Properties"))
                         NotePropertiesBlock(model: model, metadata: metadata, metadataModel: metadataModel)
                     }
                 }
@@ -150,7 +153,7 @@ private struct NoteOutlineSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NoteInspectorHeading(title: "Outline")
+            NoteInspectorHeading(title: String(localized: "Outline"))
                 .padding(.bottom, Tokens.Space.small)
             if entries.isEmpty {
                 Text("No headings in this note.")

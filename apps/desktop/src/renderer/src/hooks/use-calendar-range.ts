@@ -14,7 +14,8 @@ export const calendarRangeKeys = {
       input.startAt,
       input.endAt,
       Boolean(input.includeUnselectedSources),
-      Boolean(input.includeCompletedTasks)
+      Boolean(input.includeCompletedTasks),
+      Boolean(input.includeTaskOccurrences)
     ] as const
 }
 

@@ -24,8 +24,8 @@ enum LinkPrompt {
 
     static let textChanged = UserFacingError(
         code: "editor.linkTextChanged",
-        title: "The text changed, so the link wasn't added.",
-        guidance: "Select it again.",
+        title: String(localized: "The text changed, so the link wasn't added."),
+        guidance: String(localized: "Select it again."),
         recourse: .retry,
         isUserVisible: true
     )
@@ -40,18 +40,18 @@ enum LinkPrompt {
         }
         while let next = presenter.presentedViewController { presenter = next }
         let target = Target(blockId: field.blockId, text: field.textView.text, selection: field.textView.selectedRange)
-        let alert = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Link"), message: nil, preferredStyle: .alert)
         alert.addTextField { text in
             text.placeholder = "https://"
             text.keyboardType = .URL
             text.autocapitalizationType = .none
             text.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak field] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak field] _ in
             guard let field else { return }
             finish(nil, target: target, field: field, session: session)
         })
-        alert.addAction(UIAlertAction(title: "Add", style: .default) { [weak alert, weak field] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Add"), style: .default) { [weak alert, weak field] _ in
             guard let field else {
                 Log.interface.error("link prompt: the block left the page, link not added")
                 return

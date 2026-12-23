@@ -148,6 +148,8 @@ interface FolderTableViewProps {
   onTagRemove?: (noteId: string, tag: string) => void
   /** Set (or clear, with `null`) a row's icon */
   onSetIcon?: (noteId: string, icon: string | null) => void
+  /** Set (or reset, with `null`) a row's icon color */
+  onSetIconColor?: (noteId: string, iconColor: string | null) => void
   /** Tag color + icon, keyed by lowercased tag name */
   tagMetaMap?: TagMetaMap
   /** Called when a property value is updated */
@@ -292,6 +294,7 @@ export function FolderTableView({
   onTagClick,
   onTagRemove,
   onSetIcon,
+  onSetIconColor,
   tagMetaMap,
   onPropertyUpdate,
   onColumnsChange,
@@ -444,6 +447,7 @@ export function FolderTableView({
         <TitleCell
           title={note.title}
           emoji={note.emoji}
+          iconColor={note.iconColor}
           noteId={note.kind === 'task' || note.kind === 'inbox' ? undefined : note.id}
           viaTag={note.viaTag}
           onClick={() => onNoteOpen?.(note.id)}
@@ -1315,6 +1319,7 @@ export function FolderTableView({
                   onMoveToFolder={onMoveToFolder}
                   onDelete={onDelete}
                   onSetIcon={onSetIcon}
+                  onSetIconColor={onSetIconColor}
                 >
                   <tr
                     data-index={virtualRow.index}

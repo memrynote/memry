@@ -156,6 +156,7 @@ export interface Note {
   wordCount: number
   properties: Record<string, unknown>
   emoji?: string | null
+  iconColor?: string | null
   /** See the same fields on the contracts `Note`, which this shape feeds. */
   sizeClass?: NoteSizeClass
   largeFile?: NoteLargeFileInfo | null
@@ -176,6 +177,7 @@ export interface NoteListItem {
   wordCount: number | null
   snippet?: string | null
   emoji?: string | null
+  iconColor?: string | null
   localOnly?: boolean
   properties?: Record<string, unknown>
   fileType?: 'markdown' | 'pdf' | 'image' | 'audio' | 'video'
@@ -211,6 +213,7 @@ export interface NoteCreateInput extends PlainChecklistsOption {
   properties?: Record<string, unknown>
   /** Explicit icon wins over the template's; omit to inherit the template's. */
   emoji?: string | null
+  iconColor?: string | null
   /** ISO timestamps to preserve on import; default to now when omitted. */
   created?: string
   modified?: string
@@ -228,6 +231,7 @@ export interface NoteUpdateInput {
   propertyPatch?: Record<string, unknown>
   ignoreInlineTags?: boolean
   emoji?: string | null
+  iconColor?: string | null
   aliases?: Pick<NoteAliasEdit, 'add' | 'remove'>
 }
 
@@ -355,6 +359,7 @@ export async function createNote(input: NoteCreateInput): Promise<Note> {
   const content = input.plainChecklists ? markAddedChecklistLinesPlain(body) : body
   // Icon is Memry sidecar state (index DB), never frontmatter — same as updateNote.
   const emoji = input.emoji === undefined ? templateIcon : input.emoji
+  const iconColor = emoji === null ? null : (input.iconColor ?? null)
   const fileContent = serializeNote(frontmatter, content)
 
   await atomicWrite(filePath, fileContent)
@@ -372,7 +377,8 @@ export async function createNote(input: NoteCreateInput): Promise<Note> {
       title: input.title,
       createdAt: created,
       modifiedAt: modified,
-      emoji
+      emoji,
+      iconColor
     },
     { isNew: true }
   )
@@ -396,7 +402,8 @@ export async function createNote(input: NoteCreateInput): Promise<Note> {
     aliases: frontmatter.aliases ?? [],
     wordCount: syncResult.wordCount,
     properties,
-    emoji
+    emoji,
+    iconColor
   }
 
   emitNoteEvent(NotesChannels.events.CREATED, {
@@ -444,7 +451,8 @@ function largeFileNote(
     aliases: [],
     wordCount: cached.wordCount ?? 0,
     properties: getNotePropertiesAsRecord(db, id),
-    emoji: cached.emoji ?? null
+    emoji: cached.emoji ?? null,
+    iconColor: cached.iconColor ?? null
   }
 }
 
@@ -576,7 +584,8 @@ export async function getNoteById(id: string): Promise<Note | null> {
     aliases: parsed.frontmatter.aliases ?? [],
     wordCount: cached.wordCount ?? 0,
     properties: getNotePropertiesAsRecord(db, id),
-    emoji: cached.emoji ?? null
+    emoji: cached.emoji ?? null,
+    iconColor: cached.iconColor ?? null
   }
 }
 
@@ -693,7 +702,8 @@ export async function getNoteByPath(notePath: string): Promise<Note | null> {
     aliases: parsed.frontmatter.aliases ?? [],
     wordCount: syncResult.wordCount,
     properties: syncResult.properties,
-    emoji: syncResult.emoji
+    emoji: syncResult.emoji,
+    iconColor: syncResult.iconColor ?? null
   }
 }
 
@@ -800,6 +810,12 @@ async function writeNote(input: NoteUpdateInput, fed?: boolean): Promise<NoteUpd
   const headerTags = nextHeaderTags(dataDb, existing, input)
   const headerTagChange = compareHeaderTags(existing.headerTags, headerTags)
   const newEmoji = input.emoji === undefined ? existing.emoji : input.emoji
+  const newIconColor =
+    input.iconColor !== undefined
+      ? input.iconColor
+      : input.emoji === null
+        ? null
+        : (existing.iconColor ?? null)
 
   const absolutePath = toAbsolutePath(existing.path)
   const currentRaw = await readVaultFile(getVaultRoot(), existing.path)
@@ -853,8 +869,11 @@ async function writeNote(input: NoteUpdateInput, fed?: boolean): Promise<NoteUpd
       : (await write(), baselineAfterWrite(db, input.id, currentRaw, fileContent))
 
   // Identical bytes = no watcher echo, no sync item, no mtime bump. Sidecar
-  // state (title/emoji) still updates the DBs without touching the file.
-  const sidecarChanged = newTitle !== existing.title || newEmoji !== existing.emoji
+  // state (title/emoji/iconColor) still updates the DBs without touching the file.
+  const sidecarChanged =
+    newTitle !== existing.title ||
+    newEmoji !== existing.emoji ||
+    newIconColor !== (existing.iconColor ?? null)
   const changed = (own ? frontmatterEdited : wrote) || sidecarChanged
   const newModified = changed
     ? new Date().toISOString()
@@ -878,7 +897,8 @@ async function writeNote(input: NoteUpdateInput, fed?: boolean): Promise<NoteUpd
           createdAt: cached?.createdAt ?? existing.created.toISOString(),
           modifiedAt: newModified,
           localOnly: cached?.localOnly ?? false,
-          emoji: newEmoji
+          emoji: newEmoji,
+          iconColor: newIconColor
         },
         { isNew: false }
       )
@@ -906,7 +926,8 @@ async function writeNote(input: NoteUpdateInput, fed?: boolean): Promise<NoteUpd
     aliases: newFrontmatter.aliases ?? [],
     wordCount: syncResult?.wordCount ?? cached?.wordCount ?? existing.wordCount,
     properties: newProperties,
-    emoji: newEmoji
+    emoji: newEmoji,
+    iconColor: newIconColor
   }
 
   if (changed) {
@@ -918,7 +939,8 @@ async function writeNote(input: NoteUpdateInput, fed?: boolean): Promise<NoteUpd
         tags,
         headerTags,
         properties: newProperties,
-        emoji: newEmoji
+        emoji: newEmoji,
+        iconColor: newIconColor
       },
       source: 'internal'
     })
@@ -1024,17 +1046,25 @@ export async function getFolders(): Promise<FolderInfo[]> {
     paths.map(async (folderPath) => {
       if (db) {
         const dbRow = db
-          .select({ icon: folderConfigs.icon })
+          .select({ icon: folderConfigs.icon, iconColor: folderConfigs.iconColor })
           .from(folderConfigs)
           .where(eq(folderConfigs.path, folderPath))
           .get()
         if (dbRow) {
-          return { path: folderPath, icon: dbRow.icon ?? null }
+          return {
+            path: folderPath,
+            icon: dbRow.icon ?? null,
+            iconColor: dbRow.iconColor ?? null
+          }
         }
       }
 
       const config = await readFolderConfig(folderPath)
-      return { path: folderPath, icon: config?.icon ?? null }
+      return {
+        path: folderPath,
+        icon: config?.icon ?? null,
+        iconColor: config?.iconColor ?? null
+      }
     })
   )
 }

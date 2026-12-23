@@ -282,6 +282,33 @@ describe('embedding worker', () => {
       expect(mockModelLoad.mock.calls[0][1].config.vision_config).toBeNull()
     })
 
+    it('builds the vision-capable model without the CPU memory arena', async () => {
+      const port = start()
+      mockModelLoad.mockResolvedValue(
+        Object.assign(vi.fn().mockResolvedValue(output(2)), { dispose: vi.fn() })
+      )
+      mockProcessorLoad.mockResolvedValue(
+        Object.assign(vi.fn().mockResolvedValue({ pixel_values: 'px' }), {
+          image_processor: { max_soft_tokens: 140 }
+        })
+      )
+      mockFromBlob.mockResolvedValue('raw-image')
+      await import('./embedding-worker')
+
+      port.emit('message', {
+        data: { type: 'embed-image', requestId: 'i1', image: new Uint8Array([1]) }
+      })
+      await vi.waitFor(() =>
+        expect(port.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'embed-result', requestId: 'i1' })
+        )
+      )
+
+      expect(mockModelLoad.mock.calls[0][1].session_options).toMatchObject({
+        enableCpuMemArena: false
+      })
+    })
+
     it('upgrades to the vision model on the first image, frees the text-only model, and reuses it after', async () => {
       const port = start()
       const textOnly = Object.assign(vi.fn().mockResolvedValue(output(1)), { dispose: vi.fn() })

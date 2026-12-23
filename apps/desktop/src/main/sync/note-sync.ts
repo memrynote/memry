@@ -75,6 +75,7 @@ export class NoteSyncService extends ContentSyncService<NoteSyncPayload> {
       return {
         title: cached.title,
         emoji: cached.emoji,
+        iconColor: cached.iconColor ?? null,
         ...binary,
         attachmentId: cached.attachmentId,
         folderPath,
@@ -98,6 +99,7 @@ export class NoteSyncService extends ContentSyncService<NoteSyncPayload> {
       properties,
       pinnedTags,
       emoji: cached.emoji,
+      iconColor: cached.iconColor ?? null,
       fileType: cached.fileType,
       folderPath,
       clock,

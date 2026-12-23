@@ -87,7 +87,7 @@ struct RecoveryPhraseView: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            FieldGroup(label: "Recovery phrase") {
+            FieldGroup(label: String(localized: "Recovery phrase")) {
                 TextField("", text: $model.phrase, axis: .vertical)
                     .font(Tokens.Typography.recoveryMaterial.font)
                     .lineLimit(4...8)
@@ -113,11 +113,13 @@ struct RecoveryPhraseView: View {
     /// A count the user can act on, which is what separates it from the
     /// durations and byte counts `DESIGN.md` refuses.
     private var counter: String {
-        "\(model.typedWordCount) of \(RecoveryPhraseViewModel.expectedWordCount) words"
+        String(localized: "\(model.typedWordCount) of \(RecoveryPhraseViewModel.expectedWordCount) words")
     }
 
     private var counterLabel: String {
-        "\(model.typedWordCount) of \(RecoveryPhraseViewModel.expectedWordCount) words entered"
+        String(
+            localized: "\(model.typedWordCount) of \(RecoveryPhraseViewModel.expectedWordCount) words entered"
+        )
     }
 
     @ViewBuilder
@@ -197,7 +199,9 @@ private struct WordReview: View {
     }
 
     private func label(for index: Int, _ word: String, _ isMarked: Bool) -> String {
-        isMarked ? "Word \(index + 1), \(word), not in the word list" : "Word \(index + 1), \(word)"
+        isMarked
+            ? String(localized: "Word \(index + 1), \(word), not in the word list")
+            : String(localized: "Word \(index + 1), \(word)")
     }
 
     @ViewBuilder

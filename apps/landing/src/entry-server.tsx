@@ -15,6 +15,7 @@ import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
+import { DownloadStartedPage } from '@/pages/DownloadStarted'
 import { CliPage } from '@/pages/Cli'
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
@@ -91,6 +92,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
+  '/download/thanks': () => <DownloadStartedPage />,
   '/cli': () => <CliPage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,

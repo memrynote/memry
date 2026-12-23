@@ -61,6 +61,7 @@ function parseFolderConfig(content: string): FolderConfig {
   return {
     // Icon
     icon: typeof data.icon === 'string' ? data.icon : undefined,
+    iconColor: typeof data.iconColor === 'string' ? data.iconColor : undefined,
     // Template configuration
     template: typeof data.template === 'string' ? data.template : undefined,
     inherit: data.inherit !== false, // Default to true
@@ -95,6 +96,9 @@ function serializeFolderConfig(config: FolderConfig): string {
   // Icon
   if (config.icon) {
     frontmatter.icon = config.icon
+  }
+  if (config.iconColor) {
+    frontmatter.iconColor = config.iconColor
   }
 
   // Template configuration
@@ -189,7 +193,7 @@ export async function writeFolderConfig(folderPath: string, config: FolderConfig
   }
 
   // Check if config has any meaningful content
-  const hasIconConfig = !!config.icon
+  const hasIconConfig = !!config.icon || !!config.iconColor
   const hasTemplateConfig = config.template || config.inherit === false
   const hasViewConfig =
     (config.views && config.views.length > 0) ||

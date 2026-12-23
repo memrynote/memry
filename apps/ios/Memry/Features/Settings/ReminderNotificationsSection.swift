@@ -56,11 +56,8 @@ struct ReminderNotificationsSection: View {
             set: { next in
                 let currentRepeat = context.store.reminderNotifications.repeatIntervalMinutes
                 Task {
+                    if next { await ReminderScheduler.shared.requestPermissionIfNeeded() }
                     await context.store.setReminderNotifications(enabled: next, repeatIntervalMinutes: currentRepeat)
-                    if next, context.store.failure == nil {
-                        await ReminderScheduler.shared.requestPermissionIfNeeded()
-                        ReminderScheduler.shared.scheduleRefill()
-                    }
                 }
             }
         )
@@ -86,7 +83,7 @@ enum ReminderNotificationSettingsCopy {
     static let repeatOff = String(localized: "Off", comment: "Option: repeat missed reminders off")
     static let sendTest = String(localized: "Send test notification")
     static let footer = String(
-        localized: "Shared with your other devices. On this device, a missed reminder can repeat up to three times."
+        localized: "Shared with your other devices. Keep notifying until you dismiss or snooze a reminder."
     )
     static let testSent = String(
         localized: "Test notification sent. If nothing appears, allow notifications for Memry in Settings."

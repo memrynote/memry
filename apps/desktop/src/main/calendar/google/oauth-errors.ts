@@ -32,14 +32,27 @@ export function userMessageForTokenEndpointError(args: {
   return t('googleCalendar.connectFailed')
 }
 
+/**
+ * The 403 reasons Google gives for a write to a calendar the account can only
+ * read (#7367). A 403 for a missing scope carries `insufficientPermissions`.
+ */
+const READ_ONLY_CALENDAR_REASONS: ReadonlySet<string | undefined> = new Set([
+  'requiredAccessLevel',
+  'virtualCalendarManipulation'
+])
+
 export function userMessageForCalendarApiError(args: {
   status: number
   apiStatus?: string
+  apiReason?: string
 }): string {
   const t = getMainI18n().getFixedT(null, 'errors')
 
   if (args.status === 401) {
     return t('googleCalendar.reconnectNeeded')
+  }
+  if (args.status === 403 && READ_ONLY_CALENDAR_REASONS.has(args.apiReason)) {
+    return t('googleCalendar.calendarReadOnly')
   }
   if (args.status === 403 || args.apiStatus === 'PERMISSION_DENIED') {
     return t('googleCalendar.scopeMissing')

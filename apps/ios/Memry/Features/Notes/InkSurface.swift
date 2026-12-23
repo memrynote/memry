@@ -9,13 +9,13 @@ import SwiftUI
 // Excalidraw on the same canvas.
 
 enum InkCopy {
-    static let openFull = "Open full whiteboard"
-    static let openFullHint = "Opens the board in the whiteboard editor, to edit shapes and text"
-    static let saveFailedTitle = "Could not save the drawing"
-    static let closeWithoutSaving = "Close without saving"
-    static let conflictCopy = "A conflicting copy of this drawing exists"
-    static let openCopy = "Open"
-    static let openCopyHint = "Opens the copy in the whiteboard editor"
+    static let openFull = String(localized: "Open full whiteboard")
+    static let openFullHint = String(localized: "Opens the board in the whiteboard editor, to edit shapes and text")
+    static let saveFailedTitle = String(localized: "Could not save the drawing")
+    static let closeWithoutSaving = String(localized: "Close without saving")
+    static let conflictCopy = String(localized: "A conflicting copy of this drawing exists")
+    static let openCopy = String(localized: "Open", comment: "Button: open the conflicting copy of a drawing")
+    static let openCopyHint = String(localized: "Opens the copy in the whiteboard editor")
 }
 
 /// Presents a note's open whiteboard: the drawing surface or the full

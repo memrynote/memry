@@ -69,7 +69,6 @@ struct JournalBellButton: View {
         Image(systemName: active.isEmpty ? "bell" : "bell.fill")
             .font(Tokens.Typography.body.font)
             .foregroundStyle(active.isEmpty ? Tokens.Text.secondary.color : Tokens.Text.tint.color)
-            .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
             .overlay(alignment: .topTrailing) {
                 if active.count > 1 {
                     Text(active.count > 9 ? "9+" : "\(active.count)")
@@ -81,7 +80,6 @@ struct JournalBellButton: View {
                         .accessibilityHidden(true)
                 }
             }
-            .contentShape(.rect)
     }
 
     /// Desktop's tooltip: the next reminder, and how many more there are.

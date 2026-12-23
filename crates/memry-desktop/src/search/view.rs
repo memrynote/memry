@@ -397,6 +397,7 @@ pub fn recorded(input: &AddReasonInput) -> SearchResult {
         kind: input.item_type.as_str().to_owned(),
         journal_date: None,
         emoji: input.item_icon.clone(),
+        icon_color: None,
         folder_path: None,
         score: 0.0,
         snippet: Vec::new(),

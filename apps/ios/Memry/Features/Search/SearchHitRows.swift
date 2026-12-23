@@ -48,31 +48,43 @@ struct SearchHitLabel: View {
 
     var body: some View {
         let text = SearchRowText(hit: hit)
-        VStack(alignment: .leading, spacing: Tokens.Space.tight) {
-            Text(text.title)
-                .font(Tokens.Typography.body.font)
-                .foregroundStyle(Tokens.Text.primary.color)
-                .lineLimit(1)
-            if text.also != nil || text.caption != nil {
-                HStack(spacing: Tokens.Space.small) {
-                    if let also = text.also {
-                        caption(also).layoutPriority(1)
-                    }
-                    switch text.caption {
-                    case .folder(let path):
-                        ViewThatFits(in: .horizontal) {
-                            ForEach(SearchFolderPath.candidates(path), id: \.self) { candidate in
-                                caption(candidate).truncationMode(.head)
-                            }
+        let hasBadgeIcon = hit.kind == "note" && StoredIconKind.parse(hit.emoji).isRenderable
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
+            if hasBadgeIcon {
+                StoredIconView(
+                    value: hit.emoji,
+                    badge: true,
+                    iconColor: hit.iconColor,
+                    badgeSize: 22
+                )
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: Tokens.Space.tight) {
+                Text(hasBadgeIcon ? text.plainTitle : text.title)
+                    .font(Tokens.Typography.body.font)
+                    .foregroundStyle(Tokens.Text.primary.color)
+                    .lineLimit(1)
+                if text.also != nil || text.caption != nil {
+                    HStack(spacing: Tokens.Space.small) {
+                        if let also = text.also {
+                            caption(also).layoutPriority(1)
                         }
-                    case .journal:
-                        caption("Journal")
-                    case nil:
-                        EmptyView()
+                        switch text.caption {
+                        case .folder(let path):
+                            ViewThatFits(in: .horizontal) {
+                                ForEach(SearchFolderPath.candidates(path), id: \.self) { candidate in
+                                    caption(candidate).truncationMode(.head)
+                                }
+                            }
+                        case .journal:
+                            caption(String(localized: "Journal", comment: "Search caption: the hit is a journal day"))
+                        case nil:
+                            EmptyView()
+                        }
                     }
                 }
+                SearchSnippetText(segments: hit.snippet)
             }
-            SearchSnippetText(segments: hit.snippet)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)

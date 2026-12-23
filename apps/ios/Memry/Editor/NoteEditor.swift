@@ -183,7 +183,8 @@ final class NoteEditorViewModel {
         guard case let .landed(forward)? = located else { return nil }
         drafts[blockId] = nil
         return (newId, EditorUndoStep(
-            name: "Split", backward: .mergeBlocks(blockId: newId, intoBlockId: blockId), forward: forward
+            name: String(localized: "Split", comment: "Undo step name: splitting a block"),
+            backward: .mergeBlocks(blockId: newId, intoBlockId: blockId), forward: forward
         ))
     }
 
@@ -215,7 +216,8 @@ final class NoteEditorViewModel {
         drafts[blockId] = nil
         let step = before.map {
             EditorUndoStep(
-                name: "Paste", backward: .restoreBlock(snapshot: $0), forward: forward,
+                name: String(localized: "Paste", comment: "Undo step name: a paste"),
+                backward: .restoreBlock(snapshot: $0), forward: forward,
                 backwardAfter: written.map { .delete(blockId: $0) }
             )
         }
@@ -248,7 +250,7 @@ final class NoteEditorViewModel {
         // The removed block comes back after its sibling first, then the
         // block it joined gets its own content back.
         return EditorUndoStep(
-            name: "Merge",
+            name: String(localized: "Merge", comment: "Undo step name: merging two blocks"),
             backward: .restoreBlock(snapshot: removed),
             forward: .mergeBlocks(blockId: blockId, intoBlockId: previousId),
             backwardAfter: [.restoreBlock(snapshot: target)]
@@ -641,17 +643,20 @@ final class NoteEditorViewModel {
         for edit in [step.backward] + step.backwardAfter { await run(edit) }
     }
 
-    /// Creates the note titled `title` in the new-notes folder, for the `[[`
-    /// menu's Create row (#4154): a link to a note that exists is one a tap
-    /// can follow. A failure leaves the link broken and says so.
-    func createNote(titled title: String) async {
-        guard let notes else { return }
+    /// Creates the note titled `title` and returns its id, for the `[[`
+    /// menu's Create row (#4154) and an unresolved link's Create (#7286): a
+    /// link to a note that exists is one a tap can follow. `folderPath` `nil`
+    /// is the new-notes folder. A failure leaves the link broken and says so.
+    @discardableResult
+    func createNote(titled title: String, in folderPath: String? = nil) async -> String? {
+        guard let notes else { return nil }
         do {
-            _ = try await notes.create(title: title, folderPath: LocalSettings.shared.newNotesFolder)
+            return try await notes.create(title: title, folderPath: folderPath ?? LocalSettings.shared.newNotesFolder)
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.storage.error("a linked note could not be created", .code(mapped.code))
             status = .failed(mapped)
+            return nil
         }
     }
 

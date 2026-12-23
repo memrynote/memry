@@ -34,7 +34,22 @@ enum NoteCoverWash: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The name desktop's picker gives it (`cover.picker.wash.*`).
-    var name: String { rawValue.capitalized }
+    var name: String {
+        switch self {
+        case .sage: String(localized: "Sage", comment: "Cover colour wash name")
+        case .sand: String(localized: "Sand", comment: "Cover colour wash name")
+        case .lilac: String(localized: "Lilac", comment: "Cover colour wash name")
+        case .clay: String(localized: "Clay", comment: "Cover colour wash name")
+        case .ash: String(localized: "Ash", comment: "Cover colour wash name")
+        case .fog: String(localized: "Fog", comment: "Cover colour wash name")
+        case .wheat: String(localized: "Wheat", comment: "Cover colour wash name")
+        case .moss: String(localized: "Moss", comment: "Cover colour wash name")
+        case .slate: String(localized: "Slate", comment: "Cover colour wash name")
+        case .bark: String(localized: "Bark", comment: "Cover colour wash name")
+        case .mist: String(localized: "Mist", comment: "Cover colour wash name")
+        case .plum: String(localized: "Plum", comment: "Cover colour wash name")
+        }
+    }
 
     /// The frontmatter value: `wash:sage`.
     var ref: String { "wash:\(rawValue)" }
@@ -43,7 +58,7 @@ enum NoteCoverWash: String, CaseIterable, Identifiable, Sendable {
         LinearGradient(
             colors: [
                 Color(uiColor: AdaptiveColor.RGB(hex: stops.from).uiColor),
-                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor),
+                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor)
             ],
             // 135deg: top-leading to bottom-trailing.
             startPoint: .topLeading,
@@ -80,17 +95,21 @@ struct NoteCoverValue: Equatable, Sendable {
     let credit: String?
     let creditUrl: URL?
 
-    var creditLine: String? {
+    /// The credit as the band shows it, under desktop's `cover.credit` and
+    /// `cover.creditOtherSource` keys. Unsplash is named only when the link
+    /// is on unsplash.com or a subdomain, desktop's `isUnsplashCreditUrl`; a
+    /// link with no host names no source.
+    func creditLine(bundle: Bundle = .main) -> String? {
         guard let credit, let creditUrl else { return nil }
         // Encode the decoded host as a domain so Foundation folds IDNA separators like desktop.
         var domain = URLComponents()
         domain.host = creditUrl.host(percentEncoded: false)
         var host = domain.encodedHost?.lowercased() ?? ""
         if host.hasSuffix(".") { host.removeLast() }
-        if host == "unsplash.com" || host.hasSuffix(".unsplash.com") {
-            return String(localized: "Photo by \(credit) on Unsplash")
+        guard host == "unsplash.com" || host.hasSuffix(".unsplash.com") else {
+            return String(localized: "cover.creditOtherSource", defaultValue: "Photo by \(credit)", bundle: bundle)
         }
-        return String(localized: "Photo by \(credit)")
+        return String(localized: "cover.credit", defaultValue: "Photo by \(credit) on Unsplash", bundle: bundle)
     }
 
     /// The centre, desktop's `DEFAULT_COVER_FOCUS`.
@@ -160,16 +179,18 @@ struct NoteCoverValue: Equatable, Sendable {
 enum NoteCoverSource: Equatable, Sendable {
     /// A link, drawn straight from the web as desktop draws it.
     case remote(URL)
-    /// A note attachment: the note whose references hold it, and the url the
-    /// core's block resolver binds by basename.
-    case attachment(ownerNoteId: String, url: String)
+    /// A note attachment: the notes whose references may hold it, tried in
+    /// order, and the url the core's block resolver binds by basename.
+    case attachment(owners: [String], url: String)
 
     /// Resolves an image ref against the note that carries it.
     ///
     /// `attachments/<owner>/<file>`, alone or behind `../` segments, names the
     /// owning note: a cover desktop picked from another note's images lives in
-    /// that note's references. Any other relative path binds against this
-    /// note, as a block's url does.
+    /// that note's references. The segment can also be a shared folder, such
+    /// as `attachments/images/` in an imported vault, whose file desktop
+    /// uploads as this note's attachment (#6677), so this note is tried next.
+    /// Any other relative path binds against this note, as a block's url does.
     static func of(_ ref: String, noteId: String) -> NoteCoverSource? {
         let lowered = ref.lowercased()
         if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") {
@@ -180,11 +201,81 @@ enum NoteCoverSource: Equatable, Sendable {
             .split(separator: "/").map(String.init)
         if let index = segments.lastIndex(of: "attachments"),
            segments.count - index >= 3,
-           let file = segments.last
-        {
-            return .attachment(ownerNoteId: segments[index + 1], url: file)
+           let file = segments.last {
+            let owner = segments[index + 1]
+            return .attachment(owners: owner == noteId ? [noteId] : [owner, noteId], url: file)
         }
-        return .attachment(ownerNoteId: noteId, url: ref)
+        return .attachment(owners: [noteId], url: ref)
+    }
+
+    /// What `url` binds to among `owners`, tried in order.
+    ///
+    /// The next owner is tried only when this one is not a live note: a
+    /// shared folder such as `attachments/images/`. A real owner's answer
+    /// stands, even `.ambiguous` or `.unknown` while its refs sync, so a
+    /// same-named file in a later owner is never drawn in its place.
+    static func binding(
+        owners: [String],
+        url: String,
+        reader: any NotesReading
+    ) async throws -> NoteCoverBinding {
+        for owner in owners {
+            let binding = try await reader.attachmentForBlock(id: owner, url: url)
+            guard case .unknown = binding, owner != owners.last,
+                  try await reader.read(id: owner) == nil
+            else { return NoteCoverBinding(attachment: binding, provisional: owner != owners.first) }
+        }
+        return NoteCoverBinding(attachment: .unknown, provisional: false)
+    }
+
+    /// Whether a sync pass reloads the band's picture: one still waiting on
+    /// its bytes (#5644) or its attachment (#6679), or a provisional binding
+    /// whose answer the pass changed, because the owner note it skipped has
+    /// arrived (#6703). A shared folder's stays put. A failed read keeps the
+    /// shown picture and logs.
+    static func reloadsAfterPass(
+        _ shown: NoteCoverPicture,
+        provisional: NoteCoverBinding?,
+        ref: String,
+        noteId: String,
+        reader: any NotesReading
+    ) async -> Bool {
+        if shown == .waiting || shown == .unbound { return true }
+        guard let provisional, case let .attachment(owners, url) = of(ref, noteId: noteId) else { return false }
+        do {
+            return try await binding(owners: owners, url: url, reader: reader) != provisional
+        } catch {
+            Log.storage.error("a cover could not be re-bound", .code(ErrorMapping.userFacing(error).code))
+            return false
+        }
+    }
+}
+
+/// A cover's attachment among its owners.
+struct NoteCoverBinding: Equatable, Sendable {
+    let attachment: BlockAttachment
+    /// Answered past an owner that is no note on this device: a shared
+    /// folder, or an owner note no pass has pulled yet, which a pass can
+    /// change, so the band re-binds it after each one.
+    let provisional: Bool
+}
+
+/// One resolve of an attachment cover: the picture and the binding it drew.
+struct NoteCoverRead: Equatable {
+    let picture: NoteCoverPicture
+    let binding: NoteCoverBinding
+
+    /// The band's picture and provisional binding after `read`, which is
+    /// `nil` when the binding could not be read. A first load shows that as
+    /// missing. A pass's reload keeps `shown` and the binding it `held`, since
+    /// the pass reloads a picture that may be good (#6703). A `.pending`
+    /// snapshot, taken while an overlapping pass reloaded, becomes `.waiting`
+    /// so the next pass asks again.
+    static func settle(
+        _ read: NoteCoverRead?, shown: NoteCoverPicture?, held: NoteCoverBinding?
+    ) -> (NoteCoverPicture, NoteCoverBinding?) {
+        guard let read else { return (shown == .pending ? .waiting : shown ?? .missing, held) }
+        return (read.picture, read.binding.provisional ? read.binding : nil)
     }
 }
 
@@ -243,4 +334,18 @@ extension NoteReadViewModel {
         guard case .ready = phase else { return false }
         return NoteCoverValue.of(metadata?.coverJson) != nil
     }
+}
+
+/// What the band has for an image cover.
+enum NoteCoverPicture: Equatable {
+    case pending
+    case image(UIImage)
+    case remote(URL)
+    /// Bound, but the bytes are not on this device yet.
+    case waiting
+    /// Nothing in the vault answers to the ref.
+    case missing
+    /// Nothing answers to the ref yet: its attachment may still be on the
+    /// way, so a pass asks again.
+    case unbound
 }

@@ -20,6 +20,7 @@ import type { Canvas } from '@/services/canvas-service'
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   create: vi.fn(),
+  restoreDeleted: vi.fn(),
   flush: vi.fn(),
   toastError: vi.fn(),
   flags: { spatialCanvas: true },
@@ -43,7 +44,8 @@ vi.mock('@/contexts/tabs', () => ({ useTabActions: () => ({ openTab: vi.fn() }) 
 vi.mock('@/services/canvas-service', () => ({
   canvasService: {
     get: (...args: unknown[]) => mocks.get(...args),
-    create: (...args: unknown[]) => mocks.create(...args)
+    create: (...args: unknown[]) => mocks.create(...args),
+    restoreDeleted: (...args: unknown[]) => mocks.restoreDeleted(...args)
   },
   onCanvasUpdated: (
     listener: (event: { canvas: { id: string; title: string | null } }) => void
@@ -83,6 +85,7 @@ vi.mock('@/pages/canvas/canvas-editor', () => ({
 
 import { InsideCanvasSurfaceContext } from '@/pages/canvas/canvas-surface-context'
 import { editorSchema } from './editor-schema'
+import { NoteFileUrlProvider } from './note-file-url-context'
 import { getWhiteboardSlashMenuItem, WhiteboardBlockRenderer } from './whiteboard-block'
 
 function canvas(overrides: Partial<Canvas> = {}): Canvas {
@@ -191,6 +194,27 @@ describe('WhiteboardBlockRenderer', () => {
 
     expect(await screen.findByText('This whiteboard is not available')).toBeInTheDocument()
     expect(screen.queryByTestId('canvas-editor')).toBeNull()
+  })
+
+  it('brings back the board a deleted note took, for the note put back from the Trash', async () => {
+    // #given a restored note whose block still names the canvas its delete took
+    mocks.get.mockResolvedValue(null)
+    mocks.restoreDeleted.mockResolvedValue(canvas({ id: 'cv-restored' }))
+    const repoint = vi.fn()
+
+    // #when the block loads inside that note
+    render(
+      <NoteFileUrlProvider resolveFileUrl={async (url) => url} noteId="note-restored">
+        <WhiteboardBlockRenderer block={{ props: { canvasId: 'cv-1' } }} repoint={repoint} />
+      </NoteFileUrlProvider>
+    )
+
+    // #then main restores it for this note and the block points at the new canvas
+    await waitFor(() => expect(repoint).toHaveBeenCalledWith('cv-restored'))
+    expect(mocks.restoreDeleted).toHaveBeenCalledWith({
+      canvasId: 'cv-1',
+      noteId: 'note-restored'
+    })
   })
 
   it('draws no second editor inside a canvas', async () => {

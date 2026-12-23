@@ -39,7 +39,9 @@ export const CanvasCardSummary = ({ state }: CanvasCardSummaryProps): React.JSX.
           {state.emoji ? (
             <NoteIconDisplay
               value={state.emoji}
-              className="flex size-4 shrink-0 items-center justify-center text-sm"
+              badge
+              iconColor={state.iconColor}
+              badgeClassName="size-5 rounded-[6px] text-[12px]"
             />
           ) : null}
           <h3 className="truncate text-[13px] font-semibold text-foreground">

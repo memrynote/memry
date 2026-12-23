@@ -78,6 +78,8 @@ struct QuickCaptureSheet: View {
         .background(Tokens.Canvas.background.color)
         .presentationDetents([.height(240), .medium])
         .presentationDragIndicator(.visible)
+        // A swipe-down mid-save would close the sheet before its receipt arrives.
+        .interactiveDismissDisabled(draft.saving)
         .onAppear { focused = true }
     }
 
@@ -114,7 +116,8 @@ struct QuickCaptureSheet: View {
         guard draft.canSave else { return }
         let kind = kind
         Task {
-            guard let receipt = await draft.save(as: kind, through: { await capture.capture($0, as: $1) }) else { return }
+            let receipt = await draft.save(as: kind) { await capture.capture($0, as: $1) }
+            guard let receipt else { return }
             dismiss()
             captured(receipt)
         }

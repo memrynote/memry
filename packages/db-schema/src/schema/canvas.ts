@@ -22,6 +22,7 @@ export const canvases = sqliteTable(
      */
     folder: text('folder'),
     icon: text('icon'),
+    iconColor: text('icon_color'),
     /**
      * The note whose inline `whiteboard` block created this canvas. Null is a
      * free-standing canvas. Owned canvases stay out of the sidebar tree but are

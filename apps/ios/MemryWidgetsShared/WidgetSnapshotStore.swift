@@ -107,7 +107,10 @@ final class WidgetSnapshotStore: Sendable {
 
     // MARK: Writing (app)
 
-    /// Writes `value` when its bytes differ from the file's, `writtenAt` aside.
+    /// Writes `value` when its bytes differ from the file's, `writtenAt` aside,
+    /// or when the file's `writtenAt` is `refresh` or more older than
+    /// `value`'s: a widget calls a file stale by its age, so an unchanged
+    /// file still moves its `writtenAt`, at most once per `refresh`.
     ///
     /// - Parameter generation: the `generation` the caller started under. A
     ///   `clear()` since then drops the write.
@@ -120,7 +123,8 @@ final class WidgetSnapshotStore: Sendable {
             let url = folder.appendingPathComponent(File.fileName)
             if let existing = try? Self.readBytes(url, limit: File.byteLimit),
                let header = try? Self.decoder.decode(Header.self, from: existing),
-               let writtenAt = header.writtenAt {
+               let writtenAt = header.writtenAt,
+               value.writtenAt.timeIntervalSince(writtenAt) < Self.refresh {
                 var same = value
                 same.writtenAt = writtenAt
                 if try Self.encoder.encode(same) == existing { return false }
@@ -162,7 +166,7 @@ final class WidgetSnapshotStore: Sendable {
 
     /// The folder at the vault's protection class, out of backups like the
     /// vault's own folder.
-    private static func prepare(_ folder: URL) throws {
+    static func prepare(_ folder: URL) throws {
         guard !FileManager.default.fileExists(atPath: folder.path) else { return }
         try FileManager.default.createDirectory(
             at: folder,
@@ -179,6 +183,9 @@ final class WidgetSnapshotStore: Sendable {
         let schema: Int
         let writtenAt: Date?
     }
+
+    /// How long an unchanged file keeps its `writtenAt`.
+    static let refresh: TimeInterval = 3_600
 
     /// The vault's class (`Memry.entitlements`): readable by background work
     /// after the first unlock since boot.

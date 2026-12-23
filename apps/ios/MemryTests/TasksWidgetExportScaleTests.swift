@@ -129,4 +129,20 @@ struct TasksWidgetExportScaleTests {
         #expect(wide.lists.contains { $0.rows.count == TasksSnapshot.rowLimit && $0.doneCount > 0 })
     }
 
+
+    @Test(
+        "the export asks the core once, for every list",
+        .enabled(if: FileManager.default.fileExists(atPath: exporterSource.path))
+    )
+    func oneCoreCall() throws {
+        let source = try String(contentsOf: exporterSource, encoding: .utf8)
+        #expect(source.components(separatedBy: "core.views(").count == 2)
+        #expect(!source.contains("core.view("))
+    }
 }
+
+/// The exporter's source, located from `#filePath`; absent on a device.
+private let exporterSource = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .appendingPathComponent("Memry/Features/Widgets/TasksWidgetExporter.swift")

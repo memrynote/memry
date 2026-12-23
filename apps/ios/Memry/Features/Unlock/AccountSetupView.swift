@@ -136,7 +136,10 @@ private struct PhraseScreen: View {
                 UIPasteboard.general.string = words
                 didCopy = true
             } label: {
-                Label(didCopy ? "Copied" : "Copy to clipboard", systemImage: didCopy ? "checkmark" : "doc.on.doc")
+                Label(
+                    didCopy ? String(localized: "Copied") : String(localized: "Copy to clipboard"),
+                    systemImage: didCopy ? "checkmark" : "doc.on.doc"
+                )
                     .frame(maxWidth: .infinity)
             }
             .memrySecondaryAction()
@@ -248,7 +251,7 @@ private struct WordCheckField: View {
     @FocusState.Binding var focus: Int?
 
     var body: some View {
-        FieldGroup(label: "Word \(number)") {
+        FieldGroup(label: String(localized: "Word \(number)")) {
             HStack(spacing: Tokens.Space.small) {
                 TextField("", text: $text)
                     .font(Tokens.Typography.recoveryMaterial.font)
@@ -268,7 +271,7 @@ private struct WordCheckField: View {
                 }
             }
         }
-        .accessibilityValue(isCorrect ? "Correct" : "Not yet")
+        .accessibilityValue(isCorrect ? String(localized: "Correct") : String(localized: "Not yet"))
     }
 }
 
@@ -282,7 +285,8 @@ private struct SetupFailureScreen: View {
         NoticeScreen(
             symbol: "exclamationmark.triangle",
             title: error.title,
-            detail: error.guidance ?? "Nothing was changed on your account. Try again when you have a connection."
+            detail: error.guidance
+                ?? String(localized: "Nothing was changed on your account. Try again when you have a connection.")
         ) {
             Button("Try again", action: retry)
                 .memryPrimaryAction()

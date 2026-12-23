@@ -94,7 +94,9 @@ struct InboxSnoozedView<Header: View>: View {
                 Text(title).font(Tokens.Typography.body.font).foregroundStyle(Tokens.Text.primary.color)
                 HStack(spacing: Tokens.Space.small + 2) {
                     if past {
-                        Text(viewed ? "\(when) · \(kind) · \(InboxCopy.viewed)" : "\(when) · \(kind)")
+                        Text(viewed
+                             ? String(localized: "\(when) · \(kind) · \(InboxCopy.viewed)")
+                             : String(localized: "\(when) · \(kind)"))
                             .foregroundStyle(Tokens.Text.tertiary.color)
                         if !viewed {
                             Text(InboxCopy.notYetViewed).foregroundStyle(Tokens.Task.dueToday.color)
@@ -140,16 +142,19 @@ enum InboxPanelFormat {
     static func when(_ ms: Int64, now: Date, calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        if calendar.isDate(date, inSameDayAs: now) { return "Today, \(time)" }
+        if calendar.isDate(date, inSameDayAs: now) {
+            return String(localized: "Today, \(time)", comment: "Reminder time today")
+        }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
-            return "Tomorrow, \(time)"
+            return String(localized: "Tomorrow, \(time)", comment: "Reminder time tomorrow")
         }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return "Yesterday"
+            return String(localized: "Yesterday", comment: "Reminder time: yesterday")
         }
         let days = abs(calendar.dateComponents([.day], from: now, to: date).day ?? 0)
         return days < 7
-            ? "\(date.formatted(.dateTime.weekday(.abbreviated))), \(time)"
+            ? String(localized: "\(date.formatted(.dateTime.weekday(.abbreviated))), \(time)",
+                     comment: "Reminder time: weekday, time")
             : date.formatted(.dateTime.month(.abbreviated).day())
     }
 }

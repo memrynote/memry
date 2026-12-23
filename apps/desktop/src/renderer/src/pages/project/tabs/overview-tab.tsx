@@ -57,6 +57,7 @@ export const OverviewTab = ({ project, hub, handlers }: OverviewTabProps): React
             note={note}
             onOpen={handlers.onOpenNote}
             onIconChange={handlers.onNoteIconChange}
+            onColorChange={handlers.onNoteIconColorChange}
           />
         ))}
       </HubSection>

@@ -227,4 +227,28 @@ describe('IconPickerButton', () => {
 
     expect(screen.getByTestId('popover-content').getAttribute('data-sticky')).toBe('always')
   })
+
+  it('keeps the popover open after selecting an icon when allowColor is true', async () => {
+    const onIconChange = vi.fn()
+    render(
+      <IconPickerButton
+        hasIcon={false}
+        onIconChange={onIconChange}
+        allowColor
+        onColorChange={vi.fn()}
+        ariaLabel="Set icon"
+      >
+        <span>📝</span>
+      </IconPickerButton>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set icon' }))
+    fireEvent.click(await screen.findByText('Select 🎯'))
+
+    expect(onIconChange).toHaveBeenCalledWith('🎯')
+    expect(screen.getByTestId('emoji-picker')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Close'))
+    expect(screen.queryByTestId('emoji-picker')).toBeFalsy()
+  })
 })

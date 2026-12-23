@@ -133,6 +133,7 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
           note={row.note}
           onOpen={handlers.onOpenNote}
           onIconChange={handlers.onNoteIconChange}
+          onColorChange={handlers.onNoteIconColorChange}
         />
       )
     }

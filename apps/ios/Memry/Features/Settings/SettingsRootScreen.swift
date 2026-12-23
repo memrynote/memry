@@ -127,18 +127,21 @@ enum SettingsLabels {
 
     static func font(_ font: FontChoice) -> String {
         switch font {
-        case .system: "System Default"
-        case .sansSerif: "Sans-serif"
-        case .serif: "Serif (Crimson Pro)"
+        case .system: String(localized: "System Default", comment: "Font choice")
+        case .sansSerif: String(localized: "Sans-serif", comment: "Font choice")
+        case .serif: String(localized: "Serif (Crimson Pro)", comment: "Font choice")
         case .gelasio: "Gelasio"
         case .geist: "Geist"
         case .inter: "Inter"
-        case .monospace: "Monospace"
+        case .monospace: String(localized: "Monospace", comment: "Font choice")
         }
     }
 
+    /// The server's plan key (`free`, `plus`, `pro`, `believer`) by name.
     static func plan(_ plan: String) -> String {
-        plan.prefix(1).uppercased() + plan.dropFirst()
+        if let paid = PaidPlan(rawValue: plan) { return paid.title }
+        if plan == "free" { return String(localized: "Free", comment: "Plan name") }
+        return plan.prefix(1).uppercased() + plan.dropFirst()
     }
 
     static func relative(_ date: Date, now: Date = .now) -> String {
@@ -164,7 +167,7 @@ enum SyncStatusText {
     static func cardLine(_ context: SettingsContext, encryptionGate: EncryptionGateState? = nil) -> String {
         let status = status(context, encryptionGate: encryptionGate)
         guard let plan = context.account.billing?.plan else { return status }
-        return "\(SettingsLabels.plan(plan)) · \(status)"
+        return String(localized: "\(SettingsLabels.plan(plan)) · \(status)", comment: "Plan name, then sync status")
     }
 
     static func pendingCardLine(_ status: String, plan: String?) -> String {

@@ -125,7 +125,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   const { openPage } = useOpenPage()
   const { openSidebarItem } = useSidebarNavigation()
   const { tags: allTags } = useNoteTagsQuery()
-  const { folders, setFolderIcon } = useNoteFoldersQuery()
+  const { folders, setFolderIcon, setFolderIconColor } = useNoteFoldersQuery()
 
   // Folder scope's path, or undefined under tag scope — kept as a local so
   // the (unchanged) folder-only breadcrumb/icon logic below reads the same
@@ -358,11 +358,13 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     }))
   }, [folderPath])
 
-  // Current folder's custom icon (raw emoji or "icon:Name"), null = default glyph
-  const folderIcon = useMemo(
-    () => folders.find((f) => f.path === folderPath)?.icon ?? null,
+  // Current folder's custom icon (raw emoji or "icon:Name") & pastel badge color
+  const currentFolderInfo = useMemo(
+    () => folders.find((f) => f.path === folderPath),
     [folders, folderPath]
   )
+  const folderIcon = currentFolderInfo?.icon ?? null
+  const folderIconColor = currentFolderInfo?.iconColor ?? null
 
   // T116: Create property types map from available properties
   const propertyTypesMap = useMemo(() => {
@@ -436,6 +438,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
         title: note.title,
         icon: 'file-text',
         emoji: note.emoji,
+        iconColor: note.iconColor,
         path: `/notes/${note.id}`,
         entityId: note.id,
         isPinned: false,
@@ -481,11 +484,14 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     // Combine current folder path with subfolder
     const fullPath = folderPath ? `${folderPath}${subfolderPath}` : subfolderPath.slice(1)
     const folderName = subfolderPath.split('/').pop() || 'Folder'
+    const targetFolder = folders.find((f) => f.path === fullPath)
 
     openPage({
       type: 'folder',
       title: folderName,
       icon: 'folder',
+      emoji: targetFolder?.icon ?? undefined,
+      iconColor: targetFolder?.iconColor ?? undefined,
       path: `/folder/${encodeURIComponent(fullPath)}`,
       entityId: fullPath,
       isPinned: false,
@@ -676,6 +682,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
             title: note.title,
             icon: 'file-text',
             emoji: note.emoji,
+            iconColor: note.iconColor,
             path: `/notes/${note.id}`,
             entityId: note.id,
             isPinned: false,
@@ -822,10 +829,13 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   // Navigate to a breadcrumb ancestor folder
   const handleBreadcrumbNav = useCallback(
     (path: string, label: string): void => {
+      const targetFolder = folders.find((f) => f.path === path)
       openPage({
         type: 'folder',
         title: label,
         icon: 'folder',
+        emoji: targetFolder?.icon ?? undefined,
+        iconColor: targetFolder?.iconColor ?? undefined,
         path: `/folder/${encodeURIComponent(path)}`,
         entityId: path,
         isPinned: false,
@@ -834,7 +844,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
         isDeleted: false
       })
     },
-    [openPage]
+    [folders, openPage]
   )
 
   // ============================================================================
@@ -879,7 +889,12 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     () =>
       notes
         .filter((note) => selectedRowIds.has(note.id))
-        .map((note) => ({ id: note.id, kind: note.kind, emoji: note.emoji })),
+        .map((note) => ({
+          id: note.id,
+          kind: note.kind,
+          emoji: note.emoji,
+          iconColor: note.iconColor
+        })),
     [notes, selectedRowIds]
   )
 
@@ -928,20 +943,22 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     [selectedNoteIds, notes, updateNoteHeaderTags]
   )
 
-  const { setRowIcon, setSelectionIcon } = useFolderNoteIcons({
-    notes,
-    selectedNoteIds,
-    updateNoteIcons
-  })
+  const { setRowIcon, setRowIconColor, setSelectionIcon, setSelectionIconColor } =
+    useFolderNoteIcons({
+      notes,
+      selectedNoteIds,
+      updateNoteIcons
+    })
 
   const rowActions = useMemo(
     () => ({
       onOpenInNewTab: handleOpenInNewTab,
       onMoveToFolder: handleMoveRequest,
       onDelete: handleDeleteRequest,
-      onSetIcon: setRowIcon
+      onSetIcon: setRowIcon,
+      onSetIconColor: setRowIconColor
     }),
-    [handleOpenInNewTab, handleMoveRequest, handleDeleteRequest, setRowIcon]
+    [handleOpenInNewTab, handleMoveRequest, handleDeleteRequest, setRowIcon, setRowIconColor]
   )
 
   // ponytail: per-note native save dialog (cancel aborts the run). A single-folder
@@ -962,7 +979,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
             {/* Folder icon box — shows the folder's custom icon, click to change */}
             <FolderEmojiChip
               icon={folderIcon}
+              iconColor={folderIconColor}
               onIconChange={(icon) => void setFolderIcon(folderPath ?? '', icon)}
+              onColorChange={(color) => void setFolderIconColor(folderPath ?? '', color)}
             />
 
             {/* Breadcrumb trail + note count */}
@@ -1336,6 +1355,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               onTagClick={handleTagClick}
               onTagRemove={handleTagRemove}
               onSetIcon={rowActions.onSetIcon}
+              onSetIconColor={rowActions.onSetIconColor}
               tagMetaMap={tagMetaMap}
               onPropertyUpdate={(...args) => handlePropertyUpdate(...args)}
               onColumnsChange={(...args) => void updateColumns(...args)}
@@ -1374,6 +1394,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               onTagClick={handleTagClick}
               onTagRemove={handleTagRemove}
               onSetIcon={rowActions.onSetIcon}
+              onSetIconColor={rowActions.onSetIconColor}
               tagMetaMap={tagMetaMap}
               onPropertyUpdate={(...args) => handlePropertyUpdate(...args)}
               onColumnsChange={(...args) => void updateColumns(...args)}
@@ -1415,6 +1436,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
                 onCopyLinks={() => void handleCopyLinks()}
                 onAddTag={(tag) => void handleBulkAddTag(tag)}
                 onSetIcon={(icon) => void setSelectionIcon(icon)}
+                onSetIconColor={(color) => void setSelectionIconColor(color)}
                 onExport={() => void handleBulkExport()}
                 onDelete={() => handleDeleteRequest(selectedNoteIds)}
                 onClear={handleClearSelection}

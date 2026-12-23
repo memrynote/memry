@@ -29,12 +29,15 @@ export function useOpenSearchItem(): (item: OpenableSearchItem) => void {
           // A "note" search result can actually be a filed binary (image/PDF/…).
           // Open those via the file viewer with the correct icon, never the
           // markdown editor (which would render raw bytes / freeze). See #800.
-          const fileType = item.metadata?.type === 'note' ? item.metadata.fileType : undefined
+          const noteMeta = item.metadata?.type === 'note' ? item.metadata : undefined
+          const fileType = noteMeta?.fileType
           const isMarkdown = !fileType || fileType === 'markdown'
           openTab({
             type: isMarkdown ? 'note' : 'file',
             title: item.title,
             icon: isMarkdown ? 'file-text' : getTabIconForFileType(fileType),
+            emoji: isMarkdown ? noteMeta?.emoji : undefined,
+            iconColor: isMarkdown ? noteMeta?.iconColor : undefined,
             path: isMarkdown ? `/note/${item.id}` : `/file/${item.id}`,
             entityId: item.id,
             isPinned: false,

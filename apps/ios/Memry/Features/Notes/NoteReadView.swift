@@ -157,9 +157,6 @@ struct NoteReadView: View {
     /// Adds and removes this note's attachments.
     @State private var composer: NoteAttachmentComposer
 
-    /// The title of a wiki link that resolved to nothing, for the notice.
-    @State private var brokenLink: String?
-
     /// This session's undo history (N509).
     @State private var history = EditorUndoStack()
 
@@ -261,6 +258,7 @@ struct NoteReadView: View {
                     reload: { await model.reload() },
                     bleed: Tokens.Space.screenInline,
                     topBleed: Tokens.Space.screenBlock + topInset,
+                    header: topInset,
                     picking: $choosingCover,
                     repositioning: $repositioningCover
                 )
@@ -302,7 +300,6 @@ struct NoteReadView: View {
                         taskBridge: taskBridge,
                         open: openRoute,
                         openTag: openTag,
-                        brokenLink: $brokenLink,
                         emptyBody: { preview in
                             // An empty body on an editable page is the
                             // editor's space, not a notice.
@@ -321,14 +318,17 @@ struct NoteReadView: View {
                     )
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Top: the body's lazy stack outgrows its measured height as rows
+            // realise, and the title stays under the cover (#6674).
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .readingColumn()
             }
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.screenBlock)
         }
-        .modifier(NoteQuickOpen(read: model, scrollKey: scrollKey))
         .environment(\.appLifecycle, editorModel.notifications)
+        .pullToQuickOpen()
+        .restoresScroll(scrollKey, ready: model.phase != .loading, skip: model.route.heading != nil)
         .accessibilityIdentifier("note.read")
         .modifier(NotePageDrop(session: editorModel.session))
         .modifier(NoteHeadingScroll(heading: model.route.heading, blocks: model.blocks, jump: $outlineJump))
@@ -352,7 +352,8 @@ struct NoteReadView: View {
         // regular width the tab bar sits at the top and holds the button that
         // brings a hidden page sidebar back, so it stays.
         .toolbar(
-            LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .compact ? .hidden : .automatic,
+            LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .compact
+                ? .hidden : .automatic,
             for: .tabBar
         )
         .modifier(
@@ -385,8 +386,7 @@ struct NoteReadView: View {
                 renaming: $renaming,
                 renameDraft: $renameDraft,
                 moving: $moving,
-                confirmingDelete: $confirmingDelete,
-                brokenLink: $brokenLink
+                confirmingDelete: $confirmingDelete
             )
         )
         .modifier(NotePageSync(actions: actions, metadata: metadataModel, reminders: reminders))
@@ -395,5 +395,6 @@ struct NoteReadView: View {
             model: model, metadataModel: metadataModel, backlinks: backlinks, open: openRoute
         ) { outlineJump = $0 }))
         .handoff(.note(model.route.id))
+        .recordsNoteOpen(model)
     }
 }

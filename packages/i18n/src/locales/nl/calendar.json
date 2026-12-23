@@ -95,7 +95,22 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -104,7 +119,12 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "started": "In progress",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "Afspraak verwijderen?",
@@ -248,7 +268,10 @@
       "could-not-reschedule": "Kan de taak niet opnieuw plannen",
       "could-not-remove-due-date": "Kan de vervaldatum niet verwijderen",
       "could-not-open-note": "Kan notitie niet openen"
-    }
+    },
+    "change-due": "Deadline {due}. Datum of tijd wijzigen",
+    "change-series-time": "Deadline {due}. Tijd van alle exemplaren wijzigen",
+    "series-time-hint": "Dit is een later exemplaar. De tijd geldt voor alle exemplaren van de taak."
   },
   "eventNotes": {
     "heading": "Notities",
@@ -440,5 +463,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Terugkerende afspraak bewerken",
+    "delete-title": "Terugkerende afspraak verwijderen",
+    "description": "Kies op welke exemplaren van deze terugkerende afspraak de wijziging van toepassing is.",
+    "this": "Deze afspraak",
+    "following": "Deze en volgende afspraken",
+    "all": "Alle afspraken",
+    "confirm": "OK",
+    "move-failed": "De terugkerende afspraak kon niet worden verplaatst. Hij is ongewijzigd.",
+    "this-unavailable": "{provider} kan een wijziging van slechts één exemplaar nog niet opslaan."
   }
 }

@@ -25,7 +25,7 @@ final class ShellSidebarUITests: XCTestCase {
 
     func testTheSidebarSwitchesPagesAndKeepsSearchAside() throws {
         try openVault()
-        for page in ["Journal", "Calendar", "Tasks", "Inbox", "Home", "Notes", "Settings"] {
+        for page in ["Journal", "Calendar", "Tasks", "Inbox", "Notes", "Settings"] {
             row(page).tap()
             XCTAssertTrue(row(page).wait(for: \.isSelected, toEqual: true, timeout: 5), page)
         }

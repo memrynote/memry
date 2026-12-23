@@ -52,6 +52,8 @@ import {
   CANVAS_FILE_EXT,
   deleteCanvasFileSync,
   folderOfCanvasPath,
+  listCanvasFiles,
+  readCanvasMeta,
   readCanvasVaultFileSync,
   renameCanvasFile,
   resolveCanvasFile,
@@ -72,6 +74,7 @@ export interface CanvasCreateInput {
    */
   folder?: string | null
   icon?: string | null
+  iconColor?: string | null
   /** The note whose inline whiteboard block owns this canvas. Null/absent is free-standing. */
   ownerNoteId?: string | null
 }
@@ -82,6 +85,7 @@ export interface CanvasUpdateInput {
   /** Move the canvas. Null moves it to the root; absent leaves it where it is. */
   folder?: string | null
   icon?: string | null
+  iconColor?: string | null
   entityRefs?: CanvasEntityRef[]
   /** Optimistic guard — see CanvasUpdateSchema. */
   expectedUpdatedAt?: number
@@ -94,7 +98,7 @@ export type CanvasUpdateResult =
 function toSummary(
   row: Pick<
     CanvasRow,
-    'id' | 'title' | 'folder' | 'icon' | 'ownerNoteId' | 'createdAt' | 'updatedAt'
+    'id' | 'title' | 'folder' | 'icon' | 'iconColor' | 'ownerNoteId' | 'createdAt' | 'updatedAt'
   >
 ): CanvasSummary {
   return {
@@ -102,6 +106,7 @@ function toSummary(
     title: row.title,
     folder: row.folder ?? null,
     icon: row.icon ?? null,
+    iconColor: row.iconColor ?? null,
     ownerNoteId: row.ownerNoteId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
@@ -141,13 +146,41 @@ export function readCanvasScene(vaultPath: string, relativePath: string | null):
   return stripCanvasMeta(content)
 }
 
+/**
+ * The document of canvas `id`, read by its sidecar. A create writes the
+ * document before the row, so a crash or a failed insert in between leaves one
+ * behind for the next create with the same id.
+ */
+function findCanvasFileById(vaultPath: string, id: string): string | null {
+  for (const filePath of listCanvasFiles(vaultPath)) {
+    let content: string | null
+    try {
+      content = readCanvasVaultFileSync(vaultPath, filePath)
+    } catch (err) {
+      log.warn('Could not read a canvas document while looking for a create cut short', {
+        code: errnoCode(err)
+      })
+      continue
+    }
+    if (content !== null && readCanvasMeta(content)?.id === id) return filePath
+  }
+  return null
+}
+
+/**
+ * Creates a canvas, with a fresh id unless `id` is given. A create with a given
+ * id (a board restored with its note) reuses the document an earlier create of
+ * that id left without a row, so a retry never mints a second document that
+ * reconcile would adopt as a second canvas.
+ */
 export function createCanvas(
   db: DataDb,
   vaultPath: string,
   vaultId: string,
-  input: CanvasCreateInput
+  input: CanvasCreateInput,
+  givenId?: string
 ): Canvas {
-  const id = generateId()
+  const id = givenId ?? generateId()
   const now = Date.now()
   const scene = input.scene ?? ''
   // Resolved through the folder index, not taken as typed: a caller asking for
@@ -158,19 +191,16 @@ export function createCanvas(
   // separate ensure would only leave an empty directory behind when the write
   // fails, which the next reconcile would adopt as a folder nobody made.
   const requestedFolder = storedFolderPath(db, input.folder ?? null)
-  const filePath = allocateCanvasPath(
-    vaultPath,
-    input.title ?? null,
-    new Set(),
-    null,
-    requestedFolder
-  )
+  const filePath =
+    (givenId !== undefined ? findCanvasFileById(vaultPath, givenId) : null) ??
+    allocateCanvasPath(vaultPath, input.title ?? null, new Set(), null, requestedFolder)
   // The folder we STORE is read back out of the allocated path, never echoed
   // from the input: `allocateCanvasPath` sanitizes each segment, so a folder
   // asked for as `CON` lives on disk as `CON canvas`. A row holding `CON` would
   // point the index at a directory that does not exist.
   const folder = folderOfCanvasPath(filePath)
   const icon = input.icon ?? null
+  const iconColor = icon === null ? null : (input.iconColor ?? null)
   const ownerNoteId = input.ownerNoteId ?? null
 
   writeCanvasScene(vaultPath, filePath, id, scene, now, now)
@@ -183,6 +213,7 @@ export function createCanvas(
       filePath,
       folder,
       icon,
+      iconColor,
       ownerNoteId,
       snapshotCiphertext: '',
       vectorClock: {},
@@ -200,6 +231,7 @@ export function createCanvas(
     title: input.title ?? null,
     folder,
     icon,
+    iconColor,
     ownerNoteId,
     createdAt: now,
     updatedAt: now,
@@ -261,6 +293,7 @@ export function duplicateCanvas(
     title: copyTitle,
     folder,
     icon: row.icon,
+    iconColor: row.iconColor,
     ownerNoteId: null,
     scene
   })
@@ -341,6 +374,11 @@ export function updateCanvas(
     // Drizzle wants an explicit null in .set(); undefined would be dropped and
     // "clear the icon" would silently become "leave the icon alone".
     if (input.icon !== undefined) changes.icon = input.icon ?? null
+    if (input.iconColor !== undefined) {
+      changes.iconColor = input.iconColor ?? null
+    } else if (input.icon === null) {
+      changes.iconColor = null
+    }
     if (input.folder !== undefined) changes.folder = nextFolder
 
     // Keep the file tracking the title AND the placement, the way a renamed
@@ -415,6 +453,7 @@ export function updateCanvas(
         // `??` would be wrong here: null is a real value (root / no icon).
         folder: changes.folder !== undefined ? changes.folder : row.folder,
         icon: changes.icon !== undefined ? changes.icon : row.icon,
+        iconColor: changes.iconColor !== undefined ? changes.iconColor : row.iconColor,
         updatedAt: now
       })
     } as const
@@ -530,6 +569,7 @@ export function listCanvases(db: DataDb, vaultId: string): CanvasSummary[] {
       title: canvases.title,
       folder: canvases.folder,
       icon: canvases.icon,
+      iconColor: canvases.iconColor,
       ownerNoteId: canvases.ownerNoteId,
       createdAt: canvases.createdAt,
       updatedAt: canvases.updatedAt
@@ -554,6 +594,7 @@ export function listCanvasesWithCounts(db: DataDb, vaultId: string): CanvasSumma
       title: canvases.title,
       folder: canvases.folder,
       icon: canvases.icon,
+      iconColor: canvases.iconColor,
       ownerNoteId: canvases.ownerNoteId,
       createdAt: canvases.createdAt,
       updatedAt: canvases.updatedAt,

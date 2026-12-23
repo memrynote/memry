@@ -163,9 +163,13 @@ final class RemovedVaultExport {
 
     static let exportFailed = UserFacingError(
         code: "shell.vaultExportFailed",
-        title: "The copy could not be exported.",
-        guidance: "Your vault is still on this \(ThisDevice.noun). "
-            + "Free up space or choose another folder, then try again.",
+        title: String(localized: "The copy could not be exported."),
+        guidance: String(
+            localized: """
+                Your vault is still on this \(ThisDevice.noun). \
+                Free up space or choose another folder, then try again.
+                """
+        ),
         recourse: .retry,
         isUserVisible: true
     )

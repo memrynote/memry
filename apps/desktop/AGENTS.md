@@ -92,6 +92,6 @@ Report what you exercised and what you observed.
 ## Environments and commands
 
 - `pnpm dev` from the repo root runs against the local sync server, and `pnpm staging` runs against staging. To test sync between desktops, `pnpm --filter @memry/desktop dev:a` runs a separate device profile, and so do `dev:b`, `dev:c`, and the `:staging` forms such as `dev:a:staging`.
-- `.env.staging` is gitignored and does not travel with a worktree. Without it, staging mode quietly talks to `http://localhost:8787`. Run `pnpm env:link`.
+- `.env.staging` is gitignored. Without it, staging mode quietly talks to `http://localhost:8787`, so run `pnpm env:link` in a worktree that lacks it.
 - `typecheck:node`, `typecheck:web`, and `typecheck:test` are the fast slices of `typecheck`, which runs `check:contracts`, `check:architecture`, and `ipc:check` first.
 - Run `build:release`, `build:mac:signed:local`, or any signing or notarization command only when Kaan asks.

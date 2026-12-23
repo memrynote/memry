@@ -4,10 +4,12 @@ import SwiftUI
 
 // Which page of the vault shell gets a tab, and which sits behind Menu.
 //
-// **Compact width: five slots, three of them fixed.** iPhone shows five tabs
+// **Compact width: five slots, two of them fixed.** iPhone shows five tabs
 // before the system adds its own More, and a search tab counts as one of them.
-// Home and Notes are pinned first, Menu is pinned last, so two slots follow the
-// user's order and every other shown page goes behind Menu.
+// Notes is pinned first, Menu is pinned last, so three slots follow the user's
+// order and every other shown page goes behind Menu. Home is hidden for now
+// (`VaultTab.isShown`); showing it again means pinning it before Notes and
+// one ordered slot fewer.
 //
 // **Regular width: every page is a sidebar row** (`DESIGN.md` › Tablet, D1):
 // desktop's rail pages in the rail order, then Notes, then Settings last (the
@@ -18,6 +20,11 @@ import SwiftUI
 // desktop shows notes as the sidebar tree, not a rail page, which is why it is
 // pinned here. Ids this app has no page for (graph, anything newer) are
 // skipped.
+//
+// **The phone writes the same order.** Features drags the phone's pages, and
+// `reordering(_:to:)` writes them back into their slots of the full rail, as
+// desktop's `handleRailReorder` does, so Home, Graph and ids this build does
+// not know keep their places on desktop.
 //
 // **The compact default is mobile's own.** Desktop's default order puts Inbox
 // and Journal first, which would hide Tasks behind Menu for everyone who never
@@ -33,12 +40,14 @@ struct VaultTabLayout: Equatable {
         size.width > size.height ? .sidebar : .automatic
     }
 
-    static let pinned: [VaultTab] = [.home, .notes]
-    static let orderedSlots = 2
+    static let pinned: [VaultTab] = [.notes]
+    static let orderedSlots = 3
     static let defaultOrder: [VaultTab] = [.tasks, .journal, .inbox, .calendar]
     /// Desktop's rail without Graph, which iOS does not have
     /// (`app-sidebar.tsx` `mainNav`).
     static let railDefault: [VaultTab] = [.home, .inbox, .journal, .calendar, .tasks]
+    /// Desktop's whole rail (`app-sidebar.tsx` `mainNav`), Graph included.
+    private static let desktopRail = ["home", "inbox", "journal", "calendar", "tasks", "graph"]
 
     /// The tabs before Menu (compact) or Settings (regular), in order.
     let bar: [VaultTab]
@@ -48,15 +57,7 @@ struct VaultTabLayout: Equatable {
     init(savedOrder: [String], width: LayoutWidth = .compact, isShown: (VaultTab) -> Bool) {
         switch width {
         case .compact:
-            var ordered: [VaultTab] = []
-            for id in savedOrder {
-                guard let page = VaultTab(rawValue: id), Self.defaultOrder.contains(page), !ordered.contains(page) else { continue }
-                ordered.append(page)
-            }
-            // A page the saved order misses (written before the page existed)
-            // keeps its default rank after the ones the user placed.
-            ordered += Self.defaultOrder.filter { !ordered.contains($0) }
-            let shown = ordered.filter(isShown)
+            let shown = Self.compactOrder(savedOrder).filter(isShown)
             bar = Self.pinned + shown.prefix(Self.orderedSlots)
             menu = Array(shown.dropFirst(Self.orderedSlots))
         case .regular:
@@ -65,23 +66,56 @@ struct VaultTabLayout: Equatable {
         }
     }
 
-    /// Desktop's `resolveSidebarSectionOrder` over the rail pages: the saved
-    /// ids first, then each missing page right after the nearest default page
-    /// before it, so a page an older order lacks lands in its default slot.
-    private static func railOrder(_ savedOrder: [String]) -> [VaultTab] {
-        var result: [VaultTab] = []
+    /// Every page with a compact slot, shown or not, in the bar's order. A
+    /// page the saved order misses (written before the page existed) keeps
+    /// its default rank after the ones the user placed.
+    static func compactOrder(_ savedOrder: [String]) -> [VaultTab] {
+        var ordered: [VaultTab] = []
         for id in savedOrder {
-            guard let page = VaultTab(rawValue: id), railDefault.contains(page), !result.contains(page) else {
-                continue
-            }
-            result.append(page)
+            guard let page = VaultTab(rawValue: id), defaultOrder.contains(page), !ordered.contains(page) else { continue }
+            ordered.append(page)
         }
-        for (index, page) in railDefault.enumerated() where !result.contains(page) {
-            let anchor = railDefault[..<index].reversed().lazy.compactMap { result.firstIndex(of: $0) }.first
-            result.insert(page, at: anchor.map { $0 + 1 } ?? 0)
+        return ordered + defaultOrder.filter { !ordered.contains($0) }
+    }
+
+    /// The rail to save after the phone's pages were dragged into `pages`:
+    /// they take their own slots in the new order, every other id stays put.
+    static func reordering(_ savedOrder: [String], to pages: [VaultTab]) -> [String] {
+        let moving = Set(pages.map(\.rawValue))
+        var queue = pages.map(\.rawValue)[...]
+        return resolvedRail(savedOrder).map { moving.contains($0) ? queue.popFirst() ?? $0 : $0 }
+    }
+
+    private static func railOrder(_ savedOrder: [String]) -> [VaultTab] {
+        resolvedRail(savedOrder).compactMap(VaultTab.init(rawValue:)).filter(railDefault.contains)
+    }
+
+    /// Desktop's `resolveSidebarSectionOrder` over the rail: the saved ids
+    /// first, then each missing rail page right after the nearest default page
+    /// before it, so a page an older order lacks lands in its default slot.
+    /// Ids this build does not know stay, so a write keeps a newer desktop's.
+    private static func resolvedRail(_ savedOrder: [String]) -> [String] {
+        var result: [String] = []
+        for id in savedOrder where !result.contains(id) {
+            result.append(id)
+        }
+        for (index, id) in desktopRail.enumerated() where !result.contains(id) {
+            let anchor = desktopRail[..<index].reversed().lazy.compactMap { result.firstIndex(of: $0) }.first
+            result.insert(id, at: anchor.map { $0 + 1 } ?? 0)
         }
         return result
     }
+
+    /// A bar tab's identity. Keyed by page alone, a page that moved between
+    /// two others kept its old slot's icon under its new title; a new key
+    /// makes SwiftUI remove and insert the tab, which draws both. Notes never
+    /// leaves slot 0, and the other pages keep their stacks on routers.
+    struct Slot: Hashable {
+        let index: Int
+        let page: VaultTab
+    }
+
+    var slots: [Slot] { bar.indices.map { Slot(index: $0, page: bar[$0]) } }
 
     /// The tab the bar highlights for a page: its own, or Menu for a page
     /// behind it, for Settings, and for a page no longer shown.
@@ -99,13 +133,13 @@ struct VaultTabLayout: Equatable {
 extension VaultTab {
     var title: String {
         switch self {
-        case .home: "Home"
-        case .notes: "Notes"
+        case .home: String(localized: "Home")
+        case .notes: String(localized: "Notes")
         case .inbox: InboxCopy.title
-        case .tasks: "Tasks"
-        case .journal: "Journal"
+        case .tasks: String(localized: "Tasks")
+        case .journal: String(localized: "Journal")
         case .calendar: CalendarCopy.title
-        case .more: "Menu"
+        case .more: String(localized: "Menu", comment: "Tab title: the menu of other pages and Settings")
         }
     }
 

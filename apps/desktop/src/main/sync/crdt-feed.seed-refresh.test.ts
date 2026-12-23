@@ -115,6 +115,20 @@ describe('replaceNoteBodyInCrdt seed-parity (#1959)', () => {
     expect(await yDocToMarkdown(doc)).toBe('')
   })
 
+  it('an external edit that adds a wiki link reaches the doc as a node (#6673)', async () => {
+    const doc = await seed('# Plan\n\n- [[A]]')
+    getDoc.mockReturnValue(doc)
+
+    const body = '# Plan\n\n- [[A]]\n\nSee [[B]] next.'
+    expect(await replaceNoteBodyInCrdt('n1', body)).toBe(true)
+
+    const json = doc.getXmlFragment(CRDT_FRAGMENT_NAME).toJSON()
+    expect(json).toMatch(/<wikilink [^>]*target="A"/)
+    expect(json).toMatch(/<wikilink [^>]*target="B"/)
+    expect(json).not.toContain('[[')
+    expect(await yDocToMarkdown(doc)).toBe(body)
+  })
+
   it('leaves a body typed into after the caller read it', async () => {
     const doc = await seed('')
     const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)

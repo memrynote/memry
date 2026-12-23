@@ -201,7 +201,17 @@
       "tooMany": "Previše datoteka čeka na uvoz. Ispustite manje datoteka i pokušajte ponovno.",
       "notAFile": "Mape se ne mogu ispustiti ovdje. Umjesto toga ispustite datoteke iz njih.",
       "unreadable": "Ispuštene datoteke nije moguće pročitati. Pokušajte ih ponovno ispustiti."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Danas",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Pošalji povratne informacije",
       "feedbackDescription": "Recite nam što radi, što je pokvareno ili što biste željeli da Memry radi. Čitamo svaku poruku.",
       "feedbackPlaceholder": "Vaše povratne informacije…",
-      "feedbackEmailHint": "Dodajte svoju e-adresu ako želite odgovor.",
+      "feedbackEmailHint": "Odgovaramo na svaku poruku. Dodajte svoju e-adresu kako biste dobili odgovor.",
       "feedbackEmailLabel": "E-adresa (neobavezno)",
       "feedbackReplyExplanation": "Odgovaramo na svaku poruku. Dodajte svoju e-adresu kako biste dobili odgovor.",
       "feedbackPrivacyTitle": "Što se šalje",

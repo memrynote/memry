@@ -288,7 +288,14 @@ struct ProjectLinkLabel: View {
     var body: some View {
         HStack(spacing: Tokens.Space.medium) {
             Group {
-                StoredIconView(value: item?.emoji, fallback: symbol).foregroundStyle(tint)
+                StoredIconView(
+                    value: item?.emoji,
+                    fallback: symbol,
+                    badge: item?.kind == "note",
+                    iconColor: item?.iconColor,
+                    badgeSize: 20
+                )
+                .foregroundStyle(tint)
             }
             .font(Tokens.Typography.body.font)
             .frame(width: TaskLayout.lane)

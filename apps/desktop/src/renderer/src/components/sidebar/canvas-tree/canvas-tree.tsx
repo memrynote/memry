@@ -982,6 +982,12 @@ export function CanvasTree({
                       return canvasFolderService.setIcon({ path: target.path, icon })
                     })
                   }}
+                  onSetIconColor={(target, iconColor) => {
+                    void run(async () => {
+                      await ensureFolderRow(target.path, target.materialized)
+                      return canvasFolderService.setIcon({ path: target.path, iconColor })
+                    })
+                  }}
                   onRename={(target) =>
                     beginEdit(
                       { kind: 'folder', path: target.path, materialized: target.materialized },
@@ -1058,6 +1064,9 @@ export function CanvasTree({
               }}
               onSetIcon={(target, icon) => {
                 void run(() => canvasService.update({ id: target.id, icon }))
+              }}
+              onSetIconColor={(target, iconColor) => {
+                void run(() => canvasService.update({ id: target.id, iconColor }))
               }}
               onMove={(target, folder) => {
                 void run(() => canvasService.update({ id: target.id, folder }))

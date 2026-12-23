@@ -201,7 +201,17 @@
       "tooMany": "Πάρα πολλά αρχεία περιμένουν εισαγωγή. Αποθέστε λιγότερα αρχεία και δοκιμάστε ξανά.",
       "notAFile": "Οι φάκελοι δεν μπορούν να αποτεθούν εδώ. Αποθέστε τα αρχεία που περιέχουν.",
       "unreadable": "Δεν ήταν δυνατή η ανάγνωση των αρχείων που αποθέσατε. Δοκιμάστε να τα αποθέσετε ξανά."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Σήμερα",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Αποστολή σχολίων",
       "feedbackDescription": "Πείτε μας τι λειτουργεί, τι έχει χαλάσει ή τι θα θέλατε να κάνει το MemryNote. Διαβάζουμε κάθε μήνυμα.",
       "feedbackPlaceholder": "Τα σχόλιά σας…",
-      "feedbackEmailHint": "Προσθέστε το email σας αν θέλετε απάντηση.",
+      "feedbackEmailHint": "Απαντάμε σε κάθε μήνυμα. Προσθέστε το email σας για να λάβετε απάντηση.",
       "feedbackEmailLabel": "Email (προαιρετικό)",
       "feedbackReplyExplanation": "Απαντάμε σε κάθε μήνυμα. Προσθέστε το email σας για να λάβετε απάντηση.",
       "feedbackPrivacyTitle": "Τι στέλνεται",

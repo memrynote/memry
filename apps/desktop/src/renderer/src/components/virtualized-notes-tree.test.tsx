@@ -1124,4 +1124,43 @@ describe('VirtualizedNotesTree', () => {
       expect(mocks.scrollToIndex).toHaveBeenCalledWith(0, { align: 'center' })
     })
   })
+
+  describe('F2 inline rename', () => {
+    it('triggers note and folder rename from the focused row', () => {
+      const props = renderTree()
+
+      const noteRow = screen.getByText('Alpha').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.keyDown(noteRow, { key: 'F2' })
+      expect(props.onRenameNote).toHaveBeenCalledWith(workNote)
+
+      const folderRow = screen.getByText('Work').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.keyDown(folderRow, { key: 'F2' })
+      expect(props.onRenameFolder).toHaveBeenCalledWith('Work')
+    })
+
+    it('falls back to a single selected item when focus is on the tree container', () => {
+      const props = renderTree({ selectedIds: ['note-root'] })
+
+      fireEvent.keyDown(screen.getByRole('tree'), { key: 'F2' })
+      expect(props.onRenameNote).toHaveBeenCalledWith(rootNote)
+    })
+
+    it('ignores multi-selection, modified F2 chords, and active renames', () => {
+      const multiProps = renderTree({ selectedIds: ['note-work', 'note-root'] })
+      const noteRow = screen.getByText('Alpha').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.keyDown(noteRow, { key: 'F2' })
+      expect(multiProps.onRenameNote).not.toHaveBeenCalled()
+
+      const modProps = renderTree({ selectedIds: ['note-work'] })
+      const modRow = screen.getAllByText('Alpha')[1].closest('[role="treeitem"]') as HTMLElement
+      fireEvent.keyDown(modRow, { key: 'F2', shiftKey: true })
+      fireEvent.keyDown(modRow, { key: 'F2', ctrlKey: true })
+      expect(modProps.onRenameNote).not.toHaveBeenCalled()
+
+      const activeProps = renderTree({ renamingNoteId: 'note-work', renameValue: 'Alpha' })
+      const folderRow = screen.getAllByText('Work')[2].closest('[role="treeitem"]') as HTMLElement
+      fireEvent.keyDown(folderRow, { key: 'F2' })
+      expect(activeProps.onRenameFolder).not.toHaveBeenCalled()
+    })
+  })
 })

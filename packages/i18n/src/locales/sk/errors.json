@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Synchronizáciu možno znova skúsiť len pri zdrojoch kalendára",
     "invalidProviderSettings": "Neplatné nastavenia poskytovateľa kalendára",
     "getExternalEventFailed": "Túto udalosť sa nepodarilo načítať. V kalendári stále je – skúste ju otvoriť znova.",
-    "listLinkedNotesFailed": "Nepodarilo sa načítať poznámky prepojené s touto udalosťou."
+    "listLinkedNotesFailed": "Nepodarilo sa načítať poznámky prepojené s touto udalosťou.",
+    "getSeriesScopesFailed": "Nepodarilo sa zistiť, na ktoré výskyty sa môže zmena vzťahovať. Udalosť zostala bez zmeny."
   },
   "canvasFolder": {
     "exists": "Priečinok pláten s týmto názvom tu už existuje.",

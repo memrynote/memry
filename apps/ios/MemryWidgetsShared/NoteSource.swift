@@ -45,7 +45,8 @@ enum NoteSource: Hashable, Sendable {
 }
 
 /// The edit sheet's `source` picker: Recent and Bookmarks, then the folders
-/// and tags only from a current, content-enabled snapshot.
+/// and tags of the last `notes.json`. With the content switch off the file
+/// lists no folder and no tag, and the picker offers the two fixed sources.
 struct NoteSourceOptions: DynamicOptionsProvider {
     var store = WidgetSnapshotStore.shared
 

@@ -49,3 +49,44 @@ export function stopInlineRenameKeyPropagation(event: KeyboardEvent<HTMLInputEle
   const isAppChord = (event.metaKey || event.ctrlKey) && event.key !== 'Enter'
   if (!isAppChord) event.stopPropagation()
 }
+
+const F2_BLOCKED_CONTAINERS = '[role="menu"], [role="dialog"], [role="alertdialog"]'
+
+type F2KeyboardEventLike = Pick<
+  KeyboardEvent | globalThis.KeyboardEvent,
+  'defaultPrevented' | 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'target'
+>
+
+/**
+ * True when a keydown is an unmodified `F2` intended to start renaming the
+ * focused item, rather than a modifier chord or a keystroke inside an editable
+ * control, menu, or dialog.
+ */
+export function isF2RenameEvent(event: F2KeyboardEventLike): boolean {
+  if (
+    event.defaultPrevented ||
+    event.key !== 'F2' ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  ) {
+    return false
+  }
+  const { target } = event
+  if (target instanceof HTMLElement) {
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable ||
+      target.contentEditable === 'true' ||
+      target.contentEditable === 'plaintext-only'
+    ) {
+      return false
+    }
+  }
+  if (target instanceof Element && target.closest(F2_BLOCKED_CONTAINERS) !== null) {
+    return false
+  }
+  return true
+}

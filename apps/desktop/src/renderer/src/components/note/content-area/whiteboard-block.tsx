@@ -24,6 +24,7 @@ import {
   type Canvas
 } from '@/services/canvas-service'
 import type { EditorSchema } from './editor-schema'
+import { useAttachmentNoteId } from './note-file-url-context'
 
 /**
  * The block reuses the canvas tab's own editor — persistence, image
@@ -57,9 +58,23 @@ type BoardState =
   | { status: 'missing' }
   | { status: 'failed'; error: unknown }
 
-export function WhiteboardBlockRenderer({ block }: { block: WhiteboardNode }): React.JSX.Element {
+export function WhiteboardBlockRenderer({
+  block,
+  repoint
+}: {
+  block: WhiteboardNode
+  /** Points the block at another canvas: a board brought back from a deleted note. */
+  repoint?: (canvasId: string) => void
+}): React.JSX.Element {
   const { t } = useT('notes')
   const canvasId = block.props.canvasId
+  const noteId = useAttachmentNoteId()
+  // A ref: the render hands a new function every time, and the load must not
+  // re-run for it.
+  const repointRef = useRef(repoint)
+  useEffect(() => {
+    repointRef.current = repoint
+  }, [repoint])
   const insideCanvas = useContext(InsideCanvasSurfaceContext)
   const { flags, isLoading: flagsLoading } = useFeatureFlags()
   const { openTab } = useTabActions()
@@ -90,6 +105,20 @@ export function WhiteboardBlockRenderer({ block }: { block: WhiteboardNode }): R
         const canvas = await canvasService.get(canvasId)
         if (cancelled) return
         if (!canvas) {
+          // A note put back from the Trash still names the board its delete
+          // took with it (#6668); main brings it back under a new id.
+          const restored =
+            noteId && repointRef.current
+              ? await canvasService.restoreDeleted({ canvasId, noteId }).catch((err: unknown) => {
+                  log.error('Failed to restore a deleted whiteboard', err)
+                  return null
+                })
+              : null
+          if (cancelled) return
+          if (restored && repointRef.current) {
+            repointRef.current(restored.id)
+            return
+          }
           setBoard({ status: 'missing' })
           return
         }
@@ -139,7 +168,7 @@ export function WhiteboardBlockRenderer({ block }: { block: WhiteboardNode }): R
       offCreated()
       offDeleted()
     }
-  }, [enabled, canvasId])
+  }, [enabled, canvasId, noteId])
 
   /**
    * Saves, leaves edit mode, and re-reads the board without remounting it.
@@ -412,7 +441,10 @@ export const createWhiteboardBlock = createReactBlockSpec(whiteboardConfig, {
   // edit) starts over rather than carrying one board's edit state to the next.
   render: (props) => {
     const block = props.block as WhiteboardNode
-    return <WhiteboardBlockRenderer key={block.props.canvasId} block={block} />
+    const repoint = (canvasId: string): void => {
+      props.editor.updateBlock(props.block, { props: { canvasId } })
+    }
+    return <WhiteboardBlockRenderer key={block.props.canvasId} block={block} repoint={repoint} />
   },
   toExternalHTML: (props) => <WhiteboardExternalHTML block={props.block as WhiteboardNode} />
 })

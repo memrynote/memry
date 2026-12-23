@@ -420,8 +420,8 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         "the retry starts from the committed cursor"
     );
     assert_eq!(
-        report.metadata_corrupt, 3,
-        "three attempts, but only two unopened items"
+        report.metadata_corrupt, 2,
+        "reconcile and metadata must count the same corrupt item only once"
     );
     let pulls = transport.calls_to("/sync/pull");
     assert_eq!(
@@ -429,11 +429,16 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         json!([unopened[0]])
     );
     let metadata = http_fakes::body_json(&pulls[2]);
-    assert!(
-        metadata["itemIds"]
-            .as_array()
-            .unwrap()
-            .contains(&json!(unopened[0]))
+    let mut ids: Vec<_> = metadata["itemIds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids, unopened,
+        "one reconcile attempt plus two metadata attempts"
     );
     assert!(sync.is_first_sync_complete().expect("durable fill marker"));
 

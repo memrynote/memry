@@ -20,6 +20,10 @@ pub struct CanvasRecord {
     pub title: Option<String>,
     /// The note whose whiteboard block embeds this canvas.
     pub owner_note_id: Option<String>,
+    #[uniffi(default = None)]
+    pub icon: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// Excalidraw JSON in desktop's canonical form.
     pub scene: String,
     /// The scene's size in bytes when it is over the sync cap: the canvas is
@@ -39,6 +43,8 @@ impl From<canvas::Canvas> for CanvasRecord {
             id: canvas.id,
             title: canvas.title,
             owner_note_id: canvas.owner_note_id,
+            icon: canvas.icon,
+            icon_color: canvas.icon_color,
             scene: canvas.scene,
             sync_held_bytes,
         }
@@ -145,6 +151,23 @@ impl Canvases {
         })
     }
 
+    pub fn set_icon(
+        &self,
+        id: String,
+        icon: Option<String>,
+        icon_color: Option<String>,
+    ) -> Result<CanvasRecord, StorageError> {
+        self.edit_icon(id, Some(icon), icon_color)
+    }
+
+    pub fn set_icon_color(
+        &self,
+        id: String,
+        icon_color: Option<String>,
+    ) -> Result<CanvasRecord, StorageError> {
+        self.edit_icon(id, None, icon_color)
+    }
+
     /// Replaces a canvas's scene. Fails with `NotFound` for a deleted canvas.
     /// A scene over the sync cap is saved here and held back from sync, and
     /// the record names its size (`sync_held_bytes`).
@@ -219,6 +242,30 @@ impl Canvases {
 }
 
 /// Wall clock, in epoch milliseconds (data-model §A.6).
+impl Canvases {
+    fn edit_icon(
+        &self,
+        id: String,
+        icon: Option<Option<String>>,
+        icon_color: Option<String>,
+    ) -> Result<CanvasRecord, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            let edit = CanvasEdit {
+                icon: icon.as_ref().map(|value| value.as_deref()),
+                icon_color: Some(icon_color.as_deref()),
+                ..CanvasEdit::default()
+            };
+            match canvas::update(conn, &id, &edit, &device_id, now_ms())? {
+                Updated::Saved(saved) => Ok(saved.canvas.into()),
+                Updated::Conflict => Err(StorageError::Failed {
+                    what: format!("canvas {id} reported a conflict it was not asked to check"),
+                }),
+            }
+        })
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

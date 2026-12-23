@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, render, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 import type * as UseAppUpdaterModule from './use-app-updater'
@@ -325,6 +325,21 @@ describe('useAppUpdater shared store', () => {
     })
 
     expect(log.at(-1)).toMatchObject({ error: 'getState exploded', isLoading: false })
+  })
+
+  it('keeps a completed download when an older check reply arrives', async () => {
+    const { promise, resolve } = Promise.withResolvers<AppUpdateState>()
+    updaterApi.checkForUpdates.mockReturnValueOnce(promise)
+    const { result } = await act(async () => renderHook(() => hooks.useAppUpdater()))
+    const check = result.current.checkForUpdates()
+
+    await broadcast(makeState({ status: 'downloaded', availableVersion: '3.0.0' }))
+    await act(async () => {
+      resolve(makeState({ status: 'downloading', availableVersion: '3.0.0' }))
+      await check
+    })
+
+    expect(result.current.state).toMatchObject({ status: 'downloaded', availableVersion: '3.0.0' })
   })
 
   it('publishes action results to every consumer and clears the previous error', async () => {
