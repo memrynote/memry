@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/desktop/src/main/crypto/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/crates/memry-core/src/crypto/**"]
     }
   }
 }

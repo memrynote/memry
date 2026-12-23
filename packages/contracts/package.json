@@ -25,6 +25,7 @@
     "./color-themes": "./src/color-themes.ts",
     "./commands": "./src/commands/index.ts",
     "./crypto": "./src/crypto.ts",
+    "./crypto-provider": "./src/crypto-provider.ts",
     "./custom-icons-api": "./src/custom-icons-api.ts",
     "./home-page-api": "./src/home-page-api.ts",
     "./delete-attestation": "./src/delete-attestation.ts",

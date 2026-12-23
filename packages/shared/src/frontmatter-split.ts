@@ -2,16 +2,15 @@
  * The byte-exact frontmatter splitter, shared by every surface that has to
  * decide where a note's body starts.
  *
- * It lives here rather than in `@memry/app-core` because the WebView editor
- * bundle needs it too (chapter 12 §12.1, T124): the guest is handed a note's
- * create-time `content` VERBATIM and splits it itself, so the Rust core does no
- * markdown handling at all, frontmatter included. `@memry/app-core/markdown`
- * pulls in gray-matter, which is Node-only, and a second splitter in the bundle
- * would be a second answer to "where does the body start" — the one thing
- * chapter 12 §12.4.1's byte-exactness argument cannot survive.
+ * It lives here with no dependencies because the WebView editor bundle needs it
+ * too (chapter 12 §12.1, T124): the guest is handed a note's create-time
+ * `content` VERBATIM and splits it itself without pulling in Node-only YAML
+ * parsers. Keeping one splitter avoids a second answer to "where does the body
+ * start" — the one thing chapter 12 §12.4.1's byte-exactness argument cannot
+ * survive.
  *
- * This module therefore has NO dependencies. Parsing the block's YAML is still
- * app-core's job; deciding where it ends is this file's.
+ * Parsing the block's YAML is the caller's job; deciding where it ends is this
+ * file's.
  */
 
 export interface FrontmatterSplit {

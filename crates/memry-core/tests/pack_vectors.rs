@@ -9,6 +9,9 @@
 //! The harness rule is otherwise the usual one: the committed JSON is the
 //! input and the only input, and no expectation is recomputed.
 
+#[path = "pack_vectors/coverage.rs"]
+mod coverage;
+
 #[allow(unused_imports)]
 use crate::support;
 

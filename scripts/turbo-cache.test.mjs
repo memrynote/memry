@@ -42,7 +42,7 @@ const probes = {
   'apps/docs/src/guide/install.md': ['@memry/desktop#test'],
   'crates/memry-desktop/tests/fixtures/electron/updater/memry-config.json': ['@memry/desktop#test'],
   // crypto-vectors.test.ts.
-  'apps/desktop/src/main/crypto/keys.ts': ['@memry/contracts#test'],
+  'crates/memry-core/src/crypto/keys.rs': ['@memry/contracts#test'],
   // project-links.test.ts imports desktop main modules.
   'apps/desktop/src/main/tasks/capture-url.ts': ['@memry/cli#test'],
   // A package edit misses for the package and its dependents.
