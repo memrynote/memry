@@ -127,6 +127,7 @@ impl SyncSupervisor {
             pending: 0,
             offline_since: None,
             keychain_unavailable: false,
+            socket_version_incompatible: false,
         });
         let (status_tx, status) = watch::channel(first);
         let signals = Arc::new(Signals::new(parts.signals.clone()));

@@ -156,9 +156,11 @@ impl Loop {
                 self.request(Trigger::Explicit);
             }
             Ok(SocketEnd::Terminal(Terminal::VersionIncompatible)) => {
-                // The HTTP path parks writes on its own (`BlockedUpgrade`); pulls go on.
+                // Surface `VersionIncompatible` in status without latching HTTP passes off:
+                // pulls continue and the HTTP path parks writes on its own (`BlockedUpgrade`).
                 tracing::warn!("the sync socket refused this app version; passes continue");
                 self.socket_off = true;
+                self.socket_version_incompatible = true;
                 self.report_ws("ws_version_rejected");
             }
             Err(error) => tracing::error!(%error, "the sync socket task ended abnormally"),
