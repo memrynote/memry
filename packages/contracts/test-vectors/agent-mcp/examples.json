@@ -26234,7 +26234,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "calendar.createEvent arguments do not match its schema: input: expected { title: string, description?: string | null, location?: string | null, startAt: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" | \"basil\" | \"peacock\" | \"blueberry\" | \"lavender\" | \"grape\" | \"grap…, got an array. Nothing was run. vault_desktop_describe with operation \"calendar.createEvent\" returns the full argument schema.",
+        "message": "calendar.createEvent arguments do not match its schema: input: expected { title: string, description?: string | null, location?: string | null, startAt: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, reminders?: { useDefault: boolean, overrides: object[] } | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" |…, got an array. Nothing was run. vault_desktop_describe with operation \"calendar.createEvent\" returns the full argument schema.",
         "details": {
           "operation": "calendar.createEvent",
           "params": [
@@ -26243,7 +26243,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ title: string, description?: string | null, location?: string | null, startAt: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" | \"basil\" | \"peacock\" | \"blueberry\" | \"lavender\" | \"grape\" | \"grap…",
+              "expected": "{ title: string, description?: string | null, location?: string | null, startAt: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, reminders?: { useDefault: boolean, overrides: object[] } | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" |…",
               "received": "an array"
             }
           ]
@@ -26323,7 +26323,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "calendar.updateEvent arguments do not match its schema: input: expected { id: string, title?: string, description?: string | null, location?: string | null, startAt?: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" | \"basil\" | \"peacock\" | \"blueberry\" | \"lavender\" | \"…, got an array. Nothing was run. vault_desktop_describe with operation \"calendar.updateEvent\" returns the full argument schema.",
+        "message": "calendar.updateEvent arguments do not match its schema: input: expected { id: string, title?: string, description?: string | null, location?: string | null, startAt?: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, reminders?: { useDefault: boolean, overrides: object[] } | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"bana…, got an array. Nothing was run. vault_desktop_describe with operation \"calendar.updateEvent\" returns the full argument schema.",
         "details": {
           "operation": "calendar.updateEvent",
           "params": [
@@ -26332,7 +26332,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ id: string, title?: string, description?: string | null, location?: string | null, startAt?: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"banana\" | \"sage\" | \"basil\" | \"peacock\" | \"blueberry\" | \"lavender\" | \"…",
+              "expected": "{ id: string, title?: string, description?: string | null, location?: string | null, startAt?: string, endAt?: string | null, timezone?: string, isAllDay?: boolean, recurrenceRule?: Record<string, any> | null, recurrenceExceptions?: string[] | null, reminders?: { useDefault: boolean, overrides: object[] } | null, targetCalendarId?: string | null, color?: \"tomato\" | \"flamingo\" | \"tangerine\" | \"bana…",
               "received": "an array"
             }
           ]

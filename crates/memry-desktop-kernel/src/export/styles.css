@@ -22,20 +22,32 @@
       border-bottom: 1px solid #e5e5e5;
     }
 
-    .note-emoji {
-      font-size: 48px;
-      line-height: 1;
+    .note-emoji-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 14px;
+      border: 1px solid;
       margin-bottom: 16px;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .note-emoji {
+      font-size: 36px;
+      line-height: 1;
       display: block;
     }
 
     img.note-emoji,
     svg.note-emoji {
-      width: 48px;
-      height: 48px;
+      width: 36px;
+      height: 36px;
       object-fit: contain;
-      margin: 0 0 16px 0;
-      border-radius: 0;
+      margin: 0;
+      border-radius: 6px;
     }
 
     .note-title {
