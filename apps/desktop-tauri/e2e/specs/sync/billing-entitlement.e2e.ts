@@ -374,8 +374,16 @@ test.describe('Billing entitlement on an offline launch', () => {
     expect(afterRestart.length).toBeGreaterThanOrEqual(4)
     expect(afterRestart.length).toBeLessThanOrEqual(8)
     expect(afterRestart.every((entry) => entry.status === 0)).toBe(true)
+    // `OpenVaultBinding::bind` (`crates/memry-desktop/src/account/vault_sync.rs:412-415`) still
+    // refreshes the account's vault directory (`GET /sync/vaults`) independently of the billing
+    // sync gate, so exclude only that read-only directory lookup when asserting zero sync traffic.
     expect(
-      syncProxy.requests({ pathPrefix: '/sync/' }).filter((entry) => entry.at >= restartedAt)
+      syncProxy
+        .requests({ pathPrefix: '/sync/' })
+        .filter(
+          (entry) =>
+            entry.at >= restartedAt && !(entry.method === 'GET' && entry.path === '/sync/vaults')
+        )
     ).toHaveLength(0)
     expect((await syncState(page)).status).toBe('local_only')
   })
