@@ -293,24 +293,26 @@
   text-wrap: pretty;
 }
 
-/* Inline colored word badges (used in Manifesto and Pricing vertical ticker) */
-.v2-word {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.22em;
-  padding: 0 0.42em 0.03em 0.34em;
-  border-radius: 999px;
-  font-weight: 600;
-  line-height: 1.16;
-  white-space: nowrap;
-  color: var(--v2-word, var(--v2-ink));
-  background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 15%, var(--v2-paper));
-}
+@layer components {
+  /* Inline colored word badges (used in Manifesto and Pricing vertical ticker) */
+  .v2-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22em;
+    padding: 0 0.42em 0.03em 0.34em;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1.16;
+    white-space: nowrap;
+    color: var(--v2-word, var(--v2-ink));
+    background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 15%, var(--v2-paper));
+  }
 
-.v2-obj {
-  background: var(--v2-obj);
-  box-shadow: var(--v2-obj-shadow);
-  border-radius: 18px;
+  .v2-obj {
+    background: var(--v2-obj);
+    box-shadow: var(--v2-obj-shadow);
+    border-radius: 18px;
+  }
 }
 
 /* Vertical rail borders & intersection crosshairs matching slideshow.sh (.mc-lines / .mc-cross) */
@@ -350,46 +352,48 @@
     linear-gradient(var(--v2-ink), var(--v2-ink)) center / 1px 100% no-repeat;
 }
 
-.v2-pill {
-  display: inline-flex;
-  height: 1.625rem;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.375rem;
-  border-radius: 999px;
-  padding-inline: 0.625rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  color: color-mix(in oklab, var(--v2-word, var(--v2-ink-soft)) 88%, var(--v2-ink));
-  background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 13%, var(--v2-obj));
-}
+@layer components {
+  .v2-pill {
+    display: inline-flex;
+    height: 1.625rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    color: color-mix(in oklab, var(--v2-word, var(--v2-ink-soft)) 88%, var(--v2-ink));
+    background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 13%, var(--v2-obj));
+  }
 
-.v2-pill-solid {
-  color: #ffffff;
-  background: var(--v2-word, var(--v2-green));
-}
+  .v2-pill-solid {
+    color: #ffffff;
+    background: var(--v2-word, var(--v2-green));
+  }
 
-.v2-strike {
-  background: linear-gradient(currentColor, currentColor) 0 56% / 100% 1.5px no-repeat;
-}
+  .v2-strike {
+    background: linear-gradient(currentColor, currentColor) 0 56% / 100% 1.5px no-repeat;
+  }
 
-/* Colored V2 feature pillar badges (light pastels + dark translucent tints) */
-.v2-feature-badge {
-  display: inline-flex;
-  height: 22px;
-  flex-shrink: 0;
-  align-items: center;
-  border-radius: 6px;
-  padding-inline: 8px;
-  font-family: var(--v2-font-ui);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 14px;
-  white-space: nowrap;
-  background: var(--v2-badge-stone-bg);
-  color: var(--v2-badge-stone-fg);
+  /* Colored V2 feature pillar badges (light pastels + dark translucent tints) */
+  .v2-feature-badge {
+    display: inline-flex;
+    height: 22px;
+    flex-shrink: 0;
+    align-items: center;
+    border-radius: 6px;
+    padding-inline: 8px;
+    font-family: var(--v2-font-ui);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    white-space: nowrap;
+    background: var(--v2-badge-stone-bg);
+    color: var(--v2-badge-stone-fg);
+  }
 }
 
 .v2-feature-badge[data-badge-tone='sage'] {
@@ -505,25 +509,27 @@
   }
 }
 
-.v2-holo {
-  position: relative;
-  isolation: isolate;
-  display: inline-flex;
-  height: 1.875rem;
-  align-items: center;
-  gap: 0.375rem;
-  overflow: hidden;
-  border-radius: 7px;
-  background: #ddd;
-  padding-inline: 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  color: #666;
-  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.5s var(--v2-ease-spring);
+@layer components {
+  .v2-holo {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    height: 1.875rem;
+    align-items: center;
+    gap: 0.375rem;
+    overflow: hidden;
+    border-radius: 7px;
+    background: #ddd;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: #666;
+    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.5s var(--v2-ease-spring);
+  }
 }
 
 .v2-holo[data-live='true'] {

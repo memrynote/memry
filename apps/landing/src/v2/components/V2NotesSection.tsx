@@ -216,10 +216,13 @@ function WikilinkEditorTile() {
           </div>
         )}
 
-        {showMenu && (
+        {insertedLink === null && (
           <div
             aria-label="Matching notes to link"
-            className="mt-1 flex w-full max-w-[300px] flex-col rounded-[12px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] p-[6px] shadow-[var(--v2-obj-shadow-lift)] sm:absolute sm:start-[240px] sm:top-[186px] sm:mt-0 sm:w-[300px] lg:start-[300px]"
+            aria-hidden={!showMenu}
+            className={`mt-1 flex w-full max-w-[300px] flex-col rounded-[12px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] p-[6px] shadow-[var(--v2-obj-shadow-lift)] transition-opacity duration-150 sm:absolute sm:start-[240px] sm:top-[186px] sm:mt-0 sm:w-[300px] lg:start-[300px] ${
+              showMenu ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
+            }`}
           >
             {WIKILINK_OPTIONS.map((option, index) => {
               const isActive = index === highlightedIndex
@@ -229,6 +232,7 @@ function WikilinkEditorTile() {
                 <button
                   key={option.id}
                   type="button"
+                  tabIndex={showMenu ? 0 : -1}
                   aria-pressed={isActive}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   onFocus={() => setHighlightedIndex(index)}

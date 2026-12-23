@@ -154,6 +154,7 @@ function CanvasCardBody({ id }: { id: CanvasCardId }) {
 export function V2NotesCanvasTile() {
   const [positions, setPositions] = useState<Record<CanvasCardId, CanvasCardPos>>(INITIAL_CANVAS)
   const [draggingId, setDraggingId] = useState<CanvasCardId | null>(null)
+  const [hasScrolled, setHasScrolled] = useState(false)
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<CanvasDrag | null>(null)
   const topZRef = useRef(10)
@@ -233,81 +234,97 @@ export function V2NotesCanvasTile() {
       description="Every card is the real note, task or event. Edit it there, it changes everywhere."
       titleMaxWidthClass="lg:max-w-[470px]"
     >
-      <div className="v2-obj overflow-x-auto">
+      <div className="relative">
         <div
-          ref={canvasRef}
-          className="v2-font-ui relative h-[360px] min-w-[612px] shrink-0 overflow-hidden bg-[var(--v2-obj)] select-none"
+          onScroll={(event) => {
+            if (!hasScrolled && event.currentTarget.scrollLeft > 12) setHasScrolled(true)
+          }}
+          className="v2-obj overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <p className="v2-font-hand pointer-events-none absolute start-[24px] top-[18px] text-[30px] font-semibold leading-[36px] text-[var(--v2-ink)]">
-            Lisbon, three days
-          </p>
-          {hasMoved && (
-            <button
-              type="button"
-              onClick={() => setPositions(INITIAL_CANVAS)}
-              className="absolute end-3 top-3 z-20 cursor-pointer rounded-[7px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] px-2 py-1 text-[11px] font-medium text-[var(--v2-ink-soft)] shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors hover:border-[var(--v2-ink)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+          <div
+            ref={canvasRef}
+            className="v2-font-ui relative h-[360px] min-w-[612px] shrink-0 overflow-hidden bg-[var(--v2-obj)] select-none"
+          >
+            <p className="v2-font-hand pointer-events-none absolute start-[24px] top-[18px] text-[30px] font-semibold leading-[36px] text-[var(--v2-ink)]">
+              Lisbon, three days
+            </p>
+            {hasMoved && (
+              <button
+                type="button"
+                onClick={() => setPositions(INITIAL_CANVAS)}
+                className="absolute end-3 top-3 z-20 cursor-pointer rounded-[7px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] px-2 py-1 text-[11px] font-medium text-[var(--v2-ink-soft)] shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors hover:border-[var(--v2-ink)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+              >
+                Reset board
+              </button>
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute start-[16px] top-[72px] h-[262px] w-[364px] rounded-[16px] border-[1.5px] border-dashed border-[var(--v2-rule-strong)]"
+            />
+            <p className="v2-font-hand pointer-events-none absolute start-[30px] top-[78px] text-[21px] leading-[26px] text-[var(--v2-ink-soft)]">
+              Friday
+            </p>
+            <svg
+              width="72"
+              height="58"
+              viewBox="0 0 84 64"
+              aria-hidden="true"
+              className="pointer-events-none absolute start-[376px] top-[120px] text-[var(--v2-ink-soft)]"
             >
-              Reset board
-            </button>
-          )}
+              <path
+                d="M4 54 C 30 52, 52 34, 74 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M63 10 L75 11 L72 23"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <p className="v2-font-hand pointer-events-none absolute start-[432px] top-[230px] w-[174px] text-[23px] leading-[25px] text-[var(--v2-word-orange)]">
+              ask Mina if Sunday works for the beach
+            </p>
+            {CANVAS_CARDS.map(({ id, ariaLabel, boxClass }) => {
+              const pos = positions[id]
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={ariaLabel}
+                  onPointerDown={(event) => handlePointerDown(id, event)}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerEnd}
+                  onPointerCancel={handlePointerEnd}
+                  onKeyDown={(event) => handleCardKeyDown(id, event)}
+                  style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, zIndex: pos.z }}
+                  className={`absolute start-0 top-0 touch-none select-none text-start transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-accent)] ${
+                    draggingId === id
+                      ? 'cursor-grabbing shadow-[0_14px_30px_-8px_rgba(20,18,16,0.22)]'
+                      : 'cursor-grab hover:shadow-[0_6px_18px_-6px_rgba(20,18,16,0.14)]'
+                  } ${boxClass}`}
+                >
+                  <CanvasCardBody id={id} />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        {!hasScrolled && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute start-[16px] top-[72px] h-[262px] w-[364px] rounded-[16px] border-[1.5px] border-dashed border-[var(--v2-rule-strong)]"
+            className="pointer-events-none absolute inset-y-0 end-0 w-10 rounded-e-[18px] bg-linear-to-l from-[var(--v2-obj)] to-transparent md:hidden"
           />
-          <p className="v2-font-hand pointer-events-none absolute start-[30px] top-[78px] text-[21px] leading-[26px] text-[var(--v2-ink-soft)]">
-            Friday
-          </p>
-          <svg
-            width="72"
-            height="58"
-            viewBox="0 0 84 64"
-            aria-hidden="true"
-            className="pointer-events-none absolute start-[376px] top-[120px] text-[var(--v2-ink-soft)]"
-          >
-            <path
-              d="M4 54 C 30 52, 52 34, 74 12"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M63 10 L75 11 L72 23"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <p className="v2-font-hand pointer-events-none absolute start-[432px] top-[230px] w-[174px] text-[23px] leading-[25px] text-[var(--v2-word-orange)]">
-            ask Mina if Sunday works for the beach
-          </p>
-          {CANVAS_CARDS.map(({ id, ariaLabel, boxClass }) => {
-            const pos = positions[id]
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-label={ariaLabel}
-                onPointerDown={(event) => handlePointerDown(id, event)}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerEnd}
-                onPointerCancel={handlePointerEnd}
-                onKeyDown={(event) => handleCardKeyDown(id, event)}
-                style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, zIndex: pos.z }}
-                className={`absolute start-0 top-0 touch-none select-none text-start transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-accent)] ${
-                  draggingId === id
-                    ? 'cursor-grabbing shadow-[0_14px_30px_-8px_rgba(20,18,16,0.22)]'
-                    : 'cursor-grab hover:shadow-[0_6px_18px_-6px_rgba(20,18,16,0.14)]'
-                } ${boxClass}`}
-              >
-                <CanvasCardBody id={id} />
-              </button>
-            )
-          })}
-        </div>
+        )}
       </div>
+      <p className="v2-font-ui -mt-4 text-end text-[11.5px] leading-4 text-[var(--v2-ink-faint)] md:hidden">
+        {hasScrolled ? 'Drag cards to rearrange' : 'Swipe board to explore →'}
+      </p>
     </BentoTile>
   )
 }

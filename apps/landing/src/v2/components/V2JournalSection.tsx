@@ -101,7 +101,7 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
           }
         }
       },
-      { threshold: 0.25 }
+      { threshold: 0.1 }
     )
 
     observer.observe(node)
@@ -129,7 +129,7 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
             titleMaxWidthClass="max-w-[620px]"
           >
             <div className="v2-obj flex min-h-[372px] flex-col overflow-hidden lg:flex-row">
-              <div className="flex shrink-0 flex-col gap-[10px] px-7 py-[18px] lg:w-[430px]">
+              <div className="flex shrink-0 flex-col gap-[10px] px-5 py-4 sm:px-7 sm:py-[18px] lg:w-[430px]">
                 <div className="flex items-center gap-2">
                   <span className="v2-font-ui text-[12px] leading-[16px] text-[var(--v2-ink-soft)]">
                     2026 / August / 7
@@ -177,40 +177,44 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
                 </p>
               </div>
 
-              <div className="hidden flex-1 flex-col gap-3 border-s border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-ink)_2.5%,transparent)] px-4 py-[18px] lg:flex">
-                <span className="v2-font-ui text-[11px] font-semibold leading-[14px] tracking-[0.06em] text-[var(--v2-ink-faint)]">
-                  TODAY
-                </span>
-                {TODAY_EVENTS.map((ev) => (
-                  <div key={ev.id} className="flex gap-2">
-                    <span className="h-[34px] w-[2px] shrink-0 rounded-[2px] bg-[var(--v2-word-blue)]" />
-                    <div className="flex flex-col gap-[1px]">
-                      <span className="v2-font-ui text-[12px] font-medium leading-[16px] text-[var(--v2-ink)]">
-                        {ev.title}
-                      </span>
-                      <span className="v2-font-mono text-[10px] leading-[12px] text-[var(--v2-ink-faint)]">
-                        {ev.time}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex items-center justify-between pt-2">
+              <div className="grid flex-1 grid-cols-1 gap-4 border-t border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-ink)_2.5%,transparent)] px-5 py-4 sm:grid-cols-2 sm:px-7 lg:flex lg:flex-col lg:gap-3 lg:border-s lg:border-t-0 lg:px-4 lg:py-[18px]">
+                <div className="flex flex-col gap-2.5 lg:gap-3">
                   <span className="v2-font-ui text-[11px] font-semibold leading-[14px] tracking-[0.06em] text-[var(--v2-ink-faint)]">
-                    TASKS
+                    TODAY
                   </span>
-                  <span className="v2-font-ui inline-flex h-[18px] items-center rounded-full bg-[color-mix(in_oklab,var(--v2-word-red)_16%,transparent)] px-[7px] text-[10px] leading-[12px] text-[var(--v2-word-red)]">
-                    1 overdue
-                  </span>
+                  {TODAY_EVENTS.map((ev) => (
+                    <div key={ev.id} className="flex gap-2">
+                      <span className="h-[34px] w-[2px] shrink-0 rounded-[2px] bg-[var(--v2-word-blue)]" />
+                      <div className="flex flex-col gap-[1px]">
+                        <span className="v2-font-ui text-[12px] font-medium leading-[16px] text-[var(--v2-ink)]">
+                          {ev.title}
+                        </span>
+                        <span className="v2-font-mono text-[10px] leading-[12px] text-[var(--v2-ink-faint)]">
+                          {ev.time}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                {TODAY_TASKS.map((task) => (
-                  <div key={task.id} className="flex items-center gap-2">
-                    <TaskStatusGlyph variant={task.status} size={13} />
-                    <span className="v2-font-ui truncate text-[12px] leading-[16px] text-[var(--v2-ink)]">
-                      {task.title}
+
+                <div className="flex flex-col gap-2.5 lg:gap-3 lg:pt-2">
+                  <div className="flex items-center justify-between">
+                    <span className="v2-font-ui text-[11px] font-semibold leading-[14px] tracking-[0.06em] text-[var(--v2-ink-faint)]">
+                      TASKS
+                    </span>
+                    <span className="v2-font-ui inline-flex h-[18px] items-center rounded-full bg-[color-mix(in_oklab,var(--v2-word-red)_16%,transparent)] px-[7px] text-[10px] leading-[12px] text-[var(--v2-word-red)]">
+                      1 overdue
                     </span>
                   </div>
-                ))}
+                  {TODAY_TASKS.map((task) => (
+                    <div key={task.id} className="flex items-center gap-2">
+                      <TaskStatusGlyph variant={task.status} size={13} />
+                      <span className="v2-font-ui truncate text-[12px] leading-[16px] text-[var(--v2-ink)]">
+                        {task.title}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </BentoTile>
@@ -337,9 +341,10 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
               <svg
                 viewBox="0 0 618 154"
                 aria-label="Sleep hours logged over the last 30 days, averaging 7.3 hours"
+                onPointerDown={handleChartPointerMove}
                 onPointerMove={handleChartPointerMove}
                 onPointerLeave={() => setHoveredIndex(null)}
-                className="block h-auto w-full cursor-crosshair"
+                className="block h-auto w-full cursor-crosshair touch-pan-y"
               >
                 <title>Sleep hours logged over the last 30 days, averaging 7.3 hours</title>
                 {SLEEP_CHART_VALUES.map((entry, index) => {

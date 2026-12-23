@@ -50,7 +50,7 @@ function DemoTabIcon({ scene }: { scene: DemoSceneId }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="size-4 shrink-0"
+      className="size-3.5 shrink-0 sm:size-4"
     >
       {scene === 'home' && (
         <>
@@ -400,11 +400,11 @@ export function V2Hero({
         }}
         className="relative z-10 flex w-full max-w-[1080px] scroll-mt-20 flex-col items-center"
       >
-        <div className="mb-6 flex max-w-full justify-center lg:mb-8">
+        <div className="mb-6 flex w-full justify-center lg:mb-8">
           <div
             role="tablist"
             aria-label="Product views"
-            className="isolate inline-flex max-w-full items-center gap-0.5 rounded-full bg-[color-mix(in_oklab,var(--v2-ink)_5%,transparent)] p-1 sm:gap-1 sm:p-1.5"
+            className="isolate inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-[color-mix(in_oklab,var(--v2-ink)_5%,transparent)] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1 sm:p-1.5"
           >
             {DEMO_TABS.map((tab) => {
               const isActive = tab.id === activeScene
@@ -420,10 +420,10 @@ export function V2Hero({
                   aria-label={tab.label}
                   title={tab.label}
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`relative inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium leading-none whitespace-nowrap transition-colors duration-200 focus-visible:outline-none focus-visible:ring-[1.5px] focus-visible:ring-[var(--v2-green)] sm:h-[38px] sm:text-[14px] ${
+                  className={`relative inline-flex h-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[12.5px] font-medium leading-none whitespace-nowrap transition-colors duration-200 focus-visible:outline-none focus-visible:ring-[1.5px] focus-visible:ring-[var(--v2-green)] sm:h-[38px] sm:text-[14px] ${
                     isActive
-                      ? 'gap-1.5 px-3 text-[var(--v2-ink)] sm:gap-2 sm:px-4'
-                      : 'w-[34px] text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)] sm:w-[38px]'
+                      ? 'gap-1.5 px-2.5 text-[var(--v2-ink)] sm:gap-2 sm:px-4'
+                      : 'w-[30px] text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)] sm:w-[38px]'
                   }`}
                 >
                   {isActive && (

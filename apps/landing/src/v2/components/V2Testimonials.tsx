@@ -17,54 +17,60 @@ export function V2Testimonials({ preview = false }: { preview?: boolean }) {
         </h1>
       )}
       <div className="grid w-full gap-4 md:grid-cols-2">
-        {entries.map(({ id, source, quote }, index) => (
-          <figure
-            key={id}
-            className={`relative flex flex-col gap-4 rounded-[28px] bg-[var(--v2-tile)] p-6 sm:p-8 ${
-              preview && index >= 2
-                ? 'pb-12 [mask-image:linear-gradient(black_55%,transparent)] hover:[mask-image:none] focus-within:[mask-image:none] sm:pb-14'
-                : ''
-            }`}
-          >
-            <figcaption className="flex items-center gap-3 text-[15px] leading-5 font-medium text-[var(--v2-ink)]">
-              {source.name === 'Email' ? (
-                <>
-                  <span className="grid size-10 place-items-center rounded-full bg-[var(--v2-badge-sage-bg)] text-[var(--v2-badge-sage-fg)]">
-                    <Mail size={19} aria-hidden />
-                  </span>
-                  Email
-                </>
-              ) : (
-                <a
-                  href={source.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex w-full items-center gap-3 after:absolute after:inset-0 after:rounded-[28px] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--v2-ink)] focus-visible:after:ring-inset"
-                >
-                  <span
-                    className={`grid size-10 shrink-0 place-items-center rounded-full ${source.name === 'Reddit' ? 'bg-[var(--v2-badge-warm-bg)] text-[var(--v2-badge-warm-accent)]' : 'bg-[var(--v2-badge-lilac-bg)] text-[var(--v2-badge-lilac-fg)]'}`}
-                  >
-                    <BrandGlyph name={source.name} className="size-5" />
-                  </span>
-                  <span>
-                    {source.author}
-                    <span className="block text-sm font-normal text-[var(--v2-ink-faint)]">
-                      {source.name}
+        {entries.map(({ id, source, quote }, index) => {
+          const isLastPreview = preview && index === entries.length - 1
+          const isDesktopBottomRowOnly = preview && index === 2 && !isLastPreview
+          const maskClass = isLastPreview
+            ? 'pb-12 [mask-image:linear-gradient(black_58%,transparent)] hover:[mask-image:none] focus-within:[mask-image:none] sm:pb-14'
+            : isDesktopBottomRowOnly
+              ? 'md:pb-14 md:[mask-image:linear-gradient(black_55%,transparent)] md:hover:[mask-image:none] md:focus-within:[mask-image:none]'
+              : ''
+
+          return (
+            <figure
+              key={id}
+              className={`relative flex flex-col gap-4 rounded-[28px] bg-[var(--v2-tile)] p-6 sm:p-8 ${maskClass}`}
+            >
+              <figcaption className="flex items-center gap-3 text-[15px] leading-5 font-medium text-[var(--v2-ink)]">
+                {source.name === 'Email' ? (
+                  <>
+                    <span className="grid size-10 place-items-center rounded-full bg-[var(--v2-badge-sage-bg)] text-[var(--v2-badge-sage-fg)]">
+                      <Mail size={19} aria-hidden />
                     </span>
-                  </span>
-                  <ArrowUpRight
-                    size={17}
-                    aria-hidden
-                    className="ms-auto text-[var(--v2-ink-faint)] group-hover:text-[var(--v2-ink)]"
-                  />
-                </a>
-              )}
-            </figcaption>
-            <blockquote className="text-[15px] leading-[1.5] tracking-[-0.01em] text-[var(--v2-ink-faint)] sm:text-[16px] [&_em]:font-medium [&_em]:text-[var(--v2-word)] [&_em]:not-italic [&_strong]:font-medium [&_strong]:text-[var(--v2-ink)]">
-              {quote}
-            </blockquote>
-          </figure>
-        ))}
+                    Email
+                  </>
+                ) : (
+                  <a
+                    href={source.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group flex w-full items-center gap-3 after:absolute after:inset-0 after:rounded-[28px] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--v2-ink)] focus-visible:after:ring-inset"
+                  >
+                    <span
+                      className={`grid size-10 shrink-0 place-items-center rounded-full ${source.name === 'Reddit' ? 'bg-[var(--v2-badge-warm-bg)] text-[var(--v2-badge-warm-accent)]' : 'bg-[var(--v2-badge-lilac-bg)] text-[var(--v2-badge-lilac-fg)]'}`}
+                    >
+                      <BrandGlyph name={source.name} className="size-5" />
+                    </span>
+                    <span>
+                      {source.author}
+                      <span className="block text-sm font-normal text-[var(--v2-ink-faint)]">
+                        {source.name}
+                      </span>
+                    </span>
+                    <ArrowUpRight
+                      size={17}
+                      aria-hidden
+                      className="ms-auto text-[var(--v2-ink-faint)] group-hover:text-[var(--v2-ink)]"
+                    />
+                  </a>
+                )}
+              </figcaption>
+              <blockquote className="text-[15px] leading-[1.55] tracking-[-0.01em] text-[var(--v2-ink-soft)] sm:text-[16px] [&_em]:font-medium [&_em]:text-[var(--v2-word)] [&_em]:not-italic [&_strong]:font-medium [&_strong]:text-[var(--v2-ink)]">
+                {quote}
+              </blockquote>
+            </figure>
+          )
+        })}
       </div>
       {preview && (
         <Link

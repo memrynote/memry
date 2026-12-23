@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { DemoSceneId } from '../types'
 
 const MEMRY_MARK_PATH =
@@ -162,74 +162,6 @@ export function BentoTile({
       </h3>
       {children}
     </div>
-  )
-}
-
-export function CopyLinkButton({
-  label = 'Send this page to your computer',
-  className = '',
-  showIcon = true
-}: {
-  label?: string
-  className?: string
-  showIcon?: boolean
-}) {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = () => {
-    const url = globalThis.window ? globalThis.window.location.href : 'https://memrynote.com'
-    const clipboard = globalThis.navigator?.clipboard
-    if (clipboard) {
-      void clipboard
-        .writeText(url)
-        .then(() => {
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 2400)
-        })
-        .catch(() => {
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 2400)
-        })
-      return
-    }
-    setCopied(true)
-    globalThis.window?.setTimeout(() => setCopied(false), 2400)
-  }
-
-  return (
-    <button type="button" onClick={handleCopy} className={`v2-btn v2-btn-primary ${className}`}>
-      {showIcon && (
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className="size-3.5 shrink-0"
-        >
-          <rect
-            x="9"
-            y="9"
-            width="12"
-            height="12"
-            rx="2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M5 15V5a2 2 0 0 1 2-2h10"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-      <span>{copied ? 'Download link copied' : label}</span>
-    </button>
   )
 }
 

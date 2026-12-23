@@ -1,12 +1,9 @@
 import { useState, type PointerEvent } from 'react'
-import { Link } from 'react-router'
-import { useDetectedOS } from '@/lib/download'
 import { prefersReducedLandingMotion } from '@/lib/smooth-scroll'
-import { primaryDownloadForOS } from '../data/download-options'
 import { PRICING_PLANS } from '../data/landing-v2-data'
 import type { PricingPlanId, PricingPlanSpec } from '../types'
-import { OSBrandGlyph } from './V2DownloadSplitButton'
-import { ChapterHeading, CopyLinkButton, MemryMark, RailChapter } from './V2Primitives'
+import { V2DownloadSplitButton } from './V2DownloadSplitButton'
+import { ChapterHeading, MemryMark, RailChapter } from './V2Primitives'
 
 type TickerTone = 'red' | 'orange' | 'green' | 'blue' | 'violet'
 type TickerIconId =
@@ -238,7 +235,7 @@ function SteelVaultCard({ plan }: { plan: PricingPlanSpec }) {
   }
 
   return (
-    <div className="min-w-0 px-2 py-8 [perspective:1100px] sm:px-6 lg:py-12">
+    <div className="min-w-0 px-3 py-6 [perspective:1100px] sm:px-6 sm:py-8 lg:py-12">
       <div
         data-live={live ? 'true' : undefined}
         onPointerMove={handlePointerMove}
@@ -278,7 +275,7 @@ function PricingFeatureList({ ariaHidden }: { ariaHidden: boolean }) {
   return (
     <ul
       aria-hidden={ariaHidden}
-      className="flex flex-col gap-3 pb-3 text-start text-[15px] tracking-[-0.012em] text-[var(--v2-ink-soft)] sm:text-[16px]"
+      className="flex flex-col gap-3 pb-3 text-start text-[13.5px] leading-[1.45] tracking-[-0.012em] text-[var(--v2-ink-soft)] sm:text-[16px]"
     >
       {PRICING_TICKER_ITEMS.map((item) => (
         <li key={item.id}>
@@ -295,8 +292,6 @@ function PricingFeatureList({ ariaHidden }: { ariaHidden: boolean }) {
 }
 
 export function V2PricingSection() {
-  const os = useDetectedOS()
-  const primary = primaryDownloadForOS(os)
   const [selectedPlanId, setSelectedPlanId] = useState<PricingPlanId>('plus')
   const selectedPlan = PRICING_PLANS.find((plan) => plan.id === selectedPlanId) ?? PRICING_PLANS[1]
 
@@ -390,18 +385,7 @@ export function V2PricingSection() {
 
         {/* Rainbow-glow CTA */}
         <div className="flex w-full flex-col items-center gap-3.5 pt-8">
-          <Link
-            to={primary.to}
-            className="v2-btn-rainbow hidden h-10 w-full max-w-[340px] items-center justify-center gap-2 rounded-[0.625rem] px-5 text-[0.875rem] tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2 lg:inline-flex"
-          >
-            <OSBrandGlyph kind={primary.logo} />
-            <span>{primary.label}, add sync later</span>
-          </Link>
-          <CopyLinkButton
-            label="Send this page to your computer"
-            showIcon={false}
-            className="w-full lg:hidden"
-          />
+          <V2DownloadSplitButton location="v2-pricing" menuSide="top" />
           <p className="text-center text-[13px] leading-[18px] text-[var(--v2-ink-faint)]">
             Paid through Paddle. 14-day refund on every plan. Cancel and sync pauses, your notes
             stay.

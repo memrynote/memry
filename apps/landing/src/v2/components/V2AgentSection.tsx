@@ -279,39 +279,41 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
                       </span>
                     </div>
 
-                    <div className="flex flex-col gap-1.5 border-s border-[var(--v2-rule-strong)] ps-3">
+                    <div className="flex flex-col gap-2 border-s border-[var(--v2-rule-strong)] ps-3 sm:gap-1.5">
                       {activeThread.tools.map((step, index) => (
                         <div
                           key={`${activeThread.id}-${step.tool}`}
-                          className={`flex min-h-[26px] items-center gap-2 transition-[opacity,transform] duration-300 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none ${
+                          className={`flex min-h-[26px] flex-wrap items-center gap-x-2 gap-y-1 transition-[opacity,transform] duration-300 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none sm:flex-nowrap ${
                             index < streamStep
                               ? 'translate-y-0 opacity-100'
                               : 'translate-y-1 opacity-0'
                           }`}
                         >
-                          <span className="v2-font-mono inline-flex h-[22px] max-w-[180px] items-center truncate rounded-full bg-[color-mix(in_oklab,var(--v2-word-blue)_15%,transparent)] px-2.5 text-[11px] font-medium leading-[14px] text-[var(--v2-word-blue)] sm:max-w-none">
+                          <span className="v2-font-mono inline-flex h-[22px] max-w-full shrink-0 items-center truncate rounded-full bg-[color-mix(in_oklab,var(--v2-word-blue)_15%,transparent)] px-2.5 text-[11px] font-medium leading-[14px] text-[var(--v2-word-blue)]">
                             {step.tool}
                           </span>
-                          <span className="min-w-0 truncate text-[12px] text-[var(--v2-ink-soft)]">
-                            {step.arg}
-                          </span>
-                          <svg
-                            width="12"
-                            height="12"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                            className="shrink-0 text-[var(--v2-word-green)]"
-                          >
-                            <path
-                              d="m5 12 5 5 9-10"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.5"
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                          <span className="shrink-0 text-[12px] whitespace-nowrap text-[var(--v2-ink)]">
-                            {step.result}
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="min-w-0 truncate text-[12px] text-[var(--v2-ink-soft)]">
+                              {step.arg}
+                            </span>
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                              className="shrink-0 text-[var(--v2-word-green)]"
+                            >
+                              <path
+                                d="m5 12 5 5 9-10"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                            <span className="shrink-0 text-[12px] whitespace-nowrap text-[var(--v2-ink)]">
+                              {step.result}
+                            </span>
                           </span>
                         </div>
                       ))}
@@ -467,12 +469,12 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
                     aria-label="Message the agent"
                     className="h-9 w-full min-w-0 bg-transparent px-2 text-[14.5px] text-[var(--v2-ink)] outline-none placeholder:text-[var(--v2-ink-faint)]"
                   />
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <span className="v2-pill !bg-transparent !text-[var(--v2-ink-soft)]">
+                  <div className="mt-1 flex items-center gap-1 sm:gap-1.5">
+                    <span className="v2-pill !bg-transparent !px-1.5 !text-[var(--v2-ink-soft)] sm:!px-2.5">
                       <ClaudeLogoMark size={14} />
                       <span>Claude</span>
                     </span>
-                    <span className="v2-pill !bg-transparent !text-[var(--v2-ink-soft)]">
+                    <span className="v2-pill !bg-transparent !px-1.5 !text-[var(--v2-ink-soft)] sm:!px-2.5">
                       <span className="size-1.5 rounded-full bg-[var(--v2-green)]" />
                       <span>memrynote MCP</span>
                     </span>

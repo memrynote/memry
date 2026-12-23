@@ -36,6 +36,15 @@ function createInitialToggles(): Record<ReassuranceToggleId, boolean> {
   }
 }
 
+function centerLetterInNav(nav: HTMLElement | null, btn: HTMLButtonElement | null) {
+  if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return
+  const targetLeft = btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2
+  nav.scrollTo({
+    left: Math.max(0, Math.min(targetLeft, nav.scrollWidth - nav.clientWidth)),
+    behavior: 'auto'
+  })
+}
+
 export function V2AllFeaturesDirectory() {
   const [selectedPillar, setSelectedPillar] = useState<FeaturePillarId | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -43,6 +52,8 @@ export function V2AllFeaturesDirectory() {
   const [toggles, setToggles] = useState<Record<ReassuranceToggleId, boolean>>(createInitialToggles)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const stickyControlsRef = useRef<HTMLDivElement>(null)
+  const letterNavRef = useRef<HTMLElement>(null)
+  const letterButtonRefs = useRef<Partial<Record<AlphabetLetter, HTMLButtonElement | null>>>({})
 
   const filtered = useMemo(
     () => filterFeatures(ALL_FEATURES, { pillar: selectedPillar, query }),
@@ -95,6 +106,7 @@ export function V2AllFeaturesDirectory() {
         }
       }
       setActiveLetter(current)
+      centerLetterInNav(letterNavRef.current, letterButtonRefs.current[current] ?? null)
     }
 
     const scheduleSync = () => {
@@ -115,6 +127,7 @@ export function V2AllFeaturesDirectory() {
   const handleJumpToLetter = (letter: AlphabetLetter) => {
     if (!populatedLetters.has(letter)) return
     setActiveLetter(letter)
+    centerLetterInNav(letterNavRef.current, letterButtonRefs.current[letter] ?? null)
     const target = document.getElementById(`letter-${letter}`)
     if (!target) return
     const targetY = target.getBoundingClientRect().top + window.scrollY - getStickyBottomOffset()
@@ -134,302 +147,311 @@ export function V2AllFeaturesDirectory() {
 
   return (
     <>
-      {/* Sticky controls: search, pillar filter tabs, and A-Z jump bar */}
-      <div
-        ref={stickyControlsRef}
-        className="sticky top-12 z-30 w-full border-y border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-paper)_88%,transparent)] backdrop-blur-xl backdrop-saturate-150"
-      >
-        <RailCrosshairs />
+      <div className="w-full">
+        {/* Sticky controls: search, pillar filter tabs, and A-Z jump bar */}
+        <div
+          ref={stickyControlsRef}
+          className="sticky top-12 z-30 w-full border-y border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-paper)_88%,transparent)] backdrop-blur-xl backdrop-saturate-150"
+        >
+          <RailCrosshairs />
 
-        <div className="flex flex-col gap-3 border-b border-[var(--v2-rule)] px-5 py-3.5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-12 lg:py-4">
-          <div className="flex h-[38px] w-full shrink-0 items-center gap-2 rounded-[10px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-3 transition-colors focus-within:border-[var(--v2-rule-strong)] focus-within:ring-2 focus-within:ring-[var(--v2-green)] focus-within:ring-offset-1 lg:w-[244px]">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="shrink-0 text-[var(--v2-ink-faint)]"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              ref={searchInputRef}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  if (query) {
-                    setQuery('')
-                  } else {
-                    event.currentTarget.blur()
+          <div className="flex flex-col gap-2 border-b border-[var(--v2-rule)] px-4 py-2.5 sm:gap-3 sm:px-8 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-12 lg:py-4">
+            <div className="flex h-[34px] w-full shrink-0 items-center gap-2 rounded-[10px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-3 transition-colors focus-within:border-[var(--v2-rule-strong)] focus-within:ring-2 focus-within:ring-[var(--v2-green)] focus-within:ring-offset-1 sm:h-[38px] lg:w-[244px]">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="shrink-0 text-[var(--v2-ink-faint)]"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    if (query) {
+                      setQuery('')
+                    } else {
+                      event.currentTarget.blur()
+                    }
                   }
-                }
-              }}
-              placeholder={`Filter ${ALL_FEATURES.length} features…`}
-              aria-label="Filter features"
-              className="v2-font-ui min-w-0 flex-1 bg-transparent text-[13px] leading-[18px] text-[var(--v2-ink)] outline-none placeholder:text-[var(--v2-ink-faint)] [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query ? (
+                }}
+                placeholder={`Filter ${ALL_FEATURES.length} features…`}
+                aria-label="Filter features"
+                className="v2-font-ui min-w-0 flex-1 bg-transparent text-[13px] leading-[18px] text-[var(--v2-ink)] outline-none placeholder:text-[var(--v2-ink-faint)] [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-[var(--v2-ink-soft)] transition-colors hover:bg-[var(--v2-paper-sunk)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="v2-font-mono hidden h-5 shrink-0 items-center rounded-[5px] border border-[var(--v2-rule)] bg-[var(--v2-paper)] px-1.5 text-[11px] leading-[14px] text-[var(--v2-ink-faint)] sm:inline-flex"
+                >
+                  /
+                </kbd>
+              )}
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Filter features by area"
+              className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-8 sm:px-8 lg:mx-0 lg:overflow-visible lg:px-0"
+            >
               <button
                 type="button"
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-[var(--v2-ink-soft)] transition-colors hover:bg-[var(--v2-paper-sunk)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                role="tab"
+                aria-selected={selectedPillar === 'all'}
+                onClick={() => setSelectedPillar('all')}
+                className={`inline-flex h-[30px] shrink-0 cursor-pointer items-center rounded-full px-3 text-[13px] font-medium leading-4 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
+                  selectedPillar === 'all'
+                    ? 'bg-[var(--v2-ink)] text-[var(--v2-paper)]'
+                    : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
+                }`}
               >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
+                All · {ALL_FEATURES.length}
               </button>
-            ) : (
-              <kbd
-                aria-hidden="true"
-                className="v2-font-mono inline-flex h-5 shrink-0 items-center rounded-[5px] border border-[var(--v2-rule)] bg-[var(--v2-paper)] px-1.5 text-[11px] leading-[14px] text-[var(--v2-ink-faint)]"
-              >
-                /
-              </kbd>
-            )}
+
+              {FEATURE_PILLARS.map((pillar) => {
+                const isSelected = selectedPillar === pillar.id
+                return (
+                  <button
+                    key={pillar.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedPillar(pillar.id)}
+                    title={`${pillar.label} (${pillarCounts[pillar.id]})`}
+                    className={`inline-flex h-[30px] shrink-0 cursor-pointer items-center rounded-full px-2.5 text-[13px] font-medium leading-4 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] lg:px-2 ${
+                      isSelected
+                        ? 'bg-[var(--v2-ink)] text-[var(--v2-paper)]'
+                        : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
+                    }`}
+                  >
+                    {pillar.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter features by area"
-            className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0"
+          <nav
+            ref={letterNavRef}
+            aria-label="Jump to letter"
+            className="flex items-center justify-between gap-0.5 overflow-x-auto px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-8 sm:py-2.5 lg:px-12 lg:py-3"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedPillar === 'all'}
-              onClick={() => setSelectedPillar('all')}
-              className={`inline-flex h-[30px] shrink-0 cursor-pointer items-center rounded-full px-3 text-[13px] font-medium leading-4 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
-                selectedPillar === 'all'
-                  ? 'bg-[var(--v2-ink)] text-[var(--v2-paper)]'
-                  : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
-              }`}
-            >
-              All · {ALL_FEATURES.length}
-            </button>
-
-            {FEATURE_PILLARS.map((pillar) => {
-              const isSelected = selectedPillar === pillar.id
+            {ALPHABET_LETTERS.map((letter) => {
+              const hasItems = populatedLetters.has(letter)
+              const isActive = effectiveActiveLetter === letter && hasItems
               return (
                 <button
-                  key={pillar.id}
+                  key={letter}
+                  ref={(el) => {
+                    letterButtonRefs.current[letter] = el
+                  }}
                   type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setSelectedPillar(pillar.id)}
-                  title={`${pillar.label} (${pillarCounts[pillar.id]})`}
-                  className={`inline-flex h-[30px] shrink-0 cursor-pointer items-center rounded-full px-2 text-[13px] font-medium leading-4 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
-                    isSelected
-                      ? 'bg-[var(--v2-ink)] text-[var(--v2-paper)]'
-                      : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
+                  disabled={!hasItems}
+                  aria-current={isActive ? 'location' : undefined}
+                  aria-label={hasItems ? `Jump to letter ${letter}` : `No features under ${letter}`}
+                  onClick={() => handleJumpToLetter(letter)}
+                  className={`inline-flex size-[28px] shrink-0 items-center justify-center rounded-[7px] text-[12px] leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] sm:size-[30px] sm:text-[13px] ${
+                    isActive
+                      ? 'cursor-pointer border border-[var(--v2-badge-warm-border)] bg-[var(--v2-badge-warm-bg)] font-semibold text-[var(--v2-badge-warm-accent)]'
+                      : hasItems
+                        ? 'cursor-pointer font-medium text-[var(--v2-ink)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)]'
+                        : 'cursor-default font-normal text-[var(--v2-ink-faint)] opacity-45'
                   }`}
                 >
-                  {pillar.label}
+                  {letter}
                 </button>
               )
             })}
-          </div>
+          </nav>
         </div>
 
-        <nav
-          aria-label="Jump to letter"
-          className="flex items-center justify-between gap-0.5 overflow-x-auto px-5 py-2.5 sm:px-8 lg:px-12 lg:py-3"
-        >
-          {ALPHABET_LETTERS.map((letter) => {
-            const hasItems = populatedLetters.has(letter)
-            const isActive = effectiveActiveLetter === letter && hasItems
-            return (
-              <button
-                key={letter}
-                type="button"
-                disabled={!hasItems}
-                aria-current={isActive ? 'location' : undefined}
-                aria-label={hasItems ? `Jump to letter ${letter}` : `No features under ${letter}`}
-                onClick={() => handleJumpToLetter(letter)}
-                className={`inline-flex size-[30px] shrink-0 items-center justify-center rounded-[7px] text-[13px] leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
-                  isActive
-                    ? 'cursor-pointer border border-[var(--v2-badge-warm-border)] bg-[var(--v2-badge-warm-bg)] font-semibold text-[var(--v2-badge-warm-accent)]'
-                    : hasItems
-                      ? 'cursor-pointer font-medium text-[var(--v2-ink)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)]'
-                      : 'cursor-default font-normal text-[var(--v2-ink-faint)] opacity-45'
-                }`}
-              >
-                {letter}
-              </button>
-            )
-          })}
-        </nav>
-      </div>
-
-      {/* Active filter summary line */}
-      {isFiltered && (
-        <div
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-ink)_2%,transparent)] px-5 py-3 sm:px-8 lg:px-12"
-        >
-          <p className="v2-font-ui text-[13px] leading-[18px] text-[var(--v2-ink-soft)]">
-            Showing{' '}
-            <strong className="font-semibold text-[var(--v2-ink)] tabular-nums">
-              {filtered.length}
-            </strong>{' '}
-            {filtered.length === 1 ? 'feature' : 'features'}
-            {selectedPillar !== 'all' && (
-              <>
-                {' '}
-                in{' '}
-                <strong className="font-medium text-[var(--v2-ink)]">
-                  {FEATURE_PILLAR_BY_ID[selectedPillar].label}
-                </strong>
-              </>
-            )}
-            {query.trim() && (
-              <>
-                {' '}
-                matching{' '}
-                <strong className="font-medium text-[var(--v2-ink)]">“{query.trim()}”</strong>
-              </>
-            )}
-          </p>
-          <button
-            type="button"
-            onClick={handleResetFilters}
-            className="v2-font-ui cursor-pointer text-[13px] font-medium text-[var(--v2-badge-warm-accent)] underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+        {/* Active filter summary line */}
+        {isFiltered && (
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--v2-rule)] bg-[color-mix(in_oklab,var(--v2-ink)_2%,transparent)] px-4 py-3 sm:px-8 lg:px-12"
           >
-            Reset filters
-          </button>
-        </div>
-      )}
-
-      {/* A-Z Swiss Ruled Directory */}
-      <div className="flex w-full flex-col">
-        {groups.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-5 py-24 text-center sm:px-8">
-            <p className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--v2-ink)]">
-              No matching features
-            </p>
-            <p className="v2-font-ui max-w-[380px] pt-2 text-[14px] leading-[21px] text-[var(--v2-ink-soft)]">
-              Nothing in the A–Z directory matches “{query.trim()}”
-              {selectedPillar !== 'all'
-                ? ` under ${FEATURE_PILLAR_BY_ID[selectedPillar].label}`
-                : ''}
-              .
+            <p className="v2-font-ui text-[13px] leading-[18px] text-[var(--v2-ink-soft)]">
+              Showing{' '}
+              <strong className="font-semibold text-[var(--v2-ink)] tabular-nums">
+                {filtered.length}
+              </strong>{' '}
+              {filtered.length === 1 ? 'feature' : 'features'}
+              {selectedPillar !== 'all' && (
+                <>
+                  {' '}
+                  in{' '}
+                  <strong className="font-medium text-[var(--v2-ink)]">
+                    {FEATURE_PILLAR_BY_ID[selectedPillar].label}
+                  </strong>
+                </>
+              )}
+              {query.trim() && (
+                <>
+                  {' '}
+                  matching{' '}
+                  <strong className="font-medium text-[var(--v2-ink)]">“{query.trim()}”</strong>
+                </>
+              )}
             </p>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="v2-btn v2-btn-ghost v2-btn-sm mt-5"
+              className="v2-font-ui cursor-pointer text-[13px] font-medium text-[var(--v2-badge-warm-accent)] underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
             >
-              Show all {ALL_FEATURES.length} features
+              Reset filters
             </button>
-            <p className="v2-font-ui max-w-[440px] pt-5 text-[13px] leading-[20px] text-[var(--v2-ink-faint)]">
-              Missing something? Check the{' '}
-              <Link
-                to="/roadmap"
-                className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
-              >
-                public roadmap
-              </Link>
-              , ask on{' '}
-              <a
-                href={`${GITHUB_URL}/issues`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
-              >
-                GitHub Issues
-              </a>
-              , or leave feedback on{' '}
-              <a
-                href={DISCORD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
-              >
-                Discord
-              </a>
-              .
-            </p>
           </div>
-        ) : (
-          groups.map((group) => {
-            const isActiveGroup = effectiveActiveLetter === group.letter
-            return (
-              <section
-                key={group.letter}
-                id={`letter-${group.letter}`}
-                data-letter={group.letter}
-                aria-labelledby={`letter-heading-${group.letter}`}
-                className="flex w-full scroll-mt-[172px] flex-col items-start gap-6 border-b border-[var(--v2-rule)] px-5 py-10 last:border-b-0 sm:px-8 lg:flex-row lg:gap-12 lg:px-12 lg:py-11"
-              >
-                <div className="flex shrink-0 flex-row items-baseline gap-3 lg:w-[156px] lg:flex-col lg:items-start lg:gap-1.5">
-                  <h2
-                    id={`letter-heading-${group.letter}`}
-                    className="text-[44px] font-semibold leading-none tracking-[-0.04em] text-[var(--v2-ink)] lg:text-[52px]"
-                  >
-                    {group.letter}
-                  </h2>
-                  {isActiveGroup && (
-                    <span
-                      aria-hidden="true"
-                      className="hidden h-[2px] w-5 rounded-full bg-[var(--v2-accent)] lg:block"
-                    />
-                  )}
-                  <span className="v2-font-mono text-[11px] leading-4 text-[var(--v2-ink-faint)] tabular-nums lg:pt-1">
-                    {formatFeatureCount(group.items.length)}
-                  </span>
-                </div>
-
-                <div className="grid w-full flex-1 grid-cols-1 gap-x-11 gap-y-7 md:grid-cols-2">
-                  {group.items.map((feature) => {
-                    const pillar = FEATURE_PILLAR_BY_ID[feature.pillar]
-                    return (
-                      <article
-                        key={feature.id}
-                        className="flex min-w-0 flex-col gap-1.5 text-start"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <h3 className="text-[16px] font-semibold leading-[22px] tracking-[-0.015em] text-[var(--v2-ink)]">
-                              {feature.title}
-                            </h3>
-                            {feature.tag && (
-                              <span className="v2-font-mono inline-flex h-5 shrink-0 items-center rounded-[5px] border border-[var(--v2-rule)] bg-[var(--v2-paper-sunk)] px-1.5 text-[11px] leading-[14px] text-[var(--v2-ink-soft)]">
-                                {feature.tag}
-                              </span>
-                            )}
-                          </div>
-                          <span data-badge-tone={pillar.tone} className="v2-feature-badge mt-[1px]">
-                            {pillar.label}
-                          </span>
-                        </div>
-                        <p className="v2-font-ui text-[14px] leading-[21px] text-[var(--v2-ink-soft)]">
-                          {feature.description}
-                        </p>
-                      </article>
-                    )
-                  })}
-                </div>
-              </section>
-            )
-          })
         )}
+
+        {/* A-Z Swiss Ruled Directory */}
+        <div className="flex w-full flex-col">
+          {groups.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-5 py-24 text-center sm:px-8">
+              <p className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--v2-ink)]">
+                No matching features
+              </p>
+              <p className="v2-font-ui max-w-[380px] pt-2 text-[14px] leading-[21px] text-[var(--v2-ink-soft)]">
+                Nothing in the A–Z directory matches “{query.trim()}”
+                {selectedPillar !== 'all'
+                  ? ` under ${FEATURE_PILLAR_BY_ID[selectedPillar].label}`
+                  : ''}
+                .
+              </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="v2-btn v2-btn-ghost v2-btn-sm mt-5"
+              >
+                Show all {ALL_FEATURES.length} features
+              </button>
+              <p className="v2-font-ui max-w-[440px] pt-5 text-[13px] leading-[20px] text-[var(--v2-ink-faint)]">
+                Missing something? Check the{' '}
+                <Link
+                  to="/roadmap"
+                  className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  public roadmap
+                </Link>
+                , ask on{' '}
+                <a
+                  href={`${GITHUB_URL}/issues`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  GitHub Issues
+                </a>
+                , or leave feedback on{' '}
+                <a
+                  href={DISCORD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  Discord
+                </a>
+                .
+              </p>
+            </div>
+          ) : (
+            groups.map((group) => {
+              const isActiveGroup = effectiveActiveLetter === group.letter
+              return (
+                <section
+                  key={group.letter}
+                  id={`letter-${group.letter}`}
+                  data-letter={group.letter}
+                  aria-labelledby={`letter-heading-${group.letter}`}
+                  className="flex w-full scroll-mt-[184px] flex-col items-start gap-6 border-b border-[var(--v2-rule)] px-5 py-10 last:border-b-0 sm:px-8 lg:scroll-mt-[172px] lg:flex-row lg:gap-12 lg:px-12 lg:py-11"
+                >
+                  <div className="flex shrink-0 flex-row items-baseline gap-3 lg:w-[156px] lg:flex-col lg:items-start lg:gap-1.5">
+                    <h2
+                      id={`letter-heading-${group.letter}`}
+                      className="text-[44px] font-semibold leading-none tracking-[-0.04em] text-[var(--v2-ink)] lg:text-[52px]"
+                    >
+                      {group.letter}
+                    </h2>
+                    {isActiveGroup && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden h-[2px] w-5 rounded-full bg-[var(--v2-accent)] lg:block"
+                      />
+                    )}
+                    <span className="v2-font-mono text-[11px] leading-4 text-[var(--v2-ink-faint)] tabular-nums lg:pt-1">
+                      {formatFeatureCount(group.items.length)}
+                    </span>
+                  </div>
+
+                  <div className="grid w-full flex-1 grid-cols-1 gap-x-11 gap-y-7 md:grid-cols-2">
+                    {group.items.map((feature) => {
+                      const pillar = FEATURE_PILLAR_BY_ID[feature.pillar]
+                      return (
+                        <article
+                          key={feature.id}
+                          className="flex min-w-0 flex-col gap-1.5 text-start"
+                        >
+                          <div className="flex items-start justify-between gap-2 sm:gap-3">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <h3 className="text-[16px] font-semibold leading-[22px] tracking-[-0.015em] text-[var(--v2-ink)]">
+                                {feature.title}
+                              </h3>
+                              {feature.tag && (
+                                <span className="v2-font-mono inline-flex h-5 shrink-0 items-center rounded-[5px] border border-[var(--v2-rule)] bg-[var(--v2-paper-sunk)] px-1.5 text-[11px] leading-[14px] text-[var(--v2-ink-soft)]">
+                                  {feature.tag}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              data-badge-tone={pillar.tone}
+                              className="v2-feature-badge mt-[1px]"
+                            >
+                              {pillar.label}
+                            </span>
+                          </div>
+                          <p className="v2-font-ui text-[14px] leading-[21px] text-[var(--v2-ink-soft)]">
+                            {feature.description}
+                          </p>
+                        </article>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })
+          )}
+        </div>
       </div>
 
       {/* Reassurance stone band: every feature is a toggle */}
