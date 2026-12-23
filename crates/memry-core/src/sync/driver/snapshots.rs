@@ -16,7 +16,6 @@
 
 use tokio::time::Instant;
 
-use crate::api::sync::snapshot_fallback::classify;
 use crate::crdt::snapshot_batch::MAX_SNAPSHOT_BATCH_ENTRIES;
 use crate::sync::hardening::body_state::{self, PushEvent};
 use crate::sync::push::SnapshotFallbackOutcome;
@@ -107,7 +106,7 @@ impl SyncDriver {
             if let Err(crate::crdt::snapshots::SnapshotError::Api { source }) = &outcome {
                 self.admission.note(source);
             }
-            let outcome = classify(outcome);
+            let outcome = self.snapshots.classify_for(&doc_id, outcome).await;
             if matches!(outcome, Ok(SnapshotFallbackOutcome::Pushed)) {
                 stored.push(doc_id.to_string());
             }

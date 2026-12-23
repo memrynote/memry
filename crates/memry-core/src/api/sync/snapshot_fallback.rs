@@ -21,6 +21,7 @@ use crate::crdt::{Refusal, SnapshotGate, SnapshotOutcome, SnapshotPusher};
 use crate::storage::{Db, nested_tx};
 use crate::sync::admission::CrdtAdmission;
 use crate::sync::engine::PullSink;
+use crate::sync::outbox;
 use crate::sync::pull::PullReport;
 use crate::sync::push::{SnapshotFallback, SnapshotFallbackOutcome};
 
@@ -116,6 +117,34 @@ impl PassSnapshots {
             )?),
         })
     }
+
+    /// Classifies a snapshot push result for `doc_id`, demoting a stale
+    /// `Refusal::Purged` from `LastPull.purged` to `Transient` when live
+    /// SQLite state shows the document is not purged (e.g., revived on a later
+    /// pull page or locally after the pull).
+    pub(crate) async fn classify_for(
+        &self,
+        doc_id: &str,
+        pushed: Result<SnapshotOutcome, SnapshotError>,
+    ) -> Result<SnapshotFallbackOutcome, ApiError> {
+        let outcome = classify(pushed)?;
+        if outcome != SnapshotFallbackOutcome::Purged {
+            return Ok(outcome);
+        }
+        let id = doc_id.to_owned();
+        let purged = self
+            .db
+            .call(move |conn| outbox::is_document_purged(conn, &id))
+            .await
+            .map_err(local)?;
+        if purged {
+            Ok(SnapshotFallbackOutcome::Purged)
+        } else {
+            Ok(SnapshotFallbackOutcome::Transient(
+                "stale pull purge after document revive".to_owned(),
+            ))
+        }
+    }
 }
 
 #[async_trait]
@@ -142,7 +171,7 @@ impl SnapshotFallback for PassSnapshots {
         if let (Some(admission), Err(SnapshotError::Api { source })) = (&self.admission, &pushed) {
             admission.note(source);
         }
-        classify(pushed)
+        self.classify_for(doc_id, pushed).await
     }
 }
 
@@ -356,5 +385,192 @@ mod tests {
         ] {
             assert!(classify(failing).is_err());
         }
+    }
+
+    /// Finding 1: when `LastPull.purged` still names a journal day that was
+    /// purged earlier and then revived locally, `PassSnapshots` must return
+    /// `Transient` (not `Purged`), keep all CRDT outbox rows intact, and
+    /// converge once a fresh pull clears `LastPull.purged`.
+    #[tokio::test]
+    async fn stale_last_pull_purged_after_revive_is_transient_and_converges_on_next_pass() {
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+
+        use crate::api::errors::TransportError;
+        use crate::crdt::snapshots::SnapshotSealer;
+        use crate::crdt::update_log;
+        use crate::domain::journal;
+        use crate::protocol::crdt_envelope::MAX_UPDATE_PAYLOAD_CHARS;
+        use crate::protocol::http::{ClientIdentity, HttpClient};
+        use crate::protocol::types::Declaration;
+        use crate::seams::transport::{
+            HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+        };
+        use crate::storage::{open_data, test_support::temp_dir};
+        use crate::sync::outbox::{self, Change};
+        use crate::sync::push::{PendingRecord, PushCoordinator, PushSealer};
+        use yrs::{ReadTxn as _, StateVector, Text as _, Transact as _};
+
+        struct SnapshotServer(Mutex<Vec<String>>);
+
+        #[async_trait]
+        impl Transport for SnapshotServer {
+            async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+                self.0.lock().unwrap().push(request.url.clone());
+                Ok(HttpResponse {
+                    status: 200,
+                    headers: HashMap::new(),
+                    body: br#"{"sequenceNum":1,"revision":"rev-revived"}"#.to_vec(),
+                })
+            }
+
+            fn open_socket(
+                &self,
+                _request: SocketRequest,
+                _listener: Arc<dyn SocketListener>,
+            ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+                Err(TransportError::Failed {
+                    what: "no sockets".to_owned(),
+                })
+            }
+        }
+
+        struct RawSealer;
+
+        impl SnapshotSealer for RawSealer {
+            fn seal_snapshot(&self, _doc_id: &str, state: &[u8]) -> Result<Vec<u8>, EnvelopeError> {
+                Ok(state.to_vec())
+            }
+        }
+
+        impl PushSealer for RawSealer {
+            fn seal_record(
+                &self,
+                _item: &PendingRecord,
+            ) -> Result<serde_json::Value, EnvelopeError> {
+                unreachable!("CRDT rows only")
+            }
+
+            fn seal_crdt_update(
+                &self,
+                _doc_id: &str,
+                update: &[u8],
+            ) -> Result<Vec<u8>, EnvelopeError> {
+                Ok(update.to_vec())
+            }
+        }
+
+        let dir = temp_dir("stale-purge-revive");
+        let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+        let doc_id = "j2026-06-09";
+        let oversized_len = MAX_UPDATE_PAYLOAD_CHARS / 4 * 3 + 3;
+        let author = yrs::Doc::with_client_id(7);
+        let body = author.get_or_insert_text("body");
+        body.insert(&mut author.transact_mut(), 0, &"x".repeat(oversized_len));
+        let update = author
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        assert!(update.len() > MAX_UPDATE_PAYLOAD_CHARS / 4 * 3);
+
+        // Create day, delete & purge it, then revive locally with an oversized edit.
+        db.call_blocking(move |conn| {
+            journal::open_day(conn, "2026-06-09", "device-a", 1)?;
+            journal::delete_day(conn, "2026-06-09", "device-a", 2)?;
+            update_log::purge_in(conn, doc_id).map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+            let opened = journal::open_day(conn, "2026-06-09", "device-a", 3)?;
+            assert!(opened.revived);
+            conn.execute("DELETE FROM outbox", [])
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            outbox::commit(
+                conn,
+                &Change::crdt_update(journal::ITEM_TYPE, doc_id, update.clone()),
+                4,
+                |tx| {
+                    update_log::append_local_update_in(tx, doc_id, &update, 4).map_err(|e| {
+                        StorageError::Failed {
+                            what: e.to_string(),
+                        }
+                    })
+                },
+            )?;
+            Ok(())
+        })
+        .expect("seed revived day");
+
+        let server = Arc::new(SnapshotServer(Mutex::new(Vec::new())));
+        let http = Arc::new(HttpClient::new(
+            server.clone(),
+            "https://sync.example",
+            ClientIdentity::new("desktop", "1.2.3").expect("identity"),
+        ));
+        let snapshots = Arc::new(PassSnapshots {
+            pusher: SnapshotPusher::new(
+                Arc::clone(&http),
+                db.clone(),
+                Arc::new(RawSealer),
+                Declaration::subscribed(),
+            )
+            .with_single_attempt(),
+            db: db.clone(),
+            device_id: "device-a".to_owned(),
+            pull: Arc::new(RwLock::new(LastPull {
+                clean: true,
+                purged: vec![doc_id.to_owned()],
+            })),
+            admission: None,
+        });
+
+        let direct = snapshots
+            .push_snapshot(doc_id)
+            .await
+            .expect("push_snapshot");
+        assert!(
+            matches!(direct, Transient(_)),
+            "stale LastPull.purged on a revived doc must be Transient, got {direct:?}"
+        );
+
+        let push = PushCoordinator::new(
+            http,
+            db.clone(),
+            Declaration::subscribed(),
+            Arc::new(RawSealer),
+            "device-a",
+        )
+        .with_snapshot_fallback(Arc::clone(&snapshots) as Arc<dyn SnapshotFallback>);
+
+        // Pass 1: stale LastPull.purged defers transiently and drops ZERO rows.
+        let wave1 = push.drain_wave().await.expect("wave 1");
+        assert_eq!((wave1.accepted, wave1.rejected, wave1.retired), (0, 1, 0));
+        assert_eq!(
+            db.call_blocking(|conn| outbox::depth(conn)).expect("depth"),
+            1,
+            "revived document CRDT row must NOT be dropped"
+        );
+        assert!(server.0.lock().unwrap().is_empty());
+
+        // Pass 2: fresh clean pull clears LastPull.purged, backoff expires -> snapshot pushes.
+        snapshots.pulled(&PullReport::default(), false);
+        db.call_blocking(|conn| {
+            conn.execute("UPDATE outbox SET next_attempt_at = 0", [])
+                .map(drop)
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })
+        })
+        .expect("advance backoff");
+        let wave2 = push.drain_wave().await.expect("wave 2");
+        assert_eq!((wave2.accepted, wave2.crdt_updates), (1, 1));
+        assert_eq!(
+            db.call_blocking(|conn| outbox::depth(conn)).expect("depth"),
+            0
+        );
+        assert_eq!(
+            *server.0.lock().unwrap(),
+            vec!["https://sync.example/sync/crdt/snapshot"]
+        );
     }
 }

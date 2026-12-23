@@ -153,11 +153,10 @@ impl PushCoordinator {
         if self.cooling_down() {
             return Ok(BatchEnd::Deferred);
         }
-        let kind = item_type.to_owned();
         let doc = doc_id.to_owned();
         if self
             .db
-            .call(move |conn| outbox::drop_body_updates_if_purged(conn, &kind, &doc))
+            .call(move |conn| outbox::drop_body_updates_if_purged(conn, &doc))
             .await?
         {
             return Ok(BatchEnd::Done);
@@ -361,10 +360,30 @@ impl PushCoordinator {
             | SnapshotFallbackOutcome::Rejected(reason) => (reason, retry_at(now, attempts)),
             SnapshotFallbackOutcome::Parked(reason) => (reason, outbox::PARKED_UNTIL_EDIT),
             SnapshotFallbackOutcome::Purged => {
-                let kind = item_type.to_owned();
-                self.db
-                    .call(move |conn| outbox::drop_body_updates(conn, &kind, &doc))
+                let reason = "stale pull purge after document revive".to_owned();
+                let defer_ids = ids.clone();
+                let delay = self
+                    .db
+                    .call(move |conn| {
+                        let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+                        if outbox::drop_body_updates_if_purged_in(&tx, &doc)? {
+                            tx.commit().map_err(storage_failed)?;
+                            return Ok(None);
+                        }
+                        let now = now_ms();
+                        let at = retry_at(now, attempts)
+                            .min(now.saturating_add(DEFERRED_BACKOFF_MAX_MS));
+                        outbox::defer(&tx, &defer_ids, &reason, Some(at))?;
+                        body_state::record(&tx, &doc, PushEvent::Failed, now)?;
+                        tx.commit().map_err(storage_failed)?;
+                        Ok(Some(at - now))
+                    })
                     .await?;
+                if let Some(delay_ms) = delay {
+                    report.rejected += ids.len();
+                    self.flush_retry_in(doc_id, delay_ms);
+                    return Ok(BatchEnd::Deferred);
+                }
                 return Ok(BatchEnd::Done);
             }
         };

@@ -46,8 +46,8 @@ pub use probe::{RecordStats, queued_for, record_stats};
 use settle::truncate;
 pub use settle::{ack, defer, retire, retire_in};
 pub(crate) use settle::{
-    drop_body_updates, drop_body_updates_if_purged, drop_orphaned_body_updates, drop_upserts,
-    release_parked,
+    drop_body_updates, drop_body_updates_if_purged, drop_body_updates_if_purged_in,
+    drop_orphaned_body_updates, drop_upserts, is_document_purged, release_parked,
 };
 
 /// The three `op` spellings data-model §A.2 defines, and `create`.
@@ -331,7 +331,9 @@ fn insert(
         }
         if *record_op == RecordOp::Delete {
             super::delete_wins::forget(tx, item_type, item_id)?;
-            settle::drop_parked_body_updates(tx, item_type, item_id)?;
+            if settle::is_document_type(item_type) {
+                settle::drop_parked_body_updates(tx, item_type, item_id)?;
+            }
         }
         tx.execute(
             "DELETE FROM outbox

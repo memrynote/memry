@@ -1066,16 +1066,69 @@ async fn pre_existing_orphaned_crdt_rows_on_already_deleted_sync_items_self_clea
 }
 
 /// N3 (case 1): `SnapshotFallbackOutcome::Purged` drops every CRDT outbox row
-/// of the purged document rather than parking it forever, without counting it
-/// as accepted or rejected, while other documents push normally.
+/// of a document whose SQLite state confirms it is purged (e.g., a tombstone
+/// arrived during push), without counting it as accepted or rejected, while
+/// other documents push normally.
 #[tokio::test]
 async fn a_purged_snapshot_outcome_drops_all_crdt_rows_of_the_document() {
+    struct PurgeDuringPush {
+        db: Db,
+        docs: Mutex<Vec<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl SnapshotFallback for PurgeDuringPush {
+        async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError> {
+            self.docs.lock().unwrap().push(doc_id.to_owned());
+            let id = doc_id.to_owned();
+            self.db
+                .call(move |conn| {
+                    conn.execute(
+                        "UPDATE sync_items SET deleted_at = 99 WHERE item_type = 'note' AND item_id = ?1",
+                        [id],
+                    )
+                    .map(drop)
+                    .map_err(|e| StorageError::Failed {
+                        what: e.to_string(),
+                    })
+                })
+                .await
+                .expect("mark purged");
+            Ok(SnapshotFallbackOutcome::Purged)
+        }
+    }
+
     let db = scratch_db();
+    db.call_blocking(|conn| {
+        notes::create(
+            conn,
+            &NewNote {
+                id: "n1",
+                title: "Purged mid-wave",
+                folder_path: None,
+                content: "",
+                tags: &[],
+                properties: None,
+                emoji: None,
+            },
+            "device-a",
+            1,
+        )?;
+        conn.execute("DELETE FROM outbox", [])
+            .map(drop)
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+    })
+    .expect("seed note");
     queue(&db, "n1", 100);
     queue(&db, "n1", AT_THE_CAP + 1);
     queue(&db, "other", 100);
     let transport = FakeTransport::new(vec![response(200, &json!({"sequences": [1]}).to_string())]);
-    let snapshots = spy(SnapshotFallbackOutcome::Purged);
+    let snapshots = Arc::new(PurgeDuringPush {
+        db: db.clone(),
+        docs: Mutex::new(Vec::new()),
+    });
 
     let report = coordinator(&db, transport.clone())
         .with_snapshot_fallback(snapshots.clone())
@@ -1098,5 +1151,227 @@ async fn a_purged_snapshot_outcome_drops_all_crdt_rows_of_the_document() {
         db.call_blocking(|conn| outbox::depth(conn)).expect("depth"),
         0,
         "no CRDT row of the purged document remains in outbox"
+    );
+}
+
+/// Finding 1 defense-in-depth: if `SnapshotFallbackOutcome::Purged` arrives at
+/// `push_as_snapshot` while SQLite shows the document is live, `push_crdt`
+/// must defer transiently and keep every CRDT outbox row intact.
+#[tokio::test]
+async fn stale_purged_outcome_for_a_live_document_defers_instead_of_dropping_crdt_rows() {
+    let db = scratch_db();
+    db.call_blocking(|conn| {
+        notes::create(
+            conn,
+            &NewNote {
+                id: "n1",
+                title: "Live",
+                folder_path: None,
+                content: "",
+                tags: &[],
+                properties: None,
+                emoji: None,
+            },
+            "device-a",
+            1,
+        )?;
+        conn.execute("DELETE FROM outbox", [])
+            .map(drop)
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+    })
+    .expect("seed live note");
+    queue(&db, "n1", 100);
+    queue(&db, "n1", AT_THE_CAP + 1);
+    let before = now_ms();
+
+    let report = coordinator(&db, FakeTransport::new(vec![]))
+        .with_snapshot_fallback(spy(SnapshotFallbackOutcome::Purged))
+        .drain_wave()
+        .await
+        .expect("wave");
+
+    assert_eq!(
+        (report.accepted, report.rejected, report.retired),
+        (0, 2, 0)
+    );
+    assert_eq!(
+        db.call_blocking(|conn| outbox::depth(conn)).expect("depth"),
+        2,
+        "live document rows must never be dropped on a stale Purged outcome"
+    );
+    for at in next_attempts(&db) {
+        let at = at.expect("deferred");
+        assert!(at <= before + 60_000 + 5_000, "capped transient backoff");
+        assert_ne!(at, outbox::PARKED_UNTIL_EDIT);
+    }
+    let pushed = db
+        .call_blocking(|conn| memry_core::sync::hardening::body_state::pushes_of(conn, "n1"))
+        .expect("read body_state")
+        .expect("body_state row");
+    assert!(pushed.failed.is_some());
+}
+
+/// Finding 2 (Direction A): a journal day with pictures has BOTH
+/// `sync_items('journal', id)` and `sync_items('note', id)` and queues CRDT
+/// updates under `item_type = 'note'`. Deleting the journal day leaves
+/// `sync_items('note', id).deleted_at IS NULL`, yet parked, deferred, and
+/// pre-existing orphaned `'note'`-typed CRDT rows must all be cleaned.
+#[tokio::test]
+async fn deleting_a_journal_day_with_pictures_cleans_note_typed_parked_deferred_and_orphaned_crdt_rows()
+ {
+    use memry_core::domain::journal;
+
+    let db = scratch_db();
+    let seed_day_with_picture = |date: &'static str, id: &'static str| {
+        db.call_blocking(move |conn| {
+            journal::open_day(conn, date, "device-a", 1)?;
+            notes::add_attachment_reference(conn, id, "att-pic-1", "device-a", 2)?;
+            conn.execute("DELETE FROM outbox", [])
+                .map(drop)
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })
+        })
+        .expect("seed day with picture");
+    };
+
+    // A1: parked 'note'-typed CRDT row + journal::delete_day.
+    seed_day_with_picture("2026-06-09", "j2026-06-09");
+    park_doc(&db, "j2026-06-09");
+    db.call_blocking(|conn| {
+        assert!(journal::delete_day(conn, "2026-06-09", "device-a", 10)?);
+        Ok(())
+    })
+    .expect("delete day A1");
+
+    // A2: deferred 'note'-typed CRDT row + journal::delete_day ack.
+    seed_day_with_picture("2026-06-10", "j2026-06-10");
+    queue_at(&db, "j2026-06-10", 64, 10);
+    let future = now_ms() + 600_000;
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "UPDATE outbox SET next_attempt_at = ?1 WHERE item_id = 'j2026-06-10'",
+            [future],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        assert!(journal::delete_day(conn, "2026-06-10", "device-a", 11)?);
+        Ok(())
+    })
+    .expect("delete day A2");
+
+    // A3: pre-existing orphaned claimable + parked 'note'-typed CRDT rows on a
+    // deleted journal day whose 'note' picture carrier still has deleted_at NULL.
+    seed_day_with_picture("2026-06-11", "j2026-06-11");
+    db.call_blocking(|conn| {
+        assert!(journal::delete_day(conn, "2026-06-11", "device-a", 12)?);
+        conn.execute("DELETE FROM outbox WHERE item_id = 'j2026-06-11'", [])
+            .map(drop)
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+    })
+    .expect("delete day A3 without queued delete");
+    queue(&db, "j2026-06-11", 32);
+    park_doc(&db, "j2026-06-11");
+
+    let transport = FakeTransport::new(vec![response(
+        200,
+        &json!({
+            "accepted": ["j2026-06-09", "j2026-06-10"],
+            "rejected": [],
+            "serverTime": 20,
+            "maxCursor": 20,
+        })
+        .to_string(),
+    )]);
+    coordinator_sealing(&db, transport.clone(), Arc::new(FullPassthrough))
+        .drain_wave()
+        .await
+        .expect("wave");
+
+    assert_eq!(transport.calls_to("/sync/crdt/updates").len(), 0);
+    assert_eq!(
+        db.call_blocking(|conn| outbox::depth(conn)).expect("depth"),
+        0,
+        "all note-typed CRDT rows of deleted journal days with pictures must be cleaned"
+    );
+}
+
+/// Finding 2 (Direction B): a live journal day (`sync_items('journal', id)`
+/// with `deleted_at IS NULL`) alongside a tombstoned `sync_items('note', id)`
+/// must preserve its `'note'`-typed CRDT rows, and deleting a non-document
+/// item sharing a note's id must never drop the note's parked CRDT row.
+#[tokio::test]
+async fn live_journal_day_with_tombstoned_note_carrier_preserves_note_typed_crdt_rows() {
+    use memry_core::domain::journal;
+
+    let db = scratch_db();
+    db.call_blocking(|conn| {
+        journal::open_day(conn, "2026-06-12", "device-a", 1)?;
+        conn.execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at, deleted_at)
+             VALUES ('note', 'j2026-06-12', '{\"title\":\"pic\"}', 'full', 1, 50)",
+            [],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        conn.execute("DELETE FROM outbox", [])
+            .map(drop)
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+    })
+    .expect("seed live journal + tombstoned note carrier");
+
+    // 1. Live journal day + tombstoned note carrier + 'note'-typed CRDT row:
+    // must NOT be dropped by orphan self-heal or push_crdt; must push cleanly.
+    queue(&db, "j2026-06-12", 48);
+    let transport = FakeTransport::new(vec![response(200, &json!({"sequences": [1]}).to_string())]);
+    let report = coordinator(&db, transport.clone())
+        .drain_wave()
+        .await
+        .expect("wave");
+    assert_eq!(
+        (report.accepted, report.crdt_updates, report.retired),
+        (1, 1, 0),
+        "live journal's note-typed CRDT row must push, never be dropped"
+    );
+    let calls = transport.calls_to("/sync/crdt/updates");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(body_json(&calls[0])["noteId"], "j2026-06-12");
+
+    // 2. Deleting a non-document type (tag_definition) with the same id as a
+    // parked note must NOT drop the note's parked CRDT row.
+    park_doc(&db, "shared-id-1");
+    db.call_blocking(|conn| {
+        outbox::commit(
+            conn,
+            &Change::delete("tag_definition", "shared-id-1"),
+            10,
+            |_| Ok::<(), StorageError>(()),
+        )?;
+        Ok(())
+    })
+    .expect("delete colliding tag");
+    let parked_left: i64 = db
+        .call_blocking(|conn| {
+            conn.query_row(
+                "SELECT count(*) FROM outbox WHERE item_id = 'shared-id-1' AND op = ?1",
+                [outbox::OP_CRDT_UPDATE],
+                |row| row.get(0),
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+        })
+        .expect("count parked");
+    assert_eq!(
+        parked_left, 1,
+        "tag delete must not drop note's parked CRDT row"
     );
 }
