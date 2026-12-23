@@ -278,6 +278,7 @@ describe('SyncStatus encryption setup states', () => {
     status.overrides = { status: 'idle', label: 'account.sync.statuses.localOnly' }
     await openPopover()
 
+    expect(screen.queryByTestId('dock-badge')).not.toBeInTheDocument()
     expect(screen.getByText('account.sync.upsell.description')).toBeInTheDocument()
     expect(screen.queryByText('vault.binding.status.needsDecision')).not.toBeInTheDocument()
   })

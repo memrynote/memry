@@ -219,7 +219,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
   const rawHeldBinding = useHeldVaultBinding()
   const heldBinding = authState.encryptionState === 'ready' ? rawHeldBinding : null
   const glyph = dockGlyph(
-    status,
+    isLocalOnly ? 'local_only' : status,
     hasIssues,
     heldBinding !== null,
     stalled,
