@@ -4,6 +4,10 @@
 #   pnpm dev:mobile:device                  # pick from connected devices
 #   MEMRY_IOS_TEAM=ABCDE12345 pnpm dev:mobile:device
 #   MEMRY_IOS_DEVICE=<udid> pnpm dev:mobile:device   # skip the picker
+#   bash scripts/dev-mobile-device.sh --build-only
+#
+# Set MEMRY_IOS_BUILD_RUNNER to an executable wrapper to run only the build
+# phase (`--build-only`) inside that runner before devicectl install/launch.
 #
 # Debug build, so it talks to staging (SyncEnvironment.swift). Signing uses
 # the team set in Xcode unless MEMRY_IOS_TEAM overrides it.
@@ -20,6 +24,18 @@ while [[ $# -gt 0 ]]; do
       exit 2 ;;
   esac
 done
+
+if [[ $# -gt 0 ]]; then
+  echo "error: unexpected extra arguments: $*; usage: dev-mobile-device.sh [--build-only]" >&2
+  exit 2
+fi
+
+if [[ "$build_only" != 1 && -n "${MEMRY_IOS_BUILD_RUNNER:-}" ]]; then
+  if [[ ! -f "$MEMRY_IOS_BUILD_RUNNER" || ! -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+    echo "error: MEMRY_IOS_BUILD_RUNNER is not an executable file: $MEMRY_IOS_BUILD_RUNNER" >&2
+    exit 2
+  fi
+fi
 
 if [ -n "${MEMRY_IOS_DEVICE:-}" ]; then
   udid="$MEMRY_IOS_DEVICE"
@@ -67,7 +83,7 @@ if [[ "$build_only" == 1 ]]; then
   exit 0
 fi
 
-if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" && -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" ]]; then
   MEMRY_IOS_DEVICE="$udid" "$MEMRY_IOS_BUILD_RUNNER" "$repo_root/scripts/dev-mobile-device.sh" --build-only
 else
   build_ios_device_app

@@ -3,6 +3,10 @@
 #
 #   pnpm dev:mobile             # iPhone 17 Pro
 #   pnpm dev:mobile "iPhone Air" # any available simulator
+#   bash scripts/dev-mobile.sh --build-only [--app-out <file>] [device]
+#
+# Set MEMRY_IOS_BUILD_RUNNER to an executable wrapper to run only the build
+# phase (`--build-only --app-out <file>`) inside that runner before simctl.
 #
 # iPhone 17 Pro is Kaan's dev simulator. Agents build and test on
 # iPhone 17 (see apps/ios/AGENTS.md) so their installs never kill this app.
@@ -18,8 +22,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only) build_only=1; shift ;;
     --app-out)
-      if [[ $# -lt 2 ]]; then
-        echo "error: --app-out requires a file path" >&2
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "error: --app-out requires a non-empty file path" >&2
         exit 2
       fi
       app_out="$2"
@@ -31,6 +35,18 @@ while [[ $# -gt 0 ]]; do
     *) break ;;
   esac
 done
+
+if [[ $# -gt 1 ]]; then
+  echo "error: unexpected extra arguments: $*; usage: dev-mobile.sh [--build-only] [--app-out <file>] [device]" >&2
+  exit 2
+fi
+if [[ -n "$app_out" && "$build_only" != 1 ]]; then
+  echo "error: --app-out requires --build-only" >&2
+  exit 2
+fi
+if [[ -n "$app_out" && "$app_out" != /* ]]; then
+  app_out="$PWD/$app_out"
+fi
 
 device="${1:-${MEMRY_IOS_DEVICE:-iPhone 17 Pro}}"
 
@@ -63,13 +79,21 @@ if [[ "$build_only" == 1 ]]; then
   exit 0
 fi
 
-if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" && -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+if [[ -n "${MEMRY_IOS_BUILD_RUNNER:-}" ]]; then
+  if [[ ! -f "$MEMRY_IOS_BUILD_RUNNER" || ! -x "$MEMRY_IOS_BUILD_RUNNER" ]]; then
+    echo "error: MEMRY_IOS_BUILD_RUNNER is not an executable file: $MEMRY_IOS_BUILD_RUNNER" >&2
+    exit 2
+  fi
   app_file="$(mktemp)"
   trap 'rm -f "$app_file"' EXIT
   "$MEMRY_IOS_BUILD_RUNNER" "$repo_root/scripts/dev-mobile.sh" --build-only --app-out "$app_file" -- "$device"
   app="$(<"$app_file")"
   rm -f "$app_file"
   trap - EXIT
+  if [[ -z "$app" ]]; then
+    echo "error: build runner did not write built app path to --app-out" >&2
+    exit 1
+  fi
 else
   build_ios_app
 fi
