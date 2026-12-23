@@ -86,6 +86,52 @@ export function writeSeedReviewMarks(
   writeCriticMarkupMarksToYDoc(doc, marks, anchorNewSuggestions(Y, fragment, plain))
 }
 
+// Ask the real serializer for run boundaries when Markdown has structure
+// the simple layout cannot express. Only the detached copy sees sentinels.
+export async function renderedSuggestionOffsets(
+  fragment: Y.XmlFragment,
+  layout: NonNullable<ReturnType<typeof suggestionLayout>>,
+  plain: string,
+  render: typeof BlockNoteConverter.yDocToMarkdown
+): Promise<number[] | undefined> {
+  if (!fragment.doc) return undefined
+  const snapshot = new Y.Doc()
+  Y.applyUpdate(snapshot, Y.encodeStateAsUpdate(fragment.doc))
+  const copy = snapshot.getXmlFragment(CRDT_FRAGMENT_NAME)
+  const runs = suggestionLayout(Y, copy)?.runs
+  if (!runs || runs.length !== layout.runs.length) return undefined
+  const allocate = createSentinelAllocator(plain + runs.map((run) => run.insert).join(''))
+  const boundaries = new Map<string, number>()
+  for (const index of runs.keys()) {
+    const token = allocate()
+    if (!token) return undefined
+    boundaries.set(token, index)
+  }
+  for (const [token, index] of [...boundaries].toReversed()) {
+    const { text, from, attributes } = runs[index]
+    text.insert(from, token, attributes ?? {})
+  }
+  const rendered = await render(snapshot, CRDT_FRAGMENT_NAME)
+  if (rendered === null) return undefined
+  const offsets: number[] = []
+  let stripped = ''
+  for (const char of rendered) {
+    const index = boundaries.get(char)
+    if (index === undefined) stripped += char
+    else {
+      if (index !== offsets.length) return undefined
+      offsets.push(stripped.length - runs[index].from)
+    }
+  }
+  if (offsets.length !== runs.length || !(stripped === plain || plain === stripped + '\n'))
+    return undefined
+  for (const [index, { insert, from, to }] of layout.runs.entries()) {
+    const offset = offsets[index]
+    if (plain.slice(offset + from, offset + to) !== insert) return undefined
+  }
+  return offsets
+}
+
 function comparePositions(a: RunPosition, b: RunPosition): number {
   return a.run - b.run || a.index - b.index
 }
@@ -465,27 +511,30 @@ export async function serializeNoteBody(
     ? suggestionLayout(Y, doc.getXmlFragment(CRDT_FRAGMENT_NAME))
     : null
   const gaps = layout && legacyDeletionGaps(Y, layout, marks)
-  for (const mark of anchored) {
+  const ranges = anchored.map((mark) => {
     const range = resolveSuggestionAnchors(Y, doc, mark)
-    const offset =
-      range &&
-      layout?.runs.find(
-        (run) => run.text === range.text && range.start >= run.from && range.end <= run.to
-      )?.offset
-    positions.set(
-      mark.id,
-      range && typeof offset === 'number'
-        ? { start: offset + range.start, end: offset + range.end }
-        : null
-    )
-  }
+    const index =
+      range && layout
+        ? layout.runs.findIndex(
+            (run) => run.text === range.text && range.start >= run.from && range.end <= run.to
+          )
+        : -1
+    return { id: mark.id, range, index }
+  })
   const previousBody =
     marks.length > 0 && options?.readFileBody ? await options.readFileBody() : null
   let anchors: CriticMarkAnchors = { placed: [], moves: [], orphaned: [], unplaced: [] }
+  let offsets: number[] | undefined
   const placeMarks = (plain: string): CriticMarkupMark[] => {
     const matches = layout?.matches(plain)
-    if (!matches) {
-      for (const mark of anchored) positions.set(mark.id, null)
+    for (const { id, range, index } of ranges) {
+      const offset = matches ? layout?.runs[index]?.offset : offsets?.[index]
+      positions.set(
+        id,
+        range && offset !== undefined
+          ? { start: offset + range.start, end: offset + range.end }
+          : null
+      )
     }
     anchors = anchorCriticMarks(
       marks,
@@ -516,5 +565,13 @@ export async function serializeNoteBody(
   }
   const plain = await converter.yDocToMarkdown(doc, CRDT_FRAGMENT_NAME, options)
   if (plain === null) return null
+  if (layout && ranges.length && !layout.matches(plain)) {
+    offsets = await renderedSuggestionOffsets(
+      doc.getXmlFragment(CRDT_FRAGMENT_NAME),
+      layout,
+      plain,
+      converter.yDocToMarkdown
+    )
+  }
   return body(serializeCriticMarkup(plain, placeMarks(plain)), writingFrontmatterFor([], overflow))
 }

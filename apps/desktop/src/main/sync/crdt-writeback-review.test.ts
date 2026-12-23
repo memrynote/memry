@@ -326,9 +326,56 @@ it('rebinds an explicit file suggestion only when replacement changes the text o
   expect(await project()).toBe(edited)
 })
 
-it.each(['resolution', 'replacement'])(
-  'does not resurrect a suggestion after an external edit and reopen: %s first',
-  async (first) => {
+it.each(['# Heading', '- List item'])(
+  'keeps the explicit occurrence across two replacements and reopens with %s',
+  async (block) => {
+    const doc = await seedDuplicate()
+    const slot = (owner: Y.Doc) =>
+      Y.createRelativePositionFromTypeIndex(owner.getArray(CRITIC_MARKUP_MARKS_ARRAY), 0).item
+    const original = slot(doc)
+    const intermediate = DUPLICATE.replace('second', 'changed') + `\n${block}\n`
+    expect(await replaceDocBody(doc, NOTE, intermediate)).toBe(true)
+    await getCrdtProvider().whenPersisted(NOTE)
+    await closeProvider()
+    const reopened = await openDoc()
+    expect(slot(reopened)).toEqual(original)
+    if (block === '- List item') {
+      const fragment = reopened.getXmlFragment(CRDT_FRAGMENT_NAME)
+      const stop = bindSuggestionUndo(Y, fragment)
+      const undo = new Y.UndoManager(fragment)
+      paragraph(reopened).delete(0, 5)
+      undo.undo()
+      stop()
+      undo.destroy()
+    }
+    expect.soft(await writeFileNow(reopened)).toBe(intermediate)
+    const final = DUPLICATE.replace('second', 'final')
+    expect(await replaceDocBody(reopened, NOTE, final)).toBe(true)
+    await getCrdtProvider().whenPersisted(NOTE)
+    await closeProvider()
+    const restored = await openDoc()
+    expect(slot(restored)).toEqual(original)
+    expect(await writeFileNow(restored)).toBe(final)
+  }
+)
+
+it('leaves the original generation intact if the replacement cannot prove its target', async () => {
+  const doc = await seedDuplicate()
+  const before = Y.encodeStateAsUpdate(doc)
+  const ambiguous = DUPLICATE.replace('second', 'changed') + '\n* List item\n'
+  expect(await replaceDocBody(doc, NOTE, ambiguous)).toBe(false)
+  expect(Y.encodeStateAsUpdate(doc)).toEqual(before)
+  expect(await writeFileNow(doc)).toBe(DUPLICATE)
+})
+
+it.each([
+  { first: 'resolution', extra: '' },
+  { first: 'replacement', extra: '' },
+  { first: 'resolution', extra: '\n# Heading\n' },
+  { first: 'replacement', extra: '\n# Heading\n' }
+])(
+  'does not resurrect a suggestion after an external edit and reopen: $first first, suffix $extra',
+  async ({ first, extra }) => {
     seedFile(DUPLICATE)
     const source = new Y.Doc()
     expect(
@@ -340,7 +387,7 @@ it.each(['resolution', 'replacement'])(
     const resolution = edit(source, (peer) =>
       updateCriticMarkupMarksInYDoc(peer, { remove: [mark.id] })
     )
-    const edited = DUPLICATE.replace('second', 'changed')
+    const edited = DUPLICATE.replace('second', 'changed') + extra
     expect(await replaceDocBody(source, NOTE, edited)).toBe(true)
     const replacement = Y.encodeStateAsUpdate(source, before)
     const [one, two] =
@@ -348,7 +395,7 @@ it.each(['resolution', 'replacement'])(
     expect(await project(seed, one)).toBe(
       first === 'resolution' ? 'Alpha first. Alpha second.\n' : edited
     )
-    const expected = 'Alpha first. Alpha changed.\n'
+    const expected = 'Alpha first. Alpha changed.\n' + extra
     expect.soft(await project(two)).toBe(expected)
     expect.soft(await project()).toBe(expected)
     expect(readCriticMarkupMarksFromYDoc(await openDoc())).toEqual([])

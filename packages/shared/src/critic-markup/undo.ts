@@ -2,7 +2,7 @@ import type * as Y from 'yjs'
 import { isRecord } from '../is-record'
 import type { CriticMarkupMark } from './parser'
 import {
-  anchorNewSuggestions,
+  type AnchorNewSuggestion,
   hasSuggestionPair,
   resolveSuggestionAnchors,
   suggestionAnchors
@@ -51,7 +51,8 @@ function coversText(range: { text: Y.XmlText; start: number; end: number }, expe
 export function captureSuggestionRebind(
   y: typeof Y,
   fragment: Y.XmlFragment,
-  incoming: CriticMarkupMark[]
+  incoming: CriticMarkupMark[],
+  target: AnchorNewSuggestion
 ) {
   const doc = fragment.doc
   if (!doc) throw new Error('Cannot reconcile a detached fragment')
@@ -83,9 +84,13 @@ export function captureSuggestionRebind(
       if (owner && key && y.isParentOf(fragment, y.getItem(doc.store, owner)))
         pending.set(key, { mark, owner })
     })
-  return (tx: Y.Transaction, plain: string): void => {
+  // Yjs transactions cannot roll back. Prove each destination on the
+  // detached replacement before deleting any live owner.
+  for (const { mark } of pending.values()) {
+    if (!target(mark)) return null
+  }
+  return (tx: Y.Transaction, anchor: AnchorNewSuggestion): void => {
     if (!pending.size) return
-    const anchor = anchorNewSuggestions(y, fragment, plain)
     array.toArray().forEach((_, index) => {
       const key = generation(y, doc, index)
       if (!key) return

@@ -51,7 +51,14 @@ export function suggestionLayout(
   fragment: Y.XmlFragment,
   mode: 'markdown' | 'editor' = 'markdown'
 ) {
-  const runs: { text: Y.XmlText; from: number; to: number; offset: number }[] = []
+  const runs: {
+    text: Y.XmlText
+    from: number
+    to: number
+    offset: number
+    insert: string
+    attributes?: Record<string, unknown>
+  }[] = []
   let markdown = ''
   for (const node of fragment.createTreeWalker(() => true)) {
     if (!(node instanceof y.XmlText)) continue
@@ -64,7 +71,7 @@ export function suggestionLayout(
       const token = mode === 'editor' ? '' : (delimiters.get(style) ?? '')
       markdown += token
       const to = from + insert.length
-      runs.push({ text: node, from, to, offset: markdown.length - from })
+      runs.push({ text: node, from, to, offset: markdown.length - from, insert, attributes })
       markdown += insert + token
       from = to
     }
@@ -103,14 +110,17 @@ export function legacyDeletionGaps(
 export function anchorNewSuggestions(
   y: typeof Y,
   fragment: Y.XmlFragment,
-  plain: string
+  plain: string,
+  renderedOffsets?: readonly number[]
 ): AnchorNewSuggestion {
   let layout: ReturnType<typeof suggestionLayout> | undefined
   return (mark) => {
     if (plain.slice(mark.start, mark.end) !== mark.visibleText) return null
     if (layout === undefined) layout = suggestionLayout(y, fragment)
-    if (!layout?.matches(plain)) return null
-    for (const { text, from, to, offset } of layout.runs) {
+    if (!layout || (!renderedOffsets && !layout.matches(plain))) return null
+    for (const [index, run] of layout.runs.entries()) {
+      const { text, from, to } = run
+      const offset = renderedOffsets ? renderedOffsets[index] : run.offset
       if (mark.start >= offset + from && mark.end <= offset + to) {
         return suggestionAnchors(y, text, mark.start - offset, mark.end - offset)
       }
