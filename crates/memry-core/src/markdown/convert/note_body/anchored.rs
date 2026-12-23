@@ -307,6 +307,152 @@ fn replacement_cannot_detach_an_anchored_duplicate_hidden_by_a_legacy_winner() {
     );
 }
 
+fn seeded_suggestion() -> Arc<Document> {
+    let doc = open(&[]);
+    assert_eq!(
+        Converter::new(CalloutTypes::new([])).replace_body(
+            &doc,
+            "{~~Old~>Alpha~~} first. Alpha second.\n",
+            ReplaceOptions::default(),
+        ),
+        ReplaceOutcome::Replaced
+    );
+    doc
+}
+
+#[test]
+fn explicit_replacement_keeps_the_generation_and_concurrent_resolution_wins() {
+    let doc = seeded_suggestion();
+    let peer = open(&[&doc.encode_state().unwrap()]);
+    peer.write(|txn| {
+        txn.get_array(CRITIC_MARKUP_MARKS_ARRAY)
+            .unwrap()
+            .remove(txn, 0)
+    })
+    .unwrap();
+    let next = "{~~Old~>Alpha~~} first. Alpha changed.\n";
+    assert_eq!(
+        Converter::new(CalloutTypes::new([])).replace_body(&doc, next, ReplaceOptions::default()),
+        ReplaceOutcome::Replaced
+    );
+    let edited = doc.encode_state().unwrap();
+    let resolved = peer.encode_state().unwrap();
+    assert_eq!(
+        project(&open(&[&edited]), &SerializeOptions::default())
+            .unwrap()
+            .trim_end(),
+        next.trim_end()
+    );
+    for updates in [
+        [edited.as_slice(), resolved.as_slice()],
+        [resolved.as_slice(), edited.as_slice()],
+    ] {
+        let merged = open(&updates);
+        assert!(extract_comments(&merged).unwrap().is_empty());
+        assert_eq!(
+            project(&merged, &SerializeOptions::default())
+                .unwrap()
+                .trim_end(),
+            "Alpha first. Alpha changed."
+        );
+    }
+}
+
+#[test]
+fn unrelated_block_syntax_does_not_move_the_suggestion_to_another_occurrence() {
+    for kind in ["heading", "bulletListItem"] {
+        let doc = seeded_suggestion();
+        doc.write(|txn| {
+            let XmlOut::Element(group) = txn
+                .get_xml_fragment(BODY_FRAGMENT)
+                .unwrap()
+                .get(txn, 0)
+                .unwrap()
+            else {
+                panic!("block group")
+            };
+            let block = group.insert(txn, 0, yrs::XmlElementPrelim::empty("blockContainer"));
+            let content = block.push_back(txn, yrs::XmlElementPrelim::empty(kind));
+            content.push_back(txn, XmlTextPrelim::new("Alpha"));
+        })
+        .unwrap();
+        let reopened = open(&[&doc.encode_state().unwrap()]);
+        let body = project(&reopened, &SerializeOptions::default()).expect(kind);
+        assert!(
+            body.trim_end()
+                .ends_with("{~~Old~>Alpha~~} first. Alpha second."),
+            "{body}"
+        );
+        assert!(body.starts_with("# ") || body.starts_with("- "), "{body}");
+        reopened
+            .write(|txn| {
+                let XmlOut::Element(group) = txn
+                    .get_xml_fragment(BODY_FRAGMENT)
+                    .unwrap()
+                    .get(txn, 0)
+                    .unwrap()
+                else {
+                    panic!("block group")
+                };
+                group.remove_range(txn, 0, 1);
+            })
+            .unwrap();
+        assert_eq!(
+            project(&reopened, &SerializeOptions::default())
+                .unwrap()
+                .trim_end(),
+            "{~~Old~>Alpha~~} first. Alpha second."
+        );
+    }
+}
+
+#[test]
+fn a_window_save_shifts_the_live_generation_but_never_borrows_a_duplicate() {
+    let doc = seeded_suggestion();
+    let before = doc.encode_state().unwrap();
+    let save = |text| {
+        Converter::new(CalloutTypes::new([])).replace_body(
+            &doc,
+            text,
+            ReplaceOptions {
+                critic_marks: CriticMarks::Kept,
+                ..Default::default()
+            },
+        )
+    };
+    for ambiguous in [
+        "🚀 Alpha first. {~~Old~>Alpha~~} second.\n",
+        "🚀 {~~Other~>Alpha~~} first. Alpha second.\n",
+        "{~~Old~>Alpha~~} first. Alpha second. Alpha first. Alpha second.\n",
+    ] {
+        assert_eq!(save(ambiguous), ReplaceOutcome::Failed);
+        assert_eq!(doc.encode_state().unwrap(), before);
+    }
+    let shifted = "🚀 {~~Old~>Alpha~~} first. Alpha second.\n";
+    assert_eq!(save(shifted), ReplaceOutcome::Replaced);
+    let saved = doc.encode_state().unwrap();
+    assert_eq!(
+        project(&open(&[&saved]), &SerializeOptions::default())
+            .unwrap()
+            .trim_end(),
+        shifted.trim_end()
+    );
+    let peer = open(&[&before]);
+    peer.write(|txn| {
+        txn.get_array(CRITIC_MARKUP_MARKS_ARRAY)
+            .unwrap()
+            .remove(txn, 0)
+    })
+    .unwrap();
+    let merged = open(&[&saved, &peer.encode_state().unwrap()]);
+    assert_eq!(
+        project(&merged, &SerializeOptions::default())
+            .unwrap()
+            .trim_end(),
+        "🚀 Alpha first. Alpha second."
+    );
+}
+
 #[test]
 fn replacing_an_editor_owned_fragment_refuses_before_detaching_live_anchors() {
     let doc = open(&[&STANDARD.decode(BASE).unwrap()]);

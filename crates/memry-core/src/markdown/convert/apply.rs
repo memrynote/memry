@@ -4,20 +4,23 @@
 
 use serde_json::{Value as Json, json};
 use yrs::{
-    Any, GetString as _, ReadTxn, StateVector, TransactionMut, Xml as _, XmlFragment,
-    XmlFragmentRef, XmlOut,
+    Any, GetString as _, Map as _, ReadTxn, StateVector, Transact as _, TransactionMut,
+    WriteTxn as _, Xml as _, XmlFragment, XmlFragmentRef, XmlOut,
 };
 
 use super::Env;
 use super::canonical::{BODY_FRAGMENT, serialize_canonical};
 use super::roots::{
-    retains_anchors, write_link_references, write_markdown_source, write_seed_marks,
+    retained_anchors, write_link_references, write_markdown_source, write_seed_marks,
 };
 use super::seed::{PreparedSeed, SeedEnv, SeedTarget, prepare_fragment_seed, prepare_seed};
 use super::serialize::BlockNoteSerializer;
 use super::writing_seed::apply_writing_seed;
+use crate::crdt::comments::anchors::Layout;
 use crate::markdown::bn::block_to_node::{blocks_to_doc, ensure_block_ids};
+use crate::markdown::pm::model::json_to_any;
 use crate::markdown::pm::{Node, Schema};
+use crate::markdown::shared::critic_markup::CriticMarkupMark;
 use crate::markdown::shared::markdown_class::{MarkdownClassThresholds, classify_markdown_content};
 use crate::markdown::shared::writing_tools::WritingFrontmatter;
 use crate::markdown::yxml::write_fragment;
@@ -228,10 +231,22 @@ pub fn replace_doc_body(
     }
     // Rebuilding the fragment destroys every text identity. Do not leave a
     // retained suggestion pointing into the old tree or overwrite its generation.
-    let replacement = (marks == CriticMarks::FromMarkdown).then_some(prepared.marks.as_slice());
-    if retains_anchors(txn, replacement) {
-        tracing::warn!("cannot replace a fragment with retained suggestion anchors");
+    let held_body = (marks == CriticMarks::Kept).then_some(prepared.plain_text.as_str());
+    let Some(retained) = retained_anchors(txn, &prepared.marks, held_body) else {
+        tracing::warn!("cannot prove the identity of a retained suggestion");
         return ReplaceOutcome::Failed;
+    };
+    if !retained.is_empty() {
+        // Transactions cannot roll back. Prove the exact target after consuming
+        // writing markers, before removing anything from the live fragment.
+        let target = yrs::Doc::new();
+        let mut trial = target.transact_mut();
+        let body = trial.get_or_insert_xml_fragment(BODY_FRAGMENT);
+        if !apply_built_seed(&prepared, &doc, &mut trial, &body, CriticMarks::Kept)
+            || rebound_pairs(env, &trial, &prepared.plain_text, &retained).is_none()
+        {
+            return ReplaceOutcome::Failed;
+        }
     }
     let length = fragment.len(&*txn);
     if length > 0 {
@@ -240,11 +255,40 @@ pub fn replace_doc_body(
     if !apply_built_seed(&prepared, &doc, txn, &fragment, marks) {
         return ReplaceOutcome::Failed;
     }
+    if !retained.is_empty() {
+        let Some(pairs) = rebound_pairs(env, txn, &prepared.plain_text, &retained) else {
+            return ReplaceOutcome::Failed;
+        };
+        let remaps = txn.get_or_insert_map("criticMarkupUndoAnchors");
+        for ((key, _), pair) in retained.into_iter().zip(pairs) {
+            remaps.insert(txn, key, pair);
+        }
+    }
     // The file's new bytes are the source from here on. Without the writing
     // markers: a source still holding them would put a deleted range's
     // comments back on the next write.
     record_markdown_source(env, txn, &prepared.plain_text, BODY_FRAGMENT);
     ReplaceOutcome::Replaced
+}
+
+fn rebound_pairs(
+    env: &Env,
+    txn: &impl ReadTxn,
+    plain: &str,
+    retained: &[(String, &CriticMarkupMark)],
+) -> Option<Vec<Any>> {
+    let layout = Layout::for_markdown(txn, plain, env)?;
+    retained
+        .iter()
+        .map(|(_, mark)| {
+            let (start, end) = layout.bind(
+                u32::try_from(mark.start).ok()?,
+                u32::try_from(mark.end).ok()?,
+                &mark.visible_text,
+            )?;
+            Some(json_to_any(&json!({"anchorStart":start, "anchorEnd":end})))
+        })
+        .collect()
 }
 
 /// `repairEmptyBlockIds`: a fresh id on every block container, column list and

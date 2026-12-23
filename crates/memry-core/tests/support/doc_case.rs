@@ -18,7 +18,7 @@ use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::markdown::schema::callout_types::{CalloutTypeDefinition, CalloutTypes};
 use memry_core::markdown::shared::writing_tools::read_writing_frontmatter;
 use serde_json::{Map, Value as Json, json};
-use yrs::branch::Branch;
+use yrs::branch::{Branch, BranchID};
 use yrs::types::text::YChange;
 use yrs::{
     Any, Array as _, Assoc, ClientID, ID, IndexScope, Map as _, Out, ReadTxn, StickyIndex,
@@ -198,7 +198,7 @@ fn plain_of<T: ReadTxn>(txn: &T, text: &XmlTextRef) -> String {
         .collect()
 }
 
-fn anchor_json<T: ReadTxn>(txn: &T, runs: &[XmlTextRef], anchor: &Json) -> Json {
+fn anchor_json<T: ReadTxn>(txn: &T, runs: &[XmlTextRef], anchor: &Json, suggestion: bool) -> Json {
     let id = |v: &Json| -> Option<ID> {
         Some(ID::new(
             ClientID::new(v["client"].as_f64()? as u64),
@@ -224,6 +224,14 @@ fn anchor_json<T: ReadTxn>(txn: &T, runs: &[XmlTextRef], anchor: &Json) -> Json 
         return Json::Null;
     };
     let branch: &Branch = &offset.branch;
+    if suggestion {
+        let owner = id(&anchor["type"]).expect("suggestion anchor owner");
+        assert_eq!(branch.id(), BranchID::Nested(owner));
+        let item = id(&anchor["item"]).expect("suggestion anchor item");
+        let live = StickyIndex::at(txn, offset.branch, offset.index, assoc)
+            .expect("live suggestion endpoint");
+        assert_eq!(live.id(), Some(&item));
+    }
     let Some(run) = runs
         .iter()
         .position(|r| std::ptr::eq(AsRef::<Branch>::as_ref(r), branch))
@@ -258,7 +266,11 @@ pub fn roots_json(document: &Document) -> Json {
                             if let Some(map) = record.as_object_mut() {
                                 for key in ["anchorStart", "anchorEnd"] {
                                     if let Some(value) = map.get(key).cloned() {
-                                        map.insert(key.into(), anchor_json(txn, &runs, &value));
+                                        let suggestion = name == "criticMarkupMarks";
+                                        map.insert(
+                                            key.into(),
+                                            anchor_json(txn, &runs, &value, suggestion),
+                                        );
                                     }
                                 }
                             }

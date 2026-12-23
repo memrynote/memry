@@ -85,10 +85,7 @@ impl Pair {
         let Some(remaps) = txn.get_map("criticMarkupUndoAnchors") else {
             return Some(inline);
         };
-        // sticky_index includes the clock offset inside a packed array item.
-        let position = array.sticky_index(txn, slot, Assoc::After)?;
-        let generation = position.id()?;
-        let key = format!("{}:{}", generation.client.get(), generation.clock);
+        let key = generation(txn, slot)?;
         match remaps.get(txn, &key) {
             None => Some(inline),
             Some(Out::Any(Any::Map(winner))) => Self::parse(&winner),
@@ -97,11 +94,22 @@ impl Pair {
     }
 }
 
+pub(crate) fn generation<T: ReadTxn>(txn: &T, slot: u32) -> Option<String> {
+    // sticky_index includes the clock offset inside a packed array item.
+    let position = txn
+        .get_array(COMMENTS_ROOT)?
+        .sticky_index(txn, slot, Assoc::After)?;
+    let id = position.id()?;
+    Some(format!("{}:{}", id.client.get(), id.clock))
+}
+
 struct Run {
     text: XmlTextRef,
     from: u32,
     to: u32,
     base: u32,
+    #[cfg(feature = "markdown")]
+    attributes: Option<Box<yrs::types::Attrs>>,
 }
 
 pub(crate) struct Layout {
@@ -159,6 +167,8 @@ impl Layout {
                     from,
                     to,
                     base: base + token.len() as u32,
+                    #[cfg(feature = "markdown")]
+                    attributes: chunk.attributes,
                 });
                 base += width + 2 * token.len() as u32;
                 from = to;
@@ -173,8 +183,84 @@ impl Layout {
     }
 
     #[cfg(feature = "markdown")]
+    pub fn intact_shift(&self, plain: &str) -> Option<i64> {
+        let start = plain.find(&self.rendered)?;
+        if self.rendered.is_empty() || plain.rfind(&self.rendered)? != start {
+            return None;
+        }
+        i64::try_from(plain[..start].encode_utf16().count()).ok()
+    }
+
+    #[cfg(feature = "markdown")]
     pub fn matches(&self, plain: &str) -> bool {
         plain == self.rendered || plain.strip_suffix('\n') == Some(&self.rendered)
+    }
+
+    #[cfg(feature = "markdown")]
+    pub fn for_markdown<T: ReadTxn>(
+        txn: &T,
+        plain: &str,
+        env: &crate::markdown::convert::Env,
+    ) -> Option<Self> {
+        let mut layout = Self::read(txn)?;
+        if layout.matches(plain) {
+            return Some(layout);
+        }
+        // Block syntax is emitted by the serializer, not stored in the text.
+        // Recover run boundaries on a disposable copy and prove every slice.
+        let copy = Self::read(txn)?;
+        let mut allocate = crate::markdown::shared::writing_tools::create_sentinel_allocator(
+            &format!("{plain}{}", layout.rendered),
+        );
+        let tokens: Vec<_> = (0..copy.runs.len())
+            .map(|_| allocate())
+            .collect::<Option<_>>()?;
+        {
+            let mut write = copy.snapshot.transact_mut();
+            for (run, token) in copy.runs.into_iter().zip(&tokens).rev() {
+                run.text.insert_with_attributes(
+                    &mut write,
+                    run.from,
+                    &token.to_string(),
+                    *run.attributes.unwrap_or_default(),
+                );
+            }
+        }
+        let rendered = crate::markdown::convert::canonical::serialize_canonical(
+            &copy.snapshot.transact(),
+            BODY_FRAGMENT,
+            env,
+            None,
+        )?;
+        let mut stripped = String::new();
+        let mut offset = 0;
+        let mut offsets = Vec::new();
+        for ch in rendered.chars() {
+            if tokens.get(offsets.len()) == Some(&ch) {
+                offsets.push(offset);
+            } else {
+                stripped.push(ch);
+                offset += ch.len_utf16() as u32;
+            }
+        }
+        if offsets.len() != layout.runs.len()
+            || (plain != stripped && plain.strip_suffix('\n') != Some(&stripped))
+        {
+            return None;
+        }
+        let source: Vec<_> = layout.rendered.encode_utf16().collect();
+        let target: Vec<_> = plain.encode_utf16().collect();
+        for (run, base) in layout.runs.iter_mut().zip(offsets) {
+            let width = (run.to - run.from) as usize;
+            let at = base as usize;
+            let old = run.base as usize;
+            if target.get(at..at + width)? != source.get(old..old + width)? {
+                return None;
+            }
+            run.base = base;
+        }
+        layout.rendered = plain.to_owned();
+        Some(layout)
     }
 
     #[cfg(feature = "markdown")]
