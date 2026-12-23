@@ -62,14 +62,14 @@ struct UnlockRouteView: View {
                 VStack(spacing: Tokens.Space.medium) {
                     ChoiceRow(
                         symbol: "qrcode.viewfinder",
-                        title: "Scan another device",
-                        detail: "Fastest if Memry is already unlocked on a device nearby.",
+                        title: String(localized: "Scan another device"),
+                        detail: String(localized: "Fastest if Memry is already unlocked on a device nearby."),
                         tinted: true
                     ) { route = .link }
                     ChoiceRow(
                         symbol: "key",
-                        title: "Enter your recovery phrase",
-                        detail: "The 24 words you saved when you created this account."
+                        title: String(localized: "Enter your recovery phrase"),
+                        detail: String(localized: "The 24 words you saved when you created this account.")
                     ) { route = .phrase }
                 }
                 footnote

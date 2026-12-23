@@ -24,5 +24,9 @@ export const writingToolsService = {
   },
   addWordToDictionary(word: string): Promise<boolean> {
     return window.api.writingTools.addWordToDictionary(word)
+  },
+  /** Paste into the focused editor as Ctrl/Cmd+V does, every clipboard format included. */
+  paste(): Promise<void> {
+    return window.api.writingTools.paste()
   }
 }

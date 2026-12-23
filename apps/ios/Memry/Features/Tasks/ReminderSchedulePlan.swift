@@ -80,6 +80,10 @@ struct ReminderSchedulePlan: Equatable, Sendable {
         let calendarAlert: UpcomingCalendarAlert?
     }
 
+    static func make(_ due: [DueReminderItem], now: Date, window: Int = window) -> ReminderSchedulePlan {
+        make(due: due, now: now, window: window)
+    }
+
     /// Unified 60-slot planner combining reminders, calendar event alerts, and repeats.
     static func make(
         due: [DueReminderItem],
@@ -188,8 +192,29 @@ struct ReminderSchedulePlan: Equatable, Sendable {
            let longDate = JournalCopy.notificationLongDate(item.reminder.targetId) {
             return (JournalCopy.notificationTitle, JournalCopy.notificationBody(longDate: longDate))
         }
-        let title = nonEmpty(item.reminder.title) ?? nonEmpty(item.targetTitle) ?? TasksCopy.reminderNotificationDefault
-        return (title, TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType))
+        let title = nonEmpty(item.targetTitle) ?? nonEmpty(item.reminder.title) ?? TasksCopy.reminderNotificationDefault
+        let due = nonEmpty(item.targetDueDate).flatMap { dueLabel(date: $0, time: nonEmpty(item.targetDueTime)) }
+        let context = [due.map(TasksCopy.reminderNotificationDue), nonEmpty(item.targetProject)]
+            .compactMap(\.self)
+            .joined(separator: " · ")
+        let body = context.isEmpty ? TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType) : context
+        return (title, body)
+    }
+
+    static func dueLabel(date: String, time: String?, locale: Locale = .current) -> String? {
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        let clock = time?.split(separator: ":").compactMap { Int($0) } ?? []
+        var components = DateComponents(year: parts[0], month: parts[1], day: parts[2])
+        components.hour = clock.first ?? 0
+        components.minute = clock.count > 1 ? clock[1] : 0
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        guard let at = calendar.date(from: components) else { return nil }
+        let day = at.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day())
+        guard clock.count == 2 else { return day }
+        let hour = at.formatted(Date.FormatStyle(locale: locale).hour().minute())
+        return String(localized: "\(day), \(hour)", comment: "Reminder notification: a due day, then its time")
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

@@ -157,6 +157,8 @@ interface GroupedTableProps {
   onTagRemove?: (noteId: string, tag: string) => void
   /** Set (or clear, with `null`) a row's icon */
   onSetIcon?: (noteId: string, icon: string | null) => void
+  /** Set (or reset, with `null`) a row's icon color */
+  onSetIconColor?: (noteId: string, iconColor: string | null) => void
   /** Tag color + icon, keyed by lowercased tag name */
   tagMetaMap?: TagMetaMap
   /** Called when a property value is updated */
@@ -316,6 +318,7 @@ export function GroupedTable({
   onTagClick,
   onTagRemove,
   onSetIcon,
+  onSetIconColor,
   tagMetaMap,
   onPropertyUpdate,
   onColumnsChange,
@@ -457,6 +460,7 @@ export function GroupedTable({
         <TitleCell
           title={note.title}
           emoji={note.emoji}
+          iconColor={note.iconColor}
           noteId={note.kind === 'task' || note.kind === 'inbox' ? undefined : note.id}
           viaTag={note.viaTag}
           onClick={() => onNoteOpen?.(note.id)}
@@ -1243,6 +1247,7 @@ export function GroupedTable({
                   onMoveToFolder={onMoveToFolder}
                   onDelete={onDelete}
                   onSetIcon={onSetIcon}
+                  onSetIconColor={onSetIconColor}
                 >
                   <tr
                     data-index={virtualRow.index}

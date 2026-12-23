@@ -88,7 +88,7 @@ struct TagSuggestion: Identifiable, Equatable {
     let isNew: Bool
 
     var id: String { (isNew ? "new:" : "tag:") + tag }
-    var title: String { isNew ? "Create #\(tag)" : "#\(tag)" }
+    var title: String { isNew ? String(localized: "Create #\(tag)") : "#\(tag)" }
 }
 
 enum TagSuggestions {

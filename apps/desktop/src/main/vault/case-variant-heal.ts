@@ -160,10 +160,14 @@ function docLosesNothing(
  * spells.
  */
 function isFolderCopy(
-  folder: { clock: unknown; icon: string | null },
-  kept: { icon: string | null }
+  folder: { clock: unknown; icon: string | null; iconColor: string | null },
+  kept: { icon: string | null; iconColor: string | null }
 ): boolean {
-  return folder.clock === null && (folder.icon === null || folder.icon === kept.icon)
+  return (
+    folder.clock === null &&
+    (folder.icon === null || folder.icon === kept.icon) &&
+    (folder.iconColor === null || folder.iconColor === kept.iconColor)
+  )
 }
 
 /**
@@ -250,7 +254,12 @@ export async function healCaseVariantRows(
   const folderVariants = caseVariantCopies(
     vaultPath,
     dataDb
-      .select({ path: folderConfigs.path, icon: folderConfigs.icon, clock: folderConfigs.clock })
+      .select({
+        path: folderConfigs.path,
+        icon: folderConfigs.icon,
+        iconColor: folderConfigs.iconColor,
+        clock: folderConfigs.clock
+      })
       .from(folderConfigs)
       .all()
   )

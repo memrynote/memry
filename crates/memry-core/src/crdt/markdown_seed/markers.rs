@@ -63,7 +63,7 @@ pub(super) fn parse_content(
             .or_else(|| TablePatch::from_line(trimmed).map(Sidecar::Table))
             .or_else(|| link_cards::marker(trimmed).map(Sidecar::Card));
         if let Some(sidecar) = sidecar {
-            flush(&mut buffer, out, fallbacks, &mut pending, true);
+            flush(&mut buffer, out, fallbacks, &mut pending);
             pending.push((line, sidecar));
             index += 1;
             continue;
@@ -80,7 +80,7 @@ pub(super) fn parse_content(
                 at_paragraph_start || opens_block(&lines, index, index - buffer.len(), &above);
             let claimed = claim_at(&lines, index, at_paragraph_start, at_block_start);
             if !matches!(claimed, Ok(None)) {
-                flush(&mut buffer, out, fallbacks, &mut pending, false);
+                flush(&mut buffer, out, fallbacks, &mut pending);
             }
             match claimed {
                 Ok(Some((mut block, end))) => {
@@ -128,7 +128,7 @@ pub(super) fn parse_content(
         buffer.push(Cow::Borrowed(line));
         index += 1;
     }
-    flush(&mut buffer, out, fallbacks, &mut pending, false);
+    flush(&mut buffer, out, fallbacks, &mut pending);
 }
 
 fn flush<'a>(
@@ -136,21 +136,14 @@ fn flush<'a>(
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
     pending: &mut Vec<(&'a str, Sidecar)>,
-    before_marker: bool,
 ) {
     if buffer.is_empty() {
         return;
     }
     let start = out.len();
     let chunk = buffer.join("\n");
-    // Trim only the marker seam, not whitespace-only code lines or other
-    // buffers whose parsing this path already ships.
-    let chunk = if before_marker || !pending.is_empty() {
-        chunk.trim_matches('\n')
-    } else {
-        &chunk
-    };
-    let first_is_literal = parse_buffer(chunk, out, fallbacks, pending);
+    // Desktop trims edge newlines on every buffer before detecting indented code.
+    let first_is_literal = parse_buffer(chunk.trim_matches('\n'), out, fallbacks, pending);
     buffer.clear();
     if first_is_literal {
         keep_pending_literal(out, fallbacks, start, pending);

@@ -1,201 +1,108 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PendingInstallInput } from './updater-install-guard'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import * as os from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isPendingInstallInFlight } from './updater-install-guard'
+import {
+  detectFailedUpdateInstall,
+  markUpdateInstallStarted,
+  UPDATE_INSTALL_MARKER_FILENAME
+} from './telemetry/update-install-marker'
 
 const mocks = vi.hoisted(() => ({
+  home: '',
   app: {
     isPackaged: true,
-    getVersion: vi.fn(() => '2026.702.2'),
-    getPath: vi.fn((name: string) => `/userdata/${name}`)
+    getVersion: vi.fn(() => '2026.1211.2'),
+    getPath: (name: string) =>
+      name === 'exe' ? '/Applications/MemryNote.app/Contents/MacOS/MemryNote' : mocks.home
   },
-  fs: {
-    writeFileSync: vi.fn(),
-    readFileSync: vi.fn(),
-    rmSync: vi.fn(),
-    statSync: vi.fn()
-  },
-  child_process: {
-    execFileSync: vi.fn()
-  }
+  execFileSync: vi.fn()
 }))
 
 vi.mock('electron', () => ({ app: mocks.app }))
-vi.mock('node:fs', () => mocks.fs)
-vi.mock('node:child_process', () => mocks.child_process)
-vi.mock('node:os', () => ({ homedir: () => '/home/tester' }))
-vi.mock('./lib/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })
+vi.mock('node:child_process', () => ({ execFileSync: mocks.execFileSync }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof os>()),
+  homedir: () => mocks.home
 }))
+vi.mock('./lib/logger', () => ({ createLogger: () => ({ error: vi.fn(), warn: vi.fn() }) }))
+vi.mock('./telemetry/track', () => ({ trackMainEvent: vi.fn() }))
 
 const realPlatform = process.platform
-function setPlatform(value: NodeJS.Platform): void {
-  Object.defineProperty(process, 'platform', { value, configurable: true })
-}
+const fromVersion = '2026.1211.2'
+const shipItPath =
+  '/Applications/MemryNote.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt'
+const installCommand = `${shipItPath} com.memrynote.memry.ShipIt /cache/ShipItState.plist`
 
-async function load() {
-  vi.resetModules()
-  return import('./updater-install-guard')
-}
-
-const FRESH = 5 * 60 * 1000
-
-function baseInput(overrides: Partial<PendingInstallInput> = {}): PendingInstallInput {
-  return {
-    marker: { fromVersion: '2026.702.2', createdAt: 1_000 },
-    currentVersion: '2026.702.2',
-    now: 2_000,
-    plistExists: true,
-    plistMtimeMs: 1_500,
-    shipItProcessAlive: true,
-    ...overrides
-  }
-}
-
-describe('shouldGuardForPendingInstall', () => {
-  it('fires when every signal agrees the install is in flight', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    expect(shouldGuardForPendingInstall(baseInput())).toBe(true)
-  })
-
-  it('does not fire without a marker', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    expect(shouldGuardForPendingInstall(baseInput({ marker: null }))).toBe(false)
-  })
-
-  it('does not fire once the running version differs (install already swapped in)', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    expect(shouldGuardForPendingInstall(baseInput({ currentVersion: '2026.702.4' }))).toBe(false)
-  })
-
-  it('does not fire for a stale marker (abandoned install)', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    const now = 10 * FRESH
-    expect(
-      shouldGuardForPendingInstall(
-        baseInput({ now, marker: { fromVersion: '2026.702.2', createdAt: now - FRESH - 1 } })
-      )
-    ).toBe(false)
-  })
-
-  it('does not fire when no ShipIt process is running (failed/aborted install)', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    expect(shouldGuardForPendingInstall(baseInput({ shipItProcessAlive: false }))).toBe(false)
-  })
-
-  it('does not fire without a ShipItState.plist', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    expect(
-      shouldGuardForPendingInstall(baseInput({ plistExists: false, plistMtimeMs: null }))
-    ).toBe(false)
-  })
-
-  it('does not fire for a stale ShipItState.plist', async () => {
-    const { shouldGuardForPendingInstall } = await load()
-    const now = 10 * FRESH
-    expect(shouldGuardForPendingInstall(baseInput({ now, plistMtimeMs: now - FRESH - 1 }))).toBe(
-      false
-    )
-  })
-})
-
-describe('marker IO', () => {
+describe('macOS update hand-off on startup', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    setPlatform('darwin')
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    mocks.app.getVersion.mockReturnValue(fromVersion)
     mocks.app.isPackaged = true
-    mocks.app.getVersion.mockReturnValue('2026.702.2')
-    mocks.app.getPath.mockImplementation((name: string) => `/userdata/${name}`)
+    mocks.execFileSync.mockReset().mockReturnValue(`${installCommand}\n`)
+    mocks.home = mkdtempSync(join(os.tmpdir(), 'memry-shipit-test-'))
+    const cache = join(mocks.home, 'Library/Caches/com.memrynote.memry.ShipIt')
+    mkdirSync(cache, { recursive: true })
+    writeFileSync(join(cache, 'ShipItState.plist'), '')
   })
 
-  afterAll(() => setPlatform(realPlatform))
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+    rmSync(mocks.home, { recursive: true, force: true })
+  })
 
-  it('writes the marker with the initiating version to userData', async () => {
-    const { writePendingInstallMarker } = await load()
-    writePendingInstallMarker('2026.702.2', 4_242)
-    expect(mocks.fs.writeFileSync).toHaveBeenCalledWith(
-      '/userdata/userData/pending-update-install.json',
-      JSON.stringify({ fromVersion: '2026.702.2', createdAt: 4_242 })
+  it('defers an old build reopened during the hand-off without consuming the install outcome', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+
+    expect(isPendingInstallInFlight()).toBe(true)
+    expect(existsSync(join(mocks.home, UPDATE_INSTALL_MARKER_FILENAME))).toBe(true)
+
+    mocks.app.getVersion.mockReturnValue('2026.1217.1')
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(detectFailedUpdateInstall('2026.1217.1')).toBeNull()
+  })
+
+  it('opens normally if the installer has stopped, even with a recent attempt on disk', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    mocks.execFileSync.mockReturnValue('launchd\n')
+
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(detectFailedUpdateInstall(fromVersion)).not.toBeNull()
+  })
+
+  it('lets ShipIt reopen the old build after a failed install even while its parent is alive', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    mocks.execFileSync.mockReturnValue(
+      `${installCommand}\n${shipItPath} ___launch___ /Applications/MemryNote.app\n`
     )
+
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(detectFailedUpdateInstall(fromVersion)).not.toBeNull()
   })
 
-  it('does not write the marker on non-darwin platforms', async () => {
-    setPlatform('win32')
-    const { writePendingInstallMarker } = await load()
-    writePendingInstallMarker('2026.702.2')
-    expect(mocks.fs.writeFileSync).not.toHaveBeenCalled()
+  it('opens normally when a recent attempt has no ShipIt request left', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    rmSync(join(mocks.home, 'Library/Caches/com.memrynote.memry.ShipIt/ShipItState.plist'))
+
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(mocks.execFileSync).not.toHaveBeenCalled()
   })
 
-  it('clears the marker with force', async () => {
-    const { clearPendingInstallMarker } = await load()
-    clearPendingInstallMarker()
-    expect(mocks.fs.rmSync).toHaveBeenCalledWith('/userdata/userData/pending-update-install.json', {
-      force: true
-    })
+  it('does not defer a normal launch or a stale attempt', () => {
+    expect(isPendingInstallInFlight()).toBe(false)
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    expect(isPendingInstallInFlight(Date.now() + 6 * 60_000)).toBe(false)
+    expect(mocks.execFileSync).not.toHaveBeenCalled()
   })
-})
 
-describe('isPendingInstallInFlight', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    setPlatform('darwin')
+  it('leaves launches outside packaged macOS alone', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    mocks.app.isPackaged = false
+    expect(isPendingInstallInFlight()).toBe(false)
     mocks.app.isPackaged = true
-    mocks.app.getVersion.mockReturnValue('2026.702.2')
-    mocks.app.getPath.mockImplementation((name: string) => `/userdata/${name}`)
-    mocks.fs.readFileSync.mockReturnValue(
-      JSON.stringify({ fromVersion: '2026.702.2', createdAt: 1_000 })
-    )
-    mocks.fs.statSync.mockReturnValue({ mtimeMs: 1_500 })
-    mocks.child_process.execFileSync.mockReturnValue('54321\n')
-  })
-
-  afterAll(() => setPlatform(realPlatform))
-
-  it('returns true and queries pgrep for the ShipIt process only after cheap checks pass', async () => {
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(true)
-    expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(
-      'pgrep',
-      ['-f', 'com.memrynote.memry.ShipIt'],
-      expect.anything()
-    )
-  })
-
-  it('returns false without shelling out when no marker exists', async () => {
-    mocks.fs.readFileSync.mockImplementation(() => {
-      throw new Error('ENOENT')
-    })
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(false)
-    expect(mocks.child_process.execFileSync).not.toHaveBeenCalled()
-  })
-
-  it('returns false without shelling out when the running version differs', async () => {
-    mocks.app.getVersion.mockReturnValue('2026.702.4')
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(false)
-    expect(mocks.child_process.execFileSync).not.toHaveBeenCalled()
-  })
-
-  it('returns false without shelling out when the ShipItState.plist is missing', async () => {
-    mocks.fs.statSync.mockImplementation(() => {
-      throw new Error('ENOENT')
-    })
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(false)
-    expect(mocks.child_process.execFileSync).not.toHaveBeenCalled()
-  })
-
-  it('returns false when pgrep finds no ShipIt process', async () => {
-    mocks.child_process.execFileSync.mockImplementation(() => {
-      throw new Error('no match')
-    })
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(false)
-  })
-
-  it('returns false on non-darwin platforms', async () => {
-    setPlatform('linux')
-    const { isPendingInstallInFlight } = await load()
-    expect(isPendingInstallInFlight(2_000)).toBe(false)
-    expect(mocks.fs.readFileSync).not.toHaveBeenCalled()
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(mocks.execFileSync).not.toHaveBeenCalled()
   })
 })

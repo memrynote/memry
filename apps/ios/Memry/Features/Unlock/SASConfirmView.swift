@@ -58,10 +58,10 @@ struct SASConfirmView: View {
                 Text("Check these match")
                     .font(Tokens.Typography.screenTitle.font)
                     .foregroundStyle(Tokens.Text.primary.color)
-                Text(
-                    "Your other device is showing the same six digits. If they match, approve the link there. "
-                        + "Nothing is sent to this \(ThisDevice.noun) until you do."
-                )
+                Text(String(localized: """
+                    Your other device is showing the same six digits. If they match, approve the link there. \
+                    Nothing is sent to this \(ThisDevice.noun) until you do.
+                    """))
                 .font(Tokens.Typography.body.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
             }
@@ -106,9 +106,9 @@ struct SASConfirmView: View {
     /// `nil` minutes: the window has closed but no poll has said so yet.
     static func windowText(minutes: Int?) -> String {
         switch minutes {
-        case .none: "This code is about to expire."
-        case .some(1): "This code expires in about a minute."
-        case let .some(value): "This code expires in about \(value) minutes."
+        case .none: String(localized: "This code is about to expire.")
+        case .some(1): String(localized: "This code expires in about a minute.")
+        case let .some(value): String(localized: "This code expires in about \(value) minutes.")
         }
     }
 
@@ -177,6 +177,6 @@ struct VerificationCode: View {
     /// "Verification code 2, 4, 6, 8, 0, 1". A comma between digits is what
     /// makes VoiceOver pause between them rather than read a number.
     static func spokenLabel(_ digits: String) -> String {
-        "Verification code \(digits.map(String.init).joined(separator: ", "))"
+        String(localized: "Verification code \(digits.map(String.init).joined(separator: ", "))")
     }
 }

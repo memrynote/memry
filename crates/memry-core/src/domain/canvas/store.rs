@@ -252,9 +252,12 @@ fn update_with_scene(
         }
     }
     if let Some(icon_color) = edit.icon_color {
+        let icon_color = icon_color.filter(|_| edit.icon != Some(None));
         changes.push((
             "iconColor",
-            Change::Set(json!(icon_color.filter(|c| !c.is_empty()))),
+            Change::Set(json!(
+                icon_color.filter(|c| !c.is_empty() && *c != "default")
+            )),
         ));
     }
     if let Some(owner_note_id) = edit.owner_note_id {

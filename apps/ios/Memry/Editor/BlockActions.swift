@@ -73,7 +73,7 @@ extension EditorUndoStep {
     static func moveUp(blockId: String, siblings: BlockSiblings) -> EditorUndoStep? {
         guard let previous = siblings.previous else { return nil }
         return EditorUndoStep(
-            name: "Move up",
+            name: String(localized: "Move up"),
             backward: .moveBlock(blockId: blockId, afterBlockId: previous),
             forward: .moveBlock(blockId: previous, afterBlockId: blockId)
         )
@@ -82,7 +82,7 @@ extension EditorUndoStep {
     static func moveDown(blockId: String, siblings: BlockSiblings) -> EditorUndoStep? {
         guard let next = siblings.next else { return nil }
         return EditorUndoStep(
-            name: "Move down",
+            name: String(localized: "Move down"),
             backward: .moveBlock(blockId: next, afterBlockId: blockId),
             forward: .moveBlock(blockId: blockId, afterBlockId: next)
         )
@@ -93,14 +93,15 @@ extension EditorUndoStep {
     static func nest(blockId: String, indent: Bool) -> EditorUndoStep {
         let forward: BlockEdit = indent ? .indent(blockId: blockId) : .outdent(blockId: blockId)
         let backward: BlockEdit = indent ? .outdent(blockId: blockId) : .indent(blockId: blockId)
-        return EditorUndoStep(name: indent ? "Indent" : "Outdent", backward: backward, forward: forward)
+        let name = indent ? String(localized: "Indent") : String(localized: "Outdent")
+        return EditorUndoStep(name: name, backward: backward, forward: forward)
     }
 
     /// The core copies the block with its children, props and marks; undo
     /// deletes the copy.
     static func duplicate(blockId: String, newBlockId: String) -> EditorUndoStep {
         EditorUndoStep(
-            name: "Duplicate",
+            name: String(localized: "Duplicate"),
             backward: .delete(blockId: newBlockId),
             forward: .duplicate(blockId: blockId, newBlockId: newBlockId)
         )
@@ -110,7 +111,7 @@ extension EditorUndoStep {
     /// children, marks and ids included; redo deletes it again by that id.
     static func delete(blockId: String, snapshot: String) -> EditorUndoStep {
         EditorUndoStep(
-            name: "Delete",
+            name: String(localized: "Delete"),
             backward: .restoreBlock(snapshot: snapshot),
             forward: .delete(blockId: blockId)
         )
@@ -121,7 +122,7 @@ extension EditorUndoStep {
     /// defaults, and redo the level it was given.
     static func turnInto(before: String, after: String) -> EditorUndoStep {
         EditorUndoStep(
-            name: "Turn into",
+            name: String(localized: "Turn into"),
             backward: .restoreBlock(snapshot: before),
             forward: .restoreBlock(snapshot: after)
         )
@@ -208,7 +209,9 @@ struct BlockActionRunner {
         let previous = target.prop(prop)
         session.runBlockAction { model in
             await model.setProp(blockId, prop, name)
-            session.history.record(.prop(blockId: blockId, name: prop, from: previous, to: name, label: "Colour"))
+            session.history.record(
+                .prop(blockId: blockId, name: prop, from: previous, to: name, label: String(localized: "Colour"))
+            )
         }
     }
 
@@ -317,8 +320,13 @@ struct BlockActionMenuItems: View {
             }
         }
         if target.canColour {
-            BlockColourMenu(runner: runner, title: "Text colour", prop: "textColor", symbol: "character")
-            BlockColourMenu(runner: runner, title: "Background colour", prop: "backgroundColor", symbol: "paintbrush")
+            BlockColourMenu(
+                runner: runner, title: String(localized: "Text colour"), prop: "textColor", symbol: "character"
+            )
+            BlockColourMenu(
+                runner: runner, title: String(localized: "Background colour"),
+                prop: "backgroundColor", symbol: "paintbrush"
+            )
         }
         if target.isChecklistItem || runner.canMoveToJournal {
             Section {
@@ -410,10 +418,11 @@ struct BlockColourMenu: View {
                 Button {
                     runner.setColour(prop, name)
                 } label: {
+                    let shown = Tokens.colorDisplayName(name)
                     if name == current {
-                        Label(name.capitalized, systemImage: "checkmark")
+                        Label(shown, systemImage: "checkmark")
                     } else {
-                        Text(name.capitalized)
+                        Text(shown)
                     }
                 }
             }

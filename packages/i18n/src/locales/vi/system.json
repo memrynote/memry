@@ -65,7 +65,10 @@
       "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
       "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
       "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
-      "allDay": "Sự kiện cả ngày"
+      "allDay": "Sự kiện cả ngày",
+      "started": "In progress",
+      "allDayToday": "All day today",
+      "allDayUpcoming": "All-day event"
     }
   },
   "error": {
@@ -78,7 +81,6 @@
   "startup": {
     "installingUpdate": {
       "title": "Đang cài đặt bản cập nhật…",
-      "subtitle": "MemryNote sẽ tự mở lại.",
       "subtitleOpenAgain": "Hãy mở lại MemryNote sau giây lát."
     },
     "webview2Missing": {

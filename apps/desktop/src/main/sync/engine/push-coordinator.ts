@@ -33,6 +33,7 @@ import {
   YIELD_EVERY_N_ITEMS,
   CRDT_SNAPSHOT_CONCURRENCY,
   PUSH_DEBOUNCE_MS,
+  SYNC_STATE_KEYS,
   yieldToEventLoop
 } from './sync-context'
 import type { syncQueue } from '@memry/db-schema/schema/sync-queue'
@@ -220,6 +221,10 @@ export class PushCoordinator {
       // is intentionally absent — that re-push consumes no attempt and is how
       // the newer payload reaches the server.
       const rejectedThisCycle = new Set<string>()
+      // After a key change an update may be the first copy of a note the server
+      // holds, so it carries the body as a create does.
+      const republishBodies =
+        this.stateManager.getStateValue(SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING) === '1'
 
       try {
         let batchSize = Math.min(
@@ -274,7 +279,8 @@ export class PushCoordinator {
           if (this.ctx.deps.crdtProvider) {
             const snapshotNoteIds = dedupedItems
               .filter((item) => {
-                if (item.operation !== 'create') return false
+                if (item.operation === 'delete') return false
+                if (item.operation !== 'create' && !republishBodies) return false
                 if (item.type !== 'note' && item.type !== 'journal') return false
                 // The body goes before the record, so a create the server then
                 // refuses as delete-wins has already republished the body.

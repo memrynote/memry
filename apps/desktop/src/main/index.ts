@@ -77,8 +77,12 @@ import { configureSessionPermissions } from './session-permissions'
 import { startSnoozeScheduler, stopSnoozeScheduler, checkDueItemsOnStartup } from './inbox/snooze'
 import { stopVoiceModel } from './inbox/voice-model'
 import { stopImageProcessing } from './image-processing/bridge'
-import { getEmbeddingWorkerCrashContext, stopEmbeddingModel } from './lib/embeddings'
+import { getEmbeddingWorkerCrashContext, shutdownEmbeddingModel } from './lib/embeddings'
 import { startReminderScheduler, stopReminderScheduler } from './lib/reminders'
+import {
+  startCalendarEventAlertScheduler,
+  stopCalendarEventAlertScheduler
+} from './calendar/event-alerts'
 import { startInboxReviewScheduler, stopInboxReviewScheduler } from './inbox/review-scheduler'
 import { startReadwiseScheduler, stopReadwiseScheduler } from './readwise/runtime-effects'
 import { startIcsCalendarRunner, stopIcsCalendarRunner } from './calendar/ics/ics-runner'
@@ -177,9 +181,10 @@ import {
   noteFailedUpdateInstall,
   performQuitAndInstall
 } from './updater'
-import { clearPendingInstallMarker, isPendingInstallInFlight } from './updater-install-guard'
+import { isPendingInstallInFlight } from './updater-install-guard'
 import { appUserModelIdOverride } from './windows-install-layout'
 import { startOcrLanguages } from './file-text/ocr-languages'
+import { trustSystemCertificates } from './lib/system-ca'
 import {
   applyGpuCrashGuard,
   enableSoftwareWebglFallback,
@@ -208,6 +213,8 @@ import {
 } from './agent/cli/login-shell-path'
 import { setAccountKeyChecker } from './crypto'
 import { checkLocalKeyAgainstAccount } from './sync/key-verification'
+// electron-builder leaves build/ out of the package, so the icon ships as a bundled asset.
+import appIconPath from '../../build/icon.png?asset'
 
 if (process.type === 'browser') {
   log.initialize()
@@ -331,6 +338,13 @@ const headlessCliArgs = getHeadlessCliArgs(process.argv)
 const allowMultiInstanceForDeviceTests =
   process.env.NODE_ENV === 'test' && typeof process.env.MEMRY_DEVICE === 'string'
 const enforcesSingleInstance = !headlessCliArgs && !allowMultiInstanceForDeviceTests
+
+// Exit before taking the instance lock or opening windows. Even a temporary
+// window in the old process can make ShipIt abort the swap (Code=-9).
+if (enforcesSingleInstance && isPendingInstallInFlight()) {
+  createLogger('Main').info('Old build opened during a macOS update; yielding to ShipIt')
+  app.exit(0)
+}
 
 // The lock is keyed on userData, so it can only be taken once the identity above
 // has settled. Everything after it (login-shell PATH probe, crash reporter, log
@@ -793,7 +807,8 @@ function createWindow(): void {
       : {}),
     show: false,
     autoHideMenuBar: true,
-    icon: join(__dirname, '../../build/icon.png'),
+    // Windows and macOS take the icon from the executable or bundle.
+    ...(process.platform === 'linux' ? { icon: appIconPath } : {}),
     ...getMainWindowFrameOptions(process.platform),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1018,47 +1033,27 @@ function createWindow(): void {
   }
 }
 
-// How long the pre-boot "Installing update…" splash stays up before we exit.
-// Long enough to paint and be read, short enough to get out of ShipIt's way:
-// keeping the old build alive is what makes Squirrel abort (Code=-9) and retry.
-const INSTALLING_SPLASH_EXIT_MS = 2000
-
-/**
- * Copy for the two windows that can open BEFORE `bootI18n()` assigns `mainI18n`,
- * so neither can reach `getMainI18n()`.
- */
+// Startup failure can occur before bootI18n() assigns mainI18n.
 interface PreBootCopy {
   dir: 'ltr' | 'rtl'
-  installingTitle: string
-  installingSubtitle: string
   startupErrorTitle: string
   startupErrorBody: string
 }
 
-/**
- * English copy, and the fallback whenever the pre-boot lookup below fails.
- * Neither window may ever fail to appear — the startup-error one is the
- * last-resort guard against an invisible, process-alive "zombie".
- */
 const PRE_BOOT_COPY_EN: PreBootCopy = {
   dir: 'ltr',
-  installingTitle: 'Installing update…',
-  installingSubtitle: 'MemryNote will reopen automatically.',
   startupErrorTitle: "MemryNote couldn't finish starting",
   startupErrorBody:
     'This can happen when the disk is very low on free space, or with older graphics drivers. Try freeing up some disk space, then reopen MemryNote. If it keeps happening, reinstalling usually clears it.'
 }
 
-// The pre-boot lookup only reads locale JSON that is already bundled, so it
-// resolves in microseconds — but these two windows exist precisely for launches
-// that are already going wrong, so cap it rather than risk showing no window.
+// Bound the locale lookup on the startup failure path.
 const PRE_BOOT_I18N_TIMEOUT_MS = 1500
 
 /**
  * Resolve pre-boot copy from a throwaway i18n instance built on the OS locale.
  * Deliberately separate from `bootI18n()`: it leaves the app's boot order and
- * the `mainI18n` singleton untouched, and it is only paid on the rare launches
- * that show one of these windows.
+ * the `mainI18n` singleton untouched.
  */
 async function loadPreBootCopy(): Promise<PreBootCopy> {
   try {
@@ -1074,8 +1069,6 @@ async function loadPreBootCopy(): Promise<PreBootCopy> {
     const t = instance.getFixedT(null, 'system')
     return {
       dir: instance.dir(),
-      installingTitle: t('startup.installingUpdate.title'),
-      installingSubtitle: t('startup.installingUpdate.subtitle'),
       startupErrorTitle: t('startup.failed.title'),
       startupErrorBody: t('startup.failed.body')
     }
@@ -1087,65 +1080,6 @@ async function loadPreBootCopy(): Promise<PreBootCopy> {
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function installingSplashHtml(copy: PreBootCopy): string {
-  return `<!doctype html>
-<html dir="${copy.dir}"><head><meta charset="utf-8"><style>
-  html,body{margin:0;height:100%}
-  body{display:flex;align-items:center;justify-content:center;background:#f6f5f0;
-    color:#191919;font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-    -webkit-user-select:none;user-select:none}
-  .card{text-align:center;padding:24px}
-  .spinner{width:22px;height:22px;margin:0 auto 16px;border-radius:50%;
-    border:2px solid rgba(25,25,25,.15);border-top-color:#ff671a;
-    animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  .title{font-weight:600;margin-bottom:6px}
-  .sub{opacity:.55;font-size:13px}
-  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
-</style></head><body><div class="card">
-  <div class="spinner"></div>
-  <div class="title">${escapeHtml(copy.installingTitle)}</div>
-  <div class="sub">${escapeHtml(copy.installingSubtitle)}</div>
-</div></body></html>`
-}
-
-/**
- * Show a tiny "Installing update…" splash and exit, instead of booting normally.
- * Used when a Squirrel/ShipIt install we started is still running and the user
- * relaunched the old build. Booting here would re-show the update prompt AND
- * keep the old process alive, which makes ShipIt abort and re-verify from
- * scratch (the download → Restart loop). Exiting lets ShipIt finish and
- * relaunch the new build itself.
- */
-async function showInstallingUpdateWindowAndExit(): Promise<void> {
-  // Hard exit (not app.quit): nothing is initialized, so there is no graceful
-  // shutdown to run, and app.quit() would spin up the before-quit cleanup path
-  // against an empty app. app.exit ends the process so ShipIt can proceed.
-  //
-  // Scheduled BEFORE the copy lookup on purpose: this budget is how long the old
-  // build is allowed to stay alive, and outliving it is exactly what makes
-  // Squirrel abort (Code=-9) and retry. Localizing the splash must not extend it.
-  setTimeout(() => app.exit(0), INSTALLING_SPLASH_EXIT_MS)
-  const copy = await loadPreBootCopy()
-  const splash = new BrowserWindow({
-    width: 380,
-    height: 180,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    frame: false,
-    show: false,
-    backgroundColor: '#faf9f7',
-    center: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
-  })
-  splash.once('ready-to-show', () => splash.show())
-  void splash.loadURL(
-    `data:text/html;charset=utf-8,${encodeURIComponent(installingSplashHtml(copy))}`
-  )
 }
 
 function startupErrorHtml(message: string, copy: PreBootCopy): string {
@@ -1348,20 +1282,6 @@ const appReady = app.whenReady().then(async () => {
   if (process.env.NODE_ENV === 'test' && process.env.MEMRY_TEST_FORCE_STARTUP_THROW === '1') {
     throw new Error('E2E: forced startup failure before window creation')
   }
-
-  // Auto-update guard: if a Squirrel/ShipIt install we started is still running
-  // and the user relaunched the OLD build (Dock icon vanishes during the swap),
-  // do NOT boot + re-prompt. Booting keeps the old process alive — which makes
-  // ShipIt abort with Code=-9 and re-verify from scratch — and re-shows the
-  // update prompt, i.e. the download → Restart loop. Show a brief installer
-  // splash and exit so ShipIt can finish and relaunch the new build itself.
-  if (isPendingInstallInFlight()) {
-    mainLog.info('pending update install in flight on launch; showing splash and exiting')
-    await showInstallingUpdateWindowAndExit()
-    return
-  }
-  // Normal boot commits — drop any leftover pending-install marker.
-  clearPendingInstallMarker()
 
   // Load React DevTools using new session.extensions API (Electron 38+)
   // Note: Some console errors about "sandboxed_renderer.bundle.js" and "Autofill"
@@ -1666,8 +1586,7 @@ const appReady = app.whenReady().then(async () => {
   configureSessionPermissions()
 
   if (process.platform === 'darwin' && !app.isPackaged) {
-    const iconPath = join(__dirname, '../../build/icon.png')
-    app.dock?.setIcon(nativeImage.createFromPath(iconPath))
+    app.dock?.setIcon(nativeImage.createFromPath(appIconPath))
   }
 
   createWindow()
@@ -1676,6 +1595,9 @@ const appReady = app.whenReady().then(async () => {
   // to the first frame, and all of it landed between window creation and reveal.
   onceWindowShown('updater', initializeUpdater)
   onceWindowShown('ocr-languages', startOcrLanguages)
+  // Reading the OS store blocks the main thread for 100-250 ms on macOS, and
+  // nothing before the first frame needs a root that only the OS trusts.
+  onceWindowShown('system-ca', trustSystemCertificates)
 
   // Open the last vault and start schedulers concurrently with renderer load.
   // The renderer subscribes to vault status events and updates automatically.
@@ -1724,6 +1646,16 @@ const appReady = app.whenReady().then(async () => {
         trackMainLog('warn', {
           scope: 'Startup',
           action: 'reminder_scheduler_start_failed',
+          errorCode: error instanceof Error ? error.name : 'UnknownError'
+        })
+      }
+      try {
+        startCalendarEventAlertScheduler()
+      } catch (error) {
+        mainLog.warn('calendar event alert scheduler failed to start:', error)
+        trackMainLog('warn', {
+          scope: 'Startup',
+          action: 'calendar_event_alert_scheduler_start_failed',
           errorCode: error instanceof Error ? error.name : 'UnknownError'
         })
       }
@@ -1779,6 +1711,7 @@ const appReady = app.whenReady().then(async () => {
     })
 
   app.on('activate', function () {
+    if (isShuttingDown) return
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1884,8 +1817,9 @@ function showQuickCaptureWindow(): void {
     quickCaptureLog.error('failed to load:', errorCode, errorDescription)
   })
 
-  // Show window when ready
-  quickCaptureWindow.once('ready-to-show', () => {
+  // Not 'ready-to-show': Windows never emits it for this hidden window, so the
+  // shortcut opened nothing and every later press only focused the hidden window.
+  quickCaptureWindow.webContents.once('did-finish-load', () => {
     quickCaptureWindow?.show()
     quickCaptureWindow?.focus()
   })
@@ -2237,6 +2171,9 @@ app.on('before-quit', (event) => {
         shutdownLog.info('stopping reminder scheduler...')
         stopReminderScheduler()
 
+        shutdownLog.info('stopping calendar event alert scheduler...')
+        stopCalendarEventAlertScheduler()
+
         shutdownLog.info('stopping inbox review scheduler...')
         stopInboxReviewScheduler()
 
@@ -2284,7 +2221,7 @@ app.on('before-quit', (event) => {
         const utilities: Array<[string, () => Promise<void>]> = [
           ['voice transcription', stopVoiceModel],
           ['image processing', stopImageProcessing],
-          ['embeddings', stopEmbeddingModel]
+          ['embeddings', shutdownEmbeddingModel]
         ]
         shutdownLog.info('stopping utility processes...')
         const results = await Promise.allSettled(utilities.map(([, stop]) => stop()))

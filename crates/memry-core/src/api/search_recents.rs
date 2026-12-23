@@ -49,6 +49,7 @@ impl SearchRecents {
         let kind = match (result.kind.as_str(), result.journal_date) {
             ("note", _) => HitKind::Note {
                 emoji: result.emoji,
+                icon_color: result.icon_color,
                 folder_path: result.folder_path,
             },
             ("task", _) => HitKind::Task,

@@ -58,32 +58,29 @@ struct SearchFiltersTests {
         #expect(firstMinute.toMs == (try ms("2026-12-01T21:00:00Z")) - 1)
     }
 
-    @Test func the_scope_and_the_menu_map_to_one_filter() throws {
+    @Test func the_menu_maps_to_one_filter_over_every_type() throws {
         let now = try date("2026-11-12T07:00:00Z")
         let calendar = calendar("tr_TR")
         var filters = SearchFilters()
         #expect(filters.record(now: now, calendar: calendar) == nil, "nothing narrowed")
 
-        filters.scope = .tasks
         filters.toggle(.today)
         filters.toggle(tag: "work")
         filters.toggle(tag: "searchtest")
 
         #expect(filters.isNarrowed)
         #expect(filters.record(now: now, calendar: calendar) == SearchFilter(
-            types: [.task],
+            types: [],
             modified: SearchDatePreset.today.range(now: now, calendar: calendar),
             tags: ["searchtest", "work"]
         ))
 
         filters.toggle(.today)
         filters.toggle(tag: "work")
-        #expect(filters.record(now: now, calendar: calendar) == SearchFilter(types: [.task], modified: nil, tags: ["searchtest"]))
+        #expect(filters.record(now: now, calendar: calendar) == SearchFilter(types: [], modified: nil, tags: ["searchtest"]))
 
         filters.clear()
         #expect(!filters.isNarrowed)
-        #expect(filters.scope == .tasks, "clearing the menu keeps the scope")
-        filters.scope = .all
         #expect(filters.record(now: now, calendar: calendar) == nil)
     }
 }

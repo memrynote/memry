@@ -28,7 +28,7 @@ struct MathBlockView: View {
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Equation")
-            .accessibilityValue(latex.isEmpty ? "Empty" : latex)
+            .accessibilityValue(latex.isEmpty ? String(localized: "Empty") : latex)
     }
 }
 

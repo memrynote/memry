@@ -183,20 +183,6 @@ function GlobalDayPanelContent({ width }: { width: number }): React.JSX.Element 
     [isEnabled, eventItems]
   )
 
-  // On non-calendar tabs (e.g. Journal) the calendar shows journal-activity dots.
-  // Also surface a notes dot there so days with notes are visible alongside activity.
-  const noteDayDotsData = useMemo(
-    () =>
-      isEnabled('calendar')
-        ? buildDayDots(
-            eventItems.filter(
-              (item) => item.visualType === 'note' || item.visualType === 'note_date'
-            )
-          )
-        : {},
-    [isEnabled, eventItems]
-  )
-
   // Per-day rollup for the day-cell hover summary (notes/journal/tasks/events/reminders).
   const daySummaryData = useMemo(
     () => (isEnabled('calendar') ? buildDaySummaries(eventItems, journalActivityData) : {}),
@@ -295,7 +281,7 @@ function GlobalDayPanelContent({ width }: { width: number }): React.JSX.Element 
                   selected={selectedDateObj}
                   onSelect={handleDateSelect}
                   activityData={isCalendarTabActive ? undefined : journalActivityData}
-                  dayDots={isCalendarTabActive ? dayDotsData : noteDayDotsData}
+                  dayDots={dayDotsData}
                   daySummary={daySummaryData}
                   hoveredEventColor={hoveredEventColor}
                   className="w-full"

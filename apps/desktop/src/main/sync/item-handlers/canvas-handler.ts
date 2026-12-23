@@ -34,6 +34,7 @@ import {
   releaseUnshownCanvasHolds
 } from '../../canvas/assets/asset-service-context'
 import { getCanvasSyncService } from '@memry/sync-client/canvas-sync'
+import { cancelDeletedCanvasRelease, recordDeletedItemAssets } from '../deleted-asset-release'
 import { trackMainEvent } from '../../telemetry/track'
 import { trackMainLog } from '../../telemetry/diagnostics'
 import { BaseItemHandler } from '@memry/sync-client/item-handlers/base-handler'
@@ -208,6 +209,7 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
             // folder is always the on-disk-canonical one.
             folder: folderOfCanvasPath(filePath),
             icon: data.icon ?? null,
+            iconColor: data.iconColor ?? null,
             ownerNoteId: data.ownerNoteId ?? null,
             snapshotCiphertext: '',
             vectorClock: {},
@@ -222,7 +224,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         // M5: ingest the asset sidecar so this device gets dedup/GC rows.
         recordSceneAssets(tx, vaultId, itemId, descriptors)
         ctx.emit(CanvasChannels.events.CREATED, {
-          canvas: { id: itemId, title: data.title ?? null, createdAt: now, updatedAt: now }
+          canvas: {
+            id: itemId,
+            title: data.title ?? null,
+            folder: folderOfCanvasPath(filePath),
+            icon: data.icon ?? null,
+            iconColor: data.iconColor ?? null,
+            ownerNoteId: data.ownerNoteId ?? null,
+            createdAt: now,
+            updatedAt: now
+          }
         })
         return 'applied'
       }
@@ -299,6 +310,17 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       }
       writeCanvasScene(vaultPath, filePath, itemId, scene, existing.createdAt, now)
 
+      const nextIcon = data.icon !== undefined ? data.icon : existing.icon
+      const nextIconColor =
+        data.iconColor !== undefined
+          ? data.iconColor
+          : nextIcon === null
+            ? null
+            : existing.iconColor
+      const nextOwnerNoteId =
+        data.ownerNoteId !== undefined ? data.ownerNoteId : existing.ownerNoteId
+      const storedFolder = folderOfCanvasPath(filePath)
+
       tx.update(canvases)
         .set({
           title: nextTitle,
@@ -308,11 +330,12 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
           // refused keeps the old path, and the stored folder has to describe
           // where the document actually is or every later lookup by folder
           // misses it. Reading it back canonicalizes too (`CON` → `CON canvas`).
-          folder: folderOfCanvasPath(filePath),
-          icon: data.icon !== undefined ? data.icon : existing.icon,
+          folder: storedFolder,
+          icon: nextIcon,
+          iconColor: nextIconColor,
           // Absent is an older client that never heard of owners, not a
           // request to free the canvas: keep ours. Null is a real clear.
-          ownerNoteId: data.ownerNoteId !== undefined ? data.ownerNoteId : existing.ownerNoteId,
+          ownerNoteId: nextOwnerNoteId,
           snapshotCiphertext: '',
           clock: resolution.mergedClock,
           updatedAt: now,
@@ -326,6 +349,9 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         .where(eq(canvases.id, itemId))
         .run()
 
+      // A peer revived it: its pending release would free what it shows.
+      if (existing.deletedAt !== null) cancelDeletedCanvasRelease(tx, itemId)
+
       // D4: rebuild advisory refs from the incoming scene.
       tx.delete(canvasEntityRefs).where(eq(canvasEntityRefs.canvasId, itemId)).run()
       writeRefs(tx, itemId, scene)
@@ -334,7 +360,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       recordSceneAssets(tx, existing.vaultId, itemId, descriptors)
 
       ctx.emit(CanvasChannels.events.UPDATED, {
-        canvas: { id: itemId, title: nextTitle, createdAt: existing.createdAt, updatedAt: now }
+        canvas: {
+          id: itemId,
+          title: nextTitle,
+          folder: storedFolder,
+          icon: nextIcon ?? null,
+          iconColor: nextIconColor ?? null,
+          ownerNoteId: nextOwnerNoteId ?? null,
+          createdAt: existing.createdAt,
+          updatedAt: now
+        }
       })
       return madeCopy ? 'conflict' : 'applied'
     })
@@ -384,13 +419,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       // soft delete).
       tx.delete(canvasEntityRefs).where(eq(canvasEntityRefs.canvasId, itemId)).run()
       clearCanvasEdges(tx, itemId)
+      // The deleter may be iOS, which frees nothing (#6721): this device frees
+      // the holds and its own uploads after the grace period.
+      recordDeletedItemAssets(tx, 'peer-canvas', itemId, now)
       ctx.emit(CanvasChannels.events.DELETED, { id: itemId })
       return 'applied'
     })
 
-    // The assets are kept, as a note delete keeps its attachments: the deleting
-    // device can restore the canvas, and peers must still download its images
-    // then (#3002).
+    // The assets are kept for the grace period, as a note delete keeps its
+    // attachments: the deleting device can restore the canvas, and peers must
+    // still download its images then (#3002).
     if (result === 'applied') {
       // Remove the document too: a tombstoned canvas must not keep haunting the
       // user's folder. Outside the tx — an fs failure must never roll back (and
@@ -442,6 +480,7 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       ),
       folder: row.folder ?? null,
       icon: row.icon ?? null,
+      iconColor: row.iconColor ?? null,
       // Always stated, null included: a present key beats any stale capture of
       // it in sync_unknown_fields, and tells the receiver "free-standing".
       ownerNoteId: row.ownerNoteId ?? null,
@@ -522,6 +561,8 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         // Read back off the allocated path, the same invariant every other
         // placement write in this module holds to.
         folder: folderOfCanvasPath(copyPath),
+        icon: null,
+        iconColor: null,
         // Kept: the copy is a fork of that note's whiteboard, and surfacing it
         // in the sidebar would promote a note-internal board to a top-level
         // canvas the user never made. It stays findable via `[[`/@, and its

@@ -14,6 +14,22 @@ use crate::sync::outbox;
 
 #[uniffi::export]
 impl NotesWriter {
+    pub fn set_icon_color(
+        &self,
+        id: String,
+        icon_color: Option<String>,
+    ) -> Result<(), StorageError> {
+        self.set_icon_and_color(id, None, Some(icon_color))
+    }
+
+    pub fn set_folder_icon_color(
+        &self,
+        path: String,
+        icon_color: Option<String>,
+    ) -> Result<(), StorageError> {
+        self.set_folder_icon_and_color(path, None, Some(icon_color))
+    }
+
     /// Replace both fields; `None` clears the respective field, rather than keeping it.
     pub fn set_icon_with_color(
         &self,

@@ -549,10 +549,18 @@ describe('calendar-service', () => {
   })
 
   it('serves every Electron calendar method without window.api', () => {
-    const electronMethods = Object.keys(calendarRpc.methods).toSorted()
-    expect(Object.keys(calendarService).toSorted()).toEqual(
-      [...electronMethods, 'dismissEventAlert', 'snoozeEventAlert'].toSorted()
-    )
+    // Tauri exposes recurring-event occurrence edits/deletes as standalone helpers
+    // (`updateCalendarOccurrence`, `deleteCalendarOccurrence`) and derives available scopes
+    // from `item.eventOccurrence` without a separate RPC round-trip (#7731).
+    const electronSeriesRpc = new Set([
+      'deleteEventOccurrence',
+      'getEventSeriesScopes',
+      'updateEventOccurrence'
+    ])
+    const electronMethods = Object.keys(calendarRpc.methods)
+      .filter((method) => !electronSeriesRpc.has(method))
+      .toSorted()
+    expect(Object.keys(calendarService).toSorted()).toEqual(electronMethods)
   })
 
   it('delivers each calendar change until unsubscribed', async () => {

@@ -141,6 +141,7 @@ import { convergeTagIdentity } from '../tags/converge-identity'
 import { resumeFieldRename } from '../tags/schema/field-rename'
 import { resumeTagRename } from '../tags/rename-tag'
 import { reconcileCanvasFiles } from '../canvas/reconcile'
+import { pruneNoteCanvasStash, resumeNoteCanvasRemovals } from '../canvas/note-owned'
 import { configureLazyAgentServices } from '../agent/lazy-services'
 import { registerLazyAgentHandlers, unregisterLazyAgentHandlers } from '../ipc/agent-lazy-handlers'
 import type { AgentHandle } from '../agent/bootstrap'
@@ -745,9 +746,19 @@ async function openVault(vaultPath: string): Promise<void> {
   // encrypted snapshot, and adopt documents that arrived with the folder (USB,
   // git, Dropbox). Never blocks the open — a canvas failure must not cost the
   // user their notes.
-  void reconcileCanvasFiles(dataDb, vaultPath).catch((error: unknown) => {
-    logger.error('Canvas file reconcile failed:', error)
-  })
+  void reconcileCanvasFiles(dataDb, vaultPath)
+    .catch((error: unknown) => {
+      logger.error('Canvas file reconcile failed:', error)
+    })
+    // After reconcile, which may move the documents it stashes. A note whose
+    // removal a crash cut short takes its whiteboards with it now (#6703).
+    .then(() => resumeNoteCanvasRemovals(dataDb))
+    .catch((error: unknown) => {
+      logger.error('Resuming note canvas removals failed:', error)
+    })
+  // A whiteboard deleted with its note comes back only within the grace period
+  // its images are kept for (#6668).
+  pruneNoteCanvasStash(vaultPath)
 
   // Snapshot pre-frontmatter project links BEFORE the projection runtime can
   // reconcile any of them away. Only data.db is needed to read them; the write
@@ -772,7 +783,6 @@ async function openVault(vaultPath: string): Promise<void> {
   // so getPropertyType() finds correct types during note sync
   const propDefService = PropertyDefinitionsService.init(vaultPath)
 
-  startNoteFold()
   startProjectionRuntime([
     createNoteDerivedStateProjector(() => vaultPath),
     createSearchProjector(
@@ -870,6 +880,10 @@ async function openVault(vaultPath: string): Promise<void> {
     // Continue anyway - watcher will pick up files
   }
   timer.mark('indexDb')
+
+  // After the index DB is open: it prunes expired fold chunks from that DB. The
+  // fold projector reads the service lazily, so nothing misses it before now.
+  startNoteFold()
 
   // Start file watcher for external changes. Ahead of the background build:
   // ignoreInitial keeps startup quiet, and edits made while the build walks the

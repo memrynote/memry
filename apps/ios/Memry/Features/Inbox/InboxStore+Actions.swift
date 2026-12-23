@@ -5,6 +5,14 @@ import MemryCore
 // archive (with Undo), snooze, restore, delete, rename, mark viewed.
 
 extension InboxStore {
+    /// Stops pending/delivered follow-up notifications when a reminder capture is resolved.
+    func forgetReminderNotifications(for ids: [String]) {
+        for id in ids {
+            guard let record = item(id) else { continue }
+            forgetReminderNotifications(for: record)
+        }
+    }
+
     func forgetReminderNotifications(for item: InboxItemRecord) {
         guard item.itemType == "reminder",
               let reminderId = InboxMeta.metadata(item)["reminderId"] as? String,

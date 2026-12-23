@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 
 // #2868. Subtasks at any depth on the phone (Paper "Features" › task-sub, G1).
@@ -70,18 +71,27 @@ extension TasksStore {
 
 extension TasksCopy {
     /// `subtaskTree.menu.*`.
-    static let treeMoveUnder = "Move under…"
-    static func treeIndent(_ title: String) -> String { "Move under \(title)" }
-    static let treeOutdent = "Move out one level"
-    static let treeTopLevel = "Make top-level task"
-    static let treeOpenBranch = "Open subtasks"
-    static let treeMoveUnderEmpty = "No matching task"
-    static let treeThisTask = "This task"
+    static let treeMoveUnder = String(localized: "Move under…")
+    static func treeIndent(_ title: String) -> String {
+        String(localized: "Move under \(title)")
+    }
+    static let treeOutdent = String(localized: "Move out one level")
+    static let treeTopLevel = String(localized: "Make top-level task")
+    static let treeOpenBranch = String(localized: "Open subtasks")
+    static let treeMoveUnderEmpty = String(localized: "No matching task")
+    static let treeThisTask = String(localized: "This task")
 
-    static func treeBranchProgress(done: Int, total: Int) -> String { "\(done) of \(total) done" }
+    static func treeBranchProgress(done: Int, total: Int) -> String {
+        String(localized: "\(done) of \(total) done")
+    }
 
     /// `settings.tasks.nestedSubtasks`.
-    static let settingsNestedSubtasks = "Subtasks inside subtasks"
+    static let settingsNestedSubtasks = String(localized: "Subtasks inside subtasks")
     static let settingsNestedSubtasksHelp =
-        "Nest subtasks at any depth. Devices on older versions only show the first level until they update."
+        String(
+            localized: """
+            Nest subtasks at any depth. \
+            Devices on older versions only show the first level until they update.
+            """
+        )
 }

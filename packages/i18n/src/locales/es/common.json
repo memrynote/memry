@@ -201,7 +201,17 @@
       "tooMany": "Hay demasiados archivos esperando para importarse. Suelta menos archivos e inténtalo de nuevo.",
       "notAFile": "Aquí no se pueden soltar carpetas. Suelta los archivos que contienen.",
       "unreadable": "No se pudieron leer los archivos soltados. Intenta soltarlos de nuevo."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Hoy",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Enviar comentarios",
       "feedbackDescription": "Cuéntanos qué funciona, qué falla o qué te gustaría que hiciera MemryNote. Leemos todos los mensajes.",
       "feedbackPlaceholder": "Tus comentarios…",
-      "feedbackEmailHint": "Añade tu correo si quieres una respuesta.",
+      "feedbackEmailHint": "Respondemos a todos los mensajes. Añade tu correo para recibir respuesta.",
       "feedbackEmailLabel": "Correo (opcional)",
       "feedbackReplyExplanation": "Respondemos a todos los mensajes. Añade tu correo para recibir respuesta.",
       "feedbackPrivacyTitle": "Qué se envía",

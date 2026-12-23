@@ -75,6 +75,11 @@ final class InkBoard {
     /// Room left around the board's drawing on screen.
     private static let margin: CGFloat = 40
 
+    /// A whiteboard error as one line: its title, then its explanation.
+    private static func notice(_ title: String, _ body: String) -> String {
+        String(localized: "\(title). \(body)", comment: "A whiteboard error: its title, then its explanation")
+    }
+
     /// `notifications` is a seam for tests: the app-wide center reaches every
     /// suite running in parallel.
     init(canvasId: String, boards: any WhiteboardBoards, notifications: NotificationCenter = .default) {
@@ -114,13 +119,13 @@ final class InkBoard {
     func load() async {
         do {
             guard let record = try await boards.board(canvasId) else {
-                phase = .unavailable("\(WhiteboardCopy.missingTitle). \(WhiteboardCopy.missingBody)")
+                phase = .unavailable(Self.notice(WhiteboardCopy.missingTitle, WhiteboardCopy.missingBody))
                 return
             }
             // Desktop's `unreadable` rule: no surface over a scene it cannot
             // read, or its first save would write over the drawing.
             guard show(record.scene) else {
-                phase = .unavailable("\(WhiteboardCopy.unreadableTitle). \(WhiteboardCopy.unreadableBody)")
+                phase = .unavailable(Self.notice(WhiteboardCopy.unreadableTitle, WhiteboardCopy.unreadableBody))
                 return
             }
             latest = nil
@@ -255,8 +260,8 @@ final class InkBoard {
             default: false
             }
             saveFailure = switch error {
-            case InkSaveError.canvasGone: "\(WhiteboardCopy.missingTitle). \(WhiteboardCopy.missingBody)"
-            case InkSaveError.unreadable: "\(WhiteboardCopy.unreadableTitle). \(WhiteboardCopy.unreadableBody)"
+            case InkSaveError.canvasGone: Self.notice(WhiteboardCopy.missingTitle, WhiteboardCopy.missingBody)
+            case InkSaveError.unreadable: Self.notice(WhiteboardCopy.unreadableTitle, WhiteboardCopy.unreadableBody)
             case InkSaveError.outpaced: WhiteboardCopy.saveFailed
             default: ErrorMapping.userFacing(error).guidance ?? WhiteboardCopy.saveFailed
             }

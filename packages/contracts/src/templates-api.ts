@@ -68,7 +68,7 @@ export interface TemplateListItem {
  * Stored in .folder.md files in each folder.
  */
 export interface FolderConfig {
-  /** Emoji or icon identifier (raw emoji "🎉" or prefixed "icon:StarIcon") */
+  /** Emoji or icon identifier (raw emoji or prefixed "icon:StarIcon") */
   icon?: string | null
   /** Icon badge background color id (null or 'default' for default neutral badge) */
   iconColor?: string | null

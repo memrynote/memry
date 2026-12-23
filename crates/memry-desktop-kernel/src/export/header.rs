@@ -49,9 +49,8 @@ pub(super) fn metadata_section(note: &NoteExport<'_>) -> String {
 /// The header markup for a note's stored icon. An icon that cannot be resolved
 /// is left out: its reference is not text to print.
 ///
-/// When `icon_color` is `None`, emits the exact legacy markup pinned by
-/// `packages/contracts/test-vectors/export.json`. When `Some`, wraps the icon
-/// in a light-mode rounded badge matching `@memry/contracts/icon-colors`.
+/// Wraps every resolved icon in `.note-emoji-badge` with the light-mode tone
+/// from `@memry/contracts/icon-colors` (matching `export-utils.ts`).
 pub(super) fn render_note_icon(
     value: Option<&str>,
     icon_color: Option<&str>,
@@ -60,44 +59,26 @@ pub(super) fn render_note_icon(
     let Some(value) = value.filter(|value| !value.is_empty()) else {
         return String::new();
     };
-    let color = icon_color.filter(|color| !color.is_empty());
     let inner = if let Some(name) = value.strip_prefix(LIBRARY_ICON_PREFIX) {
-        library_icon(name).map_or_else(String::new, |parts| {
-            library_icon_svg(parts, color.is_some())
-        })
+        library_icon(name).map_or_else(String::new, library_icon_svg)
     } else if let Some(id) = value.strip_prefix(CUSTOM_ICON_PREFIX) {
         find_custom_icon(id)
             .and_then(|icon| custom_icon_data_uri(&icon))
             .map_or_else(String::new, |src| {
-                if color.is_some() {
-                    format!(
-                        "<img class=\"note-emoji\" style=\"width:32px;height:32px;margin:0;object-fit:contain;\" src=\"{}\" alt=\"\">",
-                        escape_html(&src)
-                    )
-                } else {
-                    format!(
-                        "<img class=\"note-emoji\" src=\"{}\" alt=\"\">",
-                        escape_html(&src)
-                    )
-                }
+                format!(
+                    "<img class=\"note-emoji\" src=\"{}\" alt=\"\">",
+                    escape_html(&src)
+                )
             })
-    } else if color.is_some() {
-        format!(
-            "<span class=\"note-emoji\" style=\"font-size:28px;margin:0;\">{}</span>",
-            escape_html(value)
-        )
     } else {
         format!("<span class=\"note-emoji\">{}</span>", escape_html(value))
     };
     if inner.is_empty() {
         return inner;
     }
-    let Some(color_id) = color else {
-        return inner;
-    };
-    let (bg, border, fg) = light_badge_tone(color_id);
+    let (bg, border, fg) = light_badge_tone(icon_color.unwrap_or_default());
     format!(
-        "<span class=\"note-emoji-badge\" style=\"display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:12px;border:1px solid {border};background-color:{bg};color:{fg};margin-bottom:16px;\">{inner}</span>"
+        "<span class=\"note-emoji-badge\" style=\"background-color:{bg};border-color:{border};color:{fg}\">{inner}</span>"
     )
 }
 
@@ -175,7 +156,7 @@ fn node_base64_decode(data: &str) -> Vec<u8> {
 /// A HugeIcons glyph as inline SVG, drawn the way the renderer's
 /// `HugeiconsIcon` draws it. React-style attribute names (`strokeWidth`)
 /// become SVG ones (`stroke-width`).
-fn library_icon_svg(parts: &[IconPart], in_badge: bool) -> String {
+fn library_icon_svg(parts: &[IconPart]) -> String {
     let children: String = parts
         .iter()
         .map(|(tag, attrs)| {
@@ -198,13 +179,7 @@ fn library_icon_svg(parts: &[IconPart], in_badge: bool) -> String {
             format!("<{}{attributes}/>", escape_html(tag))
         })
         .collect();
-    if in_badge {
-        format!(
-            "<svg class=\"note-emoji\" style=\"width:28px;height:28px;margin:0;\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"28\" height=\"28\" fill=\"none\" color=\"currentColor\" aria-hidden=\"true\">{children}</svg>"
-        )
-    } else {
-        format!(
-            "<svg class=\"note-emoji\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"48\" height=\"48\" fill=\"none\" color=\"currentColor\" aria-hidden=\"true\">{children}</svg>"
-        )
-    }
+    format!(
+        "<svg class=\"note-emoji\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"48\" height=\"48\" fill=\"none\" color=\"currentColor\" aria-hidden=\"true\">{children}</svg>"
+    )
 }

@@ -213,14 +213,22 @@ extension LaunchSnapshot {
 
 extension View {
     /// Restores this scroll view's offset under `name` once its content is
-    /// tall enough to hold it, then records every change.
-    func restoresScroll(_ name: String) -> some View {
-        modifier(ScrollRestoration(name: name))
+    /// tall enough to hold it, then records every change. `ready` is false
+    /// while the content is still loading. `skip` ends the restore, for a
+    /// screen that scrolls itself somewhere else, such as a note opened at a
+    /// heading.
+    func restoresScroll(
+        _ name: String, ready: Bool = true, skip: Bool = false, in snapshot: LaunchSnapshot = .shared
+    ) -> some View {
+        modifier(ScrollRestoration(name: name, ready: ready, skip: skip, snapshot: snapshot))
     }
 }
 
 private struct ScrollRestoration: ViewModifier {
     let name: String
+    let ready: Bool
+    let skip: Bool
+    let snapshot: LaunchSnapshot
     @State private var position = ScrollPosition(edge: .top)
     @State private var restored = false
 
@@ -228,7 +236,6 @@ private struct ScrollRestoration: ViewModifier {
         content
             .scrollPosition($position)
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
-                let snapshot = LaunchSnapshot.shared
                 let offset = geometry.contentOffset.y + geometry.contentInsets.top
                 if restored {
                     snapshot.setScroll(name, offset)
@@ -238,18 +245,35 @@ private struct ScrollRestoration: ViewModifier {
                     restored = true
                     return
                 }
-                // Content still loading: wait until the offset fits, or the
-                // restore lands short and is recorded as the new position.
+                if abs(offset - saved) < 2 {
+                    restored = true
+                    return
+                }
+                // Content still loading: wait until the offset fits. A lazy
+                // stack's estimated height can drop right after the jump and
+                // clamp the offset, so jump again until it holds (#6703).
                 let reachable = geometry.contentSize.height - geometry.containerSize.height
                     + geometry.contentInsets.top + geometry.contentInsets.bottom
                 guard reachable >= saved else { return }
-                restored = true
                 position.scrollTo(y: saved)
             }
-            // A screen that never grows tall enough gives up after a moment,
-            // so the user's own scrolling is recorded from then on.
-            .task {
-                try? await Task.sleep(for: .seconds(2))
+            // The user's own scrolling ends the restore.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { restored = true }
+            }
+            .onChange(of: skip, initial: true) { _, skip in
+                if skip { restored = true }
+            }
+            // A screen that never grows tall enough gives up a moment after
+            // its content loads, so the user's own scrolling is recorded from
+            // then on. A cold iPad launch can spend longer than that moment
+            // reading the note (#6703). Content that never loads gives up too.
+            .task(id: ready) {
+                do {
+                    try await Task.sleep(for: .seconds(ready ? 2 : 20))
+                } catch {
+                    return
+                }
                 restored = true
             }
     }

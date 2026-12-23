@@ -141,6 +141,46 @@ describe('DraggableTaskChip', () => {
     expect((config.data as unknown as { entityId: string }).entityId).toBe('event-1')
   })
 
+  it('gives each occurrence of a repeating event its own draggable id while keeping sourceId as entityId', () => {
+    const first = makeItem({
+      projectionId: 'event:event-1:2026-07-15T09:00:00.000Z',
+      sourceType: 'event',
+      sourceId: 'event-1',
+      visualType: 'event',
+      recurrence: {
+        seriesId: 'event-1',
+        originalStartTime: '2026-07-15T09:00:00.000Z',
+        rrule: 'FREQ=WEEKLY;BYDAY=WE'
+      }
+    })
+    const second = makeItem({
+      projectionId: 'event:event-1:2026-07-22T09:00:00.000Z',
+      sourceType: 'event',
+      sourceId: 'event-1',
+      visualType: 'event',
+      recurrence: {
+        seriesId: 'event-1',
+        originalStartTime: '2026-07-22T09:00:00.000Z',
+        rrule: 'FREQ=WEEKLY;BYDAY=WE'
+      }
+    })
+
+    render(
+      <>
+        <DraggableTaskChip item={first} isSelected={false} />
+        <DraggableTaskChip item={second} isSelected={false} />
+      </>
+    )
+
+    const configs = dndMocks.useDraggable.mock.calls.map((call) => call[0] as DraggableConfig)
+    expect(configs).toHaveLength(2)
+    expect(configs[0].id).toBe('canvas-event:event:event-1:2026-07-15T09:00:00.000Z')
+    expect(configs[1].id).toBe('canvas-event:event:event-1:2026-07-22T09:00:00.000Z')
+    expect(configs[0].id).not.toBe(configs[1].id)
+    expect(configs[0].data).toMatchObject({ entityId: 'event-1', calendarItem: first })
+    expect(configs[1].data).toMatchObject({ entityId: 'event-1', calendarItem: second })
+  })
+
   it('does not wrap a task chip that cannot move', () => {
     renderChip(
       makeItem({

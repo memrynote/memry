@@ -86,9 +86,12 @@ export function SimilarNotesSection({
                   )}
                 >
                   {note.emoji ? (
-                    <span className="flex-shrink-0 text-[13px]/4" aria-hidden="true">
-                      <NoteIconDisplay value={note.emoji} />
-                    </span>
+                    <NoteIconDisplay
+                      value={note.emoji}
+                      badge
+                      iconColor={note.iconColor}
+                      badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                    />
                   ) : null}
                   <span className="truncate text-[13px]/4 font-medium text-text-bright">
                     {note.title}

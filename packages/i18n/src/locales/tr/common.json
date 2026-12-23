@@ -201,7 +201,17 @@
       "tooMany": "İçe aktarılmayı bekleyen çok fazla dosya var. Daha az dosya bırakıp tekrar deneyin.",
       "notAFile": "Klasörler buraya bırakılamaz. Bunun yerine içindeki dosyaları bırakın.",
       "unreadable": "Bırakılan dosyalar okunamadı. Tekrar bırakmayı deneyin."
-    }
+    },
+    "reminderDismiss": "Kapat",
+    "reminderSnooze5m": "5 dk ertele",
+    "reminderSnoozeFailed": "Hatırlatıcı ertelenemedi",
+    "reminderFallbackTitle": "Hatırlatıcı",
+    "reminderTypeNote": "Not hatırlatıcısı",
+    "reminderTypeJournal": "Günlük hatırlatıcısı",
+    "reminderTypeHighlight": "Vurgu hatırlatıcısı",
+    "reminderTypeTask": "Görev hatırlatıcısı",
+    "reminderTypeFallback": "Hatırlatma zamanı",
+    "calendarTitle": "Takvim"
   },
   "dateRelative": {
     "today": "Bugün",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Geri bildirim gönder",
       "feedbackDescription": "Neyin işe yaradığını, neyin bozuk olduğunu ya da MemryNote'un neler yapmasını istediğinizi bize anlatın. Her mesajı okuyoruz.",
       "feedbackPlaceholder": "Geri bildiriminiz…",
-      "feedbackEmailHint": "Yanıt istiyorsanız e-postanızı ekleyin.",
+      "feedbackEmailHint": "Her mesaja yanıt veriyoruz. Yanıt almak için e-postanızı ekleyin.",
       "feedbackEmailLabel": "E-posta (isteğe bağlı)",
       "feedbackReplyExplanation": "Her mesaja yanıt veriyoruz. Yanıt almak için e-postanızı ekleyin.",
       "feedbackPrivacyTitle": "Neler gönderilir",

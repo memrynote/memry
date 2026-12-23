@@ -715,16 +715,26 @@ describe('SyncProvider', () => {
       const { result } = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(linkingRequestListeners.length).toBeGreaterThan(0))
 
-      act(() => {
-        for (const cb of linkingRequestListeners) cb({ code: 'ABCD', deviceName: 'Laptop' })
-      })
-      expect(result.current.linkingRequest).toEqual({ code: 'ABCD', deviceName: 'Laptop' })
+      const laptop = { sessionId: 's1', newDeviceName: 'Laptop', newDevicePlatform: 'macos' }
+      const announce = (event: Record<string, unknown>): void =>
+        act(() => {
+          for (const cb of linkingRequestListeners) cb(event)
+        })
+
+      announce(laptop)
+      expect(result.current.linkingRequest).toEqual(laptop)
 
       act(() => result.current.clearLinkingRequest())
       expect(result.current.linkingRequest).toBeNull()
 
+      // Main's session poll repeats a scan the socket already announced: a
+      // rejected request must not come back.
+      announce(laptop)
+      expect(result.current.linkingRequest).toBeNull()
+
       act(() => {
-        for (const cb of linkingRequestListeners) cb({ code: 'EFGH', deviceName: 'Phone' })
+        for (const cb of linkingRequestListeners)
+          cb({ sessionId: 's2', newDeviceName: 'Phone', newDevicePlatform: 'ios' })
         for (const cb of linkingApprovedListeners) cb({})
       })
       expect(result.current.linkingRequest).toBeNull()

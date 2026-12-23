@@ -45,7 +45,8 @@ const draft: CalendarEventDraft = {
   isAllDay: false,
   targetCalendarId: null,
   projectId: null,
-  color: null
+  color: null,
+  reminders: null
 }
 
 const openStartDatePopover = (): HTMLElement => {

@@ -108,11 +108,10 @@ struct NoteCardView: View {
 /// The note's emoji, or the Notes page's note glyph.
 private struct NoteCardIcon: View {
     let card: NoteCard
-    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         Group {
-            if !redactions.contains(.privacy), StoredIconKind.parse(card.emoji).isRenderable {
+            if StoredIconKind.parse(card.emoji).isRenderable {
                 StoredIconView(
                     value: card.emoji,
                     badge: true,

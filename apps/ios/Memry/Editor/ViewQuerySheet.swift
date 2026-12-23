@@ -261,7 +261,7 @@ struct ViewQuerySheet: View {
                     }
                 }
             }
-            .navigationTitle(request.blockId == nil ? "New view" : "Edit view")
+            .navigationTitle(request.blockId == nil ? String(localized: "New view") : String(localized: "Edit view"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -359,9 +359,9 @@ struct ViewQuerySheet: View {
 
     private static func title(_ layout: ViewQueryDraft.Layout) -> String {
         switch layout {
-        case .list: "List"
-        case .table: "Table"
-        case .grid: "Grid"
+        case .list: String(localized: "List", comment: "View layout")
+        case .table: String(localized: "Table", comment: "View layout")
+        case .grid: String(localized: "Grid", comment: "View layout")
         }
     }
 

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 import { useT } from '@memry/i18n/renderer'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -33,10 +33,13 @@ export function shouldShowInstallFailedPrompt(state: AppUpdateState, dismissed: 
  */
 export function UpdateInstallFailedDialog(): React.JSX.Element | null {
   const { t } = useT('common')
-  const { state, checkForUpdates } = useAppUpdater()
+  const { state, checkForUpdates, downloadUpdate, quitAndInstall } = useAppUpdater()
   const dismissed = useInstallFailedDismissed()
+  const [retryPending, setRetryPending] = useState(false)
 
   const failedVersion = state.installFailed?.version ?? null
+  const ready = state.status === 'downloaded'
+  const retrying = retryPending || state.status === 'checking' || state.status === 'downloading'
 
   const handleDownload = useCallback(() => {
     // Routed to the OS browser by the main-process openExternal allowlist.
@@ -45,11 +48,17 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
   }, [])
 
   const handleTryAgain = useCallback(() => {
+    setRetryPending(true)
+    void checkForUpdates()
+      .then((checked) => (checked.status === 'available' ? downloadUpdate() : checked))
+      .catch((err: unknown) => log.error('retry after failed install failed', err))
+      .finally(() => setRetryPending(false))
+  }, [checkForUpdates, downloadUpdate])
+
+  const handleRestart = useCallback(() => {
     dismissInstallFailed()
-    void checkForUpdates().catch((err: unknown) =>
-      log.error('re-check after failed install failed', err)
-    )
-  }, [checkForUpdates])
+    void quitAndInstall().catch((err: unknown) => log.error('restart after retry failed', err))
+  }, [quitAndInstall])
 
   const handleCopyDetails = useCallback(() => {
     void navigator.clipboard
@@ -108,8 +117,13 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
               ? t('update.installFailed.downloadManually', { version: failedVersion })
               : t('update.installFailed.downloadManuallyUnknownVersion')}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleTryAgain}>
-            {t('update.installFailed.tryAgain')}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={ready ? handleRestart : handleTryAgain}
+            disabled={retrying}
+          >
+            {ready ? t('update.popover.restartNow') : t('update.installFailed.tryAgain')}
           </Button>
           <Button variant="ghost" size="sm" onClick={handleCopyDetails} disabled={!state.error}>
             {t('update.installFailed.copyDetails')}

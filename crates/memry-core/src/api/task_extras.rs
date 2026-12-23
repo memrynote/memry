@@ -164,6 +164,9 @@ pub struct DueReminderItem {
     pub target_title: Option<String>,
     pub target_exists: bool,
     pub target_completed: bool,
+    pub target_due_date: Option<String>,
+    pub target_due_time: Option<String>,
+    pub target_project: Option<String>,
 }
 
 /// One activity row.
@@ -196,6 +199,8 @@ pub struct RelatedItemRecord {
     pub title: String,
     pub folder_path: Option<String>,
     pub emoji: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
 }
 
 impl From<RelatedItem> for RelatedItemRecord {
@@ -212,6 +217,7 @@ impl From<RelatedItem> for RelatedItemRecord {
             title: item.title,
             folder_path: item.folder_path,
             emoji: item.emoji,
+            icon_color: item.icon_color,
         }
     }
 }
@@ -362,6 +368,9 @@ impl Tasks {
                     target_title: due.target_title,
                     target_exists: due.target_exists,
                     target_completed: due.target_completed,
+                    target_due_date: due.target_due_date,
+                    target_due_time: due.target_due_time,
+                    target_project: due.target_project,
                 })
                 .collect())
         })

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ArrowUpRight, Bug, Lightbulb, MessageCircle, MessageSquare, Star } from '@/lib/icons'
@@ -34,6 +34,8 @@ const REPO_URL = 'https://github.com/memrynote/memry'
 const BUG_URL = `${REPO_URL}/issues/new?template=bug.yml`
 const FEATURE_URL = `${REPO_URL}/issues/new?template=feature.yml`
 const RELEASES_URL = `${REPO_URL}/releases/latest`
+// The reply email a signed-out user last sent feedback with, so the next report has it filled in.
+const REPLY_EMAIL_KEY = 'memry:feedback-reply-email'
 
 // Official brand glyphs from simple-icons (CC0), 24x24 viewBox, same as the landing footer.
 const COMMUNITY_ITEMS = [
@@ -80,8 +82,9 @@ export function SidebarFeedbackButton() {
   const [open, setOpen] = useState(false)
   const [iosBetaOpen, setIosBetaOpen] = useState(false)
   const [message, setMessage] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => localStorage.getItem(REPLY_EMAIL_KEY) ?? '')
   const [submitting, setSubmitting] = useState(false)
+  const emailHintId = useId()
 
   const signedInEmail = authState.email
   const label = t('phaseF.componentsAppSidebar.feedbackButton')
@@ -103,7 +106,12 @@ export function SidebarFeedbackButton() {
       if (result.success) {
         toast.success(t('phaseF.componentsAppSidebar.feedbackSuccess'))
         setMessage('')
-        setEmail('')
+        if (!signedInEmail) {
+          const sentEmail = email.trim()
+          if (sentEmail) localStorage.setItem(REPLY_EMAIL_KEY, sentEmail)
+          else localStorage.removeItem(REPLY_EMAIL_KEY)
+          setEmail(sentEmail)
+        }
         setOpen(false)
       } else {
         trackRendererError('feedback_submit_failed', (result as { error?: unknown }).error)
@@ -198,14 +206,20 @@ export function SidebarFeedbackButton() {
             />
 
             {!signedInEmail && (
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                aria-label={t('phaseF.componentsAppSidebar.feedbackEmailHint')}
-                placeholder={t('phaseF.componentsAppSidebar.feedbackEmailHint')}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
+              <div className="flex flex-col gap-1.5">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-label={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
+                  aria-describedby={emailHintId}
+                  placeholder={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                />
+                <p id={emailHintId} className="text-xs text-muted-foreground">
+                  {t('phaseF.componentsAppSidebar.feedbackEmailHint')}
+                </p>
+              </div>
             )}
 
             <div className="rounded-md border border-border/60 bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">

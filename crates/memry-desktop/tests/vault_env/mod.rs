@@ -278,7 +278,23 @@ impl Env {
             .map(|b| {
                 b.inline
                     .iter()
-                    .map(|run| run.text.as_str())
+                    .map(|run| {
+                        if run.marks.iter().any(|mark| mark == "wikiLink") {
+                            let target = run.target.as_deref().unwrap_or("");
+                            let alias = run
+                                .mark_attrs
+                                .get("wikiLink.alias")
+                                .map(String::as_str)
+                                .unwrap_or("");
+                            if !alias.is_empty() && alias != target {
+                                format!("[[{target}|{alias}]]")
+                            } else {
+                                format!("[[{target}]]")
+                            }
+                        } else {
+                            run.text.clone()
+                        }
+                    })
                     .collect::<String>()
             })
             .collect::<Vec<_>>()

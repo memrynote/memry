@@ -55,8 +55,8 @@ struct NoteHeader: View {
     /// shows no line at all rather than a label with nothing after it.
     private var metadata: String? {
         var parts: [String] = []
-        if let created = Self.date(summary.createdAt) { parts.append("Created \(created)") }
-        if let modified = Self.date(summary.modifiedAt) { parts.append("Edited \(modified)") }
+        if let created = Self.date(summary.createdAt) { parts.append(String(localized: "Created \(created)")) }
+        if let modified = Self.date(summary.modifiedAt) { parts.append(String(localized: "Edited \(modified)")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -124,7 +124,11 @@ struct NoteTextPreview: View {
                 .foregroundStyle(Tokens.Text.primary.color)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(shown.endIndex < text.endIndex ? Self.caption + " " + Self.shortened : Self.caption)
+            Text(
+                shown.endIndex < text.endIndex
+                    ? String(localized: "\(Self.caption) \(Self.shortened)", comment: "Two sentences in a row")
+                    : Self.caption
+            )
                 .font(Tokens.Typography.supporting.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +143,7 @@ struct NoteTextPreview: View {
     /// note's text in one `Text` held the main thread for minutes (#5507).
     static let limit = 10_000
 
-    static let shortened = "Only the start of this note is shown."
+    static let shortened = String(localized: "Only the start of this note is shown.")
 
     /// Walks at most `limit` characters: counting a whole large body on
     /// every redraw is the cost the cap is there to avoid.
@@ -149,11 +153,11 @@ struct NoteTextPreview: View {
 
     /// True of every note this view can show text for, and of no other screen
     /// in this feature — which is why it lives here and not one level up.
-    static let caption = """
+    static let caption = String(localized: """
         A plain-text preview. Headings, lists and quotes keep a marker; \
         bold, links, images and code blocks appear as plain text. \
         This build cannot edit a note.
-        """
+        """)
 }
 
 /// A route that resolves to no note.
@@ -222,10 +226,10 @@ struct NoteFetchState: View {
     /// Chapter 07 §7.9: the pull stopped at an update this device could not
     /// open and the cursor did not advance, so the rest is retried rather than
     /// lost. Neither "complete" nor "failed" would be true of it.
-    static let incomplete = """
+    static let incomplete = String(localized: """
         Part of this note's text could not be opened on this \(ThisDevice.noun). \
         Nothing was lost, and Memry carries on from where it stopped.
-        """
+        """)
 }
 
 /// Reads the note on open, reports the open once, fetches the attachments

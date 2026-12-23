@@ -38,6 +38,7 @@ import { calendarSourceHandler } from '@memry/sync-client/item-handlers/calendar
 import type { ApplyContext, DrizzleDb } from '@memry/sync-client/item-handlers/types'
 import { projectHandler } from './item-handlers/project-handler'
 import { recordTombstoneClock } from '@memry/sync-client/tombstone-clocks'
+import { SYNC_STATE_KEYS } from './engine/sync-context'
 
 vi.mock('../database/client', () => ({
   getIndexDatabase: vi.fn()
@@ -1445,9 +1446,22 @@ describe('checkManifestIntegrity', () => {
         .insert(tasks)
         .values({ id, projectId: 'proj-1', title: id, priority: 0, position: 0, clock: { d: 1 } })
         .run()
+    // A key change arms it; only a check that re-uploaded may settle it.
+    const armBodyRepublish = () =>
+      testDb.db
+        .insert(syncState)
+        .values({ key: SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING, value: '1', updatedAt: new Date() })
+        .run()
+    const bodyRepublishArmed = () =>
+      testDb.db
+        .select()
+        .from(syncState)
+        .where(eq(syncState.key, SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING))
+        .get() !== undefined
 
     it('#then a synced local row absent from the manifest is re-enqueued and kept, never deleted', async () => {
       seedTask('task-purged-on-server')
+      armBodyRepublish()
       vi.spyOn(await import('./http-client'), 'getFromServer').mockResolvedValue({
         items: [],
         serverTime: Math.floor(Date.now() / 1000)
@@ -1468,11 +1482,13 @@ describe('checkManifestIntegrity', () => {
         itemId: 'task-purged-on-server',
         operation: 'create'
       })
+      expect(bodyRepublishArmed()).toBe(false)
     })
 
     // #2302 review (A-F3, B-6): no re-upload when this run's pull did not deliver.
     it('#then reuploadLocalOnly false skips the re-upload but still diffs server-only items', async () => {
       seedTask('task-local-only')
+      armBodyRepublish()
       vi.spyOn(await import('./http-client'), 'getFromServer').mockResolvedValue({
         items: [{ id: 'task-server-only', type: 'task', version: 1, modifiedAt: 1000, size: 50 }],
         serverTime: Math.floor(Date.now() / 1000)
@@ -1495,6 +1511,7 @@ describe('checkManifestIntegrity', () => {
       expect(
         testDb.db.select().from(tasks).where(eq(tasks.id, 'task-local-only')).get()
       ).toBeDefined()
+      expect(bodyRepublishArmed()).toBe(true)
     })
 
     it('#then a partial manifest (stalled cursor) deletes nothing', async () => {

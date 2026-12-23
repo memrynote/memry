@@ -548,3 +548,63 @@ describe('tab context render scoping', () => {
     expect(harness.renders.actions).toBe(1)
   })
 })
+
+describe('updateTabIconByEntityId', () => {
+  it('filters by tabType so updating a folder does not overwrite a tag tab with the same entityId', () => {
+    const folderTab = makeTab({
+      id: 'folder-work',
+      type: 'folder',
+      title: 'work',
+      icon: 'folder',
+      path: '/folder/work',
+      entityId: 'work',
+      emoji: null,
+      iconColor: null
+    })
+    const tagTab = makeTab({
+      id: 'tag-work',
+      type: 'tag',
+      title: 'work',
+      icon: 'tag',
+      path: '/tags/work',
+      entityId: 'work',
+      emoji: '🏷️',
+      iconColor: null
+    })
+    const splitFolderTab = makeTab({
+      id: 'folder-work-split',
+      type: 'folder',
+      title: 'work',
+      icon: 'folder',
+      path: '/folder/work',
+      entityId: 'work',
+      emoji: null,
+      iconColor: null
+    })
+    const rendered = captureContext(
+      makeState(
+        [
+          makeGroup('main', [folderTab, tagTab], 'folder-work'),
+          makeGroup('split', [splitFolderTab], 'folder-work-split')
+        ],
+        'main'
+      )
+    )
+
+    act(() => {
+      rendered.ctx.updateTabIconByEntityId('work', 'folder', { emoji: '🚀', iconColor: 'blue' })
+    })
+
+    const mainTabs = rendered.ctx.state.tabGroups.main.tabs
+    const updatedFolder = mainTabs.find((t) => t.id === 'folder-work')
+    const untouchedTag = mainTabs.find((t) => t.id === 'tag-work')
+    const updatedSplitFolder = rendered.ctx.state.tabGroups.split.tabs[0]
+
+    expect(updatedFolder?.emoji).toBe('🚀')
+    expect(updatedFolder?.iconColor).toBe('blue')
+    expect(updatedSplitFolder?.emoji).toBe('🚀')
+    expect(updatedSplitFolder?.iconColor).toBe('blue')
+    expect(untouchedTag?.emoji).toBe('🏷️')
+    expect(untouchedTag?.iconColor).toBeNull()
+  })
+})

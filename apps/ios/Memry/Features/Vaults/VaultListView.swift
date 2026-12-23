@@ -20,6 +20,7 @@ import SwiftUI
 
 struct VaultListView: View {
     let model: VaultSelectionViewModel
+    var reconnect: (() -> Void)? = nil
     @Environment(\.encryptionGate) private var encryptionGate
 
     /// T156's hand-off, and the only edge out of this screen.
@@ -61,13 +62,23 @@ struct VaultListView: View {
                     .padding(.horizontal, Tokens.Space.screenInline)
                     .padding(.vertical, Tokens.Space.inset)
             }
-            if let notice = model.registryNotice {
+            if let reconnect {
+                VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                    Text("Your session has expired.")
+                        .font(Tokens.Typography.supporting.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                    Button("Sign in again", action: reconnect).memrySecondaryAction()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Tokens.Space.screenInline)
+                .padding(.vertical, Tokens.Space.inset)
+            } else if let notice = model.registryNotice {
                 RegistryNotice(error: notice, isRechecking: model.isRecheckingRegistry) {
                     Task { await model.registryReachable() }
                 }
                 .transition(.opacity)
             }
-            if let filler = model.filler {
+            if reconnect == nil, let filler = model.filler {
                 VaultFillView(filler: filler) { browse(vault, summary, filler) }
             } else {
                 browse(vault, summary, nil)
@@ -76,6 +87,9 @@ struct VaultListView: View {
         .calmAnimation(.normal, value: model.registryNotice == nil)
         .calmAnimation(.normal, value: encryptionGate?.state)
         .task(id: ObjectIdentifier(model)) { await model.watchRegistryTriggers() }
+        .sheet(item: Binding(get: { model.localPrompt }, set: { model.localPrompt = $0 })) { prompt in
+            LocalVaultPromptSheet(prompt: prompt, model: model)
+        }
     }
 
     private func browse(
@@ -99,7 +113,7 @@ struct VaultListView: View {
                     filler: filler
                 ) {
                     VaultTabsView(
-                        switchVault: model.isSwitchable ? { Task { await model.chooseAgain() } } : nil,
+                        switchVault: model.isSwitchable && reconnect == nil ? { Task { await model.chooseAgain() } } : nil,
                         vaultName: VaultLabel(summary).text,
                         settings: settings,
                         notes: {
@@ -127,7 +141,7 @@ struct VaultListView: View {
             }
         }
         .semanticEmbedding(vault: vault)
-        .widgetSnapshots(vault: vault, secureStore: model.secureStore)
+        .widgetSnapshots(vault: vault, secureStore: model.secureStore, filler: filler)
     }
 
     private var selection: some View {
@@ -137,12 +151,18 @@ struct VaultListView: View {
                     RemovedVaultNotice(export: removed, dismiss: model.dismissRemovedVaultNotice)
                 }
                 switch model.phase {
-                case .loading:
-                    working("Looking for your vaults")
+                case .loading, .opening:
+                    // Drawn by `workingNotice`, centred over the whole screen.
+                    EmptyView()
                 case let .choosing(summaries):
                     header(
-                        "Choose a vault",
-                        "This account holds more than one. Memry opens the one you pick on this \(ThisDevice.noun)."
+                        String(localized: "Choose a vault"),
+                        String(
+                            localized: """
+                                This account holds more than one. \
+                                Memry opens the one you pick on this \(ThisDevice.noun).
+                                """
+                        )
                     )
                     VaultChoiceList(summaries: summaries) { summary in
                         Task { await model.open(summary) }
@@ -151,29 +171,34 @@ struct VaultListView: View {
                     // Unreachable in production: both registries list the
                     // local vault, which the signed-in one creates for an
                     // empty account. A retry reads the registry again.
-                    header("Your vault could not be opened", nil)
-                    retry("Try again")
+                    header(String(localized: "Your vault could not be opened"), nil)
+                    retry(String(localized: "Try again"))
                 case .offline:
                     header(
-                        "Connect to the internet to load your vaults",
-                        "This \(ThisDevice.noun) has no vault yet. Memry needs a connection to download one the first time."
+                        String(localized: "Connect to the internet to load your vaults"),
+                        String(
+                            localized: """
+                                This \(ThisDevice.noun) has no vault yet. \
+                                Memry needs a connection to download one the first time.
+                                """
+                        )
                     )
-                    retry("Try again")
+                    retry(String(localized: "Try again"))
                 case let .unreadable(error):
-                    header("Your vaults could not be loaded", nil)
+                    header(String(localized: "Your vaults could not be loaded"), nil)
                     ErrorNotice(error: error, code: nil)
-                    retry("Try again")
-                case let .opening(summary):
-                    working("Opening \(VaultLabel(summary).text)")
+                    retry(String(localized: "Try again"))
                 case let .opened(summary):
                     OpenedVaultNotice(label: VaultLabel(summary))
                     if model.isSwitchable {
-                        retry("Switch vault")
+                        retry(String(localized: "Switch vault"))
                     }
                 case let .failedToOpen(summary, error):
-                    header("\(VaultLabel(summary).text) could not be opened", nil)
+                    header(String(localized: "\(VaultLabel(summary).text) could not be opened"), nil)
                     ErrorNotice(error: error, code: nil)
-                    retry(model.isSwitchable ? "Choose another vault" : "Try again")
+                    retry(
+                        model.isSwitchable ? String(localized: "Choose another vault") : String(localized: "Try again")
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -182,8 +207,27 @@ struct VaultListView: View {
             .padding(.vertical, Tokens.Space.screenBlock)
         }
         .background(Tokens.Canvas.background.color)
+        // A screen with nothing else on it centres its wait in the window, as
+        // `LaunchView` does, instead of hanging it from the top. It is an
+        // overlay so the scroll view, the column and the padding are the same
+        // in every phase: the list or the error that replaces it lays out
+        // where it always did, and nothing is measured, so the spinner is at
+        // the centre on the first frame (#6680).
+        .overlay { workingNotice }
         .calmAnimation(.normal, value: model.phase)
         .task(id: ObjectIdentifier(model)) { await model.load() }
+    }
+
+    @ViewBuilder
+    private var workingNotice: some View {
+        switch model.phase {
+        case .loading:
+            working(String(localized: "Looking for your vaults"))
+        case let .opening(summary):
+            working(String(localized: "Opening \(VaultLabel(summary).text)"))
+        default:
+            EmptyView()
+        }
     }
 
     private func header(_ title: String, _ detail: String?) -> some View {
@@ -211,7 +255,9 @@ struct VaultListView: View {
             .progressViewStyle(.circular)
             .font(Tokens.Typography.supporting.font)
             .tint(Tokens.Text.secondary.color)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Tokens.Space.screenInline)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func retry(_ title: String) -> some View {
@@ -231,7 +277,7 @@ private struct RegistryNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             ErrorNotice(error: error, code: nil)
-            Button(isRechecking ? "Checking…" : "Try again", action: recheck)
+            Button(isRechecking ? String(localized: "Checking…") : String(localized: "Try again"), action: recheck)
                 .memrySecondaryAction()
                 .disabled(isRechecking)
         }

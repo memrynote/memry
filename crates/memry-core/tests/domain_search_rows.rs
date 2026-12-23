@@ -67,11 +67,13 @@ fn a_note_hit_carries_its_emoji_and_folder() {
         kind("n1"),
         HitKind::Note {
             emoji: Some("🔑".to_owned()),
+            icon_color: None,
             folder_path: Some("Work/Accounts".to_owned()),
         }
     );
     let none = HitKind::Note {
         emoji: None,
+        icon_color: None,
         folder_path: None,
     };
     assert_eq!(

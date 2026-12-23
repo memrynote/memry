@@ -81,6 +81,7 @@ pub struct RelatedItem {
     /// The subtitle: the folder the note lives in, `None` at the vault root.
     pub folder_path: Option<String>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// `markdown`, `pdf`, `image`, `audio` or `video` as the payload carries
     /// it; `markdown` for a journal.
     pub file_type: String,
@@ -181,8 +182,8 @@ fn resolve_note(conn: &Connection, id: &str) -> Result<LinkState, StorageError> 
     let note = conn
         .query_row(
             &format!(
-                "{NOTE_COLUMNS} WHERE id = ?1 AND deleted_at IS NULL AND {}",
-                journal::not_a_journal_day("id")
+                "{NOTE_COLUMNS} WHERE n.id = ?1 AND n.deleted_at IS NULL AND {}",
+                journal::not_a_journal_day("n.id")
             ),
             params![id],
             read_note,
@@ -208,6 +209,7 @@ fn resolve_note(conn: &Connection, id: &str) -> Result<LinkState, StorageError> 
                 title: date.clone(),
                 folder_path: None,
                 emoji: None,
+                icon_color: None,
                 file_type: MARKDOWN.to_owned(),
                 modified_at: None,
                 journal_date: Some(date),
@@ -228,16 +230,16 @@ pub(crate) fn date_from_journal_id(id: &str) -> Option<&str> {
     shaped.then_some(date)
 }
 
-const NOTE_COLUMNS: &str =
-    "SELECT id, title, folder_path, emoji, file_type, modified_at FROM notes";
+const NOTE_COLUMNS: &str = "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.file_type, n.modified_at \
+     FROM notes n LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id";
 
 /// Every live note and file, newest first, with a total order.
 fn live_notes(conn: &Connection) -> Result<Vec<RelatedItem>, StorageError> {
     let mut statement = conn
         .prepare(&format!(
-            "{NOTE_COLUMNS} WHERE deleted_at IS NULL AND {} \
-             ORDER BY COALESCE(modified_at, created_at, 0) DESC, id",
-            journal::not_a_journal_day("id")
+            "{NOTE_COLUMNS} WHERE n.deleted_at IS NULL AND {} \
+             ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
+            journal::not_a_journal_day("n.id")
         ))
         .map_err(failed)?;
     let rows = statement.query_map([], read_note).map_err(failed)?;
@@ -248,7 +250,7 @@ fn read_note(row: &Row<'_>) -> rusqlite::Result<RelatedItem> {
     // Null-tolerant like desktop's `COALESCE(file_type, 'markdown')`: a row
     // written before filed binaries existed is a note.
     let file_type = row
-        .get::<_, Option<String>>(4)?
+        .get::<_, Option<String>>(5)?
         .unwrap_or_else(|| MARKDOWN.to_owned());
     Ok(RelatedItem {
         kind: if file_type == MARKDOWN {
@@ -260,8 +262,9 @@ fn read_note(row: &Row<'_>) -> rusqlite::Result<RelatedItem> {
         title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
         folder_path: row.get(2)?,
         emoji: row.get(3)?,
+        icon_color: row.get(4)?,
         file_type,
-        modified_at: row.get(5)?,
+        modified_at: row.get(6)?,
         journal_date: None,
     })
 }

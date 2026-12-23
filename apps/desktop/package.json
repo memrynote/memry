@@ -4,6 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "memrynote desktop app",
+  "desktopName": "memrynote.desktop",
   "main": "./out/main/index.js",
   "engines": {
     "node": "24.x"
@@ -141,7 +142,7 @@
   "devDependencies": {
     "@ai-sdk/anthropic": "^3.0.140",
     "@ai-sdk/google": "^3.0.140",
-    "@ai-sdk/openai": "^3.0.91",
+    "@ai-sdk/openai": "^3.0.150",
     "@ai-sdk/openai-compatible": "^2.0.81",
     "@blocknote/code-block": "^0.54.2",
     "@blocknote/core": "^0.54.2",
@@ -175,6 +176,7 @@
     "@hugeicons/core-free-icons": "^4.0.0",
     "@hugeicons/react": "^1.1.6",
     "@memry/app-core": "workspace:*",
+    "@memry/article-extract": "workspace:*",
     "@memry/cli": "workspace:*",
     "@memry/contracts": "workspace:*",
     "@memry/db-schema": "workspace:*",

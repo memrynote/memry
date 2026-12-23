@@ -92,7 +92,7 @@ struct TasksTimeZoneChangeTests {
         #expect(vault.store.todayProgress?.done == 0)
         #expect(vault.store.todayProgress?.total == 1)
         #expect(vault.store.syncPasses == 0)
-        #expect(reloads.sorted() == [WidgetKind.tasks, WidgetKind.taskProgress].sorted())
+        #expect(reloads.sorted() == [WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.today].sorted())
         #expect(discoveries == 1)
         #expect(try Data(contentsOf: notesURL) == originalNotes)
         #expect(try Data(contentsOf: metaURL) == originalMeta)

@@ -26,8 +26,9 @@ struct GlobalSearchRoutes {
         route(hit, find: query)
     }
 
-    /// A recent open has no find query. Only search history renews its reason.
-    func reopen(_ item: QuickOpenRecent) {
+    /// A row of Quick Open's empty list. A row search history found stays
+    /// a recent search; a row only opened is not a search. No find waits.
+    func open(_ item: RecentItem) {
         if let query = item.query { record(item.result, query) }
         route(item.result, find: nil)
     }

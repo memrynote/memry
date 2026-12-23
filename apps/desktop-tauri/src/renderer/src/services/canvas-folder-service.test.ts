@@ -78,6 +78,17 @@ describe('canvas-folder-service', () => {
     expect(commands.canvasFolderDelete).toHaveBeenCalledWith('work')
   })
 
+  it('changes only the color when the icon is omitted', async () => {
+    const updated = { folder: { ...folder, icon: 'star', iconColor: 'orange' } }
+    commands.canvasFolderSetIconColor.mockResolvedValue(updated)
+
+    await expect(
+      canvasFolderService.setIcon({ path: folder.path, iconColor: 'orange' })
+    ).resolves.toEqual(updated)
+    expect(commands.canvasFolderSetIcon).not.toHaveBeenCalled()
+    expect(commands.canvasFolderSetIconColor).toHaveBeenCalledWith(folder.path, 'orange')
+  })
+
   it('rejects a refused move with the errors: key the tree translates', async () => {
     const refusal = {
       kind: 'invalid',

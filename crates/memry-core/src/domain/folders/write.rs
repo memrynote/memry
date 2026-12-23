@@ -32,7 +32,7 @@ pub fn create_with_color(
                 "createdAt": at,
                 "modifiedAt": at,
             }));
-            if let Some(color) = icon_color.filter(|c| !c.is_empty()) {
+            if let Some(color) = icon_color.filter(|c| !c.is_empty() && *c != "default") {
                 payload.insert("iconColor".to_owned(), json!(color));
             }
             // A path deleted before is created over its tombstone (#2409).
@@ -54,6 +54,11 @@ pub fn set_icon_and_color(
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
     let path = valid_path(path)?;
+    let icon_color = if icon == Some(None) {
+        Some(None)
+    } else {
+        icon_color
+    };
     let exists = conn
         .query_row(
             "SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL",
@@ -67,11 +72,7 @@ pub fn set_icon_and_color(
         })?;
     if !exists {
         let icon_val = icon.flatten();
-        let color_val = if icon == Some(None) && icon_color.is_none() {
-            None
-        } else {
-            icon_color.flatten()
-        };
+        let color_val = icon_color.flatten();
         return create_with_color(conn, path, icon_val, color_val, device_id, now_ms);
     }
     let mut changes = Vec::new();
@@ -80,14 +81,11 @@ pub fn set_icon_and_color(
             Some(icon) => changes.push(("icon", Change::set(icon))),
             None => {
                 changes.push(("icon", Change::Set(Value::Null)));
-                if icon_color.is_none() {
-                    changes.push(("iconColor", Change::Set(Value::Null)));
-                }
             }
         }
     }
     if let Some(color_val) = icon_color {
-        match color_val.filter(|c| !c.is_empty()) {
+        match color_val.filter(|c| !c.is_empty() && *c != "default") {
             Some(color) => changes.push(("iconColor", Change::set(color))),
             None => changes.push(("iconColor", Change::Set(Value::Null))),
         }

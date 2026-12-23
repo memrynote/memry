@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Zopakovat lze pouze zdroje kalendáře",
     "invalidProviderSettings": "Neplatné nastavení poskytovatele kalendáře",
     "getExternalEventFailed": "Tuto událost se nepodařilo načíst. V kalendáři stále je – zkuste ji otevřít znovu.",
-    "listLinkedNotesFailed": "Poznámky propojené s touto událostí se nepodařilo načíst."
+    "listLinkedNotesFailed": "Poznámky propojené s touto událostí se nepodařilo načíst.",
+    "getSeriesScopesFailed": "Nepodařilo se zjistit, kterých výskytů se změna může týkat. Událost zůstala beze změny."
   },
   "canvasFolder": {
     "exists": "Složka pláten s tímto názvem tu už existuje.",

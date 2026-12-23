@@ -7,7 +7,11 @@ import MemryCore
 
 struct WidgetMetaExporter: WidgetSnapshotExporter {
     /// Every kind follows the module switches and the accent.
-    let kinds = [WidgetKind.quickActions, WidgetKind.quickAction, WidgetKind.tasks, WidgetKind.taskProgress]
+    let kinds = [
+        WidgetKind.quickActions, WidgetKind.quickAction, WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.upNext,
+        WidgetKind.inbox, WidgetKind.month, WidgetKind.journal, WidgetKind.notes, WidgetKind.today,
+        WidgetKind.note
+    ]
 
     /// Switches, accent and week start: no vault text.
     let carriesContent = false

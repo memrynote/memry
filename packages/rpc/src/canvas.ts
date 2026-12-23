@@ -3,6 +3,7 @@ import { CanvasChannels } from '../../contracts/src/ipc-channels.ts'
 import {
   type CanvasCreateSchema,
   type CanvasUpdateSchema,
+  type CanvasRestoreDeletedSchema,
   type Canvas,
   type CanvasLibraryItem,
   type CanvasLibraryListResponse,
@@ -31,6 +32,7 @@ import {
 
 export type CanvasCreateInput = z.input<typeof CanvasCreateSchema>
 export type CanvasUpdateInput = z.input<typeof CanvasUpdateSchema>
+export type CanvasRestoreDeletedInput = z.input<typeof CanvasRestoreDeletedSchema>
 
 export type {
   Canvas,
@@ -77,6 +79,14 @@ export const canvasRpc = defineDomain({
     duplicate: defineMethod<(id: string) => Promise<CanvasSummary | null>>({
       channel: CanvasChannels.invoke.DUPLICATE,
       params: ['id']
+    }),
+    // Null when there is nothing to bring back: the canvas is live or was
+    // deleted on its own, its stashed document is gone, or the note is deleted.
+    restoreDeleted: defineMethod<
+      (input: CanvasRestoreDeletedInput) => Promise<CanvasSummary | null>
+    >({
+      channel: CanvasChannels.invoke.RESTORE_DELETED,
+      params: ['input']
     }),
     revealInFinder: defineMethod<(id: string) => Promise<void>>({
       channel: CanvasChannels.invoke.REVEAL_IN_FINDER,

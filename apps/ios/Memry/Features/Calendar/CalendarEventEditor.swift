@@ -64,7 +64,6 @@ struct CalendarEventEditor: View {
     @State private var saving = false
     @State private var error: String?
     @State private var initialProject: String?
-    @State private var initialReminders: CalendarEventRemindersValue?
     @State private var didPrefillReminders = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsContext) private var settingsContext
@@ -144,12 +143,8 @@ struct CalendarEventEditor: View {
             initialProject = request.projectId
         }
         .task {
-            if !didPrefillReminders {
-                didPrefillReminders = true
-                initialReminders = request.reminders
-                prefillDefaultReminderIfNeeded()
-            }
             await loadProject()
+            await prefillDefaultReminderIfNeeded()
         }
     }
 
@@ -177,10 +172,15 @@ struct CalendarEventEditor: View {
         initialProject = request.projectId
     }
 
-    private func prefillDefaultReminderIfNeeded() {
-        guard request.eventId == nil, request.reminders == nil else { return }
+    private func prefillDefaultReminderIfNeeded() async {
+        guard request.eventId == nil, !didPrefillReminders, request.reminders == nil else { return }
+        didPrefillReminders = true
         if let minutes = settingsContext?.store.calendarNotifications.defaultEventReminderMinutes {
             request.reminders = CalendarEventRemindersValue.singlePopup(minutes: Int(minutes))
+            return
+        }
+        if let minutes = store.defaultEventReminderMinutes {
+            request.reminders = CalendarEventRemindersValue.singlePopup(minutes: minutes)
         }
     }
 
@@ -202,8 +202,7 @@ struct CalendarEventEditor: View {
                 isAllDay: draft.isAllDay,
                 targetCalendarId: draft.targetCalendarId.map { .set(value: $0) } ?? .clear,
                 color: draft.color.map { .set(value: $0) } ?? .clear,
-                remindersJson: draft.reminders == initialReminders
-                    ? .keep : draft.reminders?.encodedJson.map { .set(value: $0) } ?? .clear
+                remindersJson: draft.reminders?.encodedJson.map { .set(value: $0) } ?? .clear
             )
             record = await store.write { try $0.updateEvent(id: id, changes: changes) }
             if record != nil { CalendarTelemetry.eventUpdated(changes) }
@@ -231,5 +230,5 @@ struct CalendarEventEditor: View {
 }
 
 extension CalendarCopy {
-    static let durationLabel = "Duration"
+    static let durationLabel = String(localized: "Duration")
 }

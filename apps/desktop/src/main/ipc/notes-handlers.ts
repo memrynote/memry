@@ -25,6 +25,7 @@ import {
   NoteAliasEditSchema,
   NoteLinkMentionSchema,
   NoteAppendBlocksSchema,
+  NoteAppendBlocksToJournalSchema,
   NoteCarriedTasksSchema,
   NoteSimilarRequestSchema,
   NoteClusterRequestSchema,
@@ -33,6 +34,7 @@ import {
   AttachmentActionSchema,
   AttachmentRenameSchema,
   InsertExistingAttachmentSchema,
+  AdoptPastedAttachmentSchema,
   DownloadAttachmentFromUrlSchema,
   CreatePropertyDefinitionSchema,
   ExportNoteSchema,
@@ -114,10 +116,12 @@ import { applyTemplateToNote } from '../notes/apply-template'
 import { editNoteAliasesCommand } from '../notes/note-aliases'
 import { getUnlinkedMentions, linkUnlinkedMentionInSource } from '../vault/unlinked-mentions'
 import { appendBlocksToNote } from '../vault/append-blocks'
+import { appendBlocksToJournalDay } from '../journal/append-blocks'
 import { getCarriedTaskIds } from '../tasks/note-carried-tasks'
 import { getAllSupportedExtensions } from '@memry/shared/file-types'
 import { saveAttachment, deleteAttachment, listNoteAttachments } from '../vault/attachments'
 import { downloadAttachmentFromUrl } from '../vault/remote-attachment'
+import { adoptPastedAttachment } from '../vault/pasted-attachment'
 import { getStatus as getVaultStatus } from '../vault/index'
 import { inlineExportImages } from '../lib/export-image-inliner'
 import { readFolderConfig, writeFolderConfig, getFolderTemplate } from '../vault/folders'
@@ -155,6 +159,30 @@ import { createLogger } from '../lib/logger'
 
 const logger = createLogger('NotesHandlers')
 
+const folderConfigWrites = new Map<string, Promise<unknown>>()
+
+const SetFolderConfigPatchSchema = SetFolderConfigSchema.extend({
+  config: SetFolderConfigSchema.shape.config.extend({
+    inherit: z.boolean().optional()
+  })
+})
+
+function normalizeFolderConfigKey(folderPath: string): string {
+  const normalized = folderPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  return normalized === '.' ? '' : normalized
+}
+
+function writeFolderConfigInOrder<T>(folderPath: string, write: () => Promise<T>): Promise<T> {
+  const key = normalizeFolderConfigKey(folderPath)
+  const run = (folderConfigWrites.get(key) ?? Promise.resolve()).then(write)
+  const settled = run.catch(() => {})
+  folderConfigWrites.set(key, settled)
+  void settled.then(() => {
+    if (folderConfigWrites.get(key) === settled) folderConfigWrites.delete(key)
+  })
+  return run
+}
+
 function stringifyDefaultValue(value: unknown): string {
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
@@ -186,6 +214,7 @@ async function renderNoteForExport(
       title: note.title,
       content: note.content,
       emoji: note.emoji,
+      iconColor: note.iconColor,
       tags: note.tags,
       created: note.created,
       modified: note.modified
@@ -197,7 +226,11 @@ async function renderNoteForExport(
       findLibraryIcon: (name) => libraryIcons?.[name]
     }
   )
-  return inlineExportImages(html, { notePath: note.path, vaultPath: getVaultStatus().path })
+  return inlineExportImages(html, {
+    noteId: note.id,
+    notePath: note.path,
+    vaultPath: getVaultStatus().path
+  })
 }
 
 /**
@@ -345,6 +378,7 @@ export function registerNotesHandlers(): void {
         id: result.id,
         title: result.title,
         emoji: result.emoji ?? null,
+        iconColor: result.iconColor ?? null,
         snippet: result.snippet ? cleanCachedSnippet(result.snippet) : null,
         tags: tags.map((t) => ({ name: t, color: colorMap.get(t) ?? 'stone' })),
         createdAt: result.createdAt,
@@ -436,6 +470,25 @@ export function registerNotesHandlers(): void {
       return { success: true as const, ...result }
     },
     'errors:note.appendBlocksFailed'
+  )
+
+  // notes:append-blocks-to-journal - Append markdown to the end of a journal
+  // day, creating the day. The target half of "Move to journal day"; the
+  // renderer removes the block from the source editor only after this resolves.
+  registerCommand(
+    NotesChannels.invoke.APPEND_BLOCKS_TO_JOURNAL,
+    NoteAppendBlocksToJournalSchema,
+    async (input) => {
+      const result = await appendBlocksToJournalDay(input)
+      trackMainEvent('note_updated', {
+        surface: 'journal',
+        action: 'blocks_appended',
+        objectType: 'journal',
+        result: 'success'
+      })
+      return { success: true as const, ...result }
+    },
+    'errors:note.appendToJournalFailed'
   )
 
   // notes:rename - Rename a note
@@ -946,6 +999,13 @@ export function registerNotesHandlers(): void {
     )
   )
 
+  // notes:adopt-pasted-attachment - Make a pasted block's attachment ref resolve
+  // in the receiving note, copying the file when it comes from another vault.
+  ipcMain.handle(
+    NotesChannels.invoke.ADOPT_PASTED_ATTACHMENT,
+    createValidatedHandler(AdoptPastedAttachmentSchema, adoptPastedAttachment)
+  )
+
   // =========================================================================
   // Folder Config IPC Handlers (T096.5)
   // =========================================================================
@@ -961,25 +1021,44 @@ export function registerNotesHandlers(): void {
   // notes:set-folder-config - Set folder config
   registerCommand(
     NotesChannels.invoke.SET_FOLDER_CONFIG,
-    SetFolderConfigSchema,
-    async (input) => {
-      // FolderConfigSchema only carries icon/template/inherit, but .folder.md
-      // also stores view configuration (views/formulas/properties/summaries).
-      // Merge those back from disk so a template/icon write never wipes them.
-      // Icon is preserved when the key is absent; explicit null clears it.
-      const current = (await readFolderConfig(input.folderPath)) ?? {}
-      const icon = 'icon' in input.config ? (input.config.icon ?? null) : (current.icon ?? null)
-      await writeFolderConfig(input.folderPath, {
-        ...input.config,
-        icon,
-        views: current.views,
-        formulas: current.formulas,
-        properties: current.properties,
-        summaries: current.summaries
-      })
-      syncFolderConfigSet(input.folderPath, icon)
-      return { success: true as const }
-    },
+    SetFolderConfigPatchSchema,
+    async (input) =>
+      writeFolderConfigInOrder(input.folderPath, async () => {
+        // FolderConfigSchema only carries icon/iconColor/template/inherit, but
+        // .folder.md also stores view configuration (views/formulas/properties/summaries).
+        // Serialize per folder path and merge omitted fields against the latest
+        // on-disk config so concurrent icon/color writes never clobber each other
+        // or wipe saved views/templates. Explicit `icon: null` clears icon + color;
+        // explicit `inherit` without `template` preserves the clear-template contract.
+        const current = (await readFolderConfig(input.folderPath)) ?? {}
+        const icon = input.config.icon !== undefined ? input.config.icon : (current.icon ?? null)
+        const iconColor =
+          input.config.iconColor !== undefined
+            ? input.config.iconColor
+            : input.config.icon === null
+              ? null
+              : (current.iconColor ?? null)
+        const inherit =
+          input.config.inherit !== undefined ? input.config.inherit : (current.inherit ?? true)
+        const template =
+          input.config.template !== undefined
+            ? input.config.template
+            : input.config.inherit !== undefined
+              ? undefined
+              : current.template
+        await writeFolderConfig(input.folderPath, {
+          icon,
+          iconColor,
+          template,
+          inherit,
+          views: current.views,
+          formulas: current.formulas,
+          properties: current.properties,
+          summaries: current.summaries
+        })
+        syncFolderConfigSet(input.folderPath, icon, iconColor)
+        return { success: true as const }
+      }),
     'errors:folder.setConfigFailed'
   )
 

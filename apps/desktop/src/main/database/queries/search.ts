@@ -43,6 +43,7 @@ interface FtsNoteRow {
   path: string
   date: string | null
   emoji: string | null
+  iconColor: string | null
   fileType: NoteResultMetadata['fileType']
   wordCount: number | null
   createdAt: string
@@ -126,6 +127,7 @@ function searchNotes(
       nc.path,
       nc.date,
       nc.emoji,
+      nc.icon_color as iconColor,
       nc.file_type as fileType,
       nc.word_count as wordCount,
       nc.created_at as createdAt,
@@ -149,6 +151,7 @@ function searchNotes(
       path: row.path,
       tags: [],
       emoji: row.emoji,
+      iconColor: row.iconColor,
       fileType: row.fileType ?? undefined,
       wordCount: row.wordCount,
       createdAt: row.createdAt
@@ -336,11 +339,12 @@ function getNoteTitles(
     TitleRow & {
       path: string
       emoji: string | null
+      iconColor: string | null
       fileType: NoteResultMetadata['fileType']
       createdAt: string
     }
   >(
-    sql`SELECT id, title, path, emoji, file_type as fileType,
+    sql`SELECT id, title, path, emoji, icon_color as iconColor, file_type as fileType,
           created_at as createdAt, modified_at as modifiedAt
         FROM note_cache nc
         WHERE date IS NULL
@@ -354,6 +358,7 @@ function getNoteTitles(
       path: r.path,
       tags: [],
       emoji: r.emoji,
+      iconColor: r.iconColor,
       fileType: r.fileType ?? undefined,
       createdAt: r.createdAt
     }

@@ -6,6 +6,7 @@ import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import {
   normalizeDateMentions,
   normalizeLinkMentions,
+  normalizeWikiLinks,
   writeHtmlCommentTokens
 } from '@memry/editor-schema/inline'
 import { parseNoteMarkdown } from '@memry/editor-schema/note-markdown'
@@ -610,7 +611,13 @@ export async function prepareFragmentSeed(
   // salvaged legacy date (#1845) included, and the source record keeps its
   // bytes until its paragraph is edited. A token in code or emphasis stays
   // text (#4652).
-  const mentions = normalizeDateMentions(normalizeLinkMentions(blocks).blocks).blocks
+  // `[[X]]` becomes a `wikiLink` node here too, through the editor's own
+  // normalizer, so a note written on disk reaches every device as links
+  // without a desktop editor opening it, and that editor then finds nothing
+  // left to promote (#6673). Same rules as the editor: code stays literal, and
+  // a marked run promotes only when the link is the whole run (#1439).
+  const links = normalizeWikiLinks(blocks).blocks
+  const mentions = normalizeDateMentions(normalizeLinkMentions(links).blocks).blocks
   const normalized = normalizePlainCheckboxes(normalizeTaskBlocks(mentions, source).blocks).blocks
   return {
     blocks: normalized,

@@ -18,6 +18,7 @@ import {
 import type { DataDb } from '../database/types'
 import { createLogger } from '../lib/logger'
 import { seedFeaturesSyncedSettings } from '../settings/features-settings-sync'
+import { seedRemindersSyncedSettings } from '../settings/reminders-settings-sync'
 import { setSettingWriteListener } from '../settings/settings-store'
 import {
   getSettingsSyncManager,
@@ -57,7 +58,12 @@ export { resetSettingsSyncManager } from '@memry/sync-client/settings-sync'
 
 const log = createLogger('CalendarSettingsSync')
 
-const CALENDAR_KEYS = ['weekStartDay', 'showNotesOnCalendar'] as const
+const CALENDAR_KEYS = [
+  'weekStartDay',
+  'showNotesOnCalendar',
+  'defaultEventReminderMinutes',
+  'notifyExternalEvents'
+] as const
 const GOOGLE_KEYS = [
   'defaultTargetCalendarId',
   'onboardingCompleted',
@@ -292,6 +298,11 @@ export function initSettingsSync(
     seedFeaturesSyncedSettings(dataDb, manager)
   } catch (error) {
     log.warn('Seeding features settings into settings sync failed', error)
+  }
+  try {
+    seedRemindersSyncedSettings(dataDb, manager)
+  } catch (error) {
+    log.warn('Seeding reminder settings into settings sync failed', error)
   }
   return manager
 }

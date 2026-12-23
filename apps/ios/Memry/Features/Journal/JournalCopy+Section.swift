@@ -6,26 +6,25 @@ import Foundation
 
 extension JournalCopy {
     enum Section {
-        static let dueToday = "Due today"
+        static let dueToday = String(localized: "Due today")
 
         /// "Due Sep 21" for a `YYYY-MM-DD` key.
         static func due(on date: String) -> String {
-            let (_, month) = JournalDates.yearMonth(date)
-            return "Due \(JournalCopy.monthShort(month)) \(JournalDates.day(date))"
+            JournalCopy.dueOn(JournalCopy.shortDayLabel(date))
         }
 
         /// The header's count, as VoiceOver reads it.
         static func taskCount(_ count: Int) -> String {
-            count == 1 ? "1 task" : "\(count) tasks"
+            count == 1 ? String(localized: "1 task") : String(localized: "\(count) tasks")
         }
 
         /// desktop `count.overdue`.
-        static func overdue(_ count: Int) -> String { "\(count) overdue" }
+        static func overdue(_ count: Int) -> String { JournalCopy.overdue(count) }
 
-        static let overdueHint = "Opens Tasks"
+        static let overdueHint = String(localized: "Opens Tasks")
     }
 
     /// The label a journal row carries outside the tab (search, backlinks).
-    static let journalKind = "Journal"
-    static let openInJournal = "Opens the day in Journal"
+    static let journalKind = String(localized: "Journal", comment: "Label for an item that is a journal day")
+    static let openInJournal = String(localized: "Opens the day in Journal")
 }

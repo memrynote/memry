@@ -237,4 +237,20 @@ struct TasksWidgetExporterListsTests {
         }
     }
 
+
+    @Test("the page applies a saved filter through the rule the exporter uses")
+    func pageAppliesTheSharedRule() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let seeded = try seed(vault)
+        await vault.store.load()
+        let filter = try #require(vault.store.savedFilters.first { $0.id == seeded.filter })
+        await vault.store.applySavedFilter(filter)
+
+        var expected = TasksViewState()
+        expected.apply(savedFilter: filter)
+        #expect(vault.store.state.filters == expected.filters)
+        #expect(vault.store.state.filters.expression != nil)
+        #expect(vault.store.state.sort == TaskSortSpec(field: "title", direction: "desc"))
+    }
 }

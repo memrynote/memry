@@ -74,6 +74,8 @@ export function PropertyNotesList({
                 type: 'note',
                 title: note.title,
                 icon: 'file-text',
+                emoji: note.emoji,
+                iconColor: note.iconColor,
                 path: `/notes/${note.id}`,
                 entityId: note.id,
                 isPinned: false,
@@ -85,7 +87,12 @@ export function PropertyNotesList({
             className="flex w-full items-center gap-2 rounded-md ps-5 pe-1 py-1 text-start hover:bg-muted/60"
           >
             {note.emoji ? (
-              <NoteIconDisplay value={note.emoji} className="shrink-0 text-sm leading-none" />
+              <NoteIconDisplay
+                value={note.emoji}
+                badge
+                iconColor={note.iconColor}
+                badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+              />
             ) : (
               <FileText className="size-3.5 shrink-0 text-muted-foreground/70" />
             )}

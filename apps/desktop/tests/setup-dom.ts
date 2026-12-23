@@ -217,6 +217,10 @@ const createMockApi = () => ({
     set: vi.fn().mockResolvedValue({ success: true })
   },
 
+  folderView: {
+    getAvailableProperties: vi.fn().mockResolvedValue({ builtIn: [], properties: [] })
+  },
+
   // Tasks API
   tasks: {
     create: vi.fn().mockResolvedValue({ success: true, task: null }),
@@ -606,6 +610,7 @@ const createMockApi = () => ({
   onProjectDeleted: vi.fn().mockReturnValue(() => {}),
   onSettingsChanged: vi.fn().mockReturnValue(() => {}),
   onCalendarChanged: vi.fn().mockReturnValue(() => {}),
+  onCalendarWriteFailed: vi.fn().mockReturnValue(() => {}),
   onJournalEntryCreated: vi.fn().mockReturnValue(() => {}),
   onJournalEntryUpdated: vi.fn().mockReturnValue(() => {}),
   onJournalEntryDeleted: vi.fn().mockReturnValue(() => {}),

@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Doar sursele de calendar pot fi reîncercate",
     "invalidProviderSettings": "Setări nevalide pentru furnizorul de calendar",
     "getExternalEventFailed": "Nu s-a putut încărca acest eveniment. Este în continuare în calendar; încercați să-l deschideți din nou.",
-    "listLinkedNotesFailed": "Nu s-au putut încărca notițele legate de acest eveniment."
+    "listLinkedNotesFailed": "Nu s-au putut încărca notițele legate de acest eveniment.",
+    "getSeriesScopesFailed": "Nu s-a putut verifica la ce apariții se poate aplica modificarea. Evenimentul tău nu a fost modificat."
   },
   "canvasFolder": {
     "exists": "Aici există deja un dosar de canvasuri cu acest nume.",

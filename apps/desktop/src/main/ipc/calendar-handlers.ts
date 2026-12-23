@@ -1,5 +1,4 @@
 import { ipcMain, shell } from 'electron'
-import { broadcastToAllWindows } from '../lib/window-broadcast'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { CalendarChannels } from '@memry/contracts/ipc-channels'
 import {
@@ -21,8 +20,9 @@ import {
   CalendarProviderRequestSchema,
   CheckProviderWriterCompatSchema,
   DiscoverProviderCalendarsSchema,
+  DismissCalendarEventAlertSchema,
+  SnoozeCalendarEventAlertSchema,
   UpdateCalendarEventSchema,
-  type CalendarChangedEvent,
   type CalendarDeleteResponse,
   type CalendarEventListResponse,
   type CalendarEventMutationResponse,
@@ -47,17 +47,11 @@ import {
   type SetDefaultGoogleCalendarResponse,
   type SetDefaultProviderCalendarResponse
 } from '@memry/contracts/calendar-api'
-import {
-  calendarEventColorFromColorId,
-  colorIdForCalendarEventColor
-} from '@memry/contracts/calendar-colors'
 import { calendarEvents } from '@memry/db-schema/schema/calendar-events'
-import { createLogger } from '../lib/logger'
 import { trackCalendar } from './calendar-telemetry'
 import { trackMainError } from '../telemetry/diagnostics'
 import { trackMainEvent } from '../telemetry/track'
 import { requireDatabase, getIndexDatabase, type DataDb } from '../database'
-import { generateId } from '../lib/id'
 import { createStringHandler, createValidatedHandler, withDb } from './validate'
 import {
   getCalendarSourceById,
@@ -81,10 +75,16 @@ import {
   ExternalEventSourceMissingError
 } from '../calendar/promote-external-event'
 import {
-  syncCalendarEventCreate,
-  syncCalendarEventDelete,
-  syncCalendarEventUpdate
-} from '../calendar/runtime-effects'
+  createCalendarEvent,
+  deleteCalendarEvent,
+  updateCalendarEvent
+} from '../calendar/calendar-event-writes'
+import { dismissCalendarEventAlert, snoozeCalendarEventAlert } from '../calendar/event-alerts'
+import { mapCalendarEvent } from '../calendar/calendar-event-record'
+import {
+  registerCalendarEventSeriesHandlers,
+  unregisterCalendarEventSeriesHandlers
+} from './calendar-event-series-handlers'
 import { getMainI18n } from '../lib/main-i18n'
 import { mapCalendarSource } from '../calendar/calendar-source-record'
 import { registerCalendarIcsHandlers, unregisterCalendarIcsHandlers } from './calendar-ics-handlers'
@@ -102,40 +102,6 @@ import {
 import { buildProviderStatus } from '../calendar/provider/status'
 import { checkProviderWriterCompat } from '../calendar/provider/writer-compat'
 import { createWriterCompatDeps } from '../calendar/provider/writer-compat-runtime'
-
-const log = createLogger('IPC:Calendar')
-
-function emitCalendarChanged(event: CalendarChangedEvent): void {
-  broadcastToAllWindows(CalendarChannels.events.CHANGED, event)
-}
-
-function mapCalendarEvent(row: typeof calendarEvents.$inferSelect): CalendarEventRecord {
-  return {
-    id: row.id,
-    title: row.title,
-    description: row.description ?? null,
-    location: row.location ?? null,
-    startAt: row.startAt,
-    endAt: row.endAt ?? null,
-    timezone: row.timezone,
-    isAllDay: row.isAllDay,
-    recurrenceRule: row.recurrenceRule ?? null,
-    recurrenceExceptions: row.recurrenceExceptions ?? null,
-    attendees: row.attendees ?? null,
-    reminders: row.reminders ?? null,
-    visibility: row.visibility ?? null,
-    colorId: row.colorId ?? null,
-    color: calendarEventColorFromColorId(row.colorId),
-    conferenceData: row.conferenceData ?? null,
-    parentEventId: row.parentEventId ?? null,
-    originalStartTime: row.originalStartTime ?? null,
-    targetCalendarId: row.targetCalendarId ?? null,
-    archivedAt: row.archivedAt ?? null,
-    syncedAt: row.syncedAt ?? null,
-    createdAt: row.createdAt,
-    modifiedAt: row.modifiedAt
-  }
-}
 
 /** Lean picker projection — deliberately not mapCalendarEvent (#869). */
 function toEventSearchItem(row: typeof calendarEvents.$inferSelect): CalendarEventSearchItem {
@@ -181,41 +147,7 @@ export function registerCalendarHandlers(): void {
     createValidatedHandler(
       CreateCalendarEventSchema,
       withDb((db, input): CalendarEventMutationResponse => {
-        const now = new Date().toISOString()
-        const id = generateId()
-
-        db.insert(calendarEvents)
-          .values({
-            id,
-            title: input.title,
-            description: input.description ?? null,
-            location: input.location ?? null,
-            startAt: input.startAt,
-            endAt: input.endAt ?? null,
-            timezone: input.timezone,
-            isAllDay: input.isAllDay,
-            recurrenceRule: input.recurrenceRule ?? null,
-            recurrenceExceptions: input.recurrenceExceptions ?? null,
-            targetCalendarId: input.targetCalendarId ?? null,
-            colorId: colorIdForCalendarEventColor(input.color ?? null),
-            createdAt: now,
-            modifiedAt: now
-          })
-          .run()
-
-        const created = db.select().from(calendarEvents).where(eq(calendarEvents.id, id)).get()
-        if (!created) {
-          throw new Error('Failed to load created calendar event')
-        }
-
-        try {
-          syncCalendarEventCreate(id)
-        } catch (error) {
-          log.warn('syncCalendarEventCreate failed; event persisted locally', error)
-          // The event will never reach device sync or Google — permanent divergence.
-          trackMainError('calendar', 'event_create_sync_enqueue', error)
-        }
-        emitCalendarChanged({ entityType: 'calendar_event', id })
+        const created = createCalendarEvent(db, input)
         trackCalendar('calendar_event_created', 'created', 'calendar_page')
         return { success: true, event: mapCalendarEvent(created) }
       }, 'errors:calendar.createEventFailed')
@@ -240,76 +172,18 @@ export function registerCalendarHandlers(): void {
     createValidatedHandler(
       UpdateCalendarEventSchema,
       withDb((db, input): CalendarEventMutationResponse => {
-        const existing = db
-          .select()
-          .from(calendarEvents)
-          .where(eq(calendarEvents.id, input.id))
-          .get()
-        if (!existing) {
+        const result = updateCalendarEvent(db, input)
+        if (!result) {
           return {
             success: false,
             event: null,
             error: getMainI18n().t('errors:calendar.eventNotFound')
           }
         }
-
-        const changes: Partial<typeof calendarEvents.$inferInsert> = {
-          modifiedAt: new Date().toISOString()
-        }
-
-        if (Object.prototype.hasOwnProperty.call(input, 'title')) changes.title = input.title
-        if (Object.prototype.hasOwnProperty.call(input, 'description')) {
-          changes.description = input.description ?? null
-        }
-        if (Object.prototype.hasOwnProperty.call(input, 'location')) {
-          changes.location = input.location ?? null
-        }
-        if (Object.prototype.hasOwnProperty.call(input, 'startAt')) changes.startAt = input.startAt
-        if (Object.prototype.hasOwnProperty.call(input, 'endAt'))
-          changes.endAt = input.endAt ?? null
-        if (Object.prototype.hasOwnProperty.call(input, 'timezone'))
-          changes.timezone = input.timezone
-        if (Object.prototype.hasOwnProperty.call(input, 'isAllDay'))
-          changes.isAllDay = input.isAllDay
-        if (Object.prototype.hasOwnProperty.call(input, 'recurrenceRule')) {
-          changes.recurrenceRule = input.recurrenceRule ?? null
-        }
-        if (Object.prototype.hasOwnProperty.call(input, 'recurrenceExceptions')) {
-          changes.recurrenceExceptions = input.recurrenceExceptions ?? null
-        }
-        if (Object.prototype.hasOwnProperty.call(input, 'targetCalendarId')) {
-          changes.targetCalendarId = input.targetCalendarId ?? null
-        }
-        // The form sends the colour on every save. Re-saving the colour the
-        // event already has must not mark colorId as edited, or each save
-        // would bump its field clock and push it to Google again.
-        if (
-          Object.prototype.hasOwnProperty.call(input, 'color') &&
-          calendarEventColorFromColorId(existing.colorId) !== (input.color ?? null)
-        ) {
-          changes.colorId = colorIdForCalendarEventColor(input.color ?? null)
-        }
-
-        db.update(calendarEvents).set(changes).where(eq(calendarEvents.id, input.id)).run()
-
-        const updated = db
-          .select()
-          .from(calendarEvents)
-          .where(eq(calendarEvents.id, input.id))
-          .get()
-        if (!updated) {
-          throw new Error('Failed to load updated calendar event')
-        }
-
-        const changedFields = Object.keys(changes).filter(
-          (field) => field !== 'modifiedAt' && field !== 'targetCalendarId'
-        )
-        syncCalendarEventUpdate(input.id, changedFields)
-        emitCalendarChanged({ entityType: 'calendar_event', id: input.id })
         trackCalendar('calendar_event_updated', 'updated', undefined, {
-          itemCount: changedFields.length
+          itemCount: result.changedFieldCount
         })
-        return { success: true, event: mapCalendarEvent(updated) }
+        return { success: true, event: mapCalendarEvent(result.event) }
       }, 'errors:calendar.updateEventFailed')
     )
   )
@@ -318,14 +192,9 @@ export function registerCalendarHandlers(): void {
     CalendarChannels.invoke.DELETE_EVENT,
     createStringHandler(
       withDb((db, id): CalendarDeleteResponse => {
-        const existing = db.select().from(calendarEvents).where(eq(calendarEvents.id, id)).get()
-        if (!existing) {
+        if (!deleteCalendarEvent(db, id)) {
           return { success: false, error: getMainI18n().t('errors:calendar.eventNotFound') }
         }
-
-        db.delete(calendarEvents).where(eq(calendarEvents.id, id)).run()
-        syncCalendarEventDelete(id, JSON.stringify(existing))
-        emitCalendarChanged({ entityType: 'calendar_event', id })
         // Direct trackMainEvent: trackCalendar's name union predates this event.
         trackMainEvent('calendar_event_deleted', {
           surface: 'calendar',
@@ -337,6 +206,8 @@ export function registerCalendarHandlers(): void {
       }, 'errors:calendar.deleteEventFailed')
     )
   )
+
+  registerCalendarEventSeriesHandlers()
 
   ipcMain.handle(
     CalendarChannels.invoke.LIST_EVENTS,
@@ -681,6 +552,35 @@ export function registerCalendarHandlers(): void {
   )
 
   ipcMain.handle(
+    CalendarChannels.invoke.DISMISS_EVENT_ALERT,
+    createValidatedHandler(
+      DismissCalendarEventAlertSchema,
+      (input): { success: boolean; error?: string } => {
+        dismissCalendarEventAlert(input.alertKey)
+        return { success: true }
+      }
+    )
+  )
+
+  ipcMain.handle(
+    CalendarChannels.invoke.SNOOZE_EVENT_ALERT,
+    createValidatedHandler(
+      SnoozeCalendarEventAlertSchema,
+      (input): { success: boolean; error?: string } => {
+        try {
+          snoozeCalendarEventAlert(input.alertKey, input.snoozeUntil)
+          return { success: true }
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error ? error.message : String(error)
+          }
+        }
+      }
+    )
+  )
+
+  ipcMain.handle(
     CalendarChannels.invoke.PROMOTE_EXTERNAL_EVENT,
     createValidatedHandler(
       PromoteExternalEventSchema,
@@ -709,6 +609,7 @@ export function registerCalendarHandlers(): void {
 
 export function unregisterCalendarHandlers(): void {
   unregisterCalendarIcsHandlers()
+  unregisterCalendarEventSeriesHandlers()
   ipcMain.removeHandler(CalendarChannels.invoke.CREATE_EVENT)
   ipcMain.removeHandler(CalendarChannels.invoke.GET_EVENT)
   ipcMain.removeHandler(CalendarChannels.invoke.UPDATE_EVENT)
@@ -735,4 +636,6 @@ export function unregisterCalendarHandlers(): void {
   ipcMain.removeHandler(CalendarChannels.invoke.GET_EXTERNAL_EVENT)
   ipcMain.removeHandler(CalendarChannels.invoke.LIST_LINKED_NOTES)
   ipcMain.removeHandler(CalendarChannels.invoke.DISCOVER_PROVIDER_CALENDARS)
+  ipcMain.removeHandler(CalendarChannels.invoke.DISMISS_EVENT_ALERT)
+  ipcMain.removeHandler(CalendarChannels.invoke.SNOOZE_EVENT_ALERT)
 }

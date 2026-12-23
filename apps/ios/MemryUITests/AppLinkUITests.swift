@@ -208,6 +208,46 @@ final class AppLinkUITests: XCTestCase {
         }
     }
 
+    // MARK: Note link from the Journal tab (#6670)
+
+    /// A Note widget tap (`memry://note/<id>`) while the Journal tab shows
+    /// today. The day page stays mounted behind Notes; it must not keep the
+    /// main thread busy, or the note never leaves "Reading this note".
+    func testNoteLinkFromJournalTabOpensNote() throws {
+        try launchToVault()
+        let (noteId, title) = try noteToOpen()
+        openLink("memry://journal/today")
+        XCTAssertTrue(element("journal.day").waitForExistence(timeout: 15), "Journal tab did not show today")
+        _ = app.staticTexts["Opening this day"].firstMatch.waitForNonExistence(timeout: 8)
+        // As in the report: the day scrolled past its header (the inline
+        // title shows), the app in the background, then the widget's link.
+        // A short or empty day bounces back and never collapses its title,
+        // which is the hang's precondition: skip then, a pass proves nothing.
+        // `journal.day` also tags small buttons; the scroll view is the collection view.
+        let scroller = app.collectionViews["journal.day"].firstMatch
+        // `.toolbarTitleMenu` makes the collapsed title a button, so match by label whatever the type.
+        let collapsedTitle = app.navigationBars.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", inlineTitle(today()))).firstMatch
+        for _ in 0..<3 where !collapsedTitle.exists {
+            scroller.swipeUp()
+            _ = collapsedTitle.waitForExistence(timeout: 3)
+        }
+        try XCTSkipUnless(
+            collapsedTitle.exists,
+            "Today's journal page is too short to scroll past its header; add content and rerun."
+        )
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "the app did not go to the background")
+
+        openLink("memry://note/\(noteId)")
+        XCTAssertTrue(element("note.read").waitForExistence(timeout: 15), "note link did not open")
+        let heading = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR value == %@", title, title)).firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), "note \(title) did not leave Reading this note")
+        XCTAssertFalse(app.staticTexts["Reading this note"].firstMatch.exists)
+        attach("note-from-journal")
+    }
+
     // MARK: Guard sheets & bogus link
 
     func testGuardSheetsAndBogusLink() throws {
@@ -251,6 +291,40 @@ private extension AppLinkUITests {
     func env(_ key: String) -> String? {
         guard let value = ProcessInfo.processInfo.environment[key], !value.isEmpty else { return nil }
         return value
+    }
+
+    /// `MEMRY_UI_NOTE_ID` and `MEMRY_UI_NOTE_TITLE`, or the first note of
+    /// the widget snapshot the app wrote (`<group>/widgets/notes.json`).
+    func noteToOpen() throws -> (id: String, title: String) {
+        if let id = env("MEMRY_UI_NOTE_ID"), let title = env("MEMRY_UI_NOTE_TITLE") { return (id, title) }
+        let group = try appGroupWidgets()
+        let data = try Data(contentsOf: group.appendingPathComponent("notes.json"))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let notes = try XCTUnwrap(object["notes"] as? [String: [String: Any]], "the widget snapshot lists no notes")
+        let note = try XCTUnwrap(
+            notes.compactMap { id, note in (note["title"] as? String).map { (id, $0) } }.min { $0.1 < $1.1 },
+            "the widget snapshot lists no titled note"
+        )
+        return note
+    }
+
+    /// Today's `YYYY-MM-DD` in the device's zone, as the journal keys it.
+    func today() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
+
+    /// The collapsed navigation title, "Thu, Sep 24" (`JournalCopy.inlineTitle`).
+    func inlineTitle(_ date: String) -> String {
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.dateFormat = "yyyy-MM-dd"
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_US_POSIX")
+        show.dateFormat = "EEE, MMM d"
+        return show.string(from: parse.date(from: date) ?? Date())
     }
 
     func element(_ identifier: String) -> XCUIElement {

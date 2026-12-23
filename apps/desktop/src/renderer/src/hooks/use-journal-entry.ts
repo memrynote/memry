@@ -19,14 +19,10 @@ import {
   onJournalExternalChange,
   onJournalEntryCreated
 } from '@/services/journal-service'
-import { getTemplate, type Template } from '@/services/templates-service'
+import { getTemplate } from '@/services/templates-service'
 import { addDays, formatDateToISO, parseISODate } from '@/lib/journal-utils'
 import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
-import { resolveRandomLines } from '@/lib/journal-random-line'
-import {
-  applyJournalTemplate as applyTemplateTokens,
-  type AppliedJournalTemplate
-} from '@memry/domain-notes/journal'
+import { journalTemplateSeed } from '@/lib/journal-template-seed'
 import {
   journalKeys,
   ENTRY_STALE_TIME,
@@ -36,7 +32,6 @@ import {
 } from './journal-query-keys'
 import { mergeInlineTagEdits, type InlineTagEdit } from './use-inline-tag-edits'
 import { getI18n } from 'react-i18next'
-import { isHour12 } from '@/lib/time-format'
 
 const log = createLogger('Hook:JournalEntry')
 
@@ -61,30 +56,6 @@ function hasLeftVault(lifecycle: VaultWorkspaceLifecycle | null, vaultScope: str
   if (pending && pending.path !== vaultScope) return true
   const openPath = getCachedVaultStatus()?.path ?? null
   return openPath !== null && openPath !== vaultScope
-}
-
-/**
- * Seed text for a day from its template. The token substitution is
- * `@memry/domain-notes/journal`'s, shared with the iOS core through vectors;
- * only the locale formatting (`Intl`) happens here.
- */
-function applyJournalTemplate(template: Template, date: string): AppliedJournalTemplate {
-  const locale = getI18n().language || 'en-US'
-  const dateObj = parseISODate(date)
-  return applyTemplateTokens(template, date, {
-    longDate: new Intl.DateTimeFormat(locale, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }).format(dateObj),
-    time: new Intl.DateTimeFormat(locale, {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: isHour12()
-    }).format(new Date()),
-    dayOfWeek: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(dateObj)
-  })
 }
 
 export interface UseJournalEntryResult {
@@ -249,14 +220,9 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (!template) return
         if (cancelled || currentDateRef.current !== date) return
 
-        const content = await resolveRandomLines(template.content, async (title) => {
-          const target = await window.api.notes.resolveByTitle(title)
-          if (!target) return null
-          return (await window.api.notes.get(target.id))?.content ?? null
-        })
+        const applied = await journalTemplateSeed(template, date)
         if (cancelled || currentDateRef.current !== date) return
 
-        const applied = applyJournalTemplate({ ...template, content }, date)
         const createdEntry = await journalService.createEntry({
           date,
           content: applied.content,
@@ -504,36 +470,75 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     }
   }, [date, lifecycle, vaultScope])
 
-  // External update subscriptions
+  // External update subscriptions. No editor holds a day other than the open
+  // one, so its cached entry (the adjacent-day prefetch included) takes main's
+  // write as is: "Move to journal day" writes tomorrow while today is open.
   useEffect(() => {
-    const unsubscribeCreated = onJournalEntryCreated((event) => {
-      if (event.date === currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+    // Another writer's body for the open day: a block moved here from another
+    // window, another window's save. An editor opened on a day with no entry
+    // has no CRDT doc for its whole life (ContentArea `mountedWithoutNote`), so
+    // this is the only way the write reaches it; left alone, its next save
+    // puts its older body back over the day. The editor reloads
+    // (`externalUpdateCount`; a doc-bound editor ignores the reload, its doc
+    // already holds the write). Unsaved typing exists only in such an editor,
+    // and stays: an append (what a move writes) lands below it, and any other
+    // write loses to it as before.
+    const takeOtherWriter = (written: JournalEntry): void => {
+      if (isSavingRef.current) return
+      const key = journalKeys.entry(written.date)
+      const base = queryClient.getQueryData<JournalEntry | null>(key)?.content ?? ''
+      if (written.content === base) {
+        if (!isDirtyRef.current) queryClient.setQueryData(key, written)
+        return
       }
+      const typed = pendingContentRef.current
+      if (typed === null) {
+        if (isDirtyRef.current) return
+        queryClient.setQueryData(key, written)
+        setExternalUpdateCount((c) => c + 1)
+        return
+      }
+      const head = base.trimEnd()
+      if (!written.content.startsWith(head)) {
+        log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
+        return
+      }
+      const appended = written.content.slice(head.length).trim()
+      const content =
+        typed.trimEnd() && appended ? `${typed.trimEnd()}\n\n${appended}` : typed || appended
+      pendingContentRef.current = content
+      queryClient.setQueryData(key, { ...written, content })
+      setExternalUpdateCount((c) => c + 1)
+      void performSaveRef.current()
+    }
+
+    const unsubscribeCreated = onJournalEntryCreated((event) => {
+      if (event.date === currentDateRef.current) takeOtherWriter(event.entry)
+      else queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     })
 
     const unsubscribeUpdated = onJournalEntryUpdated((event) => {
+      if (event.date !== currentDateRef.current) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        return
+      }
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
       const isExternal = (event as { source?: string }).source === 'external'
 
-      if (!isExternal && isSavingRef.current) return
-
-      if (event.date === currentDateRef.current) {
-        if (isExternal) {
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-          setIsDirty(false)
-          pendingContentRef.current = null
-          pendingTagsRef.current = null
-          setExternalUpdateCount((c) => c + 1)
-        } else if (!isDirtyRef.current) {
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-        }
+      if (isExternal) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        setIsDirty(false)
+        pendingContentRef.current = null
+        pendingTagsRef.current = null
+        setExternalUpdateCount((c) => c + 1)
+      } else {
+        takeOtherWriter(event.entry)
       }
     })
 
     const unsubscribeDeleted = onJournalEntryDeleted((event) => {
+      queryClient.setQueryData(journalKeys.entry(event.date), null)
       if (event.date === currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), null)
         setIsDirty(false)
         pendingContentRef.current = null
         pendingTagsRef.current = null

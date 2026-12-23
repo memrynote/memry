@@ -212,7 +212,7 @@ export function Hero2() {
         <div aria-hidden className="page-texture pointer-events-none absolute inset-0" />
 
         {/* Copy + CTAs */}
-        <div className="relative z-10 px-6 pt-28 text-center sm:px-10 md:pt-28">
+        <div className="relative z-20 px-6 pt-28 text-center sm:px-10 md:pt-28">
           {/* Type geometry from the Paper slogan artboard: 54px cap, -0.055em tracking,
               105% leading, centered. The base h1 rule in index.css is unlayered, so it
               outranks plain utilities — leading/tracking need the important modifier. */}

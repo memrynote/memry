@@ -28,31 +28,40 @@ struct InsertableBlock: Identifiable, Sendable {
     var id: String { level.map { "\(kind)-\($0)" } ?? kind }
 
     static let all: [InsertableBlock] = [
-        .init(kind: "paragraph", name: "Text", symbol: "text.alignleft"),
-        .init(kind: "heading", name: "Heading 1", symbol: "textformat.size.larger", level: 1),
-        .init(kind: "heading", name: "Heading 2", symbol: "textformat.size", level: 2),
-        .init(kind: "heading", name: "Heading 3", symbol: "textformat.size.smaller", level: 3),
-        .init(kind: "bulletListItem", name: "Bulleted list", symbol: "list.bullet"),
-        .init(kind: "numberedListItem", name: "Numbered list", symbol: "list.number"),
-        .init(kind: "checkListItem", name: "Check list", symbol: "checklist"),
-        .init(kind: "toggleListItem", name: "Toggle list", symbol: "chevron.right.circle"),
-        .init(kind: "quote", name: "Quote", symbol: "quote.opening"),
-        .init(kind: "codeBlock", name: "Code", symbol: "curlybraces"),
-        .init(kind: "callout", name: "Callout", symbol: "exclamationmark.bubble"),
+        .init(
+            kind: "paragraph", name: String(localized: "Text", comment: "Block type: plain paragraph"),
+            symbol: "text.alignleft"
+        ),
+        .init(kind: "heading", name: String(localized: "Heading 1"), symbol: "textformat.size.larger", level: 1),
+        .init(kind: "heading", name: String(localized: "Heading 2"), symbol: "textformat.size", level: 2),
+        .init(kind: "heading", name: String(localized: "Heading 3"), symbol: "textformat.size.smaller", level: 3),
+        .init(kind: "bulletListItem", name: String(localized: "Bulleted list"), symbol: "list.bullet"),
+        .init(kind: "numberedListItem", name: String(localized: "Numbered list"), symbol: "list.number"),
+        .init(kind: "checkListItem", name: String(localized: "Check list"), symbol: "checklist"),
+        .init(kind: "toggleListItem", name: String(localized: "Toggle list"), symbol: "chevron.right.circle"),
+        .init(
+            kind: "quote", name: String(localized: "Quote", comment: "Block type: quotation"),
+            symbol: "quote.opening"
+        ),
+        .init(kind: "codeBlock", name: String(localized: "Code"), symbol: "curlybraces"),
+        .init(
+            kind: "callout", name: String(localized: "Callout", comment: "Block type: callout box"),
+            symbol: "exclamationmark.bubble"
+        ),
     ]
 
     /// The keyboard toolbar's short name for the caret's block: `H1`, `Text`.
     static func chip(kind: String?, level: Int?) -> String {
         switch kind {
-        case "heading": "H\(level ?? 1)"
-        case "bulletListItem": "Bulleted"
-        case "numberedListItem": "Numbered"
-        case "checkListItem": "To-do"
-        case "toggleListItem": "Toggle"
-        case "quote": "Quote"
-        case "codeBlock": "Code"
-        case "callout": "Callout"
-        default: "Text"
+        case "heading": String(localized: "H\(level ?? 1)", comment: "Short name for a heading level, as in H1")
+        case "bulletListItem": String(localized: "Bulleted", comment: "Short block type: bulleted list")
+        case "numberedListItem": String(localized: "Numbered", comment: "Short block type: numbered list")
+        case "checkListItem": String(localized: "To-do", comment: "Short block type: check list")
+        case "toggleListItem": String(localized: "Toggle", comment: "Short block type: toggle list")
+        case "quote": String(localized: "Quote", comment: "Block type: quotation")
+        case "codeBlock": String(localized: "Code")
+        case "callout": String(localized: "Callout", comment: "Block type: callout box")
+        default: String(localized: "Text", comment: "Block type: plain paragraph")
         }
     }
 }
@@ -85,7 +94,7 @@ struct BlockActionsMenu: View {
                 // user needs most and the one a colour grid usually hides.
                 Button("Default") { setColour("default") }
                 ForEach(Tokens.Content.names, id: \.self) { name in
-                    Button(name.capitalized) { setColour(name) }
+                    Button(Tokens.colorDisplayName(name)) { setColour(name) }
                 }
             } label: {
                 Label("Colour", systemImage: "paintpalette")
@@ -135,11 +144,11 @@ struct FormattingToolbar: View {
     let addLink: () -> Void
 
     private static let marks: [(id: String, name: String, symbol: String)] = [
-        ("bold", "Bold", "bold"),
-        ("italic", "Italic", "italic"),
-        ("underline", "Underline", "underline"),
-        ("strike", "Strikethrough", "strikethrough"),
-        ("code", "Code", "chevron.left.forwardslash.chevron.right"),
+        ("bold", String(localized: "Bold"), "bold"),
+        ("italic", String(localized: "Italic"), "italic"),
+        ("underline", String(localized: "Underline"), "underline"),
+        ("strike", String(localized: "Strikethrough"), "strikethrough"),
+        ("code", String(localized: "Code"), "chevron.left.forwardslash.chevron.right"),
     ]
 
     var body: some View {
@@ -163,7 +172,7 @@ struct FormattingToolbar: View {
             Menu {
                 Button("Default") { apply("textColor", "default") }
                 ForEach(Tokens.Content.names, id: \.self) { name in
-                    Button(name.capitalized) { apply("textColor", name) }
+                    Button(Tokens.colorDisplayName(name)) { apply("textColor", name) }
                 }
             } label: {
                 Image(systemName: "paintpalette")
@@ -202,10 +211,13 @@ struct CodeBlockControls: View {
                     Button(name) { setLanguage(name) }
                 }
             } label: {
-                Text(language ?? "Plain text")
+                Text(language ?? String(localized: "Plain text"))
                     .font(Tokens.Typography.caption.font)
             }
-            .accessibilityLabel("Language: \(language ?? "plain text")")
+            .accessibilityLabel(
+                language.map { String(localized: "Language: \($0)") }
+                    ?? String(localized: "Language: plain text")
+            )
 
             Spacer()
 
@@ -237,7 +249,7 @@ struct CalloutTypeMenu: View {
         } label: {
             Image(systemName: CalloutKind.named(type).symbol)
         }
-        .accessibilityLabel("Callout type: \(type)")
+        .accessibilityLabel("Callout type: \(CalloutKind.named(type).name)")
     }
 }
 
@@ -254,13 +266,17 @@ struct EditorHistoryControls: View {
             }
             .disabled(!stack.canUndo)
             // Named, so it says what it will undo rather than only "Undo".
-            .accessibilityLabel(stack.undoName.map { "Undo \($0.lowercased())" } ?? "Undo")
+            .accessibilityLabel(
+                stack.undoName.map { String(localized: "Undo \($0.lowercased())") } ?? String(localized: "Undo")
+            )
 
             Button(action: redo) {
                 Image(systemName: "arrow.uturn.forward")
             }
             .disabled(!stack.canRedo)
-            .accessibilityLabel(stack.redoName.map { "Redo \($0.lowercased())" } ?? "Redo")
+            .accessibilityLabel(
+                stack.redoName.map { String(localized: "Redo \($0.lowercased())") } ?? String(localized: "Redo")
+            )
         }
     }
 }

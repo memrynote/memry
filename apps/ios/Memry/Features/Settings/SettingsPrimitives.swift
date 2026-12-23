@@ -53,7 +53,7 @@ struct SettingsRowLabel: View {
             HStack(spacing: Tokens.Space.medium) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .foregroundStyle(Tokens.Text.secondary.color)
+                        .foregroundStyle(Tokens.Text.primary.color)
                         .frame(minWidth: Tokens.Space.section)
                         .accessibilityHidden(true)
                 }
@@ -76,7 +76,8 @@ struct SettingsRowLabel: View {
                     .multilineTextAlignment(.trailing)
             }
         }
-        .frame(minHeight: Tokens.Size.minimumHitArea)
+        // No minHeight here: the List row's own 44pt floor holds the hit
+        // area, and a content floor stacks under the row's padding.
         .accessibilityElement(children: .combine)
     }
 }
@@ -107,7 +108,7 @@ struct SettingsDestructiveRow: View {
         Button(title, role: .destructive, action: action)
             .font(Tokens.Typography.body.font)
             .foregroundStyle(Tokens.Interaction.destructive.color)
-            .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier(identifier)
     }
 }
@@ -127,7 +128,7 @@ struct SettingsActionRow: View {
                 if let symbol { Image(systemName: symbol) }
             }
             .foregroundStyle(Tokens.Text.tint.color)
-            .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier(identifier)
     }
@@ -238,6 +239,7 @@ struct SettingsAccountCard: View {
 /// One accent swatch. Selected = a ring in ink, never the tint alone.
 struct ColorSwatch: View {
     let color: Color
+    /// A colour key (`Tokens.Palette.names`, an `AccentColor` preset name).
     let name: String
     let isSelected: Bool
     let action: () -> Void
@@ -261,7 +263,7 @@ struct ColorSwatch: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name)
+        .accessibilityLabel(Tokens.colorDisplayName(name))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

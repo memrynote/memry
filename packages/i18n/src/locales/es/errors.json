@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Solo se pueden reintentar las fuentes de calendario",
     "invalidProviderSettings": "Ajustes del proveedor de calendario no válidos",
     "getExternalEventFailed": "No se pudo cargar este evento. Sigue en tu calendario; prueba a abrirlo de nuevo.",
-    "listLinkedNotesFailed": "No se pudieron cargar las notas vinculadas a este evento."
+    "listLinkedNotesFailed": "No se pudieron cargar las notas vinculadas a este evento.",
+    "getSeriesScopesFailed": "No se pudo comprobar a qué repeticiones puede aplicarse este cambio. Tu evento no ha cambiado."
   },
   "canvasFolder": {
     "exists": "Ya existe aquí una carpeta de lienzos con ese nombre.",

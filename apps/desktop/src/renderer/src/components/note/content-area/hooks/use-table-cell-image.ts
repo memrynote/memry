@@ -52,7 +52,7 @@ import { isImageFile } from './use-editor-file-upload'
 // guard (#1641). Two copies of this predicate in one directory is exactly the
 // pair that drifts — a header cell is its own node type, and only one copy
 // would remember.
-import { isSelectionInTableCell } from '../table-cell-paste'
+import { imagesInImageOnlyHtml, isSelectionInTableCell } from '../table-cell-paste'
 import { isFromWhiteboard } from '../whiteboard-events'
 
 const log = createLogger('Hook:TableCellImage')
@@ -83,9 +83,6 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   'image/webp': 'webp',
   'image/svg+xml': 'svg'
 }
-
-/** Zero-width joiners and BOMs survive `trim()`; Google Docs emits both. */
-const INVISIBLE = new RegExp('[\\s\\u200B-\\u200D\\uFEFF]', 'g')
 
 function dataUrlToFile(url: string): File | null {
   const match = DATA_IMAGE.exec(url)
@@ -156,16 +153,8 @@ function toCellImage(element: Element, noteId: string | undefined): CellImage | 
  * out of the middle of it without saying so.
  */
 function parseClipboardCellImages(html: string, noteId: string | undefined): CellImage[] | null {
-  if (!html.trim()) return null
-
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  // Word and Google Docs ship a stylesheet inside the fragment; its rules are
-  // `textContent` and would read as "there is text here" forever.
-  doc.querySelectorAll('style, script, title').forEach((element) => element.remove())
-
-  const elements = Array.from(doc.querySelectorAll('img'))
-  if (elements.length === 0) return null
-  if ((doc.body.textContent ?? '').replace(INVISIBLE, '') !== '') return null
+  const elements = imagesInImageOnlyHtml(html)
+  if (!elements) return null
 
   const images: CellImage[] = []
   for (const element of elements) {

@@ -26,6 +26,7 @@ const FALLBACK_RELATED_TITLE = 'Related item'
 interface LinkedNoteInfo {
   title: string
   emoji: string | null
+  iconColor: string | null
   fileType: FileType
 }
 
@@ -101,6 +102,7 @@ export function TaskLinkedNoteIndicator({
               {
                 title: file.title?.trim() || FALLBACK_RELATED_TITLE,
                 emoji: null,
+                iconColor: null,
                 fileType: file.fileType
               }
             ] as const
@@ -112,13 +114,19 @@ export function TaskLinkedNoteIndicator({
             {
               title: note?.title?.trim() || FALLBACK_RELATED_TITLE,
               emoji: note?.emoji?.trim() || null,
+              iconColor: note?.iconColor ?? null,
               fileType: 'markdown' as const
             }
           ] as const
         } catch {
           return [
             noteId,
-            { title: FALLBACK_RELATED_TITLE, emoji: null, fileType: 'markdown' as const }
+            {
+              title: FALLBACK_RELATED_TITLE,
+              emoji: null,
+              iconColor: null,
+              fileType: 'markdown' as const
+            }
           ] as const
         }
       })
@@ -238,7 +246,9 @@ export function TaskLinkedNoteIndicator({
               {noteInfo?.emoji ? (
                 <NoteIconDisplay
                   value={noteInfo.emoji}
-                  className="size-3.5 shrink-0 text-[13px] leading-3.5"
+                  badge
+                  iconColor={noteInfo.iconColor}
+                  badgeClassName="size-[18px] rounded-[5px] text-[11px]"
                 />
               ) : (
                 <RelatedItemIcon

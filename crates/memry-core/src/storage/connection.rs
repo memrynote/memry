@@ -74,6 +74,7 @@ impl Drop for Shared {
     fn drop(&mut self) {
         let conn = self.conn.get_mut().unwrap_or_else(PoisonError::into_inner);
         crate::crdt::resident::release_connection(conn);
+        crate::domain::attachment_body_names::release_connection(conn);
     }
 }
 
@@ -344,9 +345,7 @@ mod tests {
         let db = Db::open_in_memory().expect("open");
         db.call_blocking(|conn| {
             conn.execute_batch("CREATE VIRTUAL TABLE probe USING fts5(body)")
-                .map_err(|err| StorageError::Failed {
-                    what: err.to_string(),
-                })
+                .map_err(failed)
         })
         .expect("fts5 virtual table");
     }
@@ -354,32 +353,18 @@ mod tests {
     #[test]
     fn an_in_memory_read_refuses_a_write_and_the_writer_works_again_after() {
         let db = Db::open_in_memory().expect("open");
-        db.call_blocking(|conn| {
-            conn.execute_batch("CREATE TABLE t (x)")
-                .map_err(|err| StorageError::Failed {
-                    what: err.to_string(),
-                })
-        })
-        .expect("create");
+        db.call_blocking(|conn| conn.execute_batch("CREATE TABLE t (x)").map_err(failed))
+            .expect("create");
 
-        let refused = db.read_blocking(|conn| {
-            conn.execute("INSERT INTO t VALUES (1)", [])
-                .map_err(|err| StorageError::Failed {
-                    what: err.to_string(),
-                })
-        });
+        let refused =
+            db.read_blocking(|conn| conn.execute("INSERT INTO t VALUES (1)", []).map_err(failed));
         assert!(
             refused.is_err_and(|err| err.to_string().contains("readonly")),
             "a write inside a read closure must fail like it does on a pooled reader"
         );
 
-        db.call_blocking(|conn| {
-            conn.execute("INSERT INTO t VALUES (1)", [])
-                .map_err(|err| StorageError::Failed {
-                    what: err.to_string(),
-                })
-        })
-        .expect("the writer accepts writes again");
+        db.call_blocking(|conn| conn.execute("INSERT INTO t VALUES (1)", []).map_err(failed))
+            .expect("the writer accepts writes again");
     }
 
     #[test]
@@ -389,14 +374,10 @@ mod tests {
             .call_blocking(|conn| {
                 let fk = conn
                     .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
-                    .map_err(|err| StorageError::Failed {
-                        what: err.to_string(),
-                    })?;
+                    .map_err(failed)?;
                 let bt = conn
                     .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
-                    .map_err(|err| StorageError::Failed {
-                        what: err.to_string(),
-                    })?;
+                    .map_err(failed)?;
                 Ok((fk, bt))
             })
             .expect("pragmas");
@@ -412,9 +393,7 @@ mod tests {
         let mode: String = db
             .call_blocking(|conn| {
                 conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))
-                    .map_err(|err| StorageError::Failed {
-                        what: err.to_string(),
-                    })
+                    .map_err(failed)
             })
             .expect("journal_mode");
 
@@ -427,9 +406,7 @@ mod tests {
 
         db.call(|conn| {
             conn.execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (7)")
-                .map_err(|err| StorageError::Failed {
-                    what: err.to_string(),
-                })
+                .map_err(failed)
         })
         .await
         .expect("write");
@@ -439,9 +416,7 @@ mod tests {
         let n: i64 = db
             .call(|conn| {
                 conn.query_row("SELECT n FROM t", [], |row| row.get(0))
-                    .map_err(|err| StorageError::Failed {
-                        what: err.to_string(),
-                    })
+                    .map_err(failed)
             })
             .await
             .expect("read");

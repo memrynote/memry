@@ -77,6 +77,7 @@ export const ListTab = ({ kind, hub, handlers }: ListTabProps): React.JSX.Elemen
             note={note}
             onOpen={handlers.onOpenNote}
             onIconChange={handlers.onNoteIconChange}
+            onColorChange={handlers.onNoteIconColorChange}
           />
         ))
       }))

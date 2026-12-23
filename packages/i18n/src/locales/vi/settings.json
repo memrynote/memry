@@ -210,7 +210,12 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour"
+          "hour": "Every hour",
+          "5": "Every 5 minutes",
+          "10": "Every 10 minutes",
+          "15": "Every 15 minutes",
+          "30": "Every 30 minutes",
+          "60": "Every 1 hour"
         }
       },
       "test": {
@@ -221,7 +226,8 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings"
+      "error": "Failed to update notification settings",
+      "loadError": "Failed to load notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -969,6 +975,29 @@
       "defaultPill": "Mặc định",
       "subscription": "Lịch đăng ký",
       "subscriptionCount": "{count, plural, =0 {Không có lịch đăng ký} other {# lịch đăng ký}}"
+    },
+    "notifications": {
+      "group": "Notifications",
+      "defaultReminder": {
+        "label": "Default event reminder",
+        "description": "Applied automatically to new calendar events.",
+        "error": "Failed to update default event reminder",
+        "options": {
+          "0": "At time of event",
+          "5": "5 minutes before",
+          "10": "10 minutes before",
+          "15": "15 minutes before",
+          "30": "30 minutes before",
+          "60": "1 hour before",
+          "1440": "1 day before",
+          "none": "None"
+        }
+      },
+      "notifyExternalEvents": {
+        "label": "External calendar reminders",
+        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
+        "error": "Failed to update external calendar reminders"
+      }
     }
   },
   "account": {

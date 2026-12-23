@@ -33,7 +33,8 @@ extension WidgetState where Value: WidgetSnapshotFile {
     /// - Parameters:
     ///   - file: the widget's own snapshot file.
     ///   - meta: `meta.json`, which names the vault and the module switches.
-    ///   - module: the module the widget belongs to.
+    ///   - module: the module the widget belongs to; nil for Notes, which
+    ///     has no switch.
     ///   - coversToday: whether the file holds today's day key.
     ///   - isEmpty: whether today's answer is empty.
     static func resolve(
@@ -51,6 +52,8 @@ extension WidgetState where Value: WidgetSnapshotFile {
         return isEmpty(value) ? .empty : .content(value)
     }
 
+    /// #4928. Resolves the state of a file that holds no days (Inbox, Notes):
+    /// it is shown until `staleAt`, then it asks for the app.
     static func resolve(
         _ file: SnapshotRead<Value>,
         meta: SnapshotRead<WidgetMeta>,
@@ -63,7 +66,10 @@ extension WidgetState where Value: WidgetSnapshotFile {
 }
 
 extension WidgetSnapshotFile {
+    /// How long after `writtenAt` a widget shows a file that holds no days.
     static var lifetime: TimeInterval { 7 * 86_400 }
+
+    /// When a widget stops showing a file that holds no days.
     var staleAt: Date { writtenAt.addingTimeInterval(Self.lifetime) }
 }
 
@@ -72,21 +78,24 @@ enum WidgetMessage: Equatable, Sendable {
     case openMemry
     case update
     case moduleOff(WidgetModule)
+    /// #4931. Every module a widget composes is turned off.
+    case modulesOff([WidgetModule])
 
     var text: String {
         switch self {
         case .openMemry: WidgetCopy.openMemry
         case .update: WidgetCopy.update
         case let .moduleOff(module): WidgetCopy.moduleOff(module)
+        case let .modulesOff(modules): WidgetCopy.modulesOff(modules)
         }
     }
 }
 
 enum WidgetCopy {
-    static let openMemry = "Open Memry"
-    static let update = "Open Memry to update"
+    static let openMemry = String(localized: "Open Memry")
+    static let update = String(localized: "Open Memry to update")
 
     static func moduleOff(_ module: WidgetModule) -> String {
-        "\(module.title) is turned off"
+        String(localized: "\(module.title) is turned off")
     }
 }

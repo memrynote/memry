@@ -59,16 +59,16 @@ extension EnvironmentValues {
 
 /// Desktop's names (`notes.json` › `wikiLinkMenu`, `tree.actions`).
 enum NotesPaneCopy {
-    static let open = "Open"
-    static let openToTheSide = "Open to the Side"
-    static let resize = "Resize panes"
-    static let pickerTitle = "Open a note"
-    static let pickerPrompt = "Search notes"
+    static let open = String(localized: "Open", comment: "Menu item: open the linked note")
+    static let openToTheSide = String(localized: "Open to the Side")
+    static let resize = String(localized: "Resize panes")
+    static let pickerTitle = String(localized: "Open a note")
+    static let pickerPrompt = String(localized: "Search notes")
 
     static func pane(_ slot: NotesPaneSlot) -> String {
         switch slot {
-        case .main: "Main pane"
-        case .side: "Side pane"
+        case .main: String(localized: "Main pane")
+        case .side: String(localized: "Side pane")
         }
     }
 }

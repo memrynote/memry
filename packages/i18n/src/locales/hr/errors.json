@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Ponovni pokušaj moguć je samo za izvore kalendara",
     "invalidProviderSettings": "Nevažeće postavke usluge kalendara",
     "getExternalEventFailed": "Nije moguće učitati ovaj događaj. I dalje je u vašem kalendaru; pokušajte ga ponovno otvoriti.",
-    "listLinkedNotesFailed": "Nije moguće učitati bilješke povezane s ovim događajem."
+    "listLinkedNotesFailed": "Nije moguće učitati bilješke povezane s ovim događajem.",
+    "getSeriesScopesFailed": "Nije moguće provjeriti na koja se ponavljanja ova promjena može odnositi. Događaj nije promijenjen."
   },
   "canvasFolder": {
     "exists": "Mapa za platna s tim nazivom ovdje već postoji.",

@@ -51,12 +51,12 @@ struct BlockSourceSheet: View {
                 SourceTextView(
                     text: $draft,
                     placeholder: isDiagram ? "graph TD; A-->B" : "E = mc^2",
-                    label: isDiagram ? "Mermaid source" : "LaTeX source"
+                    label: isDiagram ? String(localized: "Mermaid source") : String(localized: "LaTeX source")
                 )
                 Spacer(minLength: 0)
             }
             .padding(Tokens.Space.screenInline)
-            .navigationTitle(isDiagram ? "Diagram" : "Equation")
+            .navigationTitle(isDiagram ? String(localized: "Diagram") : String(localized: "Equation"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

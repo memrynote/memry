@@ -350,6 +350,6 @@ private extension RepeatSheetOutcome {
 }
 
 extension TasksCopy {
-    static let whenNone = "None"
-    static let whenManage = "Manage"
+    static let whenNone = String(localized: "None", comment: "Row value: no time, reminder or start date set")
+    static let whenManage = String(localized: "Manage", comment: "Button: manage the task's reminders")
 }

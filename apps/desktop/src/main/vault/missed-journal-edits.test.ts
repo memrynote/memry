@@ -78,6 +78,10 @@ vi.mock('../tasks/reconcile-markdown-tasks', () => ({
 }))
 vi.mock('../inbox/suggestions', () => ({ updateNoteEmbedding: vi.fn() }))
 vi.mock('../inbox/runtime-effects', () => ({ syncInboxCreate: vi.fn() }))
+vi.mock('../notes/runtime-effects', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  syncNoteUpdate: vi.fn()
+}))
 vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn(), trackMainLog: vi.fn() }))
 vi.mock('../database/client', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -105,6 +109,7 @@ import { getWatcher, startWatcher, stopWatcher } from './watcher'
 import { initJournalSyncService, resetJournalSyncService } from '../sync/journal-sync'
 import { journalHandler } from '../sync/item-handlers/journal-handler'
 import { markDocWrite } from '../sync/writeback-baseline'
+import { syncNoteUpdate } from '../notes/runtime-effects'
 
 function fileSystemIgnoresCase(): boolean {
   return fs.existsSync(os.tmpdir().toUpperCase())
@@ -222,6 +227,22 @@ describe('a journal day edited while the app was closed (#5752)', () => {
     const kept = data.db.select().from(inboxItems).all()
     expect(kept).toHaveLength(1)
     expect(kept[0].content).toContain('Written on the train.')
+  }, 30_000)
+
+  it('ticks a header edit to a day with no header hash once, as the journal record (#6675)', async () => {
+    // #given a row indexed before the header hash existed (`frontmatter_hash` NULL)
+    expect(getNoteCacheById(index.db, ID)?.frontmatterHash).toBeNull()
+    fs.writeFileSync(path.join(vault.path, DAY_PATH), EDITED)
+
+    // #when the vault opens
+    await openVault()
+
+    // #then the day is pushed as a journal item at one tick, never as a note
+    expect(syncNoteUpdate).not.toHaveBeenCalled()
+    expect(storedClock()).toEqual({ 'device-a': 2 })
+    const rows = data.db.select().from(syncQueue).all()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ type: 'journal', itemId: ID, operation: 'update' })
   }, 30_000)
 
   function applyPeerDelete(): void {

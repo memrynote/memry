@@ -23,6 +23,10 @@ interface RepeatPickerProps {
   dueDate: Date | null
   onChange: (config: RepeatConfig | null) => void
   onOpenCustomDialog?: () => void
+  /** Shown instead of `value`'s text, for a repeat the presets cannot express. */
+  label?: string
+  /** Off where the row around the picker already shows the repeat icon. */
+  showIcon?: boolean
   disabled?: boolean
   className?: string
 }
@@ -36,6 +40,8 @@ export const RepeatPicker = ({
   dueDate,
   onChange,
   onOpenCustomDialog,
+  label,
+  showIcon = true,
   disabled = false,
   className
 }: RepeatPickerProps): React.JSX.Element => {
@@ -48,9 +54,10 @@ export const RepeatPicker = ({
 
   // Get current display text
   const displayText = useMemo(() => {
-    if (!value) return 'Does not repeat'
+    if (label) return label
+    if (!value) return tPhaseF('phaseF.componentsTasksRepeatPicker.doesNotRepeat')
     return getRepeatDisplayText(value, t)
-  }, [value, t])
+  }, [label, value, t, tPhaseF])
 
   // Check if current value matches a preset
   const matchingPresetId = useMemo(() => {
@@ -88,18 +95,20 @@ export const RepeatPicker = ({
           disabled={disabled}
           className={cn(
             'w-full justify-between font-normal',
-            !value && 'text-muted-foreground',
+            !value && !label && 'text-muted-foreground',
             className
           )}
         >
           <div className="flex items-center gap-2 truncate">
-            <RefreshCw
-              className={cn(
-                'size-4 shrink-0',
-                value ? 'text-task-repeat' : 'text-muted-foreground'
-              )}
-              aria-hidden="true"
-            />
+            {showIcon && (
+              <RefreshCw
+                className={cn(
+                  'size-4 shrink-0',
+                  value || label ? 'text-task-repeat' : 'text-muted-foreground'
+                )}
+                aria-hidden="true"
+              />
+            )}
             <span className="truncate">{displayText}</span>
           </div>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -110,10 +119,10 @@ export const RepeatPicker = ({
         {/* Does not repeat option */}
         <DropdownMenuItem
           onSelect={() => handleSelectPreset(null)}
-          className={cn(!value && 'bg-accent/50')}
+          className={cn(!value && !label && 'bg-accent/50')}
         >
           <span className="flex size-4 items-center justify-center">
-            {!value && <Check className="size-4" aria-hidden="true" />}
+            {!value && !label && <Check className="size-4" aria-hidden="true" />}
           </span>
           <span>{tPhaseF('phaseF.componentsTasksRepeatPicker.doesNotRepeat')}</span>
         </DropdownMenuItem>

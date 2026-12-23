@@ -6,28 +6,23 @@ import SwiftUI
 // on. Tags come from the core's tag list, the one the Tags screen shows.
 
 enum SearchFilterCopy {
-    static let title = "Filters"
-    static let tags = "Tags"
-    static let noTags = "No tags yet"
-    static let clear = "Clear filters"
-    static let on = "On"
-    static let off = "Off"
+    static let tags = String(localized: "Tags")
+    static let noTags = String(localized: "No tags yet")
+    static let clear = String(localized: "Clear filters")
+    static let on = String(localized: "On", comment: "Accessibility value: search filters are active")
+    static let off = String(localized: "Off", comment: "Accessibility value: no search filter is active")
 }
 
 struct SearchFilterMenu: View {
     let filters: SearchFilters
     let apply: (SearchFilters) -> Void
+    let opened: RecentNotesViewModel?
 
     @State private var tags: [String] = []
     @Environment(\.settingsContext) private var settingsContext
 
     var body: some View {
         Menu {
-            Section {
-                Picker("Search in", selection: scope) {
-                    ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-            }
             Section {
                 ForEach(SearchDatePreset.allCases, id: \.self) { preset in
                     Toggle(preset.title, isOn: picked(filters.date == preset) { $0.toggle(preset) })
@@ -48,24 +43,23 @@ struct SearchFilterMenu: View {
                 apply(cleared)
             }
             .disabled(!filters.isNarrowed)
+            Divider()
+            Button("Clear recent searches", systemImage: "trash", role: .destructive) {
+                Task { await opened?.clearSearchHistory() }
+            }
+            .disabled(opened?.hasSearchHistory != true)
+            .accessibilityIdentifier("search.recent.clear")
         } label: {
-            Label(
-                SearchFilterCopy.title,
-                systemImage: filters.isNarrowed
-                    ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-            )
+            Image(systemName: filters.isNarrowed ? "magnifyingglass.circle.fill" : "magnifyingglass")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(Tokens.Text.secondary.color)
+                .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
+                .contentShape(.rect)
         }
+        .accessibilityLabel("Filters and search history")
         .accessibilityValue(filters.isNarrowed ? SearchFilterCopy.on : SearchFilterCopy.off)
         .accessibilityIdentifier("search.filter")
         .task { await loadTags() }
-    }
-
-    private var scope: Binding<SearchScope> {
-        Binding(get: { filters.scope }, set: { scope in
-            var next = filters
-            next.scope = scope
-            apply(next)
-        })
     }
 
     /// A checkmark item bound to one choice, written back through ``apply``.

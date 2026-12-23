@@ -37,7 +37,8 @@ struct NoteConfigurationIntent: WidgetConfigurationIntent {
 
 /// The edit sheet's `note` picker: the bookmarked notes, then the recently
 /// changed ones, from the last `notes.json`, narrowed to the titles that
-/// contain the typed `find`. The sheet offers nothing without current consent.
+/// contain the typed `find`. With the content switch off the file has no
+/// picker and the sheet offers nothing.
 struct NoteChoiceOptions: DynamicOptionsProvider {
     var store = WidgetSnapshotStore.shared
 
@@ -120,7 +121,7 @@ struct NoteCard: Equatable {
     /// The line under the title: the excerpt, or why there is none.
     var detail: String? {
         switch status {
-        case .notPulled: NoteWidgetCopy.notPulled
+        case .notPulled: JournalCopy.notOnThisPhone
         case .readable: showContent ? excerpt : nil
         case .unchosen, .notLoaded, .missing: nil
         }

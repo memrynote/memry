@@ -107,6 +107,8 @@ export const NotesChannels = {
     INSERT_EXISTING_ATTACHMENT: 'notes:insert-existing-attachment',
     /** Copy an image at an http(s) URL into a note's attachments folder */
     DOWNLOAD_ATTACHMENT_FROM_URL: 'notes:download-attachment-from-url',
+    /** Point a pasted block's attachment ref at the receiving note, copying across vaults */
+    ADOPT_PASTED_ATTACHMENT: 'notes:adopt-pasted-attachment',
     /** Get folder config (template settings) */
     GET_FOLDER_CONFIG: 'notes:get-folder-config',
     /** Set folder config (template settings) */
@@ -160,6 +162,8 @@ export const NotesChannels = {
     LINK_MENTION: 'notes:link-mention',
     /** Append markdown to the end of an existing note's body (block "Move to") */
     APPEND_BLOCKS: 'notes:append-blocks',
+    /** Append markdown to the end of a journal day, creating the day (block "Move to journal day") */
+    APPEND_BLOCKS_TO_JOURNAL: 'notes:append-blocks-to-journal',
     /** Open a large-file-class file for read-only streaming */
     LARGE_FILE_OPEN: 'notes:large-file-open',
     /** Read one window of lines from an open large-file session */

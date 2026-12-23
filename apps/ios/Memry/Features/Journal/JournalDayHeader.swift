@@ -101,6 +101,14 @@ struct JournalFogPlacement: Equatable {
 /// Two static radial blobs behind the heading (Paper "Morning fog"). No
 /// animation; absent under Reduce Transparency.
 struct JournalFog: View {
+    /// Where the shown day's fog sits, written by its page and read only by
+    /// the fog under the toolbar.
+    @MainActor
+    @Observable
+    final class Shown {
+        var placement: JournalFogPlacement?
+    }
+
     let hour: Int
 
     var body: some View {

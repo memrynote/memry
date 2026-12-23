@@ -293,6 +293,20 @@ The common actions take one click:
 The **⋯** menu holds the rest: open the note the task came from, pick an exact date and time, or
 remove the due date.
 
+## Repeating Tasks
+
+A repeating task is one task due on one date. Completing it creates the next one. The calendar also
+shows the dates the series will be due on later, as faded chips, so a yearly birthday task shows up
+next year and the year after.
+
+Those later dates are previews, not tasks. You cannot drag them or change their status. Clicking one
+opens the current task. When you complete the current task, the next date becomes a real task and
+the previews move forward with it.
+
+Previews start today. An overdue daily task does not fill the days you already missed. A series
+that ends after a number of times or on a date shows no previews past its end. A task that repeats
+from its completion date has no fixed later dates, so the calendar shows only its current due date.
+
 ## Moving Events to Another Day
 
 Drag an event chip onto another day to move it there. This works in month view (on day cells

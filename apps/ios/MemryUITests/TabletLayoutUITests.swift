@@ -24,11 +24,6 @@ final class TabletLayoutUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testHome() throws {
-        try openPage("home")
-        snap("home")
-    }
-
     func testNotes() throws {
         try openPage("notes")
         XCTAssertTrue(app.buttons["notes.addButton"].waitForExistence(timeout: 10))
@@ -251,7 +246,7 @@ final class TabletLayoutUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         if sidebar.exists {
-            let titles = ["home": "Home", "notes": "Notes", "inbox": "Inbox", "tasks": "Tasks",
+            let titles = ["notes": "Notes", "inbox": "Inbox", "tasks": "Tasks",
                           "journal": "Journal", "calendar": "Calendar", "settings": "Settings"]
             guard let row = sidebarRow(titles[page] ?? page) else { throw XCTSkip("\(page) is turned off in Settings › Features") }
             row.tap()
@@ -261,8 +256,8 @@ final class TabletLayoutUITests: XCTestCase {
             return
         }
         XCTAssertTrue(menu.isHittable, "the vault did not open")
-        if page == "home" || page == "notes" {
-            app.tabBars.buttons[page == "home" ? "Home" : "Notes"].firstMatch.tap()
+        if page == "notes" {
+            app.tabBars.buttons["Notes"].firstMatch.tap()
             return
         }
         // The tab bar's own buttons: a restored page's title menu carries

@@ -201,7 +201,17 @@
       "tooMany": "Có quá nhiều tệp đang chờ nhập. Hãy thả ít tệp hơn rồi thử lại.",
       "notAFile": "Không thể thả thư mục vào đây. Hãy thả các tệp bên trong thư mục.",
       "unreadable": "Không thể đọc các tệp đã thả. Hãy thử thả lại."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Hôm nay",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Gửi phản hồi",
       "feedbackDescription": "Cho chúng tôi biết điều gì đang hiệu quả, điều gì bị hỏng, hoặc điều bạn mong MemryNote làm được. Chúng tôi đọc mọi tin nhắn.",
       "feedbackPlaceholder": "Phản hồi của bạn…",
-      "feedbackEmailHint": "Thêm email nếu bạn muốn được trả lời.",
+      "feedbackEmailHint": "Chúng tôi trả lời mọi tin nhắn. Thêm email để nhận phản hồi.",
       "feedbackEmailLabel": "Email (không bắt buộc)",
       "feedbackReplyExplanation": "Chúng tôi trả lời mọi tin nhắn. Thêm email để nhận phản hồi.",
       "feedbackPrivacyTitle": "Những gì được gửi đi",

@@ -11,18 +11,29 @@ struct MemryApp: App {
     init() {
         // A control's tap (#4937) runs its intent in this process after launch.
         OpenQuickActionIntent.openURL = AppLinks.open
+        // A widget checkbox (#4932) runs here (#4935) and is applied at once.
+        ToggleTaskIntent.host = { _ = await WidgetActionRoute.live.run() }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                // `memry://...` (#4919). Held until the vault shell exists,
-                // which may be after sign-in or unlock.
-                .onOpenURL { AppLinks.open($0) }
-                // Handoff from another device (#4381), held the same way.
-                .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
+            #if DEBUG
+            // A simulated refresh launch (#4936) opens no shell.
+            if SimulatedRefreshLaunch.isOn { Color.clear } else { root }
+            #else
+            root
+            #endif
         }
         .commands { MemryCommands() }
+    }
+
+    private var root: some View {
+        RootView()
+            // `memry://...` (#4919). Held until the vault shell exists,
+            // which may be after sign-in or unlock.
+            .onOpenURL { AppLinks.open($0) }
+            // Handoff from another device (#4381), held the same way.
+            .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
     }
 }
 
@@ -39,9 +50,15 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         CoreDiagnostics.register()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         NotificationCategories.register()
+        // Before any window: the keys may already float as the app opens (#7371).
+        _ = KeyboardDock.shared
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
+        #if DEBUG
+        if SimulatedRefreshLaunch.isOn { SimulatedRefreshLaunch.start() }
+        #endif
         TelemetryLaunch.start()
+        application.shortcutItems = HomeScreenQuickActions.items
         // No vault is open yet, signed in or out: a clear that failed runs again.
         WidgetSnapshots.retryFailedClear()
         // One-time hints (the Notes "+" hold). A failure only means no tips.
@@ -61,6 +78,18 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
             Log.core.error("tips could not be configured")
         }
         return true
+    }
+
+    /// Puts `MemrySceneDelegate` on the window scene, which receives the Home
+    /// Screen quick actions.
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = MemrySceneDelegate.self
+        return configuration
     }
 }
 

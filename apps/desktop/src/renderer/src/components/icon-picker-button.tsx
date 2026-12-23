@@ -18,6 +18,14 @@ interface IconPickerButtonProps {
   /** Controlled open state. Omit for self-managed open/close on click. */
   pickerOpen?: boolean
   onPickerOpenChange?: (open: boolean) => void
+  /** Enable the post-pick background color step (notes, folders, canvases). */
+  allowColor?: boolean
+  /** Current icon/emoji value for the picker's color preview and quick-recolor button. */
+  currentIcon?: string | null
+  /** Current icon color id, or null/undefined for default gray. */
+  iconColor?: string | null
+  /** Persists a chosen color id, or `null` for default gray. */
+  onColorChange?: (color: string | null) => void
 }
 
 /**
@@ -34,7 +42,11 @@ export function IconPickerButton({
   ariaLabel,
   leading,
   pickerOpen,
-  onPickerOpenChange
+  onPickerOpenChange,
+  allowColor = false,
+  currentIcon,
+  iconColor,
+  onColorChange
 }: IconPickerButtonProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
 
@@ -55,9 +67,11 @@ export function IconPickerButton({
   const handleSelect = useCallback(
     (value: string) => {
       onIconChange(value)
-      setPickerOpen(false)
+      if (!allowColor) {
+        setPickerOpen(false)
+      }
     },
-    [onIconChange, setPickerOpen]
+    [allowColor, onIconChange, setPickerOpen]
   )
 
   const handleRemove = useCallback(() => {
@@ -105,6 +119,10 @@ export function IconPickerButton({
               onSelect={handleSelect}
               onRemove={handleRemove}
               hasEmoji={hasIcon}
+              allowColor={allowColor}
+              currentIcon={currentIcon}
+              iconColor={iconColor}
+              onColorChange={onColorChange}
             />
           </Suspense>
         </PopoverContent>

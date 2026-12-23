@@ -219,7 +219,7 @@ struct SettingsDestination: View {
         case .newNotesFolder: NewNotesFolderScreen(context: context)
         case .appearance: AppearanceScreen(store: context.store)
         case .font: FontScreen(store: context.store)
-        case .features: FeaturesScreen(local: context.local)
+        case .features: FeaturesScreen(local: context.local, store: context.store)
         case .semanticSearch: SemanticSearchScreen(vault: context.vault, executor: context.executor)
         case .about: AboutScreen()
         case .feedback: FeedbackScreen(signedIn: context.account.hasSession, accountEmail: context.account.email)

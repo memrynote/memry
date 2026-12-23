@@ -39,7 +39,9 @@ function ResultIcon({ item }: { item: SearchResultItemType }): React.JSX.Element
         return (
           <NoteIconDisplay
             value={meta.emoji}
-            className="flex size-4 items-center justify-center text-sm leading-none"
+            badge
+            iconColor={meta.iconColor}
+            badgeClassName="size-[18px] rounded-[5px] text-[11px]"
           />
         )
       }

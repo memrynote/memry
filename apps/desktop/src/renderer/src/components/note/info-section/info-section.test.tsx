@@ -5,7 +5,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
@@ -18,13 +19,33 @@ import { PROPERTY_TYPE_CONFIG, PROPERTY_TYPES } from './types'
 let i18nEn: I18nInstance
 let i18nTr: I18nInstance
 
+const vaultApi = {
+  getPropertyDefinitions: vi.fn(),
+  getAvailableProperties: vi.fn()
+}
+
 beforeAll(async () => {
   i18nEn = await createRendererI18n({ locale: 'en' })
   i18nTr = await createRendererI18n({ locale: 'tr' })
 })
 
+beforeEach(() => {
+  vaultApi.getPropertyDefinitions.mockResolvedValue([])
+  vaultApi.getAvailableProperties.mockResolvedValue({ builtIn: [], properties: [] })
+  Object.assign(window.api.notes, { getPropertyDefinitions: vaultApi.getPropertyDefinitions })
+  Object.assign(window.api, {
+    folderView: { getAvailableProperties: vaultApi.getAvailableProperties }
+  })
+})
+
 const renderWithI18n = (ui: React.ReactElement, i18n = i18nEn) =>
-  render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>)
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
+    </QueryClientProvider>
+  )
 
 // ============================================================================
 // Test Data
@@ -364,6 +385,67 @@ describe('AddPropertyPopup - project type', () => {
     )
 
     expect(screen.getByRole('option', { name: /^project$/i })).toBeDisabled()
+  })
+})
+
+describe('AddPropertyPopup - existing vault properties', () => {
+  beforeEach(() => {
+    vaultApi.getPropertyDefinitions.mockResolvedValue([
+      { name: 'Stage', type: 'select', options: null }
+    ])
+    vaultApi.getAvailableProperties.mockResolvedValue({
+      builtIn: [],
+      properties: [
+        { name: 'Source', type: 'url', usageCount: 30 },
+        { name: 'Stage', type: 'select', usageCount: 12 },
+        { name: 'Owner', type: 'relation', usageCount: 8 },
+        { name: 'Mood', type: 'multiselect', usageCount: 5 },
+        { name: 'tags', type: 'multiselect', usageCount: 99 }
+      ]
+    })
+  })
+
+  it('lists the vault properties the note can take on open, most used first, and adds one with its stored type', async () => {
+    const onAdd = vi.fn()
+    const user = userEvent.setup()
+
+    renderWithI18n(
+      <AddPropertyPopup open onAdd={onAdd} existingNames={['source']} excludeTypes={['relation']}>
+        <button type="button">add</button>
+      </AddPropertyPopup>
+    )
+
+    await screen.findByText('Existing properties')
+    const existing = screen
+      .getAllByRole('option')
+      .filter((option) => / · on \d+ notes?$/.test(option.textContent ?? ''))
+      .map((option) => option.textContent)
+    expect(existing).toEqual(['StageSelect · on 12 notes', 'MoodMultiselect · on 5 notes'])
+
+    await user.click(screen.getByRole('option', { name: /^Stage/ }))
+
+    expect(onAdd).toHaveBeenCalledWith({ name: 'Stage', type: 'select' })
+  })
+
+  it('narrows the list to the typed name, and an exact name only adds the existing property', async () => {
+    const user = userEvent.setup()
+
+    renderWithI18n(
+      <AddPropertyPopup open onAdd={vi.fn()}>
+        <button type="button">add</button>
+      </AddPropertyPopup>
+    )
+
+    const input = screen.getByLabelText(/property name/i)
+    await user.type(input, 'sta')
+    await waitFor(() => expect(screen.getByRole('option', { name: /^Stage/ })).toBeInTheDocument())
+    expect(screen.queryByRole('option', { name: /^Source/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeEnabled()
+
+    await user.type(input, 'GE')
+
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeDisabled()
+    expect(screen.getByRole('option', { name: /^Stage/ })).toBeEnabled()
   })
 })
 

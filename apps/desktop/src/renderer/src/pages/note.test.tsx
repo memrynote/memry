@@ -1375,7 +1375,8 @@ describe('NotePage', () => {
       )
     )
 
-    // Clicking a dead link now asks first (#1716); Create keeps the old path.
+    // Clicking a dead link now asks first (#1716); Create puts the new note
+    // next to the linking note (#6759).
     fireEvent.click(screen.getByRole('button', { name: 'Internal create link' }))
     fireEvent.click(await screen.findByText('wikiLinkCreateDialog.create'))
     await waitFor(() =>
@@ -1384,6 +1385,7 @@ describe('NotePage', () => {
         { reuseActiveTab: true }
       )
     )
+    expect(mocks.createNote).toHaveBeenCalledWith({ title: 'New Note', folder: 'notes' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Internal missing file' }))
     await waitFor(() =>

@@ -24,8 +24,10 @@ vi.mock('@main/database/queries/notes', () => ({
   getNoteCacheById: (...args: unknown[]) => getNoteCacheById(...args)
 }))
 
+let indexOpen = true
 vi.mock('../database', () => ({
-  getIndexDatabase: () => ({})
+  getIndexDatabase: () => ({}),
+  isIndexDatabaseInitialized: () => indexOpen
 }))
 
 let vaultPath = ''
@@ -38,6 +40,7 @@ import {
   revealAttachmentInFinder,
   openAttachmentExternal
 } from './attachment-actions'
+import { cachedNotePath, resolveVaultRefUrl } from './attachment-ref'
 import { NoteError, NoteErrorCode } from '../lib/errors'
 
 const NOTE_ID = 'n1'
@@ -55,12 +58,39 @@ beforeEach(() => {
   getNoteCacheById.mockImplementation((_db: unknown, id: string) =>
     id === NOTE_ID ? { path: NOTE_PATH } : undefined
   )
+  indexOpen = true
   showItemInFolder.mockClear()
   openPath.mockClear()
 })
 
 afterEach(() => {
   fs.rmSync(vaultPath, { recursive: true, force: true })
+})
+
+// A renderer file url names its note by id; the path comes from the index (#6703).
+describe('resolveVaultRefUrl with the index lookup', () => {
+  const urlFor = (ref: string): { url: string; requested: string } => {
+    const requested = path.join(vaultPath, 'notes', ref)
+    return {
+      url: `memry-file://local${requested}?${new URLSearchParams({ id: NOTE_ID, ref })}`,
+      requested
+    }
+  }
+
+  it('resolves a nested note ref against the indexed note path', () => {
+    const root = writeAttachment('attachments/images/photo.png')
+    const { url, requested } = urlFor('attachments/images/photo.png')
+
+    expect(resolveVaultRefUrl(url, requested, [vaultPath], cachedNotePath)).toBe(root)
+  })
+
+  it('resolves nothing while no index is open', () => {
+    writeAttachment('attachments/images/photo.png')
+    indexOpen = false
+    const { url, requested } = urlFor('attachments/images/photo.png')
+
+    expect(resolveVaultRefUrl(url, requested, [vaultPath], cachedNotePath)).toBeNull()
+  })
 })
 
 describe('shared attachment references (#2077)', () => {
@@ -123,6 +153,38 @@ describe('resolveAttachment', () => {
 
     expect(result.absolutePath).toBe(absolute)
     expect(result.exists).toBe(true)
+  })
+
+  it('resolves a nested note’s attachments ref to the root shared folder when nothing is beside the note (#6677)', () => {
+    const absolute = writeAttachment('attachments/images/x.jpg')
+
+    const result = resolveAttachment(NOTE_ID, 'attachments/images/x.jpg')
+
+    expect(result.absolutePath).toBe(absolute)
+    expect(result.exists).toBe(true)
+  })
+
+  it('keeps a nested note’s attachments ref beside the note when that file exists (#6677)', () => {
+    writeAttachment('attachments/images/x.jpg')
+    const beside = writeAttachment('notes/attachments/images/x.jpg')
+
+    expect(resolveAttachment(NOTE_ID, 'attachments/images/x.jpg').absolutePath).toBe(beside)
+  })
+
+  it('falls back to the root shared folder for a ./attachments ref too (#6677)', () => {
+    const absolute = writeAttachment('attachments/images/x.jpg')
+
+    expect(resolveAttachment(NOTE_ID, './attachments/images/x.jpg').absolutePath).toBe(absolute)
+    expect(resolveAttachment(NOTE_ID, './/attachments/images/x.jpg').absolutePath).toBe(absolute)
+  })
+
+  it('never falls back to the root for an attachments ref with a .. segment (#6677)', () => {
+    writeAttachment('Foo.md')
+
+    expect(resolveAttachment(NOTE_ID, 'attachments/../Foo.md').absolutePath).toBe(
+      path.join(vaultPath, 'notes/Foo.md')
+    )
+    expect(resolveAttachment(NOTE_ID, 'attachments/../Foo.md').exists).toBe(false)
   })
 
   it('rejects a mobile root-relative ref that escapes the vault', () => {

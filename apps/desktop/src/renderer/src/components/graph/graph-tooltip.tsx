@@ -39,7 +39,7 @@ export function GraphTooltip({ nodeId, graph, x, y }: GraphTooltipProps): React.
   if (!graph.hasNode(nodeId)) return null
 
   const attrs = readNodeAttrs(graph.getNodeAttributes(nodeId))
-  const { label, nodeType, emoji, isUnresolved } = attrs
+  const { label, nodeType, emoji, iconColor, isUnresolved } = attrs
   const tags = attrs.tags ?? []
   const connectionCount = attrs.connectionCount ?? 0
   const isGroup = nodeType === 'group'
@@ -65,7 +65,13 @@ export function GraphTooltip({ nodeId, graph, x, y }: GraphTooltipProps): React.
             // print as text.
             <ProjectIcon icon={emoji} className="size-3.5 text-sm" fallback={null} />
           ) : (
-            <NoteIconDisplay value={emoji} className="text-sm" />
+            <NoteIconDisplay
+              value={emoji}
+              badge={nodeType !== 'tag'}
+              iconColor={nodeType !== 'tag' ? iconColor : undefined}
+              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+              className={nodeType !== 'tag' ? undefined : 'text-sm'}
+            />
           ))}
         <span className="text-sm font-medium text-foreground truncate">{label}</span>
       </div>

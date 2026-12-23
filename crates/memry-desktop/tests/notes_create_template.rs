@@ -152,6 +152,49 @@ fn a_template_gives_the_note_its_body_tags_properties_and_icon() {
     );
 }
 
+/// Rewrites promoted non-card `wikiLink` nodes back to literal text for legacy restore coverage.
+fn demote_ordinary_wiki_links(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(demote_ordinary_wiki_links),
+        Value::Object(map) => {
+            let is_card = map
+                .get("props")
+                .and_then(|p| p.get("size"))
+                .and_then(Value::as_str)
+                .is_some_and(|size| size != "none");
+            if map.get("type").and_then(Value::as_str) == Some("wikiLink") && !is_card {
+                let p = map.get("props").and_then(Value::as_object);
+                let target = p
+                    .and_then(|m| m.get("target"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let alias = p
+                    .and_then(|m| m.get("alias"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let bold = p
+                    .and_then(|m| m.get("bold"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let text = match (target, alias) {
+                    ("Table", _) => "[[ Table ]]".to_owned(),
+                    (t, "") => format!("[[{t}]]"),
+                    (t, a) => format!("[[{t}|{a}]]"),
+                };
+                let styles = if bold {
+                    json!({ "bold": true })
+                } else {
+                    json!({})
+                };
+                *value = json!({ "type": "text", "text": text, "styles": styles });
+                return;
+            }
+            map.values_mut().for_each(demote_ordinary_wiki_links);
+        }
+        _ => {}
+    }
+}
+
 #[test]
 fn create_persists_wiki_nodes_before_an_editor_opens() {
     let (e, notes, _) = opened();
@@ -205,7 +248,21 @@ fn create_persists_wiki_nodes_before_an_editor_opens() {
     let legacy = DocumentRegistry::new("legacy", Arc::new(|_, _| {}))
         .get_or_open(&made.id)
         .unwrap();
-    assert!(converter.seed_body(&legacy, content, None, None, &NoEmbeds));
+    let mut prepared = converter
+        .prepare_seed(content, None, None, &NoEmbeds)
+        .unwrap();
+    prepared
+        .blocks
+        .iter_mut()
+        .for_each(demote_ordinary_wiki_links);
+    let seeded = legacy
+        .write(|txn| {
+            let frag = yrs::WriteTxn::get_or_insert_xml_fragment(txn, BODY_FRAGMENT);
+            converter.apply_seed(&prepared, txn, &frag)
+        })
+        .unwrap();
+    assert!(seeded);
+    converter.record_markdown_source(&legacy, &prepared.plain_text, BODY_FRAGMENT);
     let before = canonical_fragment(&legacy).unwrap();
     assert!(before.contains("[[ Table ]]"));
     let old = converter

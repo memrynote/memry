@@ -147,7 +147,7 @@ You can also run a check from the menu bar without opening Settings: **MemryNote
 
 - **Language** — UI locale dropdown, 32 languages
 - **Text recognition** — the languages OCR reads in scanned PDFs, photos and screenshots, so search finds their words. English is built in and works offline. The other languages download once from Memry's server and stay on this device. While a language downloads the row shows its progress, and when a download fails it shows the reason and a **Retry** button. See [Text in PDFs and images](/user-guide/search#text-in-pdfs-and-images).
-- **Clock Format** — 12-hour or 24-hour
+- **Clock Format** — 12-hour or 24-hour. Every time the app shows follows it, including reminder and snooze presets ("Tomorrow at 09:00"), task due times, calendar events, and version history.
 - **Date Format** — how calendar dates display throughout the app (`MM/DD/YYYY`, `DD/MM/YYYY`, `YYYY-MM-DD`, or `DD.MM.YYYY`). This preference is per device and isn't synced.
 
 On a brand-new install the app picks its starting language from your operating system, mapping
@@ -230,6 +230,13 @@ tag names, or file paths.
 default: Memry sends a redacted diagnostic report (technical logs only, never note content) in the
 background. Turn it off to be asked each time instead — the error screen then shows a **Send
 diagnostic report** button that opens the consent dialog first.
+
+### Widgets on iPhone
+
+**Show Content in Widgets**, in **Settings → General** on iPhone and iPad, is on by default. Turned
+off, Memry stores no titles or excerpts outside your vault for its widgets, the widgets show counts
+only, and the Live Activity reads "Event" with its times. It is kept on the device. See
+[Widgets on iPhone](/user-guide/iphone-widgets#what-widgets-store-outside-the-vault).
 
 ---
 
@@ -429,6 +436,13 @@ Settings → Calendar has one section per calendar service memrynote supports on
 
 - **Default Day Cell Click** — clicking a date opens the journal entry or the calendar view
 - **Calendar Page Override** — same behavior, overridable for the calendar page specifically
+
+### Live Activity on iPhone
+
+**Live Activity for the next event**, in the iPhone Calendar tab's menu under **Calendar settings**,
+is off by default. On, your next timed event today shows on the Lock Screen and in the Dynamic
+Island. **Starts** sets the lead time: 5, 15 or 30 minutes before the event. Both are kept on the
+device, and iPad doesn't show them. See [The Live Activity](/user-guide/iphone-widgets#the-live-activity).
 
 ### What syncs between your devices
 

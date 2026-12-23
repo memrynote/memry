@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm'
 export const folderConfigs = sqliteTable('folder_configs', {
   path: text('path').primaryKey(),
   icon: text('icon'),
+  iconColor: text('icon_color'),
   clock: text('clock', { mode: 'json' }),
   createdAt: text('created_at')
     .notNull()

@@ -525,7 +525,8 @@ Desktop writes these paths relative to the note. Mobile may write the same
 attachment as `attachments/<noteId>/filename`, relative to the vault root.
 Desktop accepts both forms when it reads a note. It treats the second form as a
 vault-root path only when `<noteId>` matches the note being read. Other plain
-relative paths keep their note-relative meaning.
+relative paths resolve beside the note first. For an `attachments/` ref without
+a `..` segment, a missing local file falls back to the shared file under the vault root.
 
 `saveAttachment` (`src/main/vault/attachments.ts`) builds that ref for every caller — the editor's paste/drop, sidebar drops, and every importer — by looking the note's own path up in the index. A note the index cannot place (an importer writing assets before the note exists) falls back to the absolute URL and logs it; that is the shape attachments had before, so nothing is left worse off. Attachment bytes are unaffected either way: sync moves them by the note's `attachments/<noteId>/` folder, not by parsing URLs.
 
@@ -536,6 +537,7 @@ The relative ref resolves back to a `memry-file://` URL at render time only, so 
 
 - Built-in image/video/audio blocks go through BlockNote's `resolveFileUrl` (`createNoteFileUrlResolver` → `resolveNoteRelativeUrl`).
 - The `file` block is a custom spec that renders its own URL, so the same resolver reaches it through `note-file-url-context.tsx`. The resolved URL is never written back to the block's props — that would put the machine path back into the markdown.
+- In Electron, the resolved URL's query carries only the note id and the raw ref, never the note path or title. The `memry-file://` and `memry-html://` handlers look the note path up in the index by id and serve the file `resolveVaultRef` (`main/vault/attachment-ref.ts`) names; an id the index does not know serves the URL's own path. The upload scanner and PDF and HTML export use the same function. That function checks the disk, which the renderer's synchronous resolver cannot: a nested note's `attachments/…` ref with nothing beside the note falls back to the vault root's `attachments/`.
 - Only the note page passes the note's path as a prop; the journal, canvas cards and a project's home note look it up by note id, from the same index row the write side reads.
 
 Because note-relative refs point from the note's folder and attachments stay under `attachments/<noteId>/`, moving a note to a different folder would leave those refs pointing at the wrong place. `moveNote` therefore re-points them: it resolves each note-relative ref against the _old_ note folder and expresses the same target relative to the new one (`rewriteNoteRefsForMove` in `@memry/editor-schema/note-refs`, shared with the CLI's `notes move`). A mobile root-relative ref for the moved note stays unchanged. When a block moves to another note, the same function converts that root-relative ref to a ref relative to the target note. The function covers both the `![alt](ref)` image embed and the `<!-- file:{"url":…} -->` marker, whose other members stay byte-identical. Refs with a URL scheme, root-anchored refs, refs that climb above the vault root, and wiki-links stay exactly as written by this function. Inbound path-form wiki-links (`[[Folder/Note]]`) are a separate rewrite: `moveNote`, `renameNote` and a folder rename (`moveIndexedNotesWithFolder`) all call `rewriteInboundWikiLinks` in `vault/rename-link-rewrite.ts`, which rewrites each source note through the shared `rewriteWikiLinksToNote`.

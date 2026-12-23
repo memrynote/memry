@@ -130,8 +130,11 @@
 				Design/HugeIcons.swift,
 				Design/MemryMark.swift,
 				Design/StoredIconView.swift,
+				Design/ThisDevice.swift,
 				Design/Tokens.swift,
+				"Design/Tokens+Calendar.swift",
 				"Design/Tokens+IconColors.swift",
+				"Design/Tokens+Journal.swift",
 				Resources/hugeicons.json.zlib,
 			);
 			target = F0000006 /* MemryWidgets */;
@@ -460,6 +463,37 @@
 			knownRegions = (
 				en,
 				Base,
+				ar,
+				cs,
+				da,
+				de,
+				el,
+				es,
+				fi,
+				fil,
+				fr,
+				he,
+				hr,
+				hu,
+				id,
+				it,
+				ja,
+				ko,
+				ms,
+				nb,
+				nl,
+				pl,
+				pt,
+				ro,
+				ru,
+				sk,
+				sv,
+				th,
+				tr,
+				uk,
+				vi,
+				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = E0000000;
 			minimizedProjectReferenceProxies = 1;
@@ -652,7 +686,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				MEMRY_SYNC_ENVIRONMENT = staging;
 				CODE_SIGN_ENTITLEMENTS = Memry/Memry.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -664,6 +697,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				MEMRY_SYNC_ENVIRONMENT = staging;
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -675,7 +709,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				MEMRY_SYNC_ENVIRONMENT = production;
 				CODE_SIGN_ENTITLEMENTS = Memry/Memry.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -687,6 +720,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				MEMRY_SYNC_ENVIRONMENT = production;
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -801,6 +835,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -824,6 +859,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -847,6 +883,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -870,6 +907,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

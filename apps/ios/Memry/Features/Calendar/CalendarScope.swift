@@ -29,22 +29,17 @@ struct VaultCalendarScope<Content: View>: View {
     let tasks: TasksStore?
     @ViewBuilder let content: () -> Content
     @State private var store: CalendarStore?
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         content()
             .environment(\.calendarStore, store)
+            .eventActivities(vault: vault, secureStore: secureStore, calendar: store)
             // The tasks store arrives a pass after the vault: rebuild once it does.
             .task(id: "\(vault.id())|\(tasks != nil)") { make() }
             // Another screen's sync pass (Tasks owns the vault's pass) also
             // brings calendar rows: re-read when it ends.
             .onChange(of: tasks?.isSyncing ?? false) { was, now in
                 if was, !now, let store, store.hasLoaded { Task { await store.load() } }
-            }
-            // CL075: iOS may wake the app to sync while it is away.
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background, store != nil { CalendarBackgroundRefresh.shared.schedule() }
-                if phase == .active { ReminderScheduler.shared.scheduleRefill() }
             }
     }
 
@@ -69,10 +64,10 @@ struct VaultCalendarScope<Content: View>: View {
 struct CalendarLink: Equatable {
     let date: String?
     let event: String?
-
     static func externalEventProjectionId(_ sourceId: String) -> String {
         "external_event:\(sourceId)"
     }
+
 
     init(date: String?, event: String?) {
         self.date = date

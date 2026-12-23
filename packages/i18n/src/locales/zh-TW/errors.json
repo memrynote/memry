@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "只有行事曆來源可以重試",
     "invalidProviderSettings": "行事曆服務設定無效",
     "getExternalEventFailed": "無法載入這個活動。它仍在你的行事曆上，請再次嘗試開啟。",
-    "listLinkedNotesFailed": "無法載入連結到此事件的筆記。"
+    "listLinkedNotesFailed": "無法載入連結到此事件的筆記。",
+    "getSeriesScopesFailed": "無法檢查此變更可套用到哪些活動。活動未變更。"
   },
   "canvasFolder": {
     "exists": "這裡已有同名的畫布資料夾。",

@@ -35,6 +35,7 @@ import { withAppFolderChange } from '../vault/app-folder-changes'
 import { followFolderRenameInShortcuts } from '../ipc/settings-handlers'
 import { followFolderRenameInReadwise } from '../readwise/settings'
 import { recordNoteCreatedHere } from '../sync/note-sync-state'
+import { markNoteCanvasesForRemoval, removeNoteCanvases } from '../canvas/note-owned'
 
 export async function createNoteCommand(input: NoteCreateInput): Promise<Note> {
   const note = await createNote(input)
@@ -93,7 +94,8 @@ async function writeNoteCommand(input: NoteUpdateInput): Promise<NoteUpdateOutco
     headerTagChange !== null ||
     input.frontmatter !== undefined ||
     input.aliases !== undefined ||
-    input.emoji !== undefined
+    input.emoji !== undefined ||
+    input.iconColor !== undefined
 
   if (hasMetadataChanges) {
     syncNoteUpdate(input.id, input.title)
@@ -156,6 +158,8 @@ export async function deleteFolderCommand(requestedPath: string): Promise<void> 
 export async function deleteNoteCommand(id: string): Promise<void> {
   // Before the sync delete is queued: a refused delete must not reach peers.
   assertNoteWritable(id)
+  // Before the note goes, so a crash before its whiteboards follow is resumed.
+  markNoteCanvasesForRemoval(id)
   // `deleteNote` queues the sync delete BEFORE cache removal: enqueue reads the
   // cache for the vector clock, and the loaded doc for the tombstone's body
   // vector (#3037). A case twin's file is written in the same step (#5495).
@@ -164,6 +168,8 @@ export async function deleteNoteCommand(id: string): Promise<void> {
   // only once the note is actually gone (spec §4 "Cleanup rules").
   await cleanupProjectLinksForDeletedNote(id)
   await unlinkTasksFromDeletedNote(id)
+  // Its whiteboards go with it, kept for a put-back from the Trash (#6668).
+  await removeNoteCanvases(id)
 }
 
 export async function setNoteLocalOnlyCommand(input: {

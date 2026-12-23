@@ -45,8 +45,11 @@ struct NoteImageView: View {
     var remove: ((String) async -> Void)?
 
     var body: some View {
+        // Resolved once per pass: each resolve stats the file and parses the
+        // manifest (#6670).
+        let binding = NoteAttachmentBinding.of(url, resolve)
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            picture
+            picture(binding)
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -54,14 +57,11 @@ struct NoteImageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(AttachmentActions(
-            binding: NoteAttachmentBinding.of(url, resolve), blockId: blockId, readable: true, remove: remove
-        ))
+        .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: true, remove: remove))
     }
 
     @ViewBuilder
-    private var picture: some View {
-        let binding = NoteAttachmentBinding.of(url, resolve)
+    private func picture(_ binding: NoteAttachmentBinding) -> some View {
         switch binding {
         case let .file(path, label, _):
             LocalImage(path: path, label: label, maxWidth: previewWidth)
@@ -72,7 +72,7 @@ struct NoteImageView: View {
                 id: binding.attachmentId,
                 symbol: "photo",
                 label: label,
-                detail: "Not downloaded yet"
+                detail: String(localized: "Not downloaded yet")
             )
         case .ambiguous:
             // Named rather than guessed. The user can see which picture is
@@ -81,7 +81,7 @@ struct NoteImageView: View {
             AttachmentPlaceholder(
                 symbol: "questionmark.square.dashed",
                 label: label,
-                detail: "Two attachments share this name"
+                detail: String(localized: "Two attachments share this name")
             )
         }
     }
@@ -89,7 +89,7 @@ struct NoteImageView: View {
     private var label: String {
         if let name, !name.isEmpty { return name }
         if let url, !url.isEmpty { return NoteAttachmentBinding.basename(url) }
-        return "A picture"
+        return String(localized: "A picture")
     }
 }
 
@@ -111,7 +111,7 @@ struct NoteAttachmentView: View {
     var body: some View {
         let binding = NoteAttachmentBinding.of(url, resolve)
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            content
+            content(binding)
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -122,8 +122,7 @@ struct NoteAttachmentView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
-        let binding = NoteAttachmentBinding.of(url, resolve)
+    private func content(_ binding: NoteAttachmentBinding) -> some View {
         switch binding {
         case let .file(path, filename, _):
             if let media {
@@ -132,7 +131,7 @@ struct NoteAttachmentView: View {
                     AudioCard(url: path, mimeType: type, label: label, detail: measured)
                 } else {
                     MediaPlayer(url: path, mimeType: type)
-                        .accessibilityLabel(spoken(media))
+                        .accessibilityLabel(spoken(String(localized: "video", comment: "Spoken attachment type")))
                 }
             } else if isPDF(path) {
                 // Read in place, as desktop shows it: a PDF in a note is
@@ -157,7 +156,11 @@ struct NoteAttachmentView: View {
                 }
             } else {
                 Button { previewing = path } label: {
-                    AttachmentCard(symbol: symbol, label: label, detail: measured ?? "Open")
+                    AttachmentCard(
+                        symbol: symbol,
+                        label: label,
+                        detail: measured ?? String(localized: "Open", comment: "Attachment card: tap to open the file")
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isButton)
@@ -170,13 +173,14 @@ struct NoteAttachmentView: View {
                 id: binding.attachmentId,
                 symbol: symbol,
                 label: label,
-                detail: measured.map { "\($0) · not downloaded yet" } ?? "Not downloaded yet"
+                detail: measured.map { String(localized: "\($0) · not downloaded yet") }
+                    ?? String(localized: "Not downloaded yet")
             )
         case .ambiguous:
             AttachmentPlaceholder(
                 symbol: "questionmark.square.dashed",
                 label: label,
-                detail: "Two attachments share this name"
+                detail: String(localized: "Two attachments share this name")
             )
         }
     }
@@ -209,7 +213,7 @@ struct NoteAttachmentView: View {
     private var label: String {
         if let name, !name.isEmpty { return name }
         if let url, !url.isEmpty { return NoteAttachmentBinding.basename(url) }
-        return "A file"
+        return String(localized: "A file")
     }
 
     /// Bytes, in the units a person uses. Absent rather than guessed when the

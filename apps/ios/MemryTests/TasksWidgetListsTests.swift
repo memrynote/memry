@@ -134,6 +134,19 @@ struct TasksWidgetListsTests {
         #expect(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize == limit + 1)
     }
 
+    @Test("a picker shows a name as is, not looked up again as a key")
+    func verbatimTitles() {
+        let german = Locale(identifier: "de")
+        var keyed = LocalizedStringResource(stringLiteral: "Today")
+        keyed.locale = german
+        #expect(String(localized: keyed) == "Heute")
+        for name in ["Today", "Heute", "50% done"] {
+            var shown = LocalizedStringResource.verbatim(name)
+            shown.locale = german
+            #expect(String(localized: shown) == name)
+        }
+    }
+
     @Test("a project list draws its rows under the project's name and colour")
     func projectContent() throws {
         let project = try #require(page(entry("project:work", file: .found(file()))))

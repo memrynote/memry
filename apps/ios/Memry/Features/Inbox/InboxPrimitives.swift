@@ -6,24 +6,6 @@ import SwiftUI
 // Today / Yesterday / Older grouping. The formatting is plain functions over
 // `InboxItemRecord` so a unit test can assert what a row says.
 
-/// The SF Symbol for a capture type (desktop `InboxTypeIcon`'s lucide set).
-enum InboxTypeGlyph {
-    static func symbol(_ type: String) -> String {
-        switch type {
-        case "link": "link"
-        case "note": "doc.text"
-        case "image": "photo"
-        case "voice": "mic"
-        case "video": "video"
-        case "clip": "scissors"
-        case "pdf": "doc.richtext"
-        case "social": "at"
-        case "reminder": "bell"
-        default: "doc.text"
-        }
-    }
-}
-
 /// The row's leading glyph: bare, coloured per type, in a 24pt lane.
 struct InboxTypeIcon: View {
     let type: String
@@ -79,7 +61,8 @@ struct InboxRowText: Equatable {
             }
         case "reminder":
             let target = (meta["targetType"] as? String).map(InboxMeta.targetName) ?? ""
-            let kind = target.isEmpty ? InboxCopy.typeName("reminder") : "\(InboxCopy.typeName("reminder")) · \(target)"
+            let reminder = InboxCopy.typeName("reminder")
+            let kind = target.isEmpty ? reminder : String(localized: "\(reminder) · \(target)")
             parts.append(InboxMetaPart(text: kind, accented: true))
         default:
             break
@@ -121,7 +104,7 @@ enum InboxMeta {
     static func voicePreview(_ item: InboxItemRecord) -> String? {
         guard item.itemType == "voice" else { return nil }
         if let text = item.transcription?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-            return "“\(text)”"
+            return String(localized: "“\(text)”", comment: "A voice memo transcript in quotes")
         }
         switch item.transcriptionStatus {
         case "pending", "processing": return InboxCopy.transcribing
@@ -145,19 +128,19 @@ enum InboxMeta {
     /// `formatCompactRelativeTime`: now, 12m, 3h, 5d, then "Sep 3".
     static func age(_ date: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(date) / 60)
-        if minutes < 1 { return "now" }
-        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 1 { return String(localized: "now", comment: "Compact age: just now") }
+        if minutes < 60 { return String(localized: "\(minutes)m", comment: "Compact age in minutes") }
         let hours = minutes / 60
-        if hours < 24 { return "\(hours)h" }
+        if hours < 24 { return String(localized: "\(hours)h", comment: "Compact age in hours") }
         let days = hours / 24
-        if days < 30 { return "\(days)d" }
+        if days < 30 { return String(localized: "\(days)d", comment: "Compact age in days") }
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
     /// "Photo · 2.1 MB" (Paper 01).
     static func photoLine(_ meta: [String: Any]) -> String {
         guard let size = (meta["fileSize"] as? NSNumber)?.doubleValue else { return InboxCopy.photo }
-        return "\(InboxCopy.photo) · \(byteString(size))"
+        return String(localized: "Photo · \(byteString(size))", comment: "Inbox photo meta: type, then file size")
     }
 
     static func byteString(_ bytes: Double) -> String {
@@ -166,9 +149,9 @@ enum InboxMeta {
 
     static func targetName(_ type: String) -> String {
         switch type {
-        case "task": "Task"
-        case "journal": "Journal"
-        default: "Note"
+        case "task": String(localized: "Task", comment: "Reminder target kind: a task")
+        case "journal": String(localized: "Journal", comment: "Reminder target kind: a journal day")
+        default: String(localized: "Note", comment: "Reminder target kind: a note")
         }
     }
 }

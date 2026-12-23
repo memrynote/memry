@@ -64,7 +64,7 @@ pub(crate) fn create_dated_in_with_icon_color(
     if let Some(emoji) = note.emoji {
         payload.insert("emoji".to_owned(), json!(emoji));
     }
-    if let Some(icon_color) = icon_color.filter(|c| !c.is_empty()) {
+    if let Some(icon_color) = icon_color.filter(|c| !c.is_empty() && *c != "default") {
         payload.insert("iconColor".to_owned(), json!(icon_color));
     }
     let stored = insert_local(tx, ITEM_TYPE, note.id, payload, now_ms)?;
@@ -112,20 +112,22 @@ pub fn set_icon_and_color(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
+    let icon_color = if icon == Some(None) {
+        Some(None)
+    } else {
+        icon_color
+    };
     let mut changes = Vec::new();
     if let Some(icon) = icon {
         match icon {
             Some(icon) => changes.push(("emoji", Change::set(icon))),
             None => {
                 changes.push(("emoji", Change::Set(Value::Null)));
-                if icon_color.is_none() {
-                    changes.push(("iconColor", Change::Set(Value::Null)));
-                }
             }
         }
     }
     if let Some(icon_color) = icon_color {
-        match icon_color.filter(|c| !c.is_empty()) {
+        match icon_color.filter(|c| !c.is_empty() && *c != "default") {
             Some(color) => changes.push(("iconColor", Change::set(color))),
             None => changes.push(("iconColor", Change::Set(Value::Null))),
         }

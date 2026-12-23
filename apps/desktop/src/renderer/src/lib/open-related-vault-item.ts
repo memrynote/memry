@@ -62,6 +62,7 @@ export async function openRelatedVaultItem(itemId: string, openTab: OpenTab): Pr
     title: note.title,
     icon: 'file-text',
     emoji: note.emoji,
+    iconColor: note.iconColor,
     path: `/notes/${itemId}`,
     entityId: itemId,
     isPinned: false,

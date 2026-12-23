@@ -1,0 +1,147 @@
+//
+//  EditorPasteImageTests.swift
+//  #7196. Pictures on the pasteboard, pasted into a block through the text
+//  view's own paste, go through the pickers' upload into an image block
+//  each, after the caret's block, on the real core.
+//
+
+import Foundation
+import MemryCore
+import Synchronization
+import Testing
+import UIKit
+import UniformTypeIdentifiers
+
+@testable import Memry
+
+/// The attachment upload, answered without a server.
+private final class PasteUploader: VaultFilling, @unchecked Sendable {
+    private let uploads = Mutex<[String]>([])
+    var uploaded: [String] { uploads.withLock { $0 } }
+
+    func isFirstSyncComplete() async throws -> Bool { true }
+    func firstSync(progress: @escaping @MainActor @Sendable (SyncProgress) -> Void) async throws -> FirstSyncSummary { .none }
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+    func uploadAttachment(noteId: String, filename: String, mimeType: String, bytes: Data) async throws -> String {
+        uploads.withLock { $0.append("\(filename)|\(mimeType)") }
+        return "att-\(filename)"
+    }
+    func detachAttachment(noteId: String, attachmentId: String) async throws {}
+}
+
+// Inside the markdown paste suite, which is serialized, because both write
+// the one general pasteboard the text view's paste reads.
+extension EditorPasteMarkdownTests {
+    @Suite("Pasted pictures become image blocks")
+    @MainActor
+    struct Pictures {
+        private struct Fixture {
+            let vault: TasksTestVault
+            let noteId: String
+            let reader: CoreNotesReader
+            let model: NoteEditorViewModel
+            let field: BlockField
+        }
+
+        /// A note of one block, `see`, drawn with the caret at its end. With
+        /// `uploads`, the page's wiring (`NotePageContent`).
+        private func fixture(uploads: PasteUploader?) async throws -> Fixture {
+            let vault = try TasksTestVault()
+            let writer = try vault.vault.notesWriter(store: TaskTestKeychain())
+            let noteId = try writer.create(title: "Paste Picture", folderPath: nil)
+            _ = try writer.editBlock(
+                noteId: noteId,
+                edit: .insertBlock(kind: "paragraph", afterBlockId: nil, text: "see", newBlockId: UUID().uuidString.lowercased())
+            )
+            let editor = CoreBlockEditor(vault: vault.vault, store: TaskTestKeychain(), executor: .shared)
+            let model = NoteEditorViewModel(noteId: noteId, editor: editor)
+            model.session.model = model
+            let reader = CoreNotesReader(vault: vault.vault, executor: .shared)
+            let block = try #require(try await reader.blocks(id: noteId)?.first)
+            if let uploads {
+                let composer = NoteAttachmentComposer(noteId: noteId, filler: uploads)
+                model.session.attachDropped = { [session = model.session] providers, after in
+                    Task { await composer.attachDropped(providers, in: session, after: after) }
+                }
+            }
+            let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+            let field = BlockField(block: block, session: model.session, style: style, alignment: .natural)
+            field.render()
+            field.textView.selectedRange = NSRange(location: 3, length: 0)
+            return Fixture(vault: vault, noteId: noteId, reader: reader, model: model, field: field)
+        }
+
+        private static func png(_ color: UIColor) -> Data {
+            UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { context in
+                color.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            }
+        }
+
+        /// The pasteboard as a copied screenshot leaves it: PNG bytes, no name.
+        private static func copy(_ pictures: [Data]) {
+            UIPasteboard.general.items = pictures.map { [UTType.png.identifier: $0] }
+        }
+
+        /// Once `count` blocks are stored, every picture's with its url.
+        private func blocks(_ f: Fixture, count: Int) async throws -> [Block] {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while ContinuousClock.now < deadline {
+                let blocks = try #require(try await f.reader.blocks(id: f.noteId))
+                let stored = blocks.dropFirst().allSatisfy { block in block.props.contains { $0.name == "url" } }
+                if blocks.count >= count, stored { return blocks }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return try #require(try await f.reader.blocks(id: f.noteId))
+        }
+
+        @Test(.timeLimit(.minutes(1))) func a_copied_screenshot_pastes_as_an_image_block_after_the_caret() async throws {
+            let uploads = PasteUploader()
+            let f = try await fixture(uploads: uploads)
+            Self.copy([Self.png(.red)])
+
+            #expect(f.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil), "Paste is offered")
+            f.field.textView.paste(nil)
+
+            let blocks = try await blocks(f, count: 2)
+            #expect(blocks.map(\.kind) == ["paragraph", "image"])
+            #expect(BlockText.shown(blocks[0].inline) == "see", "the text is left as it was")
+            let uploaded = try #require(uploads.uploaded.first)
+            let filename = String(uploaded.split(separator: "|")[0])
+            #expect(filename.contains("photo-") && uploaded.hasSuffix(".png|image/png"), "named as the photo picker names it")
+            let url = blocks[1].props.first { $0.name == "url" }?.value
+            #expect(url == AttachmentBlock.url(noteId: f.noteId, filename: filename))
+        }
+
+        @Test(.timeLimit(.minutes(1))) func several_pictures_paste_as_several_blocks_in_order() async throws {
+            let uploads = PasteUploader()
+            let f = try await fixture(uploads: uploads)
+            Self.copy([Self.png(.red), Self.png(.blue), Self.png(.green)])
+
+            f.field.textView.paste(nil)
+
+            let blocks = try await blocks(f, count: 4)
+            #expect(blocks.map(\.kind) == ["paragraph", "image", "image", "image"])
+            let urls = blocks.dropFirst().compactMap { block in block.props.first { $0.name == "url" }?.value }
+            #expect(uploads.uploaded.count == 3)
+            let stored = uploads.uploaded.map { AttachmentBlock.url(noteId: f.noteId, filename: String($0.split(separator: "|")[0])) }
+            #expect(urls == stored, "in the pasteboard's order")
+        }
+
+        /// No sync session: no upload to send a picture to, so the text view's
+        /// own paste stands, as before.
+        @Test(.timeLimit(.minutes(1))) func a_vault_without_uploads_keeps_the_text_views_paste() async throws {
+            let f = try await fixture(uploads: nil)
+            Self.copy([Self.png(.red)])
+
+            #expect(!f.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil))
+            f.field.textView.paste(nil)
+            f.model.session.enqueue {}
+            await f.model.session.tail?.value
+
+            #expect(try await f.reader.blocks(id: f.noteId)?.map(\.kind) == ["paragraph"])
+        }
+    }
+}

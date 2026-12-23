@@ -65,7 +65,10 @@
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDay": "All-day event"
+      "allDay": "All-day event",
+      "started": "In progress",
+      "allDayToday": "All day today",
+      "allDayUpcoming": "All-day event"
     }
   },
   "error": {
@@ -78,7 +81,6 @@
   "startup": {
     "installingUpdate": {
       "title": "Memasang kemas kini…",
-      "subtitle": "MemryNote akan dibuka semula secara automatik.",
       "subtitleOpenAgain": "Buka semula MemryNote sebentar lagi."
     },
     "webview2Missing": {

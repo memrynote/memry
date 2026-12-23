@@ -11,6 +11,9 @@
  *   each task's `{task:<id>}`. The id means nothing outside Memry, and the
  *   paste back keeps the task through `blocknote/html`.
  *
+ * Next to them goes the note the blocks came from, so a paste into another
+ * note or vault can bring their attachments along (`paste-attachments.ts`).
+ *
  * `blocknote/html` matters for the paste back. Without it BlockNote's paste
  * handler sniffs `text/plain`, finds markdown and parses that instead of the
  * HTML, so a coloured run or a callout would come back as plain text.
@@ -24,8 +27,10 @@
 import { getNodeById, type Block } from '@blocknote/core'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { stripTaskBlockSuffixes } from '@memry/shared/task-block'
+import type { PastedAttachmentSource } from '@memry/contracts/notes-api'
 import { createLogger } from '@/lib/logger'
 import { serializeBlocksPreservingBlanks } from './markdown-utils'
+import { attachmentSourceOf, writeAttachmentSource } from './paste-attachments'
 import { getBlockSelection } from './marquee-block-registry'
 import { topLevelSelectedBlockIds } from './hooks/use-block-marquee-selection'
 
@@ -35,6 +40,7 @@ export interface BlockClipboardData {
   blocknoteHTML: string
   html: string
   markdown: string
+  attachmentSource: PastedAttachmentSource | null
 }
 
 interface ClipboardView {
@@ -86,7 +92,7 @@ export async function buildBlockClipboard(
     (await serializeBlocksPreservingBlanks(editor, blocks)).trim()
   )
 
-  return { blocknoteHTML, html, markdown }
+  return { blocknoteHTML, html, markdown, attachmentSource: attachmentSourceOf(editor) }
 }
 
 /**
@@ -109,6 +115,7 @@ export async function writeBlockClipboard(data: BlockClipboardData): Promise<voi
     event.clipboardData.setData('blocknote/html', data.blocknoteHTML)
     event.clipboardData.setData('text/html', data.html)
     event.clipboardData.setData('text/plain', data.markdown)
+    writeAttachmentSource(event.clipboardData, data.attachmentSource)
     written = true
   }
 

@@ -205,7 +205,9 @@ final class WidgetRenderTests: XCTestCase {
             Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [medium] + lock),
             Pages.Render("stale", Pages.entry(.stale), [medium, .accessoryRectangular]),
             Pages.Render("module-off", Pages.entry(.moduleOff(.tasks)), [medium, .accessoryRectangular]),
-            Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium])
+            Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium]),
+            // #4932: each circle without open subtasks is a checkbox.
+            Pages.Render("checkboxes", Pages.entry(.content(Pages.checkboxes())), [medium, .systemLarge])
         ]
         for render in renders {
             for family in render.families {
@@ -265,6 +267,106 @@ final class WidgetRenderTests: XCTestCase {
             for family in [WidgetFamily.accessoryCircular, .systemSmall] {
                 let view = TaskProgressView(family: family, entry: entry)
                 try renderWidget(view, kind: WidgetKind.taskProgress, family: family, state: state)
+            }
+        }
+    }
+
+    /// #4925. Up Next in every family and state.
+    func testUpNext() throws {
+        typealias Pages = UpNextRenderPages
+        let families = TasksWidgetRenderPages.families(try WidgetCanvas.current())
+        let lock: [WidgetFamily] = [.accessoryRectangular, .accessoryInline]
+        let renders: [Pages.Render] = [
+            Pages.Render("content", Pages.entry(.content(Pages.page())), families),
+            Pages.Render("today-empty", Pages.entry(.content(Pages.page(todayLeft: false))), families),
+            Pages.Render("all-day", Pages.entry(.content(Pages.allDayNext())), [.systemSmall, .systemMedium] + lock),
+            Pages.Render(
+                "empty", Pages.entry(.content(Pages.empty())), [.systemSmall, .systemMedium, .systemLarge] + lock
+            ),
+            Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [.systemMedium] + lock),
+            Pages.Render("stale", Pages.entry(.stale), [.systemMedium, .accessoryRectangular]),
+            Pages.Render("module-off", Pages.entry(.moduleOff(.calendar)), [.systemMedium, .accessoryRectangular]),
+            Pages.Render("sample", Pages.entry(.content(.sample(now: Pages.now))), [.systemSmall, .systemMedium])
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = UpNextWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.upNext, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4926. The Month widget in both families and every state.
+    func testMonth() throws {
+        typealias Pages = MonthRenderPages
+        let families: [WidgetFamily] = [.systemMedium, .systemLarge]
+        let renders: [Pages.Render] = [
+            Pages.Render("content", Pages.entry(.content(Pages.page())), families),
+            Pages.Render("sunday", Pages.entry(.content(Pages.page(weekStartsOn: 0))), families),
+            Pages.Render("six-rows", Pages.entry(.content(Pages.sixRows())), families),
+            Pages.Render("today-empty", Pages.entry(.content(Pages.page(todayLeft: false))), families),
+            Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [.systemMedium]),
+            Pages.Render("stale", Pages.entry(.stale), [.systemMedium]),
+            Pages.Render("module-off", Pages.entry(.moduleOff(.calendar)), [.systemMedium]),
+            Pages.Render("sample", Pages.entry(.content(.sample(now: UpNextRenderPages.now))), families)
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = MonthWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.month, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4927. The Journal widget in every family and state.
+    func testJournal() throws {
+        for render in JournalRenderPages.renders {
+            for family in render.families {
+                let view = JournalWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.journal, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4930. The Inbox widget in every family and state.
+    func testInbox() throws {
+        for render in InboxWidgetRenderPages.renders {
+            for family in render.families {
+                let view = InboxWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.inbox, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4931. The Today widget in every family, each module off in turn and
+    /// every state.
+    func testToday() throws {
+        for render in TodayRenderPages.renders(try WidgetCanvas.current()) {
+            for family in render.families {
+                let view = TodayWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.today, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4928. The Notes widget in every family and state.
+    func testNotes() throws {
+        for render in NotesWidgetRenderPages.renders {
+            for family in render.families {
+                let view = NotesWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.notes, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4929. The Note widget in every family and state.
+    func testNote() throws {
+        for render in NoteWidgetRenderPages.renders {
+            for family in render.families {
+                let view = NoteWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.note, family: family, state: render.state)
             }
         }
     }

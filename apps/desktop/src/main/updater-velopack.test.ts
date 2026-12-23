@@ -277,7 +277,7 @@ describe('velopack updater backend', () => {
     })
 
     it('never touches Velopack off Windows', async () => {
-      setPlatform('darwin')
+      setPlatform('linux')
       mocks.storeState.prefs = {}
       const updater = await loadUpdater()
 

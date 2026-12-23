@@ -43,7 +43,12 @@ export const TabPreviewCard = memo(function TabPreviewCard({
     <div className="flex flex-col gap-1.5 py-3 px-3.5">
       <div className="flex items-center gap-1.5">
         {preview.emoji ? (
-          <NoteIconDisplay value={preview.emoji} className="text-sm shrink-0" />
+          <NoteIconDisplay
+            value={preview.emoji}
+            badge
+            iconColor={preview.iconColor}
+            badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+          />
         ) : (
           <FileText
             className="size-3.5 shrink-0"

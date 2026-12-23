@@ -28,11 +28,11 @@ enum ControlKind: String, CaseIterable, Sendable {
     /// The controls gallery's line under the control's name.
     var description: String {
         switch self {
-        case .newTask: "Open Memry on a new task."
-        case .newNote: "Open Memry on a new note."
-        case .capture: "Capture a thought to your Inbox."
-        case .journalToday: "Open today's journal page."
-        case .search: "Search your vault."
+        case .newTask: String(localized: "Open Memry on a new task.")
+        case .newNote: String(localized: "Open Memry on a new note.")
+        case .capture: String(localized: "Capture a thought to your Inbox.")
+        case .journalToday: String(localized: "Open today's journal page.")
+        case .search: String(localized: "Search your vault.")
         }
     }
 }

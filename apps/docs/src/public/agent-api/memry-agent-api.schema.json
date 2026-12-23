@@ -3,7 +3,7 @@
   "$id": "https://docs.memrynote.com/agent-api/memry-agent-api.schema.json",
   "title": "Memry agent API",
   "description": "The arguments of every Memry MCP tool and every desktop API operation, for agents. Each $defs entry named vault_* is the `arguments` object of that tools/call. Each other entry is the `args` array that vault_desktop_read or vault_desktop_write (x-memry-tool) takes for that operation. Each entry is its own schema resource whose $id is its name, so its internal $refs resolve the same inside this file and on their own. Human-readable page: https://docs.memrynote.com/user-guide/ai/agent-api-reference",
-  "x-memry-app-version": "2026.1129.1+main",
+  "x-memry-app-version": "2026.1217.1+main",
   "x-memry-endpoint": "http://127.0.0.1:<port>/mcp",
   "$defs": {
     "vault_search_notes": {
@@ -22533,6 +22533,44 @@
                 }
               ]
             },
+            "reminders": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "useDefault": {
+                      "type": "boolean"
+                    },
+                    "overrides": {
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "method": {
+                            "default": "popup",
+                            "type": "string",
+                            "enum": ["email", "popup"]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 40320
+                          }
+                        },
+                        "required": ["minutes"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["useDefault", "overrides"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "targetCalendarId": {
               "anyOf": [
                 {
@@ -22560,42 +22598,6 @@
                     "grape",
                     "graphite"
                   ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "reminders": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "useDefault": {
-                      "type": "boolean"
-                    },
-                    "overrides": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "method": {
-                            "type": "string",
-                            "enum": ["email", "popup"]
-                          },
-                          "minutes": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 40320
-                          }
-                        },
-                        "required": ["method", "minutes"],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": ["useDefault", "overrides"],
-                  "additionalProperties": false
                 },
                 {
                   "type": "null"
@@ -22763,6 +22765,44 @@
                 }
               ]
             },
+            "reminders": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "useDefault": {
+                      "type": "boolean"
+                    },
+                    "overrides": {
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "method": {
+                            "default": "popup",
+                            "type": "string",
+                            "enum": ["email", "popup"]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 40320
+                          }
+                        },
+                        "required": ["minutes"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["useDefault", "overrides"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "targetCalendarId": {
               "anyOf": [
                 {
@@ -22790,42 +22830,6 @@
                     "grape",
                     "graphite"
                   ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "reminders": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "useDefault": {
-                      "type": "boolean"
-                    },
-                    "overrides": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "method": {
-                            "type": "string",
-                            "enum": ["email", "popup"]
-                          },
-                          "minutes": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 40320
-                          }
-                        },
-                        "required": ["method", "minutes"],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": ["useDefault", "overrides"],
-                  "additionalProperties": false
                 },
                 {
                   "type": "null"

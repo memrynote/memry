@@ -13,6 +13,7 @@ import type {
   JournalExternalChangeEvent
 } from '../../../preload/index.d'
 import type { GetPropertyRowsOutput, SameDayEntry } from '@memry/contracts/journal-api'
+import { formatDateKey } from '@/lib/task-utils/task-date-utils'
 
 /**
  * Journal service - thin wrapper around window.api.journal
@@ -204,10 +205,10 @@ export function onJournalExternalChange(
 // ============================================================================
 
 /**
- * Get today's date in YYYY-MM-DD format.
+ * Get today's local calendar date in YYYY-MM-DD format, matching journal entry dates.
  */
 export function getTodayDate(): string {
-  return new Date().toISOString().split('T')[0]
+  return formatDateKey(new Date())
 }
 
 /**

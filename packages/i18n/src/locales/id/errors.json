@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Hanya sumber kalender yang dapat dicoba lagi",
     "invalidProviderSettings": "Pengaturan penyedia kalender tidak valid",
     "getExternalEventFailed": "Tidak dapat memuat acara ini. Acara masih ada di kalender Anda; coba buka lagi.",
-    "listLinkedNotesFailed": "Tidak dapat memuat catatan yang tertaut ke acara ini."
+    "listLinkedNotesFailed": "Tidak dapat memuat catatan yang tertaut ke acara ini.",
+    "getSeriesScopesFailed": "Tidak dapat memeriksa kejadian mana yang dapat terkena perubahan ini. Acara Anda tidak berubah."
   },
   "canvasFolder": {
     "exists": "Folder kanvas dengan nama tersebut sudah ada di sini.",

@@ -23,7 +23,7 @@ import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { cn } from '@/lib/utils'
 
 export type MentionIconSpec =
-  | { kind: 'note'; emoji?: string | null }
+  | { kind: 'note'; emoji?: string | null; iconColor?: string | null }
   | { kind: 'current_note' }
   | { kind: 'task' }
   | { kind: 'journal' }
@@ -100,7 +100,9 @@ export function MentionIcon({
     return (
       <NoteIconDisplay
         value={icon.emoji}
-        className={cn(iconClassName, 'inline-flex items-center justify-center leading-none')}
+        badge
+        iconColor={icon.iconColor}
+        badgeClassName={cn('size-[18px] rounded-[5px] text-[11px]', className)}
       />
     )
   }

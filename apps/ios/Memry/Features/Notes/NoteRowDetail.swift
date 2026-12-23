@@ -15,10 +15,10 @@ enum NoteRowStyle: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var label: LocalizedStringKey {
+    var label: String {
         switch self {
-        case .compact: "Compact"
-        case .detailed: "Detailed"
+        case .compact: String(localized: "Compact", comment: "Notes list row style")
+        case .detailed: String(localized: "Detailed", comment: "Notes list row style")
         }
     }
 }
@@ -72,22 +72,6 @@ struct NoteRowDetail {
     }
 }
 
-struct BrowseNoteRowLabel: View {
-    let row: BrowseRow
-    let note: NoteSummary
-    let model: VaultBrowseViewModel
-    @AppStorage(NoteRowStyle.storageKey) private var style: NoteRowStyle = .compact
-
-    var body: some View {
-        NoteRowLabel(row: row, note: note, detailStack: style == .detailed ? NoteRowDetailStack(
-            title: row.title,
-            isPlaceholderTitle: row.isPlaceholderTitle,
-            date: NoteRowDetail.date(note.modifiedAt ?? note.createdAt),
-            detail: model.details[note.id]
-        ) : nil)
-    }
-}
-
 /// A detailed row's text column: the date and tags, the title, the preview.
 /// One VoiceOver label, title first, then the date, tags and preview.
 struct NoteRowDetailStack: View {
@@ -113,6 +97,7 @@ struct NoteRowDetailStack: View {
                     .lineLimit(2)
             }
         }
+        .padding(.vertical, Tokens.Space.small)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -123,16 +108,15 @@ struct NoteRowDetailStack: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: Tokens.Space.tight))
-        let tags = detail?.tags ?? []
         return layout {
             if !date.isEmpty {
                 Text(date).foregroundStyle(Tokens.Text.tertiary.color)
             }
             // Drawn as the note page draws a tag: its colour as a chip.
-            ForEach(tags, id: \.self) { (tag: String) in
+            ForEach(detail?.tags ?? [], id: \.self) { tag in
                 let ink = Tokens.Palette.color(nil, tag: tag)
                 Text("#" + tag)
-                    .foregroundStyle(Tokens.Text.primary.color)
+                    .foregroundStyle(Tokens.Palette.label(on: ink))
                     .padding(.horizontal, 3)
                     .background(ink.opacity(Tokens.Palette.chipFillAlpha), in: .rect(cornerRadius: 3))
             }

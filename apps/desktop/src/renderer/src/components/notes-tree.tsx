@@ -61,36 +61,23 @@ import {
   type FolderNode
 } from '@/components/notes-tree-utils'
 import { FILE_DROP_FOLDER_ATTR } from '@/hooks/use-file-drop'
-import { handleInlineRenameBlur, stopInlineRenameKeyPropagation } from '@/lib/inline-rename-focus'
+import {
+  handleInlineRenameBlur,
+  isF2RenameEvent,
+  stopInlineRenameKeyPropagation
+} from '@/lib/inline-rename-focus'
 import { cn } from '@/lib/utils'
 import { IconPickerButton } from '@/components/icon-picker-button'
 import type { NoteListItem } from '@/hooks/use-notes-query'
-import {
-  Pencil,
-  Trash2,
-  FolderOpen,
-  FilePlus,
-  FolderPlus,
-  LayoutTemplate,
-  LayoutGrid,
-  X,
-  Monitor,
-  Smile,
-  ChevronsDown,
-  ChevronsUp
-} from '@/lib/icons'
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
-import { BookmarkMenuItem } from '@/components/sidebar/bookmark-menu-item'
+import { LayoutGrid, Monitor } from '@/lib/icons'
 import { NoteContextMenuItems, type NoteMenuActions } from '@/components/notes-tree-note-menu'
+import { FolderContextMenuItems } from '@/components/notes-tree-folder-menu'
 import {
   TreeSelectionMenuItems,
   type TreeSelectionActions
 } from '@/components/sidebar/tree-selection-menu-items'
 import { PairedFolderMenuItems, TreePairedNoteIcon } from '@/components/sidebar/paired-note-row'
 import { MoveToFolderDialog } from '@/components/folder-view/move-to-folder-dialog'
-import { VaultLockMenuItem } from '@/components/sidebar/vault-lock-menu-item'
-import { OpenTargetMenuItems } from '@/components/sidebar/open-target-menu-items'
-import { ShowTasksMenuItem } from '@/components/sidebar/show-tasks-menu-item'
 import { noteTabData, folderTabData } from '@/lib/sidebar-tab-data'
 import { useOpenTarget } from '@/hooks/use-open-target'
 import {
@@ -103,7 +90,6 @@ import {
   type VirtualizedTreeActions
 } from '@/components/virtualized-notes-tree'
 import { useT } from '@memry/i18n/renderer'
-import { useFileActionLabels } from '@/hooks/use-file-action-labels'
 
 const LEADING_SPACER = <div className="h-4 w-4" />
 
@@ -135,7 +121,6 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
 ) {
   const { t } = useT('notes')
   const { t: tCommon } = useT('common')
-  const fileActions = useFileActionLabels()
   const data = useNoteTreeData()
   const vaultScope = useVaultScope()
   // Resolved once, before TreeProvider reads it: the workspace never changes vault.
@@ -274,24 +259,46 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
     [actions, notifyTargetFolderChange]
   )
 
+  const useVirtualizedTree = shouldVirtualize(data.tree)
+
   useEffect(() => {
     const container = treeContainerRef.current
     if (!container) return undefined
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (actions.renamingNoteId) return
+      if (actions.renamingNoteId || actions.renamingFolderPath) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
         const activeElement = document.activeElement
         if (activeElement?.tagName === 'INPUT' || activeElement?.tagName === 'TEXTAREA') return
         e.preventDefault()
         actions.handleBulkDelete()
+        return
+      }
+      if (!useVirtualizedTree && isF2RenameEvent(e)) {
+        if (actions.iconPickerNoteId || actions.iconPickerFolderPath || selectedIds.length > 1) {
+          return
+        }
+        const nodeId =
+          (e.target instanceof Element
+            ? e.target.closest('[data-tree-node-id]')?.getAttribute('data-tree-node-id')
+            : null) ?? (selectedIds.length === 1 ? selectedIds[0] : null)
+        if (!nodeId) return
+        if (nodeId.startsWith('folder-')) {
+          e.preventDefault()
+          actions.handleRenameFolderClick(nodeId.slice('folder-'.length))
+          return
+        }
+        const note = data.noteMap.get(nodeId)
+        if (note) {
+          e.preventDefault()
+          actions.handleRenameClick(note)
+        }
       }
     }
 
     container.addEventListener('keydown', handleKeyDown)
     return () => container.removeEventListener('keydown', handleKeyDown)
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- effect re-runs on this trigger by design; the value is not read in the effect
-  }, [selectedIds, actions.renamingNoteId, actions.handleBulkDelete, actions])
+  }, [selectedIds, useVirtualizedTree, data.noteMap, actions])
 
   const [pendingRevealNoteId, setPendingRevealNoteId] = useState<string | null>(null)
   const [applyTemplateNote, setApplyTemplateNote] = useState<NoteListItem | null>(null)
@@ -417,8 +424,6 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
     )
   }
 
-  const useVirtualizedTree = shouldVirtualize(data.tree)
-
   const selectionActions: TreeSelectionActions = {
     onCreateFolderWithSelection: () => void actions.handleCreateFolderWithSelection(),
     onMoveSelection: actions.openSelectionMoveDialog,
@@ -487,6 +492,12 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
               hasIcon={!!note.emoji}
               onIconChange={(icon) =>
                 void data.mutations.updateNote.mutateAsync({ id: note.id, emoji: icon })
+              }
+              allowColor
+              currentIcon={note.emoji}
+              iconColor={note.iconColor}
+              onColorChange={(color) =>
+                void data.mutations.updateNote.mutateAsync({ id: note.id, iconColor: color })
               }
               ariaLabel={t('tree.actions.setIcon')}
               pickerOpen={actions.iconPickerNoteId === note.id}
@@ -576,7 +587,9 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
         <TreeNodeTrigger
           {...{ [FILE_DROP_FOLDER_ATTR]: folder.path }}
           onMouseDown={middleClickOpen(
-            pairedNote ? noteTabData(pairedNote) : folderTabData(folder.path, folder.icon)
+            pairedNote
+              ? noteTabData(pairedNote)
+              : folderTabData(folder.path, folder.icon, folder.iconColor)
           )}
           toggleOnClick={!pairedNote}
           getSubtreeNodeIds={() => getSubtreeIds(folder.path)}
@@ -590,77 +603,20 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
             ) : pairedNote ? (
               renderPairedMenu(folder, pairedNote)
             ) : (
-              <>
-                <OpenTargetMenuItems tab={folderTabData(folder.path, folder.icon)} />
-                <ShowTasksMenuItem location={{ folderPath: folder.path }} />
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={() => void actions.handleCreateNoteInFolder(folder.path)}>
-                  <FilePlus className="me-2 h-4 w-4" />
-                  {t('tree.actions.newNote')}
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => void actions.handleCreateSubfolder(folder.path)}>
-                  <FolderPlus className="me-2 h-4 w-4" />
-                  {t('tree.actions.newFolder')}
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={() => setSubtreeExpanded(folder.path, true)}>
-                  <ChevronsUp className="me-2 h-4 w-4" />
-                  {t('tree.actions.expandSubfolders')}
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => setSubtreeExpanded(folder.path, false)}>
-                  <ChevronsDown className="me-2 h-4 w-4" />
-                  {t('tree.actions.collapseSubfolders')}
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={() => actions.handleSetFolderTemplate(folder.path)}>
-                  <LayoutTemplate className="me-2 h-4 w-4" />
-                  {t('tree.actions.setDefaultTemplate')}
-                  {data.folderTemplateNames.get(folder.path) && (
-                    <span className="ms-1 text-muted-foreground">
-                      ({data.folderTemplateNames.get(folder.path)})
-                    </span>
-                  )}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() => void actions.handleClearFolderTemplate(folder.path)}
-                >
-                  <X className="me-2 h-4 w-4" />
-                  {t('tree.actions.clearDefaultTemplate')}
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={() => actions.setIconPickerFolderPath(folder.path)}>
-                  <Smile className="me-2 h-4 w-4" />
-                  {t('tree.actions.setIcon')}
-                </ContextMenuItem>
-                {folder.icon && (
-                  <ContextMenuItem onClick={() => void data.setFolderIcon(folder.path, null)}>
-                    <X className="me-2 h-4 w-4" />
-                    {t('tree.actions.removeIcon')}
-                  </ContextMenuItem>
-                )}
-                <ContextMenuSeparator />
-                <BookmarkMenuItem itemType="folder" itemId={folder.path} />
-                <VaultLockMenuItem kind="folder" target={folder.path} />
-                <ContextMenuSeparator />
-                <ContextMenuItem
-                  onClick={() => void actions.handleRevealFolderInFinder(folder.path)}
-                >
-                  <FolderOpen className="me-2 h-4 w-4" />
-                  {fileActions.revealInFolder}
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={() => actions.handleRenameFolderClick(folder.path)}>
-                  <Pencil className="me-2 h-4 w-4" />
-                  {t('tree.actions.rename')}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  variant="destructive"
-                  onClick={() => actions.handleDeleteFolderClick(folder.path)}
-                >
-                  <Trash2 className="me-2 h-4 w-4" />
-                  {tCommon('button.delete')}
-                </ContextMenuItem>
-              </>
+              <FolderContextMenuItems
+                folder={folder}
+                templateName={data.folderTemplateNames.get(folder.path)}
+                onCreateNote={(path) => void actions.handleCreateNoteInFolder(path)}
+                onCreateFolder={(path) => void actions.handleCreateSubfolder(path)}
+                onSetSubtreeExpanded={setSubtreeExpanded}
+                onSetTemplate={actions.handleSetFolderTemplate}
+                onClearTemplate={(path) => void actions.handleClearFolderTemplate(path)}
+                onSetIcon={actions.setIconPickerFolderPath}
+                onRemoveIcon={(path) => void data.setFolderIcon(path, null)}
+                onRevealInFinder={(path) => void actions.handleRevealFolderInFinder(path)}
+                onRename={actions.handleRenameFolderClick}
+                onDelete={actions.handleDeleteFolderClick}
+              />
             )
           }
         >
@@ -672,6 +628,12 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
               onIconChange={(icon) =>
                 void data.mutations.updateNote.mutateAsync({ id: pairedNote.id, emoji: icon })
               }
+              onColorChange={(color) =>
+                void data.mutations.updateNote.mutateAsync({
+                  id: pairedNote.id,
+                  iconColor: color
+                })
+              }
               pickerOpen={actions.iconPickerFolderPath === folder.path}
               onPickerOpenChange={(open) =>
                 actions.setIconPickerFolderPath(open ? folder.path : null)
@@ -681,8 +643,10 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
             <TreeFolderIcon
               nodeId={`folder-${folder.path}`}
               icon={folder.icon ?? null}
+              iconColor={folder.iconColor ?? null}
               hasChildren={hasChildren}
               onIconChange={(icon) => void data.setFolderIcon(folder.path, icon)}
+              onColorChange={(color) => void data.setFolderIconColor(folder.path, color)}
               pickerOpen={actions.iconPickerFolderPath === folder.path}
               onPickerOpenChange={(open) =>
                 actions.setIconPickerFolderPath(open ? folder.path : null)
@@ -724,7 +688,7 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    actions.handleOpenFolderView(folder.path, folder.icon)
+                    actions.handleOpenFolderView(folder.path, folder.icon, folder.iconColor)
                   }}
                   className="p-1 cursor-pointer rounded"
                   aria-label={t('tree.aria.openFolderView')}
@@ -808,9 +772,13 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
           onClearFolderTemplate={(...args) => void actions.handleClearFolderTemplate(...args)}
           folderTemplateNames={data.folderTemplateNames}
           onSetFolderIcon={(path, icon) => void data.setFolderIcon(path, icon)}
+          onSetFolderIconColor={(path, color) => void data.setFolderIconColor(path, color)}
           onRevealFolderInFinder={(path) => void actions.handleRevealFolderInFinder(path)}
           onSetNoteIcon={(id, icon) =>
             void data.mutations.updateNote.mutateAsync({ id, emoji: icon })
+          }
+          onSetNoteIconColor={(id, color) =>
+            void data.mutations.updateNote.mutateAsync({ id, iconColor: color })
           }
           noteMap={data.noteMap}
           isDragDisabled={

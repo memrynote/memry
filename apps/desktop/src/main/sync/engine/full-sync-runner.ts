@@ -650,7 +650,12 @@ export class FullSyncRunner {
       queue: this.ctx.deps.queue,
       getAccessToken: this.ctx.deps.getAccessToken,
       isOnline: () => this.ctx.deps.network.online,
-      lastCheckAt: Math.max(this.lastManifestCheckAt, persistedCheckAt),
+      // A new account key leaves the server copy unverified: check at once,
+      // whatever this session checked under the old key.
+      lastCheckAt:
+        this.stateManager.getStateValue(SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING) === '1'
+          ? 0
+          : Math.max(this.lastManifestCheckAt, persistedCheckAt),
       isQuarantined: this.isQuarantined,
       // #2302: no local re-upload unless this run's pull delivered first.
       reuploadLocalOnly: pullDelivered

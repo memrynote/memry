@@ -88,6 +88,26 @@ test.describe('Editor command flows E2E', () => {
     await ready(page)
   })
 
+  test('keeps the code toolbar above the first line of code', async ({ page }) => {
+    await createNote(page, uniqueLabel('Code toolbar'))
+    const editor = await focusEditor(page)
+    await page.keyboard.type('``` ')
+    const pre = editor.locator('[data-content-type="codeBlock"] > pre')
+    await expect(pre).toBeVisible()
+    await page.keyboard.insertText('const values = [' + '123, '.repeat(20) + '456]')
+    await pre.hover()
+
+    const toolbar = page.locator('[data-memry-code-toolbar]')
+    await expect(toolbar).toBeVisible()
+    const toolbarBottom = await toolbar.evaluate((el) => el.getBoundingClientRect().bottom)
+    const firstLineTop = await pre.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().top
+    })
+    expect(firstLineTop).toBeGreaterThanOrEqual(toolbarBottom)
+  })
+
   test('inserts slash command blocks and applies formatting toolbar marks', async ({ page }) => {
     await createNote(page, uniqueLabel('Slash Commands'))
 

@@ -138,7 +138,7 @@ struct CalendarFeedsScreen: View {
                 }
                 Menu(CalendarCopy.color) {
                     ForEach(Tokens.Calendar.eventColors, id: \.name) { color in
-                        Button(CalendarCopy.colorName(color.name)) {
+                        Button(Tokens.colorDisplayName(color.name)) {
                             Task { await store.renameFeed(feed.id, title: nil, color: color.name) }
                         }
                     }
@@ -174,7 +174,9 @@ struct CalendarFeedsScreen: View {
             return CalendarCopy.feedFailed(code)
         }
         guard let last = state.lastSyncedAt.flatMap(CalendarDates.date) else { return CalendarCopy.notSyncedYet }
-        return "\(CalendarCopy.updated(last.formatted(.relative(presentation: .named)))) · \(CalendarCopy.eventCount(Int(state.eventCount))) · \(CalendarCopy.readOnly)"
+        let updated = CalendarCopy.updated(last.formatted(.relative(presentation: .named)))
+        let events = CalendarCopy.eventCount(Int(state.eventCount))
+        return String(localized: "\(updated) · \(events) · \(CalendarCopy.readOnly)")
     }
 
     private func loadStates() async {
@@ -197,23 +199,36 @@ struct CalendarFeedsScreen: View {
 }
 
 extension CalendarCopy {
-    static let subscribedTitle = "Subscribed"
-    static let feedsIntro = "Add a read-only calendar by its shared link (ICS or webcal), like Proton, iCloud, Outlook or Fastmail. Checked about once an hour."
-    static let feedPlaceholder = "https:// or webcal:// link"
-    static let feedHttpWarning = "Not encrypted. This link starts with http://, so anyone on the same network can read it. Use https:// or webcal:// if offered."
-    static let subscribe = "Subscribe"
-    static let feedWhereLink = "Where do I find the link?"
-    static let feedHelp = "Proton: Settings › Calendars › Share › Share with anyone. iCloud: Calendar › Share › Public calendar. Outlook: Settings › Calendar › Shared calendars › Publish. Fastmail: Settings › Calendars › Sharing › Publish. Copy the ICS or webcal link."
-    static let subscribedHeader = "Subscribed"
-    static let feedsFooter = "… per calendar: Rename, Color, Refresh, Remove. Swipe left to remove."
-    static let renameCalendar = "Rename calendar"
-    static let calendarName = "Name"
-    static let rename = "Rename"
-    static let refresh = "Refresh"
-    static let remove = "Remove"
-    static func eventCount(_ count: Int) -> String { count == 1 ? "1 event" : "\(count) events" }
+    static let subscribedTitle = String(localized: "Subscribed", comment: "Screen title: subscribed calendars")
+    static let feedsIntro = String(localized: """
+        Add a read-only calendar by its shared link (ICS or webcal), like Proton, iCloud, Outlook or Fastmail. \
+        Checked about once an hour.
+        """)
+    static let feedPlaceholder = String(localized: "https:// or webcal:// link")
+    static let feedHttpWarning = String(localized: """
+        Not encrypted. This link starts with http://, so anyone on the same network can read it. \
+        Use https:// or webcal:// if offered.
+        """)
+    static let subscribe = String(localized: "Subscribe")
+    static let feedWhereLink = String(localized: "Where do I find the link?")
+    static let feedHelp = String(localized: """
+        Proton: Settings › Calendars › Share › Share with anyone. iCloud: Calendar › Share › Public calendar. \
+        Outlook: Settings › Calendar › Shared calendars › Publish. \
+        Fastmail: Settings › Calendars › Sharing › Publish. Copy the ICS or webcal link.
+        """)
+    static let subscribedHeader = String(localized: "Subscribed", comment: "Section header: subscribed calendars")
+    static let feedsFooter = String(localized: "… per calendar: Rename, Color, Refresh, Remove. Swipe left to remove.")
+    static let renameCalendar = String(localized: "Rename calendar")
+    static let calendarName = String(localized: "Name")
+    static let rename = String(localized: "Rename")
+    static let refresh = String(localized: "Refresh")
+    static let remove = String(localized: "Remove")
+    static func eventCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 event") : String(localized: "\(count) events")
+    }
+
     /// Paper 29: the reason, then that the old events stay.
     static func feedFailed(_ code: String) -> String {
-        "\(feedError(code)) Events stay until the next update."
+        String(localized: "\(feedError(code)) Events stay until the next update.")
     }
 }

@@ -14,13 +14,12 @@ import { describe, it } from 'node:test'
 
 import {
   SHARED_DIRS,
-  SHARED_FILES,
   filterIgnored,
   findEnvFiles,
   findSharedDirs,
-  findSharedFiles,
   isEnvFileName,
   planAction,
+  resolveLinkTarget,
   resolveSource
 } from './link-env.mjs'
 
@@ -189,7 +188,18 @@ describe('findSharedDirs', () => {
   })
 
   it('carries the repo skill set, so a worktree agent session is not skill-less', () => {
+    assert.ok(SHARED_DIRS.includes('.agents'))
     assert.ok(SHARED_DIRS.includes('.claude/skills'))
+  })
+
+  it('unwraps a symlinked source directory so worktree links match direct dotfiles links', () => {
+    const root = tmp()
+    const target = path.join(root, 'dotfiles-agents')
+    const sourceLink = path.join(root, '.agents')
+    mkdirSync(target)
+    symlinkSync(target, sourceLink, 'dir')
+    assert.equal(resolveLinkTarget(sourceLink), target)
+    assert.equal(resolveLinkTarget(target), target)
   })
 
   it('shares only skills, never the whole gitignored .claude directory', () => {
@@ -209,22 +219,6 @@ describe('findSharedDirs', () => {
     execFileSync('git', ['add', '.gitignore', '.pi/settings.json'], { cwd: root })
 
     assert.deepEqual(filterIgnored(root, findSharedDirs(root)), ['.pi/skills', '.pi/prompts'])
-  })
-})
-
-describe('findSharedFiles', () => {
-  it('returns only the agent config files that exist in the source', () => {
-    const root = tmp()
-    writeFileSync(path.join(root, '.mcp.json'), '{}')
-    assert.deepEqual(findSharedFiles(root), ['.mcp.json'])
-  })
-
-  it('returns nothing when the source declares no project MCP servers', () => {
-    assert.deepEqual(findSharedFiles(tmp()), [])
-  })
-
-  it('carries the project MCP server list, which is the point', () => {
-    assert.ok(SHARED_FILES.includes('.mcp.json'))
   })
 })
 

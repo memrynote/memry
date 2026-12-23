@@ -58,10 +58,13 @@ struct WidgetBoard {
         search.tap()
         search.typeText(Self.appName)
         tap(springboard.cells[Self.appName].firstMatch, "the gallery's \(Self.appName) row")
+        // iPadOS 26.5 gives an extra large preview the value "Widget" alone.
+        let value = family == "Extra Large" ? "Widget" : "Widget, \(family)"
         let preview = springboard.buttons.matching(
-            NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", "Widget, \(family)")
+            NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", value)
         ).firstMatch
-        for _ in 0 ..< 8 where !preview.waitForExistence(timeout: 2) {
+        // Each swipe shows the next preview; the app has more than 20.
+        for _ in 0 ..< 56 where !preview.waitForExistence(timeout: 2) {
             springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(Self.appName), ")).firstMatch
                 .swipeLeft()
         }
@@ -114,16 +117,34 @@ struct WidgetBoard {
     /// Opens the tile's edit sheet and the parameter's option list, a menu
     /// with the provider's sections under their headings.
     func openOptions(_ tile: XCUIElement, parameter: String) {
+        openEditor(tile)
+        showOptions(parameter)
+    }
+
+    /// Opens the tile's edit sheet.
+    func openEditor(_ tile: XCUIElement) {
         press(tile)
         tap(springboard.buttons["com.apple.springboardhome.application-shortcut-item.configure-widget"], "Edit Widget")
+    }
+
+    /// Opens the option list of `parameter` in the open edit sheet. The row
+    /// must be unset: once it holds a choice, its button is labelled with the
+    /// chosen title instead of `parameter`.
+    func showOptions(_ parameter: String) {
         tap(springboard.buttons[parameter], "the \(parameter) row")
+    }
+
+    /// Types `text` into the `parameter` text field of the open edit sheet.
+    func type(_ text: String, into parameter: String) {
+        let field = springboard.textFields[parameter].firstMatch
+        tap(field, "the \(parameter) field")
+        field.typeText(text)
     }
 
     /// Flips the tile's `parameter` switch in its edit sheet and commits the
     /// edit by tapping above the sheet.
     func toggle(_ tile: XCUIElement, parameter: String) {
-        press(tile)
-        tap(springboard.buttons["com.apple.springboardhome.application-shortcut-item.configure-widget"], "Edit Widget")
+        openEditor(tile)
         let toggle = springboard.switches[parameter].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 15), "the edit sheet has no \(parameter) switch")
         let before = toggle.value as? String

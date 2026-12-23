@@ -136,7 +136,8 @@ export async function restoreVersion(snapshotId: string): Promise<Note> {
       createdAt: cached.createdAt,
       modifiedAt: now.toISOString(),
       localOnly: cached.localOnly ?? false,
-      emoji: cached.emoji ?? null
+      emoji: cached.emoji ?? null,
+      iconColor: cached.iconColor ?? null
     },
     { isNew: false }
   )
@@ -156,7 +157,8 @@ export async function restoreVersion(snapshotId: string): Promise<Note> {
     aliases: snapshotParsed.frontmatter.aliases ?? [],
     wordCount: syncResult.wordCount,
     properties: syncResult.properties,
-    emoji: syncResult.emoji
+    emoji: syncResult.emoji,
+    iconColor: syncResult.iconColor ?? null
   }
 
   emitNoteEvent(NotesChannels.events.UPDATED, {

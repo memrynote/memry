@@ -87,9 +87,9 @@ describe('journal-service', () => {
     expect(onJournalExternalChange(vi.fn())).toBe(unsubscribe)
   })
 
-  it('formats and compares journal dates', () => {
+  it('formats and compares journal dates against the local day', () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-12T10:00:00.000Z'))
+    vi.setSystemTime(new Date(2026, 4, 12, 10, 0, 0, 0))
 
     expect(getTodayDate()).toBe('2026-05-12')
     expect(formatJournalDate('2026-05-12')).toBe('Tuesday, May 12, 2026')
@@ -100,6 +100,19 @@ describe('journal-service', () => {
     expect(isFutureDate('2026-05-13')).toBe(true)
     expect(isFutureDate('2026-05-11')).toBe(false)
 
+    vi.useRealTimers()
+  })
+
+  it('keeps today on the local calendar day near midnight', () => {
+    vi.useFakeTimers()
+    // A UTC-derived day crosses over before or after local midnight in every non-UTC zone.
+    for (const time of [new Date(2026, 4, 12, 0, 0, 0, 0), new Date(2026, 4, 12, 23, 59, 0, 0)]) {
+      vi.setSystemTime(time)
+      expect(getTodayDate()).toBe('2026-05-12')
+      expect(isToday('2026-05-12')).toBe(true)
+      expect(isPastDate('2026-05-11')).toBe(true)
+      expect(isFutureDate('2026-05-13')).toBe(true)
+    }
     vi.useRealTimers()
   })
 })

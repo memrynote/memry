@@ -38,7 +38,8 @@ async function loadNotes(query: string): Promise<PortalPickerNote[]> {
       noteId: note.id,
       title: note.title,
       path: note.path,
-      emoji: note.emoji
+      emoji: note.emoji,
+      iconColor: note.iconColor
     }))
   }
   const response = await window.api.search.query({
@@ -55,7 +56,8 @@ async function loadNotes(query: string): Promise<PortalPickerNote[]> {
               noteId: hit.id,
               title: hit.title,
               path: hit.metadata.path,
-              emoji: hit.metadata.emoji
+              emoji: hit.metadata.emoji,
+              iconColor: hit.metadata.iconColor
             }
           ]
         : []

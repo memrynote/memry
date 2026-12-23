@@ -48,6 +48,7 @@ export interface NoteTreeData {
   folders: ReturnType<typeof useNoteFoldersQuery>['folders']
   createFolder: ReturnType<typeof useNoteFoldersQuery>['createFolder']
   setFolderIcon: ReturnType<typeof useNoteFoldersQuery>['setFolderIcon']
+  setFolderIconColor: ReturnType<typeof useNoteFoldersQuery>['setFolderIconColor']
   refreshFolders: ReturnType<typeof useNoteFoldersQuery>['refetch']
   mutations: ReturnType<typeof useNoteMutations>
   /** What the tree draws: view options applied, each note `X.md` folded into its folder `X/`. */
@@ -112,7 +113,13 @@ export function useNoteTreeData(): NoteTreeData {
   }, [])
 
   const mutations = useNoteMutations()
-  const { folders, createFolder, setFolderIcon, refetch: refreshFolders } = useNoteFoldersQuery()
+  const {
+    folders,
+    createFolder,
+    setFolderIcon,
+    setFolderIconColor,
+    refetch: refreshFolders
+  } = useNoteFoldersQuery()
 
   const [folderTemplateNames, setFolderTemplateNames] = useState<Map<string, string>>(new Map())
   const [notePositions, setNotePositions] = useState<Record<string, number>>({})
@@ -216,6 +223,7 @@ export function useNoteTreeData(): NoteTreeData {
     folders,
     createFolder,
     setFolderIcon,
+    setFolderIconColor,
     refreshFolders,
     mutations,
     tree,

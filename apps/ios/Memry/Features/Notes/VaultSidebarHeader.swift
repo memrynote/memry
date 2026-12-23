@@ -64,6 +64,7 @@ extension SyncStatusText {
         case .setupNeeded: return (SettingsCopy.recoveryKeySetupNeeded, .pending)
         case .unlockNeeded: return (SettingsCopy.syncUnlockNeeded, .pending)
         case .needsPlan: return (BillingCopy.needsPlanLine, nil)
+        case .vaultLimit: return (LocalVaultCopy.line, nil)
         case .free: return (BillingCopy.freeLine, nil)
         case .paid:
             return (

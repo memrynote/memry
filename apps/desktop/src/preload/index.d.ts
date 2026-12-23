@@ -348,6 +348,7 @@ export type NoteDeletedEvent = NotesRpc.NoteDeletedEvent
 export type NoteRenamedEvent = NotesRpc.NoteRenamedEvent
 export type NoteMovedEvent = NotesRpc.NoteMovedEvent
 export type NoteExternalChangeEvent = NotesRpc.NoteExternalChangeEvent
+export type FolderConfigUpdatedEvent = NotesRpc.FolderConfigUpdatedEvent
 
 export interface IndexRecoveredEvent {
   /** Mirrors main's `IndexHealth`. 'missing' is the ordinary first-open case. */
@@ -848,6 +849,7 @@ export interface Bookmark {
 export interface BookmarkItemMeta {
   path?: string
   emoji?: string
+  iconColor?: string
   tags?: string[]
 }
 
@@ -946,6 +948,7 @@ export interface TagNoteItem {
   isPinned: boolean
   pinnedAt: string | null
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface GetNotesByTagResponse {
@@ -1168,6 +1171,7 @@ export interface GraphClientAPI {
       wordCount: number
       connectionCount: number
       emoji: string | null
+      iconColor?: string | null
       color: string
       isOrphan: boolean
       isUnresolved: boolean
@@ -1189,6 +1193,7 @@ export interface GraphClientAPI {
       wordCount: number
       connectionCount: number
       emoji: string | null
+      iconColor?: string | null
       color: string
       isOrphan: boolean
       isUnresolved: boolean
@@ -1335,6 +1340,9 @@ export interface ReminderWithTarget extends Reminder {
   targetExists: boolean
   highlightExists?: boolean
   projectId?: string | null
+  targetDueDate?: string | null
+  targetDueTime?: string | null
+  projectName?: string | null
 }
 
 export interface CreateReminderInput {

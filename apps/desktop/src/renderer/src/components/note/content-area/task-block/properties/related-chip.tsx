@@ -83,13 +83,19 @@ export const RelatedChip = ({
   const link = (item: RelatedSearchItem): void => {
     if (item.kind === 'canvas') {
       onChange({ linkedCanvasIds: [...linkedCanvasIds, item.id] })
-      remember(item, { kind: 'canvas', title: item.title, icon: item.icon })
+      remember(item, {
+        kind: 'canvas',
+        title: item.title,
+        icon: item.icon,
+        iconColor: item.iconColor
+      })
     } else {
       onChange({ linkedNoteIds: [...linkedNoteIds, item.id] })
       remember(item, {
         kind: 'note',
         title: item.title,
         emoji: item.emoji,
+        iconColor: item.iconColor,
         fileType: item.fileType
       })
     }

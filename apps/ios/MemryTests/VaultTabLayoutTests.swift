@@ -4,8 +4,8 @@ import Testing
 
 @testable import Memry
 
-// Compact: Home and Notes pinned, two slots in desktop's rail order, the rest
-// behind Menu. Regular: every page in desktop's rail order, then Notes.
+// Compact: Notes pinned, three slots in desktop's rail order, the rest behind
+// Menu. Home is hidden for now. Regular: every page in desktop's rail order, then Notes.
 
 @MainActor
 @Suite("Vault tab layout")
@@ -14,35 +14,67 @@ struct VaultTabLayoutTests {
 
     @Test func a_never_dragged_rail_uses_the_mobile_default() {
         let layout = VaultTabLayout(savedOrder: [], isShown: all)
-        #expect(layout.bar == [.home, .notes, .tasks, .journal])
-        #expect(layout.menu == [.inbox, .calendar])
+        #expect(layout.bar == [.notes, .tasks, .journal, .inbox])
+        #expect(layout.menu == [.calendar])
     }
 
     @Test func desktop_order_places_the_slots_and_skips_pages_the_phone_lacks() {
         let saved = ["graph", "home", "calendar", "inbox", "canvas", "tasks", "journal"]
         let layout = VaultTabLayout(savedOrder: saved, isShown: all)
-        #expect(layout.bar == [.home, .notes, .calendar, .inbox])
-        #expect(layout.menu == [.tasks, .journal])
+        #expect(layout.bar == [.notes, .calendar, .inbox, .tasks])
+        #expect(layout.menu == [.journal])
     }
 
     @Test func a_page_missing_from_an_older_order_keeps_its_default_rank() {
         let layout = VaultTabLayout(savedOrder: ["journal", "inbox"], isShown: all)
-        #expect(layout.bar == [.home, .notes, .journal, .inbox])
-        #expect(layout.menu == [.tasks, .calendar])
+        #expect(layout.bar == [.notes, .journal, .inbox, .tasks])
+        #expect(layout.menu == [.calendar])
     }
 
     @Test func a_module_turned_off_gives_its_slot_to_the_next_page() {
         let layout = VaultTabLayout(savedOrder: [], isShown: { $0 != .journal })
-        #expect(layout.bar == [.home, .notes, .tasks, .inbox])
-        #expect(layout.menu == [.calendar])
+        #expect(layout.bar == [.notes, .tasks, .inbox, .calendar])
+        #expect(layout.menu.isEmpty)
+    }
+
+    // MARK: Reordering on the phone (Features)
+
+    @Test func a_phone_drag_on_a_never_dragged_rail_writes_desktops_full_rail() {
+        let rail = VaultTabLayout.reordering([], to: [.calendar, .tasks, .journal, .inbox])
+        #expect(rail == ["home", "calendar", "tasks", "journal", "inbox", "graph"])
+        let layout = VaultTabLayout(savedOrder: rail, isShown: all)
+        #expect(layout.bar.prefix(2) == [.notes, .calendar])
+        #expect(VaultTabLayout.compactOrder(rail) == [.calendar, .tasks, .journal, .inbox])
+    }
+
+    @Test func a_phone_drag_keeps_home_graph_and_unknown_ids_in_their_slots() {
+        let saved = ["graph", "canvas", "inbox", "home", "journal", "calendar", "tasks"]
+        let rail = VaultTabLayout.reordering(saved, to: [.tasks, .calendar, .inbox, .journal])
+        #expect(rail == ["graph", "canvas", "tasks", "home", "calendar", "inbox", "journal"])
+    }
+
+    /// A tab that moves gets a new identity, so the bar redraws its icon;
+    /// Notes keeps its own, so its stack survives every reorder.
+    @Test func a_moved_page_gets_a_new_tab_identity_and_notes_keeps_its_own() {
+        let before = VaultTabLayout(savedOrder: ["calendar", "tasks", "inbox", "journal"], isShown: all).slots
+        let after = VaultTabLayout(savedOrder: ["inbox", "calendar", "tasks", "journal"], isShown: all).slots
+        #expect(before.first == after.first)
+        #expect(Set(before).intersection(after).map(\.page) == [.notes])
     }
 
     @Test func a_page_behind_menu_selects_menu_and_shows_under_it() {
         let layout = VaultTabLayout(savedOrder: [], isShown: all)
-        #expect(layout.barSelection(for: .inbox) == .more)
-        #expect(layout.menuContent(for: .inbox) == .inbox)
+        #expect(layout.barSelection(for: .calendar) == .more)
+        #expect(layout.menuContent(for: .calendar) == .calendar)
         #expect(layout.barSelection(for: .tasks) == .tasks)
         #expect(layout.menuContent(for: .tasks) == .more, "Menu falls back to Settings")
+    }
+
+    @Test func home_is_hidden_at_every_width() {
+        for width in [LayoutWidth.compact, .regular] {
+            let layout = VaultTabLayout(savedOrder: ["home"], width: width) { $0.isShown }
+            #expect(!layout.commandPages.contains(.home), "\(width)")
+        }
     }
 
     // MARK: Regular width (the iPad sidebar)

@@ -18,8 +18,18 @@ import { AppChannels } from '@memry/contracts/ipc-channels'
 import type { ShortcutBinding } from '@memry/contracts/settings-schemas'
 import type { I18nInstance } from '@memry/i18n/main'
 import { sendAppNavigationDirection } from './app-navigation-command'
+import { createLogger, getLogDir } from './lib/logger'
 
 const DOCS_URL = 'https://docs.memrynote.com'
+
+const logger = createLogger('Menu')
+
+async function showLogs(): Promise<void> {
+  const dir = getLogDir()
+  // openPath resolves with an error message instead of rejecting.
+  const error = await shell.openPath(dir)
+  if (error) logger.warn('Opening the log folder failed', { dir, error })
+}
 
 interface EditableContextMenuParams {
   isEditable?: boolean
@@ -353,6 +363,7 @@ export function buildAppMenu(i18n: I18nInstance, overrides: ShortcutOverrides = 
           click: () => void shell.openExternal(DOCS_URL)
         },
         cmd('view.shortcuts', t('help.shortcuts')),
+        { label: t('help.showLogs'), click: () => void showLogs() },
         { type: 'separator' as const },
         {
           label: t('help.joinDiscord'),

@@ -18,9 +18,9 @@ import {
   computeJournalStreak,
   isSameDayInOtherYear,
   sameDayMonthDays,
-  utcDateKey,
   yearMonthStats
 } from '@memry/domain-notes/journal'
+import { formatDateKey } from '@memry/domain-tasks/parsing'
 import { getPropertiesForNotes } from './property-queries'
 
 // ============================================================================
@@ -200,11 +200,10 @@ export function getJournalStreak(db: IndexDb): {
     .orderBy(desc(noteCache.date))
     .all()
 
-  // Desktop counts from its UTC date, as it always has; the walk itself is
-  // `computeJournalStreak`, shared with the iOS core through vectors.
+  // Entry dates are local calendar days, so today is too, as on iOS.
   return computeJournalStreak(
     entries.map((e) => e.date!),
-    utcDateKey(new Date())
+    formatDateKey(new Date())
   )
 }
 

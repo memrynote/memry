@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode
 } from 'react'
@@ -300,6 +301,9 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
   const { t: tSettings } = useT('settings')
   const [state, dispatch] = useReducer(syncReducer, initialState)
   const [linkingRequest, setLinkingRequest] = useState<LinkingRequestEvent | null>(null)
+  // Main announces a scan from the sync socket and from its session poll, so
+  // one session can arrive twice. Once answered, it must not reopen the dialog.
+  const announcedLinkingSessionId = useRef<string | null>(null)
   const [vaultRecovery, setVaultRecovery] = useState<VaultRecoveryNeededEvent | null>(null)
   const [reauthRequired, setReauthRequired] = useState(false)
   const [vaultBinding, setVaultBinding] = useState<VaultBindingState>(NEUTRAL_BINDING)
@@ -496,7 +500,8 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
     cleanups.push(
       window.api.onLinkingRequest((event) => {
-        if (cancelled) return
+        if (cancelled || event.sessionId === announcedLinkingSessionId.current) return
+        announcedLinkingSessionId.current = event.sessionId
         setLinkingRequest(event)
       })
     )

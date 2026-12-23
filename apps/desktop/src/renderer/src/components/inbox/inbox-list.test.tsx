@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { InboxListSection, InboxListItem, TypeIcon } from './inbox-list'
@@ -614,6 +614,34 @@ describe('InboxListItem - rename', () => {
     renderWithContext(createInboxItem('image', { title: 'Whiteboard' }))
 
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
+  })
+
+  it('starts inline rename on unmodified F2 for renameable rows', async () => {
+    const user = userEvent.setup()
+    const onRename = vi.fn()
+    const item = createInboxItem('image', { id: 'image-f2', title: 'Draft scan' })
+    renderWithContext(item, { onRename })
+
+    const row = screen.getByRole('listitem')
+    fireEvent.keyDown(row, { key: 'F2', shiftKey: true })
+    expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(row, { key: 'F2' })
+    const input = screen.getByRole('textbox', { name: 'Rename item' })
+    expect(input).toHaveValue('Draft scan')
+
+    // Pressing F2 inside the rename input does not re-trigger or break editing.
+    fireEvent.keyDown(input, { key: 'F2' })
+    await user.clear(input)
+    await user.type(input, 'Final scan{Enter}')
+    expect(onRename).toHaveBeenCalledWith('image-f2', 'Final scan')
+  })
+
+  it.each(['reminder', 'note'] as const)('ignores F2 on %s rows that cannot be renamed', (type) => {
+    renderWithContext(createInboxItem(type, { title: 'Derived title' }), { onRename: vi.fn() })
+
+    fireEvent.keyDown(screen.getByRole('listitem'), { key: 'F2' })
+    expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
   })
 })
 

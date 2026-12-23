@@ -106,8 +106,28 @@ export function isKnownProvider(providerId: string): boolean {
   return Object.prototype.hasOwnProperty.call(PROVIDER_CAPABILITIES, providerId)
 }
 
-export function sourceCapabilities(source: { provider: string }): CalendarProviderCapabilities {
-  return providerCapabilities(source.provider)
+/**
+ * Access roles under which Google lists a calendar the account can only read
+ * (#7367): a calendar shared read-only, a subscribed public calendar, a
+ * holiday calendar. Google refuses every write to one with a 403.
+ */
+const READ_ONLY_ACCESS_ROLES: ReadonlySet<unknown> = new Set(['reader', 'freeBusyReader'])
+
+/**
+ * What one calendar can do: its provider's capabilities, without writes when
+ * discovery recorded a read-only `accessRole` in the source's metadata.
+ * Compat: a row without the key (written by an older build, or before
+ * discovery ran) keeps its provider's capabilities, as before #7367.
+ */
+export function sourceCapabilities(source: {
+  provider: string
+  metadata?: Record<string, unknown> | null
+}): CalendarProviderCapabilities {
+  const capabilities = providerCapabilities(source.provider)
+  if (READ_ONLY_ACCESS_ROLES.has(source.metadata?.accessRole)) {
+    return { ...capabilities, supportsWrite: false }
+  }
+  return capabilities
 }
 
 export function isProviderAvailableOn(

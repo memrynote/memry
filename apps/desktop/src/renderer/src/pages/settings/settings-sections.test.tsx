@@ -1077,7 +1077,7 @@ describe('settings section coverage', () => {
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ width: 'full' })
     )
 
-    fireEvent.click(screen.getAllByRole('switch')[1])
+    fireEvent.click(screen.getByLabelText('editor.v2.toolbarMode'))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         toolbarMode: 'sticky'
@@ -1128,8 +1128,8 @@ describe('settings section coverage', () => {
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({ allYearsView: true })
     )
 
-    // [5] is "Show in sidebar", then the two past-years switches; the footer switch follows.
-    fireEvent.click(screen.getAllByRole('switch')[8])
+    // [6] is "Show in sidebar", then the two past-years switches; the footer switch follows.
+    fireEvent.click(screen.getAllByRole('switch')[9])
     await waitFor(() =>
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({
         showStatsFooter: false

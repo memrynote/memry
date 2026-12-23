@@ -95,7 +95,22 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -104,7 +119,12 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "started": "In progress",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "Padam acara?",
@@ -248,7 +268,10 @@
       "could-not-reschedule": "Tidak dapat menjadualkan semula tugas",
       "could-not-remove-due-date": "Tidak dapat mengalih keluar tarikh akhir",
       "could-not-open-note": "Tidak dapat membuka nota"
-    }
+    },
+    "change-due": "Tarikh akhir {due}. Tukar tarikh atau masa",
+    "change-series-time": "Tarikh akhir {due}. Tukar masa semua kejadian",
+    "series-time-hint": "Ini ialah kejadian kemudian. Masanya terpakai untuk semua kejadian tugas."
   },
   "eventNotes": {
     "heading": "Nota",
@@ -440,5 +463,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Edit acara berulang",
+    "delete-title": "Padam acara berulang",
+    "description": "Pilih kejadian acara berulang ini yang akan menerima perubahan.",
+    "this": "Acara ini",
+    "following": "Acara ini dan seterusnya",
+    "all": "Semua acara",
+    "confirm": "OK",
+    "move-failed": "Acara berulang tidak dapat dialihkan. Ia tidak berubah.",
+    "this-unavailable": "{provider} belum boleh menyimpan perubahan untuk satu kejadian sahaja."
   }
 }

@@ -25,6 +25,7 @@ import { folderConfigs } from '@memry/db-schema/schema/folder-configs'
 import { tagCategories } from '@memry/db-schema/schema/tag-categories'
 import { agentConversations } from '@memry/db-schema/schema/agent-conversations'
 import { agentMessages } from '@memry/db-schema/schema/agent-messages'
+import { syncState } from '@memry/db-schema/schema/sync-state'
 import type {
   RecordSyncItemType,
   RecordSyncManifest,
@@ -35,7 +36,7 @@ import { toOutboundReminderPayload } from '@memry/sync-client/reminder-outbound'
 import { taskActivityRetentionCutoff } from '@memry/sync-client/task-activity-retention'
 import { listDeclinedRefs, retainDeclinedRefs } from '@memry/sync-client/declined-refs'
 import { getFromServer } from './http-client'
-import { itemRefKey } from './engine/sync-context'
+import { itemRefKey, SYNC_STATE_KEYS } from './engine/sync-context'
 import type { ItemRef } from './engine/corrupt-item-tracker'
 import { readUnresolved, writeUnresolved } from './engine/pack-unresolved'
 import { editedHere } from './engine/pack-row-modified'
@@ -294,6 +295,14 @@ export async function checkManifestIntegrity(
 
     if (reEnqueuedCount > 0) {
       log.info('Manifest check complete', { reEnqueued: reEnqueuedCount })
+    }
+    // Every note the server lacked is now queued as a create, which carries
+    // its body; updates from here on reach a server copy that has one.
+    if (deps.reuploadLocalOnly !== false) {
+      deps.db
+        .delete(syncState)
+        .where(eq(syncState.key, SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING))
+        .run()
     }
 
     return {

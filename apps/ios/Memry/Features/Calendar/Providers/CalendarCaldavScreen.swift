@@ -25,7 +25,7 @@ struct CaldavPreset: Identifiable, Equatable {
         CaldavPreset(id: "mailbox-org", title: "mailbox.org", serverUrl: "https://dav.mailbox.org/", hostTemplate: nil),
         CaldavPreset(id: "posteo", title: "Posteo", serverUrl: "https://posteo.de:8443/", hostTemplate: nil),
         CaldavPreset(id: "synology", title: "Synology", serverUrl: nil, hostTemplate: nil),
-        CaldavPreset(id: "other", title: "Other (server address)", serverUrl: nil, hostTemplate: nil)
+        CaldavPreset(id: "other", title: String(localized: "Other (server address)"), serverUrl: nil, hostTemplate: nil)
     ]
 }
 
@@ -66,7 +66,9 @@ struct CalendarCaldavScreen: View {
                 .accessibilityIdentifier("calendar.caldav.preset")
                 if preset.serverUrl == nil {
                     LabeledContent(preset.hostTemplate == nil ? CalendarCopy.caldavServer : CalendarCopy.caldavHost) {
-                        TextField(preset.hostTemplate == nil ? "https://dav.example.com/" : "cloud.example.com", text: $server)
+                        // A `String`, so the example address is shown verbatim, not looked up.
+                        let example = preset.hostTemplate == nil ? "https://dav.example.com/" : "cloud.example.com"
+                        TextField(example, text: $server)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                             .multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("calendar.caldav.server")
@@ -254,45 +256,59 @@ enum CalendarWriterCompat {
 }
 
 extension CalendarCopy {
-    static let caldavTitle = "CalDAV"
-    static let caldavService = "Service"
-    static let caldavServer = "Server"
-    static let caldavHost = "Host"
-    static let caldavUsername = "Username"
-    static let caldavUsernamePlaceholder = "Email or user name"
-    static let caldavPassword = "App password"
-    static let caldavPasswordPlaceholder = "Required"
-    static let caldavConnect = "Connect"
-    static let afterConnecting = "After connecting"
-    static let syncNow = "Sync now"
-    static let everyFifteen = "every 15 min"
-    static let disconnect = "Disconnect"
-    static let caldavSignInHere = "Connected on another device. Connect here with its app password to sync on this \(ThisDevice.noun)."
-    static let writerCompatTitle = "An older device may duplicate events"
-    static let writerCompatAck = "I understand, connect anyway"
+    static let caldavTitle = String(localized: "CalDAV")
+    static let caldavService = String(localized: "Service", comment: "Picker label: the CalDAV provider")
+    static let caldavServer = String(localized: "Server")
+    static let caldavHost = String(localized: "Host")
+    static let caldavUsername = String(localized: "Username")
+    static let caldavUsernamePlaceholder = String(localized: "Email or user name")
+    static let caldavPassword = String(localized: "App password")
+    static let caldavPasswordPlaceholder = String(localized: "Required", comment: "Placeholder: field must be filled")
+    static let caldavConnect = String(localized: "Connect")
+    static let afterConnecting = String(localized: "After connecting")
+    static let syncNow = String(localized: "Sync now")
+    static let everyFifteen = String(localized: "every 15 min")
+    static let disconnect = String(localized: "Disconnect")
+    static let caldavSignInHere = String(localized: """
+        Connected on another device. Connect here with its app password to sync on this \(ThisDevice.noun).
+        """)
+    static let writerCompatTitle = String(localized: "An older device may duplicate events")
+    static let writerCompatAck = String(localized: "I understand, connect anyway")
     static func writerCompatBody(_ devices: [String]) -> String {
-        "\(devices.joined(separator: ", ")) runs an older memrynote. It can copy tasks and events from this calendar into Google as duplicates. Update it first, or continue."
+        let names = devices.joined(separator: ", ")
+        return String(localized: """
+            \(names) runs an older memrynote. It can copy tasks and events from this calendar into Google \
+            as duplicates. Update it first, or continue.
+            """)
     }
 
     static func caldavHelp(_ preset: String) -> String {
-        let base = "Presets: iCloud, Fastmail, Nextcloud, Radicale/Baïkal, Zoho, Yahoo, mailbox.org, Posteo, Synology, Other (server address)."
+        let base = String(localized: """
+            Presets: iCloud, Fastmail, Nextcloud, Radicale/Baïkal, Zoho, Yahoo, mailbox.org, Posteo, Synology, \
+            Other (server address).
+            """)
         switch preset {
-        case "icloud": return "iCloud needs an app-specific password from account.apple.com. " + base
-        case "fastmail": return "Fastmail needs an app password (Settings › Privacy & Security › Integrations). " + base
-        default: return "Use an app password when the service offers one. " + base
+        case "icloud":
+            return String(localized: "iCloud needs an app-specific password from account.apple.com. \(base)")
+        case "fastmail":
+            return String(
+                localized: "Fastmail needs an app password (Settings › Privacy & Security › Integrations). \(base)"
+            )
+        default:
+            return String(localized: "Use an app password when the service offers one. \(base)")
         }
     }
 
     /// `settings.json` `caldav.errors.*`.
     static func caldavError(_ code: String) -> String {
         switch code {
-        case "invalid_url": "That server address isn't valid."
-        case "unauthorized": "The username or app password was rejected."
-        case "unreachable": "Couldn't reach the server. Check the address and your connection."
-        case "not_caldav": "That server doesn't answer as a CalDAV calendar."
-        case "no_calendars": "The account has no calendars with events."
-        case "keychain": "Couldn't save the password on this \(ThisDevice.noun)."
-        default: "Couldn't connect (\(code))."
+        case "invalid_url": String(localized: "That server address isn't valid.")
+        case "unauthorized": String(localized: "The username or app password was rejected.")
+        case "unreachable": String(localized: "Couldn't reach the server. Check the address and your connection.")
+        case "not_caldav": String(localized: "That server doesn't answer as a CalDAV calendar.")
+        case "no_calendars": String(localized: "The account has no calendars with events.")
+        case "keychain": String(localized: "Couldn't save the password on this \(ThisDevice.noun).")
+        default: String(localized: "Couldn't connect (\(code)).")
         }
     }
 }

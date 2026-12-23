@@ -195,7 +195,8 @@ enum NotePropertyKind: String, CaseIterable, Sendable {
     }
 
     /// The label desktop gives each type (`PROPERTY_TYPE_CONFIG`), which is
-    /// also the name a new property takes when none is typed.
+    /// also the name a new property takes when none is typed. Stays English:
+    /// it is written to the note as a property name, as desktop writes it.
     var label: String {
         switch self {
         case .text: "Text"
@@ -208,6 +209,26 @@ enum NotePropertyKind: String, CaseIterable, Sendable {
         case .multiselect: "Multiselect"
         case .relation: "Relation"
         case .project: "Project"
+        }
+    }
+
+    /// `label` as the type picker shows it, in the reader's language
+    /// (desktop's `properties.types.*`).
+    var displayLabel: String {
+        switch self {
+        case .text: String(localized: "Text", comment: "Property type")
+        case .number: String(localized: "Number", comment: "Property type")
+        case .date: String(localized: "Date", comment: "Property type")
+        case .checkbox: String(localized: "Checkbox", comment: "Property type")
+        case .url: String(localized: "URL", comment: "Property type")
+        case .status: String(localized: "Status", comment: "Property type")
+        case .select: String(
+            localized: "property.type.select", defaultValue: "Select",
+            comment: "Property type (noun): a pick-one-option field"
+        )
+        case .multiselect: String(localized: "Multiselect", comment: "Property type")
+        case .relation: String(localized: "Relation", comment: "Property type")
+        case .project: String(localized: "Project", comment: "Property type")
         }
     }
 
@@ -716,8 +737,8 @@ final class NoteMetadataViewModel {
             status = .failed(
                 UserFacingError(
                     code: "property.unrepresentable",
-                    title: "That is not a valid value for this property.",
-                    guidance: "Check the type and try again. Nothing was changed.",
+                    title: String(localized: "That is not a valid value for this property."),
+                    guidance: String(localized: "Check the type and try again. Nothing was changed."),
                     recourse: .retry,
                     isUserVisible: true
                 )
@@ -751,8 +772,8 @@ final class NoteMetadataViewModel {
             status = .failed(
                 UserFacingError(
                     code: "property.nameTaken",
-                    title: "This note already has a property named \(next).",
-                    guidance: "Choose another name. Nothing was changed.",
+                    title: String(localized: "This note already has a property named \(next)."),
+                    guidance: String(localized: "Choose another name. Nothing was changed."),
                     recourse: .retry,
                     isUserVisible: true
                 )

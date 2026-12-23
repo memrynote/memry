@@ -25,6 +25,7 @@ import { isEditableInPlace, type CanvasCardRef } from './canvas-cards'
 
 interface NoteCardHeaderProps {
   emoji: string | null
+  iconColor?: string | null
   title: string
 }
 
@@ -33,14 +34,16 @@ interface NoteCardHeaderProps {
  * drawn here for BOTH states — otherwise the title would vanish on activation,
  * which is exactly the mode-switch this design removes.
  */
-const NoteCardHeader = ({ emoji, title }: NoteCardHeaderProps): React.JSX.Element => {
+const NoteCardHeader = ({ emoji, iconColor, title }: NoteCardHeaderProps): React.JSX.Element => {
   const { t } = useT('common')
   return (
     <div className="flex shrink-0 items-center gap-1.5 px-3 pt-3">
       {emoji ? (
         <NoteIconDisplay
           value={emoji}
-          className="flex size-4 shrink-0 items-center justify-center text-sm"
+          badge
+          iconColor={iconColor}
+          badgeClassName="size-5 rounded-[6px] text-[12px]"
         />
       ) : null}
       <h3 className="truncate text-[13px] font-semibold text-foreground">
@@ -71,7 +74,11 @@ const NoteCardBody = ({
   const note = state?.status === 'ready' && state.kind === 'note' ? state : null
   return (
     <>
-      <NoteCardHeader emoji={note?.emoji ?? null} title={note?.title ?? ''} />
+      <NoteCardHeader
+        emoji={note?.emoji ?? null}
+        iconColor={note?.iconColor ?? null}
+        title={note?.title ?? ''}
+      />
       {/*
           The inset lives here, on the wrapper both states share, so activation
           cannot reflow a single line. It cannot live inside the editors: the app

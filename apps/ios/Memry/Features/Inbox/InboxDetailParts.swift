@@ -10,6 +10,7 @@ struct InboxVoiceDetail: View {
     let store: InboxStore
     let file: URL?
 
+    @Environment(\.openURL) private var openURL
     @State private var player: AVAudioPlayer?
     @State private var playing = false
     @State private var position: TimeInterval = 0
@@ -52,8 +53,21 @@ struct InboxVoiceDetail: View {
             Label(InboxCopy.transcribingAudio, systemImage: "waveform")
                 .foregroundStyle(Tokens.Text.secondary.color)
         case "failed":
+            failedTranscript
+        default:
+            Text(item.transcription?.isEmpty == false ? item.transcription ?? "" : InboxCopy.noTranscription)
+                .font(Tokens.Typography.body.font)
+                .foregroundStyle(Tokens.Text.primary.color)
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private var failedTranscript: some View {
+        let failure = store.transcriptionFailures[item.id]
+        let message = InboxCopy.transcriptionFailureMessage(failure)
+        if failure == nil || failure == .recognitionFailed {
             HStack {
-                Text(InboxCopy.transcriptionFailed).foregroundStyle(Tokens.Text.secondary.color)
+                Text(message).foregroundStyle(Tokens.Text.secondary.color)
                 Spacer()
                 if file != nil {
                     Button(InboxCopy.retry) { Task { await store.transcribeVoice(item.id, file: file) } }
@@ -61,11 +75,29 @@ struct InboxVoiceDetail: View {
                         .accessibilityIdentifier("inbox.detail.retry")
                 }
             }
-        default:
-            Text(item.transcription?.isEmpty == false ? item.transcription ?? "" : InboxCopy.noTranscription)
-                .font(Tokens.Typography.body.font)
-                .foregroundStyle(Tokens.Text.primary.color)
-                .textSelection(.enabled)
+        } else {
+            VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                Text(message)
+                    .font(Tokens.Typography.supporting.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .accessibilityIdentifier("inbox.detail.transcriptionFailure")
+                HStack(spacing: Tokens.Space.section) {
+                    if failure == .permissionDenied, let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                        Button(InboxCopy.openSettings) { openURL(settingsURL) }
+                            .font(Tokens.Typography.supporting.font.weight(.semibold))
+                            .foregroundStyle(Tokens.Text.tint.color)
+                            .frame(minHeight: Tokens.Size.minimumHitArea)
+                            .accessibilityIdentifier("inbox.detail.openSettings")
+                    }
+                    if file != nil {
+                        Button(InboxCopy.retry) { Task { await store.transcribeVoice(item.id, file: file) } }
+                            .font(Tokens.Typography.supporting.font.weight(.semibold))
+                            .foregroundStyle(Tokens.Text.tint.color)
+                            .frame(minHeight: Tokens.Size.minimumHitArea)
+                            .accessibilityIdentifier("inbox.detail.retry")
+                    }
+                }
+            }
         }
     }
 
@@ -272,12 +304,14 @@ enum InboxPanelText {
         if let title, !title.isEmpty { return type == "journal" ? InboxCopy.journalTitle(title) : title }
         switch type {
         case "journal": return InboxCopy.journalTitle(id)
-        case "task": return "Task"
-        default: return "Note"
+        case "task": return String(localized: "Task", comment: "Reminder target kind: a task")
+        default: return String(localized: "Note", comment: "Reminder target kind: a note")
         }
     }
 
     static func unopenable(_ type: String) -> String {
-        type == "journal" ? "Journal days open on another device for now." : "Open it from Notes on this \(ThisDevice.noun)."
+        type == "journal"
+            ? String(localized: "Journal days open on another device for now.")
+            : String(localized: "Open it from Notes on this \(ThisDevice.noun).")
     }
 }

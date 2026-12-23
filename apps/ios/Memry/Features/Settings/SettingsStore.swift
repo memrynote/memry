@@ -17,6 +17,10 @@ enum SyncedPath {
     static let accent = "general.accentColor"
     static let font = "general.fontFamily"
     static let language = "general.language"
+    /// One path for the whole list, as desktop writes it
+    /// (`sidebar-section-order-store.ts`): two devices dragging at once end
+    /// on one of the two orders, never a mix.
+    static let railOrder = "sidebar.railOrder"
 }
 
 /// Desktop's four theme values. An unknown synced value reads as `.system`
@@ -126,9 +130,9 @@ final class SettingsStore {
         accentRaw = general?["accentColor"] as? String
         fontRaw = general?["fontFamily"] as? String
         languageRaw = general?["language"] as? String
-        // Desktop's rail order places the tab bar (`VaultTabLayout`). Read
-        // only: the phone has no rail to drag. Anything but an array of
-        // strings reads as never reordered, as on desktop.
+        // Desktop's rail order places the tab bar (`VaultTabLayout`); the
+        // Features screen writes it (`setRailOrder`). Anything but an array
+        // of strings reads as never reordered, as on desktop.
         let sidebar = object["sidebar"] as? [String: Any]
         let rail = (sidebar?["railOrder"] as? [Any])?.compactMap { $0 as? String } ?? []
         VaultTabOrder.shared.update(rail)
@@ -153,6 +157,26 @@ final class SettingsStore {
     func setLanguage(_ code: String) async {
         await write(path: SyncedPath.language, value: code, get: \.languageRaw, set: { $0.languageRaw = $1 })
         if failure == nil { LanguageOverride.apply(code) }
+    }
+
+    /// The whole rail, from `VaultTabLayout.reordering(_:to:)`.
+    func setRailOrder(_ order: [String]) async {
+        let tabs = VaultTabOrder.shared
+        let previous = tabs.saved
+        guard previous != order else { return }
+        tabs.update(order)
+        failure = nil
+        let core = core
+        do {
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: order), as: UTF8.self)
+            try await executor.run { try core.set(path: SyncedPath.railOrder, json: json) }
+            revision = (try? await executor.run { try core.revision() }) ?? revision
+            LocalSettings.trackChanged(SyncedPath.railOrder)
+            requestSync?()
+        } catch {
+            tabs.update(previous)
+            report(error)
+        }
     }
 
     private func write(

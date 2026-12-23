@@ -20,14 +20,14 @@ struct EmojiCategory: Identifiable, Equatable, Sendable {
 
     var title: String {
         switch id {
-        case "people": "Smileys & people"
-        case "nature": "Animals & nature"
-        case "foods": "Food & drink"
-        case "activity": "Activity"
-        case "places": "Travel & places"
-        case "objects": "Objects"
-        case "symbols": "Symbols"
-        case "flags": "Flags"
+        case "people": String(localized: "Smileys & people")
+        case "nature": String(localized: "Animals & nature")
+        case "foods": String(localized: "Food & drink")
+        case "activity": String(localized: "Activity", comment: "Emoji category: sports and activities")
+        case "places": String(localized: "Travel & places")
+        case "objects": String(localized: "Objects", comment: "Emoji category: objects")
+        case "symbols": String(localized: "Symbols", comment: "Emoji category: symbols")
+        case "flags": String(localized: "Flags")
         default: id.capitalized
         }
     }
@@ -88,7 +88,10 @@ struct EmojiPickerSheet: View {
 
     /// The icon the item has now; a non-`nil` value enables Remove.
     let current: String?
+    /// Current `iconColor` when the badge/color flow is enabled.
     let currentColor: String?
+    /// Whether HugeIcons + 3x6 background color step are enabled (notes, folders, canvases).
+    let supportsIconsAndColors: Bool
     /// Called with `(icon, iconColor)`; `nil` icon clears both.
     let onSelect: (String?, String?) -> Void
 
@@ -103,6 +106,17 @@ struct EmojiPickerSheet: View {
 
     private var hasQuery: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// Emoji-only initializer for surfaces outside the badge/color scope.
+    init(current: String?, choose: @escaping (String?) -> Void) {
+        self.current = current
+        self.currentColor = nil
+        self.supportsIconsAndColors = false
+        self.onSelect = { icon, _ in choose(icon) }
+        self._tab = State(initialValue: .emoji)
+        self._selectedColor = State(initialValue: .default)
+    }
+
+    /// Opt-in initializer with Emoji + HugeIcons tabs and 3x6 background color step.
     init(
         current: String?,
         currentColor: String?,
@@ -110,6 +124,7 @@ struct EmojiPickerSheet: View {
     ) {
         self.current = current
         self.currentColor = currentColor
+        self.supportsIconsAndColors = true
         self.onSelect = onSelect
         let initialTab: Tab = (current?.hasPrefix("icon:") == true) ? .icons : .emoji
         self._tab = State(initialValue: initialTab)
@@ -119,7 +134,7 @@ struct EmojiPickerSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if showingColorStep, let pendingIcon {
+                if supportsIconsAndColors && showingColorStep, let pendingIcon {
                     colorStepView(for: pendingIcon)
                 } else {
                     glyphPickerView
@@ -156,21 +171,24 @@ struct EmojiPickerSheet: View {
     @ViewBuilder
     private var glyphPickerView: some View {
         VStack(spacing: 0) {
-            VStack(spacing: Tokens.Space.small) {
-                Picker(String(localized: "Icon type"), selection: $tab) {
-                    Text(String(localized: "Emoji")).tag(Tab.emoji)
-                    Text(String(localized: "Icons")).tag(Tab.icons)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Tokens.Space.screenInline)
+            if supportsIconsAndColors {
+                VStack(spacing: Tokens.Space.small) {
+                    Picker(String(localized: "Icon type"), selection: $tab) {
+                        Text(String(localized: "Emoji")).tag(Tab.emoji)
+                        Text(String(localized: "Icons")).tag(Tab.icons)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Tokens.Space.screenInline)
 
-                if let current, StoredIconKind.parse(current).isRenderable {
-                    quickRecolorRow(current: current)
+                    if let current, StoredIconKind.parse(current).isRenderable {
+                        quickRecolorRow(current: current)
+                    }
                 }
+                .padding(.top, Tokens.Space.small)
+                .padding(.bottom, Tokens.Space.small)
             }
-            .padding(.vertical, Tokens.Space.small)
 
-            if tab == .emoji {
+            if tab == .emoji || !supportsIconsAndColors {
                 emojiPickerBody
             } else {
                 hugeIconsBody
@@ -179,7 +197,7 @@ struct EmojiPickerSheet: View {
         .searchable(
             text: $query,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: tab == .icons
+            prompt: tab == .icons && supportsIconsAndColors
                 ? Text(String(localized: "Search icons"))
                 : Text(String(localized: "Search emoji"))
         )
@@ -386,8 +404,12 @@ struct EmojiPickerSheet: View {
     }
 
     private func pickGlyph(_ value: String) {
-        pendingIcon = value
-        showingColorStep = true
+        if supportsIconsAndColors {
+            pendingIcon = value
+            showingColorStep = true
+        } else {
+            onSelect(value, nil)
+        }
     }
 
     private func categoryBar(_ proxy: ScrollViewProxy) -> some View {

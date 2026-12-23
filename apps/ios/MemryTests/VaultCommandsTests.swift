@@ -46,7 +46,7 @@ struct VaultCommandsTests {
     @Test func compact_digits_count_the_bar_then_the_pages_behind_menu() {
         let commands = commands(width: .compact)
         commands.run(.page(5))
-        #expect(tasks.selectedTab == .inbox)
+        #expect(tasks.selectedTab == .calendar)
     }
 
     @Test func settings_opens_the_settings_root() {

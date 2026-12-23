@@ -1,4 +1,9 @@
 import {
+  DEFAULT_ICON_COLOR,
+  getIconColorCss,
+  normalizeIconColor
+} from '@memry/contracts/icon-colors'
+import {
   isCustomIconValue,
   isIconValue,
   parseCustomIconId,
@@ -22,6 +27,12 @@ export const FOLDER_CUSTOM_ICON_CLASS = 'size-5'
  * differ in size on the same row.
  */
 const TEXT_SIZED_ICON_CLASS = 'h-[1em] w-[1em]'
+const BADGE_LIBRARY_ICON_CLASS = 'h-[65%] w-[65%]'
+const BADGE_CUSTOM_ICON_CLASS = 'h-[72%] w-[72%]'
+// Color emoji glyphs (e.g. Apple Color Emoji) paint ~1.25em wide/tall; scaling
+// to 0.85em inside a badge keeps them centered with the same inner breathing
+// room as the 65% library icons across 16px, 18px, 20px, 28px, and 56px tiles.
+const BADGE_EMOJI_CLASS = 'text-[0.85em]'
 
 /**
  * A user-uploaded icon, sized to the surrounding text so one component covers
@@ -63,13 +74,71 @@ function CustomIconImage({
 export function NoteIconDisplay({
   value,
   className,
-  customIconClassName
+  customIconClassName,
+  badge = false,
+  iconColor,
+  badgeClassName
 }: {
   value: string
   className?: string
   /** Box for a `custom:` image icon only; emoji and library icons ignore it. */
   customIconClassName?: string
+  /** Wrap the icon in a theme-aware tinted rounded-square badge (notes, folders, canvases). */
+  badge?: boolean
+  /** Named color id from `@memry/contracts/icon-colors`; null/undefined renders default gray. */
+  iconColor?: string | null
+  /** Optional class overrides for the badge wrapper (defaults to `size-5 rounded-[6px] text-[12px]`). */
+  badgeClassName?: string
 }): React.JSX.Element {
+  if (badge) {
+    const colorId = normalizeIconColor(iconColor) ?? DEFAULT_ICON_COLOR
+    const colorStyle = getIconColorCss(iconColor)
+
+    let inner: React.JSX.Element
+    if (isIconValue(value)) {
+      inner = (
+        <HugeIconByName
+          name={parseIconName(value)}
+          className={cn(BADGE_LIBRARY_ICON_CLASS, className)}
+        />
+      )
+    } else if (isCustomIconValue(value)) {
+      inner = (
+        <CustomIconImage
+          id={parseCustomIconId(value)}
+          className={cn('h-full w-full', className)}
+          customIconClassName={customIconClassName ?? BADGE_CUSTOM_ICON_CLASS}
+        />
+      )
+    } else {
+      inner = (
+        <span
+          className={cn(
+            'inline-flex items-center justify-center font-emoji leading-none',
+            BADGE_EMOJI_CLASS,
+            className
+          )}
+        >
+          {value}
+        </span>
+      )
+    }
+
+    return (
+      <span
+        data-icon-badge=""
+        data-icon-color={colorId}
+        style={colorStyle}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border leading-none size-5 text-[12px]',
+          badgeClassName
+        )}
+      >
+        {inner}
+      </span>
+    )
+  }
+
   if (isIconValue(value)) {
     return (
       <HugeIconByName

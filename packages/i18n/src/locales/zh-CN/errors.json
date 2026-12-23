@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "只能重试日历来源",
     "invalidProviderSettings": "日历服务设置无效",
     "getExternalEventFailed": "无法加载此日程。它仍在日历中，请尝试重新打开。",
-    "listLinkedNotesFailed": "无法加载与此事件关联的笔记。"
+    "listLinkedNotesFailed": "无法加载与此事件关联的笔记。",
+    "getSeriesScopesFailed": "无法检查此更改可应用于哪些日程。活动未更改。"
   },
   "canvasFolder": {
     "exists": "此处已存在同名画布文件夹。",

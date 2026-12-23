@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { eq } from 'drizzle-orm'
+import { createTestDataDb } from '@tests/utils/test-db'
 
 import * as schema from '@memry/db-schema/data-schema'
 import { canvasFolderSyncId } from '@memry/contracts/canvas-folder-types'
@@ -23,29 +23,8 @@ import { MAX_CANVAS_FOLDER_DEPTH } from './folder-paths'
 import { hashesReferencedByOtherCanvases, listAssetsByCanvas } from './assets/asset-store'
 import { planDereference } from './assets/dedup-plan'
 
-const MIGRATIONS = [
-  '0035_spatial_canvas.sql',
-  '0036_canvas_assets.sql',
-  '0045_canvas_files.sql',
-  '0048_canvas_folders.sql',
-  '0057_sync_unknown_fields.sql',
-  '0058_canvas_owner_note.sql',
-  '0063_canvas_entity_edges.sql'
-]
-
 function freshDb() {
-  const sqlite = new Database(':memory:')
-  sqlite.pragma('foreign_keys = ON')
-  for (const file of MIGRATIONS) {
-    const sql = fs.readFileSync(
-      path.join(__dirname, '..', 'database', 'drizzle-data', file),
-      'utf8'
-    )
-    for (const statement of sql.split('--> statement-breakpoint')) {
-      const trimmed = statement.trim()
-      if (trimmed) sqlite.exec(trimmed)
-    }
-  }
+  const { sqlite } = createTestDataDb()
   return drizzle(sqlite, { schema })
 }
 
@@ -826,6 +805,32 @@ describe('canvas store', () => {
       expect(plan.removedContentHashes).toEqual(['hash1'])
       expect(plan.dereferencedContentHashes).toEqual([])
       expect(plan.dereferenceChunkHashes).toEqual([])
+    })
+
+    it('preserves iconColor on duplicate and clears it when icon is removed', () => {
+      const created = createCanvas(db, vault, 'vault-1', {
+        title: 'Board',
+        icon: 'icon:GridIcon',
+        iconColor: 'cobalt',
+        scene: SCENE
+      })
+      expect(created.iconColor).toBe('cobalt')
+
+      const copy = duplicateCanvas(db, vault, 'vault-1', created.id)
+      expect(copy?.icon).toBe('icon:GridIcon')
+      expect(copy?.iconColor).toBe('cobalt')
+
+      const recolored = updateCanvas(db, vault, created.id, { iconColor: 'emerald' })
+      expect(recolored.ok).toBe(true)
+      if (!recolored.ok) throw new Error('expected updateCanvas to succeed')
+      expect(recolored.summary.icon).toBe('icon:GridIcon')
+      expect(recolored.summary.iconColor).toBe('emerald')
+
+      const cleared = updateCanvas(db, vault, created.id, { icon: null })
+      expect(cleared.ok).toBe(true)
+      if (!cleared.ok) throw new Error('expected updateCanvas to succeed')
+      expect(cleared.summary.icon).toBeNull()
+      expect(cleared.summary.iconColor).toBeNull()
     })
   })
 

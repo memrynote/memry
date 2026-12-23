@@ -1,7 +1,7 @@
 -- The scanning device's name and platform, as POST /auth/linking/scan sends
--- them. GET /auth/linking/session/:id returns them, so a device that learns of
--- the scan by polling, not by the sync socket's linking_request push, can still
--- name the device it approves.
+-- them (protocol 03 section 3.1). GET /auth/linking/session/:id returns them,
+-- so a device that learns of the scan by polling, not by the sync socket's
+-- linking_request push, can still name the device it approves.
 --
 -- Backward compatibility:
 --   * Nullable columns, no backfill. NULL is a session scanned before this

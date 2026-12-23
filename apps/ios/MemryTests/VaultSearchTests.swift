@@ -176,7 +176,7 @@ struct VaultSearchTests {
         #expect(model.phase == .results([hit("n1", "Dune")]))
     }
 
-    @Test("a filter change runs the query on screen again with the scope and menu filters")
+    @Test("a filter change runs the query on screen again with the menu filters")
     func filtersReachTheSearch() async {
         let search = ScriptedSearch(hits: [hit("n1", "Dune")])
         let model = model(search)
@@ -184,13 +184,12 @@ struct VaultSearchTests {
         await model.settle()
 
         var filters = model.filters
-        filters.scope = .journal
         filters.toggle(tag: "searchtest")
         model.apply(filters)
         await model.settle()
 
         #expect(search.queries.withLock { $0 } == ["dune", "dune"])
-        #expect(search.filters.withLock { $0 } == [nil, SearchFilter(types: [.journal], modified: nil, tags: ["searchtest"])])
+        #expect(search.filters.withLock { $0 } == [nil, SearchFilter(types: [], modified: nil, tags: ["searchtest"])])
         #expect(model.phase == .results([hit("n1", "Dune")]))
     }
 

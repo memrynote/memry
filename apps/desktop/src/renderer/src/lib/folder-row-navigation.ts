@@ -38,5 +38,12 @@ export function sidebarItemForRow(item: NoteWithProperties): SidebarItem {
     }
   }
 
-  return { type: 'note', path: item.path, entityId: item.id, title: item.title, emoji: item.emoji }
+  return {
+    type: 'note',
+    path: item.path,
+    entityId: item.id,
+    title: item.title,
+    emoji: item.emoji,
+    iconColor: item.iconColor
+  }
 }

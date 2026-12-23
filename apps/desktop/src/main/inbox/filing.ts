@@ -47,7 +47,11 @@ import type { NoteListItem } from '@memry/contracts/notes-api'
 import type { PlainChecklistsOption } from '@memry/contracts/plain-checklists'
 import { upsertCalendarEvent } from '../calendar/repositories/calendar-events-repository'
 import { syncCalendarEventCreate } from '../calendar/runtime-effects'
-import { createReminder } from '../lib/reminders'
+import {
+  createReminder,
+  extractReminderIdFromInboxItem,
+  onReminderInboxItemResolved
+} from '../lib/reminders'
 import { resolveAttachmentUrl, deleteInboxAttachments } from './attachments'
 import { reuseInboxAttachmentForNote } from './attachment-sync'
 import { extractYouTubeVideoId } from '@memry/shared/youtube'
@@ -573,6 +577,7 @@ function generateInboxCaptureEntry(item: InboxItemRow, noteTitle: string): strin
  */
 function markItemAsFiled(itemId: string, filedTo: string, filedAction: FilingAction): void {
   const db = requireDatabase()
+  const existing = getInboxItem(db, itemId)
   const now = new Date().toISOString()
 
   db.update(inboxItems)
@@ -610,6 +615,13 @@ function markItemAsFiled(itemId: string, filedTo: string, filedAction: FilingAct
     filedTo,
     filedAction
   })
+
+  if (existing) {
+    const reminderId = extractReminderIdFromInboxItem(existing)
+    if (reminderId) {
+      onReminderInboxItemResolved(reminderId)
+    }
+  }
 }
 
 /**

@@ -1,132 +1,215 @@
-<div align="center">
+<h1 align="center">
+  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_icon"><img src="apps/desktop/build/icon.png" alt="MemryNote app icon" width="128" height="128"></a><br>
+  MemryNote
+</h1>
 
-<img src="apps/desktop/build/icon.png" width="112" alt="MemryNote logo" />
+<p align="center">
+  Notes, tasks, journal, and calendar in one app. Local-first, open source, and end-to-end encrypted.
+</p>
 
-# MemryNote
+<p align="center">
+  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_website"><strong>Website</strong></a> ·
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="https://docs.memrynote.com"><strong>Docs</strong></a> ·
+  <a href="#community--support"><strong>Support</strong></a>
+</p>
 
-### Notes, tasks, journal and calendar in one app. Your files stay on your disk, and everything that syncs is end-to-end encrypted.
+<p align="center">
+  <a href="https://github.com/memrynote/memry/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/release/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;label=RELEASE&amp;logo=lu:Tag&amp;valueColor=60A5FA" /><img alt="Latest release" src="https://shieldcn.dev/github/release/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;label=RELEASE&amp;logo=lu:Tag&amp;valueColor=2563EB" /></picture></a>
+  <a href="https://github.com/memrynote/memry/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/downloads/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;label=DOWNLOADS&amp;logo=lu:CloudDownload&amp;valueColor=A78BFA" /><img alt="Total downloads" src="https://shieldcn.dev/github/downloads/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;label=DOWNLOADS&amp;logo=lu:CloudDownload&amp;valueColor=7C3AED" /></picture></a>
+  <a href="https://github.com/memrynote/memry/actions/workflows/publish-release.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;workflow=publish-release.yml&amp;branch=main&amp;label=BUILD&amp;logo=lu:Hammer&amp;valueColor=4ADE80" /><img alt="Release build status" src="https://shieldcn.dev/github/ci/memrynote/memry.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;workflow=publish-release.yml&amp;branch=main&amp;label=BUILD&amp;logo=lu:Hammer&amp;valueColor=16A34A" /></picture></a>
+  <a href="https://discord.gg/ZrBv4kZeqk"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/DISCORD-JOIN.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;logo=discord&amp;valueColor=A5B4FC" /><img alt="Join the MemryNote Discord" src="https://shieldcn.dev/badge/DISCORD-JOIN.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;logo=discord&amp;valueColor=5865F2" /></picture></a>
+  <br>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/MACOS%20%C2%B7%20WINDOWS%20%C2%B7%20LINUX-DESKTOP.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;logo=lu:Monitor" /><img alt="macOS, Windows, and Linux" src="https://shieldcn.dev/badge/MACOS%20%C2%B7%20WINDOWS%20%C2%B7%20LINUX-DESKTOP.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;logo=lu:Monitor" /></picture>
+  <a href="https://memrynote.com/ios-beta?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_ios"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/IOS-TESTFLIGHT.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;logo=apple&amp;valueColor=FB923C" /><img alt="iOS TestFlight beta" src="https://shieldcn.dev/badge/IOS-TESTFLIGHT.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;logo=apple&amp;valueColor=EA580C" /></picture></a>
+  <a href="https://github.com/sponsors/h4yfans"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/SPONSOR-GITHUB.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;logo=githubsponsors&amp;logoColor=F472B6&amp;valueColor=F472B6" /><img alt="Sponsor on GitHub" src="https://shieldcn.dev/badge/SPONSOR-GITHUB.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;logo=githubsponsors&amp;logoColor=DB2777&amp;valueColor=DB2777" /></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/LICENSE-AGPL--3.0.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark&amp;logo=lu:Scale" /><img alt="License: AGPL-3.0" src="https://shieldcn.dev/badge/LICENSE-AGPL--3.0.svg?variant=ghost&amp;font=geist-mono&amp;mode=light&amp;logo=lu:Scale" /></picture></a>
+</p>
 
-[Download for Mac, Windows and Linux](https://memrynote.com/download?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero) · [Website](https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_website) · [Docs](https://docs.memrynote.com)
+<p align="center">
+  <img src=".github/assets/readme-hero.webp" alt="MemryNote desktop workspace showing a Lisbon Autumn Trip note with a photo cover, emoji, tags, colored properties, and itinerary alongside the collection tree and day panel" width="960" />
+</p>
 
-[![Status: Beta](https://img.shields.io/badge/status-beta-ff671a)](https://github.com/memrynote/memry/releases)
-[![Release](https://img.shields.io/github/v/release/memrynote/memry)](https://github.com/memrynote/memry/releases)
-[![codecov](https://codecov.io/gh/memrynote/memry/branch/main/graph/badge.svg)](https://codecov.io/gh/memrynote/memry)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+The desktop app is free and open source, and needs no account. Your vault is a folder of plain Markdown files on your disk that any editor can open. Sync between devices is optional, paid, and end-to-end encrypted.
 
-</div>
+[Explore all features →](https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=explore_features#features)
 
-<img src="apps/landing/public/screenshots/hero_white.webp" width="100%" alt="A travel note with tags, tasks and links, next to the day's calendar and task list" />
-
-The desktop app is free and open source, and it needs no account. Your vault is a folder of Markdown files that any editor can open. Sync between devices is optional and paid.
-
-## What's in it
-
-- **Notes.** A block editor that saves Markdown. Wiki links, backlinks, properties, attachments and version history.
-- **Tasks and projects.** List and kanban views, subtasks, recurrence and saved filters. Projects have their own statuses.
-- **Journal.** One page per day, with templates, a calendar and a heatmap.
-- **Calendar.** Day, week, month and year views over your events and dated tasks. Google Calendar is optional.
-- **Inbox.** Capture links, files, voice memos, PDFs and web clips now, and file them later.
-- **Canvas.** An infinite board where notes, tasks and events sit as live cards next to your drawings.
-- **AI agent.** Use Claude Code, Codex, Antigravity or a local OpenAI-compatible model. It works through vault tools on a local MCP server, and you approve each write those tools make.
-- **Search.** <kbd>Cmd</kbd>+<kbd>K</kbd> searches everything. With AI on, an on-device model adds semantic ranking.
-
-Settings > Features turns off the parts you don't use. Their data stays in the vault.
-
-<table>
-  <tr>
-    <td width="50%"><img src="apps/landing/public/screenshots/task_white.webp" alt="The task list grouped by due date, with a task's subtasks, project and related note open on the right" /></td>
-    <td width="50%"><img src="apps/landing/public/screenshots/journal_white.webp" alt="A journal day with a schedule, linked notes and tasks, next to the month calendar" /></td>
-  </tr>
-  <tr>
-    <td><img src="apps/landing/public/screenshots/calendar_white.webp" alt="The calendar week view with events and scheduled tasks" /></td>
-    <td><img src="apps/landing/public/screenshots/canvas_white.webp" alt="A canvas with note cards grouped into hand-drawn sections and connected by arrows" /></td>
-  </tr>
-  <tr>
-    <td><img src="apps/landing/public/screenshots/note_white.webp" alt="The AI agent adding a comparison table to a note, with its reply in the side panel" /></td>
-    <td><img src="apps/landing/public/screenshots/inbox_white.webp" alt="The inbox with captured links, photos and voice memos, and one item being filed to a folder" /></td>
-  </tr>
-</table>
-
-## Download
-
-| Platform                       | Get it                                                                                                                                                                                                           |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS (Apple silicon or Intel) | [memrynote.com/download](https://memrynote.com/download?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=mac), or `brew install --cask memrynote/tap/memry`                                 |
-| Windows                        | [memrynote.com/download](https://memrynote.com/download?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=windows)                                                                           |
-| Linux (AppImage or .deb)       | [memrynote.com/download](https://memrynote.com/download?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=linux)                                                                             |
-| iPhone                         | TestFlight beta. [Ask for an invite](https://memrynote.com/ios-beta?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=ios).                                                                  |
-| Web clipper                    | [Chrome Web Store](https://chromewebstore.google.com/detail/memrynote-web-clipper/jnhaegegapkdlpmigfilekablabnhdnk) and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/memrynote-web-clipper/) |
-| Command line                   | The `memrynote` CLI ships with the desktop app. Turn it on in Settings.                                                                                                                                          |
-
-Every build is also on [GitHub Releases](https://github.com/memrynote/memry/releases/latest).
-
-## How your data stays private
-
-- The vault lives on your disk. The app works offline and without an account.
-- Sync encrypts every change on your device before upload, with XChaCha20-Poly1305. Ed25519 signatures show which device wrote it. Your master key comes from your 24-word recovery phrase through Argon2id. It passes through the server only encrypted, when you link a new device.
-- The sync server stores ciphertext and the routing metadata it needs. It holds no keys, so it cannot read your notes or their titles. Tag names, folder paths and journal dates are readable, because they form item ids.
-- The agent reaches your vault through a server on `localhost`. Your notes go to a model provider only when you pick a cloud model.
-- Anonymous usage metrics are on by default. Settings > General > Privacy turns them off.
-- No independent audit has been done yet.
-
-The [security white paper](https://docs.memrynote.com/architecture/security-white-paper) lists what the server can see and the known limits. Read more on the [security page](https://memrynote.com/security?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=security) and in the [cryptography docs](https://docs.memrynote.com/architecture/cryptography).
-
-## Sync is the only paid part
-
-Every feature is free. A sync plan pays for the servers that move your encrypted vault between devices, on as many devices as you like.
-
-| Plan     | Price                     | Encrypted storage | Synced vaults |
-| -------- | ------------------------- | ----------------- | ------------- |
-| Plus     | $5 a month or $48 a year  | 1 GB              | 1             |
-| Pro      | $10 a month or $96 a year | 10 GB             | 10            |
-| Believer | $500 once                 | 50 GB             | Unlimited     |
-
-You pay on memrynote.com through Paddle, and every plan has a 14-day money-back guarantee. [See the plans](https://memrynote.com/pricing?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=pricing).
-
-## Star the repo
-
-If memrynote is useful to you, star this repo. Homebrew lists a self-submitted app in its main cask repository once the project has 225 stars, and then memrynote installs without the tap.
-
-## A note from me
-
-I'm [Kaan](https://x.com/h4yfans). For years I bounced between four apps just to get through a day, and with ADHD, that jumping drained me before I'd started. I wanted one calm place that held all of it _and_ an agent that already knew my work. Nothing did it without renting my brain back to me from a server I didn't control. So I built MemryNote. It's the app I wish I'd had.
-
-## Build from source
-
-To run it locally, hack on it or contribute, start with the [contributing docs](https://docs.memrynote.com/contributing). The [architecture docs](https://docs.memrynote.com/architecture) explain how the app works.
-
-## Roadmap
-
-[memrynote.com/roadmap](https://memrynote.com/roadmap?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=roadmap)
-
-## Support
-
-MemryNote is free and stays free. Sync is the only paid part, and nothing here unlocks a feature. If the app saves you time and you want to chip in, sponsoring covers certificates, servers, and developer fees.
-
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/h4yfans?style=for-the-badge&logo=githubsponsors&label=Sponsor)](https://github.com/sponsors/h4yfans)
-
-## Community
-
-[r/memrynote](https://www.reddit.com/r/memrynote/) · [@X](https://twitter.com/h4yfans) · [Issues](https://github.com/memrynote/memry/issues) · kaan@memrynote.com
-
-Ship a workflow you love? Tell us. Something broken? Tell us louder.
+For anything private, feel free to email [hey@memrynote.com](mailto:hey@memrynote.com).
 
 ---
 
-<div align="center">
+## Install
 
-## Star History
+### Desktop — macOS, Windows, Linux
 
-<a href="https://www.star-history.com/?repos=memrynote%2Fmemry&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&theme=dark&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" />
- </picture>
-</a>
+- **[Download from memrynote.com](https://memrynote.com/download?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=install)**
+- Or grab a build directly from **[GitHub Releases](https://github.com/memrynote/memry/releases/latest)** (macOS Apple Silicon & Intel `.dmg`, Windows `.exe`, Linux `AppImage` & `.deb`)
 
-<sub>
+_Or via a package manager:_
 
-AGPL-3.0 © MemryNote contributors, except `apps/raycast`, which is MIT. Private by design, open at heart.</sub>
+```bash
+# macOS (Homebrew)
+brew install --cask memrynote/tap/memry
 
-</div>
+# Upgrade an existing install
+brew upgrade --cask memrynote/tap/memry
+```
+
+### Mobile App — iOS
+
+Sync your encrypted vault to your iPhone and capture notes, tasks, and journal entries on the go.
+
+- **iOS:** TestFlight beta — **[Request an invite](https://memrynote.com/ios-beta?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=ios)**
+
+---
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### Local-First Notes
+
+A fast block editor backed by plain Markdown files on your disk, with wiki-links, backlinks, custom properties, tags, attachments, and version history.
+
+[Docs →](https://docs.memrynote.com/user-guide/notes/editing)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/notes/editing"><picture><source srcset=".github/assets/readme-features/notes.webp" type="image/webp"><img src=".github/assets/readme-features/notes.poster.jpg" alt="Editing a Lisbon Autumn Trip note with a photo cover, colored properties, tags, callouts, and an itinerary table" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Tasks &amp; Projects
+
+Manage work across list and Kanban views with custom project statuses, subtasks, priorities, due dates, recurrence, and saved filters.
+
+[Docs →](https://docs.memrynote.com/user-guide/tasks/list-vs-kanban)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/tasks/list-vs-kanban"><picture><source srcset=".github/assets/readme-features/tasks.webp" type="image/webp"><img src=".github/assets/readme-features/tasks.poster.jpg" alt="Tasks grouped by due date across projects with priorities, subtasks, and Kanban board view" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Daily Journal
+
+One page per day with templates, linked notes and tasks, a calendar heatmap, and your daily schedule right beside your writing.
+
+[Docs →](https://docs.memrynote.com/user-guide/journal/daily-entries)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/journal/daily-entries"><picture><source srcset=".github/assets/readme-features/journal.webp" type="image/webp"><img src=".github/assets/readme-features/journal.poster.jpg" alt="A daily journal page with morning focus, linked notes, priorities, and the December calendar sidebar" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Calendar &amp; Time Blocking
+
+Day, week, month, and year views bringing together your events and scheduled tasks, with optional Google Calendar and CalDAV sync.
+
+[Docs →](https://docs.memrynote.com/user-guide/calendar)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/calendar"><picture><source srcset=".github/assets/readme-features/calendar.webp" type="image/webp"><img src=".github/assets/readme-features/calendar.poster.jpg" alt="Calendar week, month, and day views displaying color-coded events and scheduled tasks" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Inbox &amp; Quick Capture
+
+Drop in links, thoughts, files, PDFs, and voice memos without breaking focus, then triage, link, or convert them into notes and tasks later.
+
+[Docs →](https://docs.memrynote.com/user-guide/inbox/capturing)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/inbox/capturing"><picture><source srcset=".github/assets/readme-features/inbox.webp" type="image/webp"><img src=".github/assets/readme-features/inbox.poster.jpg" alt="Inbox list of captured items with detail panel offering one-click filing and smart note links" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Infinite Canvas
+
+Map ideas visually on an Excalidraw-powered board where live notes, tasks, shapes, and connectors sit side by side.
+
+[Docs →](https://docs.memrynote.com/user-guide/canvas/overview)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/canvas/overview"><picture><source srcset=".github/assets/readme-features/canvas.webp" type="image/webp"><img src=".github/assets/readme-features/canvas.poster.jpg" alt="Infinite canvas showing a Lisbon Autumn Trip visual board with color-coded blocks and arrows" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Command Palette &amp; Search
+
+Press <kbd>Cmd</kbd>+<kbd>K</kbd> to jump across notes, journal entries, tasks, and inbox captures in milliseconds, with optional on-device semantic search.
+
+[Docs →](https://docs.memrynote.com/user-guide/command-palette)
+
+</td>
+<td width="50%">
+  <a href="https://docs.memrynote.com/user-guide/command-palette"><picture><source srcset=".github/assets/readme-features/search.webp" type="image/webp"><img src=".github/assets/readme-features/search.poster.jpg" alt="Command palette searching across notes, journal entries, tasks, and inbox items with live preview" width="100%" /></picture></a>
+</td>
+</tr>
+</table>
+
+**Also in the box:**
+
+- **[AI Agent &amp; Local MCP](https://docs.memrynote.com/user-guide/ai/agent-mcp)**: connect Claude Code, Codex, Antigravity, or a local OpenAI-compatible model over a localhost MCP server, with explicit approval for every write.
+- **[End-to-End Encrypted Sync](https://docs.memrynote.com/user-guide/sync/how-sync-works)**: optional paid sync encrypted on your device with XChaCha20-Poly1305 and Ed25519 before anything leaves your disk.
+- **[Web Clipper](https://chromewebstore.google.com/detail/memrynote-web-clipper/jnhaegegapkdlpmigfilekablabnhdnk)**: save articles and highlights from [Chrome](https://chromewebstore.google.com/detail/memrynote-web-clipper/jnhaegegapkdlpmigfilekablabnhdnk) and [Firefox](https://addons.mozilla.org/en-US/firefox/addon/memrynote-web-clipper/) directly into your Inbox.
+- **[Tabs &amp; Split View](https://docs.memrynote.com/user-guide/tabs-split-view)**: keep notes, tasks, journal, and calendar open side by side in split panes.
+- **[Folder Views &amp; Properties](https://docs.memrynote.com/user-guide/folder-view)**: turn any folder into a structured, filterable database view powered by note properties.
+- **[Readwise Sync](https://docs.memrynote.com/user-guide/readwise)**: import books, articles, and highlights straight into your vault.
+- **[Templates &amp; Version History](https://docs.memrynote.com/user-guide/templates)**: reuse note and journal structures and restore earlier snapshots anytime.
+- **[Command Line (`memrynote` CLI)](https://docs.memrynote.com/user-guide/cli)**: capture to Inbox, create notes, and query your vault from the terminal.
+- **[Modular Workspace](https://docs.memrynote.com/user-guide/settings)**: turn off any module you don't use in Settings without losing its data.
+- **And more**: see the full **[release changelog](https://github.com/memrynote/memry/releases)** for every ship.
+
+---
+
+## Build from source
+
+See the [contributing docs](https://docs.memrynote.com/contributing) and the [architecture docs](https://docs.memrynote.com/architecture).
+
+## Community &amp; Support
+
+- **Discord:** Join the community on **[Discord](https://discord.gg/ZrBv4kZeqk)**.
+- **Twitter / X:** Follow **[@memrynote](https://x.com/memrynote)** for updates and announcements.
+- **Feedback &amp; Ideas:** We ship fast. Missing something or found a bug? Open a **[GitHub Issue](https://github.com/memrynote/memry/issues)** or share it in **[Discord](https://discord.gg/ZrBv4kZeqk)**.
+- **Privacy:** See the **[privacy &amp; telemetry docs](https://docs.memrynote.com/architecture/observability)** and **[security white paper](https://docs.memrynote.com/architecture/security-white-paper)** for what anonymous usage data MemryNote collects and how to opt out.
+- **Show Support:** **[Star](https://github.com/memrynote/memry)** this repo to follow along with our releases.
+- **Sponsor:** MemryNote is free and open source. If it earns a place in your day, consider supporting its development on **[GitHub Sponsors](https://github.com/sponsors/h4yfans)** — it helps cover certificates, servers, and developer fees.
+
+<p align="center">
+  <a href="https://github.com/sponsors/h4yfans"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/SPONSOR-GITHUB.svg?variant=outline&amp;size=lg&amp;font=geist-mono&amp;mode=dark&amp;logo=githubsponsors&amp;logoColor=F472B6&amp;valueColor=F472B6" /><img alt="Sponsor on GitHub" src="https://shieldcn.dev/badge/SPONSOR-GITHUB.svg?variant=outline&amp;size=lg&amp;font=geist-mono&amp;mode=light&amp;logo=githubsponsors&amp;logoColor=DB2777&amp;valueColor=DB2777" /></picture></a>
+</p>
+
+<p align="center">
+  <a href="https://www.star-history.com/?repos=memrynote%2Fmemry&type=date&legend=top-left">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&theme=dark&legend=top-left" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left" />
+      <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left" width="880" />
+    </picture>
+  </a>
+</p>
+
+---
+
+## License
+
+MemryNote is free and open source under the [AGPL-3.0 License](LICENSE), except for [the Raycast extension](apps/raycast), which is MIT licensed.

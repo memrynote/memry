@@ -250,29 +250,45 @@ struct TagStyleSheet: View {
 }
 
 enum TagsCopy {
-    static let filter = "Filter tags"
-    static func header(_ count: Int) -> String { "\(count) tags across notes, journals and tasks" }
-    static let footer = "Long press a tag for Rename, Color, Icon, Merge and Delete. Tap to see everything with it."
-    static func renameTitle(_ name: String) -> String { "Rename #\(name)" }
-    static func renameMessage(_ count: Int) -> String { "Updates it in all \(count) items." }
-    static let newName = "New name"
-    static func renamed(_ old: String, _ new: String, _ count: Int) -> String { "Renamed “\(old)” to “\(new)” (\(count) items)" }
-    static let style = "Change color and icon"
-    static let merge = "Merge into…"
-    static let delete = "Delete"
-    static func deleteTitle(_ name: String) -> String { "Delete #\(name)?" }
-    static func deleteMessage(_ count: Int) -> String { "It is removed from \(count) items. The items stay." }
-    static let deleteAction = "Delete tag"
-    static func deleted(_ name: String, _ count: Int) -> String { "Deleted “\(name)” (\(count) items)" }
-    static func mergeTitle(_ name: String) -> String { "Merge #\(name)" }
-    static let mergeInto = "Merge into"
-    static func mergeMessage(_ name: String, _ count: Int) -> String { "Its \(count) items get the tag you pick. #\(name) is removed." }
-    static func confirmMerge(_ source: String, _ target: String) -> String { "Merge #\(source) into #\(target)?" }
-    static func merged(_ source: String, _ target: String, _ count: Int) -> String { "Merged “\(source)” into “\(target)” (\(count) items)" }
-    static let color = "Color"
-    static let icon = "Icon"
-    static let iconPlaceholder = "An emoji"
-    static let noIcon = "None"
-    static let iconFromDesktop = "Icon set on another device. Type an emoji to replace it."
-    static let iconFooter = "Shows beside the tag in notes, tasks and the tag list. Shared with your other devices."
+    static let filter = String(localized: "Filter tags")
+    static func header(_ count: Int) -> String { String(localized: "\(count) tags across notes, journals and tasks") }
+    static let footer = String(
+        localized: "Long press a tag for Rename, Color, Icon, Merge and Delete. Tap to see everything with it."
+    )
+    static func renameTitle(_ name: String) -> String { String(localized: "Rename #\(name)") }
+    static func renameMessage(_ count: Int) -> String { String(localized: "Updates it in all \(count) items.") }
+    static let newName = String(localized: "New name")
+    static func renamed(_ old: String, _ new: String, _ count: Int) -> String {
+        String(localized: "Renamed “\(old)” to “\(new)” (\(count) items)")
+    }
+    static let style = String(localized: "Change color and icon")
+    static let merge = String(localized: "Merge into…")
+    static let delete = String(localized: "Delete")
+    static func deleteTitle(_ name: String) -> String { String(localized: "Delete #\(name)?") }
+    static func deleteMessage(_ count: Int) -> String {
+        String(localized: "It is removed from \(count) items. The items stay.")
+    }
+    static let deleteAction = String(localized: "Delete tag")
+    static func deleted(_ name: String, _ count: Int) -> String {
+        String(localized: "Deleted “\(name)” (\(count) items)")
+    }
+    static func mergeTitle(_ name: String) -> String { String(localized: "Merge #\(name)") }
+    static let mergeInto = String(localized: "Merge into")
+    static func mergeMessage(_ name: String, _ count: Int) -> String {
+        String(localized: "Its \(count) items get the tag you pick. #\(name) is removed.")
+    }
+    static func confirmMerge(_ source: String, _ target: String) -> String {
+        String(localized: "Merge #\(source) into #\(target)?")
+    }
+    static func merged(_ source: String, _ target: String, _ count: Int) -> String {
+        String(localized: "Merged “\(source)” into “\(target)” (\(count) items)")
+    }
+    static let color = String(localized: "Color")
+    static let icon = String(localized: "Icon")
+    static let iconPlaceholder = String(localized: "An emoji")
+    static let noIcon = String(localized: "None", comment: "Button: no icon for the tag")
+    static let iconFromDesktop = String(localized: "Icon set on another device. Type an emoji to replace it.")
+    static let iconFooter = String(
+        localized: "Shows beside the tag in notes, tasks and the tag list. Shared with your other devices."
+    )
 }

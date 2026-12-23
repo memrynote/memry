@@ -12,52 +12,51 @@ extension JournalCopy {
 
     /// "September 2026", the Month row's title.
     static func monthAndYear(year: Int, month: Int) -> String {
-        "\(monthName(month)) \(year)"
+        let key = JournalDates.firstOfMonth(year: year, month: month)
+        return JournalDates.display(key) { $0.month(.wide).year() } ?? monthName(month)
     }
 
     // MARK: Go to date
 
-    static let goToDateTitle = "Go to date"
-    static let goToDateConfirm = "Go to this date"
-    static let goToDateCancel = "Cancel"
-    static let goToDatePicker = "Date"
+    static let goToDateTitle = String(localized: "Go to date")
+    static let goToDateConfirm = String(localized: "Go to this date")
+    static let goToDateCancel = String(localized: "Cancel")
+    static let goToDatePicker = String(localized: "Date", comment: "Date picker label")
 
     // MARK: Move to journal
 
-    static let moveToJournalTitle = "Move to journal"
-    static let moveToJournalConfirm = "Move to this date"
-    static let moveToJournalQuickPicks = "Quick picks"
-    static let moveToJournalNextWeek = "Next week"
-    static let moveToJournalAlreadyHere = "This item is already on this day."
+    static let moveToJournalTitle = String(localized: "Move to journal")
+    static let moveToJournalConfirm = String(localized: "Move to this date")
+    static let moveToJournalQuickPicks = String(localized: "Quick picks")
+    static let moveToJournalNextWeek = String(localized: "Next week")
+    static let moveToJournalAlreadyHere = String(localized: "This item is already on this day.")
 
     static func movedToDay(_ date: String) -> String {
-        "Moved to \(shortDayLabel(date))"
+        String(localized: "Moved to \(shortDayLabel(date))")
     }
 
+    /// "Sep 24".
     static func shortDayLabel(_ date: String) -> String {
-        guard let parsed = JournalDates.date(date) else { return date }
-        let parts = JournalDates.calendar.dateComponents([.month, .day], from: parsed)
-        guard let month = parts.month, let day = parts.day else { return date }
-        return "\(monthShort(month)) \(day)"
+        JournalDates.display(date) { $0.month(.abbreviated).day() } ?? date
     }
 
     // MARK: Month (J05)
 
     /// "Thursday 24, entry, Slept well…" (JP057).
     static func monthRowAccessibility(weekday: String, day: Int, status: String) -> String {
-        "\(weekday) \(day), \(status)"
+        String(localized: "\(weekday) \(day), \(status)", comment: "VoiceOver: weekday, day of month, entry status")
     }
 
-    static let entryAccessibility = "entry"
-    static let openDayHint = "Opens this day"
+    static let entryAccessibility = String(localized: "entry", comment: "VoiceOver: the day has a journal entry")
+    static let openDayHint = String(localized: "Opens this day")
 
     // MARK: Year (J06)
 
     /// "September, 17 days" (JP057).
     static func yearCardAccessibility(month: Int, entryCount: Int) -> String {
-        "\(monthName(month)), \(days(entryCount))"
+        String(localized: "\(monthName(month)), \(days(entryCount))", comment: "VoiceOver: month, days with entries")
     }
 
-    static let currentMonth = "Current month"
-    static let openMonthHint = "Opens this month"
+    static let currentMonth = String(localized: "Current month")
+    static let openMonthHint = String(localized: "Opens this month")
 }

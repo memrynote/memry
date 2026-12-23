@@ -97,8 +97,14 @@ struct ProjectRelatedLabel: View {
                 }
             }
         } icon: {
-            StoredIconView(value: item.emoji, fallback: item.kind == "file" ? "doc" : "doc.text")
-                .foregroundStyle(Tokens.Text.secondary.color)
+            StoredIconView(
+                value: item.emoji,
+                fallback: item.kind == "file" ? "doc" : "doc.text",
+                badge: item.kind == "note",
+                iconColor: item.iconColor,
+                badgeSize: 20
+            )
+            .foregroundStyle(Tokens.Text.secondary.color)
         }
     }
 }

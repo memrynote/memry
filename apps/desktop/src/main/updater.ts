@@ -88,11 +88,7 @@ function currentErrorPhase(): UpdaterErrorPhase {
  * the manual-installer path once the same update has failed to install enough
  * times in a row (#1999).
  *
- * The phase is the whole gate, deliberately. `downloaded` is set only by the
- * update-downloaded handler, and electron-updater's MacUpdater hands the file to
- * Squirrel.Mac for staging in the same tick it dispatches that event — so an
- * error arriving in this state is a failed install attempt for
- * `state.availableVersion`, which is what the macOS ShipIt `ditto` failures are.
+ * `downloaded` covers macOS staging failures after the ZIP is on disk.
  * `install` is the explicit Restart-to-install path.
  *
  * `idle` is NOT counted even though the same failure can land there once the
@@ -234,10 +230,9 @@ const host: UpdaterHost = {
     // from the 'downloaded' state (Restart Now / Later).
   },
 
-  onError(error) {
+  onError(error, phase = currentErrorPhase()) {
     const message =
       error instanceof Error ? error.message : getMainI18n().t('system:error.updateFailed')
-    const phase = currentErrorPhase()
     // The local main.log line and the user-facing state stay at error severity:
     // only the telemetry severity is classified.
     logger.error('updater error', error, describeUpdaterError(error, phase))

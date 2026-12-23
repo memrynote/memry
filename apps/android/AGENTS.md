@@ -1,0 +1,67 @@
+# Android guide
+
+This directory owns the native Android app, a Jetpack Compose shell over the Rust core in [crates](../../crates/AGENTS.md). [ADR 0002](./0002-android-app.md) records the decision. The app targets parity with the iOS app at commit `c7b590c2f6`. When Android and iOS disagree on product behavior, iOS is right. When iOS and desktop disagree, desktop is right until Kaan says otherwise. `DESIGN.md` outranks the current code of any app.
+
+## Ownership
+
+- The shell holds screens, navigation, platform integrations, and thin adapters. Sync, crypto, CRDT, storage, auth, and domain rules live in the core and arrive through `com.memrynote.core` (`packages/kotlin/MemryCore`). When a screen needs a decision the core does not expose, add a core API instead of Kotlin logic, and regenerate the Swift and Kotlin bindings in the same change.
+- Packages under `app/src/main/kotlin/com/memrynote/app/`:
+  - `app/` holds the app lifecycle, the composition root (`AppGraph`, `VaultGraph`) and the navigation host.
+  - `core/` holds events, the executor, `Log`, `ErrorMapping` and telemetry.
+  - `design/` holds tokens, the theme and shared components.
+  - `editor/` holds note editing.
+  - `features/<name>/` holds one feature, named as on iOS, in lower case.
+  - `seams/` implements the core's platform traits and holds every direct use of a platform or Google service.
+- Network calls go through the transport seams, and OkHttp lives only in `seams/`. Each Google Play Services API is called from exactly one file in `seams/`, behind an interface the rest of the app uses, so a build without Google services stays possible.
+- `AppGraph` and `VaultGraph` build every object by hand, with no dependency-injection framework. `AppGraph`, held by the `Application`, owns process-scoped state, the open vault included. Feature state lives in plain Kotlin store classes that expose `StateFlow`s, and no AndroidX `ViewModel` holds state, so rotation recreates only composables.
+- Generated code is regenerated, never hand-edited. That covers the Kotlin bindings in `packages/kotlin/MemryCore` and the bundled web assets, which come from the generator scripts iOS uses (`scripts/generate-block-render.mjs`, `scripts/generate-whiteboard.mjs`).
+- The share target is an activity in `:app`.
+
+## Build and emulators
+
+- Agents use the AVDs `memry-agent` (API 37, Google Play image, 16 KB pages) and `memry-agent-min` (API 31).
+- `memry-kaan` is Kaan's emulator. Agents never start, stop, wipe, or install on it.
+
+## Play internal testing
+
+- Debug builds talk to staging and release builds talk to production. A release build signs in to real accounts and reads production data, so agents build and run debug only. The one exception is Step 52 (#4602)'s end-to-end proof on the Play build, which Kaan approves each time.
+- An upload to any Play track counts as a release: ask Kaan before each one.
+- A change the Android app depends on in the sync server reaches Play testers only after a production sync-server deploy.
+
+## Tests
+
+- A conformance failure means Android diverged from the protocol, not that the vector is wrong.
+
+## Kotlin
+
+- Non-null assertions (`!!`), and `lateinit` on a value that can be absent, stay in tests. A nullable that is "always there" is next month's crash report.
+- Errors map through `core/ErrorMapping.kt`. Show the user the mapped message, never a raw exception string.
+- Log through `core/Log.kt`, not `println` or `android.util.Log`.
+- Core calls run off the main thread, and the main thread never calls `runBlocking`.
+- A `when` over a sealed type names every case and has no `else` branch, so a new variant fails the build.
+- Composables are stateless: they take state and lambdas, and a leaf composable looks up no store.
+- Notification text leaves the vault: the system stores it, and notification listeners read it. A task title may go in a notification title. Note and reminder text never goes in a notification body.
+- Each file under `features/` and `editor/` stays at or under 400 lines. Split a file at the ceiling before adding to it.
+
+## Design
+
+- Read `DESIGN.md` and `PRODUCT.md` before any UI change. Android adapts the desktop reference through Material 3 components and Android idioms with Memry tokens, and keeps desktop's vocabulary and semantics for every shared concept.
+- Strings are English, in `res/values/strings_<feature>.xml`, with keys `<feature>_<name>`. Copy the wording from the iOS `*Copy.swift` files unless it names an iOS-only thing.
+- Layouts use start and end.
+- Font scaling to 200 percent, TalkBack labels, reduced motion, and WCAG AA contrast are baseline requirements.
+
+## Large screens
+
+Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).
+
+- The app is resizable, declares no orientation lock, and keeps its state across rotation, fold, split screen, and window resize.
+- Branch layout on the window size the composable receives, never on the device type.
+
+## Data
+
+- Vault files and sync payloads may come from a desktop build newer or older than this one. Accept both, and never rewrite a vault as a side effect of reading it.
+- Anything the server checks against a device, such as a pushed record's signer or an attachment manifest's signer, uses the server-registered id from the access token's `device_id` claim (`AuthSession::registered_device_id`). The local id derived from the signing key only names this device inside field clocks, and the server rejects it with `AUTH_DEVICE_NOT_FOUND`.
+- Address a journal day by its date, never by `j<date>`. Days written by older desktops carry other ids, and every write goes to the existing record's id.
+- `BlockEdit.SetText` edits a single plain run in place, so a peer's concurrent typing in the same block survives. Keep plain-text edits on that path instead of replacing the whole run.
+- Every persistent file (vaults, databases, preferences, queues) lives under `Context.noBackupFilesDir`, at a path named in `seams/StoragePaths.kt`. `filesDir`, `databases/` and `shared_prefs/` stay empty. Device-wide values go in `core/DevicePrefs.kt`, and nothing uses `SharedPreferences`. Backup and device transfer exclude everything.
+- Keys exist only in the Keystore-backed secure store seam.

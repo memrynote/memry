@@ -57,7 +57,12 @@ export function listLinkedNotes(
   if (noteIds.length === 0) return []
 
   return indexDb
-    .select({ id: noteCache.id, title: noteCache.title, emoji: noteCache.emoji })
+    .select({
+      id: noteCache.id,
+      title: noteCache.title,
+      emoji: noteCache.emoji,
+      iconColor: noteCache.iconColor
+    })
     .from(noteCache)
     .where(inArray(noteCache.id, noteIds))
     .orderBy(asc(noteCache.title))

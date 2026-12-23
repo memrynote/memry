@@ -64,6 +64,10 @@ A photo, voice memo, video or PDF you capture syncs with the item, encrypted lik
 
 Filing a synced capture into a note reuses the uploaded file instead of uploading it again. Archived items keep their file. When you delete an item permanently, its file is removed from the server 30 days later, unless you filed it into a note.
 
+## Widgets
+
+The Inbox widget shows what is waiting to be processed, and the Quick Capture control opens the capture sheet from Control Center, the Lock Screen or the Action button. See [Widgets on iPhone](/user-guide/iphone-widgets).
+
 ## Differences from the desktop
 
 - **Suggestions.** The phone shows your recent folders instead of AI filing suggestions, and select mode has no cluster suggestion.

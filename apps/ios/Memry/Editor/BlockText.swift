@@ -276,7 +276,7 @@ enum BlockText {
             // around the tag make room for its padding.
             text.addAttributes(
                 [
-                    .foregroundColor: ink,
+                    .foregroundColor: Tokens.Palette.label(on: ink),
                     .backgroundColor: ink.withAlphaComponent(Tokens.Palette.chipFillAlpha),
                     .font: UIFont.systemFont(ofSize: size * 0.9, weight: .medium),
                     .memryTag: match.tag,
@@ -311,8 +311,17 @@ enum BlockText {
                 ],
                 range: match.range
             )
+            if !known { text.addAttributes(brokenWikiLink, range: match.range) }
         }
     }
+
+    /// Desktop's `.wiki-link-broken`: a link whose title names no note here
+    /// is muted with a dashed underline, so it reads as a link that leads
+    /// nowhere rather than as plain text.
+    static let brokenWikiLink: [NSAttributedString.Key: Any] = [
+        .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
+        .underlineColor: UIColor(Tokens.Text.secondary.color),
+    ]
 
     /// The room on each side of a typed `#tag`'s fill.
     nonisolated static let tagPillPadding: CGFloat = 6
@@ -372,10 +381,12 @@ enum BlockText {
         let label = NoteInlineLabel.text(of: run)
         var ink = UIColor(Tokens.Text.tint.color)
         var font = style.font
+        var broken = false
         if run.marks.contains("wikiLink") {
             let target = run.markAttrs["wikiLink.target"] ?? run.target
             if let target, style.titleExists?(target) == false {
                 ink = UIColor(Tokens.Text.secondary.color)
+                broken = true
             } else if let bold = font.fontDescriptor.withSymbolicTraits(.traitBold) {
                 font = UIFont(descriptor: bold, size: font.pointSize)
             }
@@ -387,7 +398,10 @@ enum BlockText {
             ink = UIColor(Tokens.Text.secondary.color)
         }
         let shown = run.marks.contains("dateMention") ? "@" + label : (label.isEmpty ? "\u{25A1}" : label)
-        let text = NSAttributedString(string: shown, attributes: [.font: font, .foregroundColor: ink])
+        let text = NSAttributedString(
+            string: shown,
+            attributes: [.font: font, .foregroundColor: ink].merging(broken ? brokenWikiLink : [:]) { $1 }
+        )
         let size = text.size()
         let image = UIGraphicsImageRenderer(size: CGSize(width: ceil(size.width), height: ceil(size.height)))
             .image { _ in text.draw(at: .zero) }
@@ -416,17 +430,29 @@ enum BlockText {
         let ink = UIColor(NoteInline.tagColor(of: run, colors: style.tagColors))
         let shown = "#" + name
         let font = UIFont.systemFont(ofSize: style.font.pointSize * 0.9, weight: .medium)
-        let text = NSAttributedString(string: shown, attributes: [.font: font, .foregroundColor: ink])
-        let textSize = text.size()
+        let label = Tokens.Palette.label(on: ink)
+        let textSize = NSAttributedString(string: shown, attributes: [.font: font]).size()
         let padX: CGFloat = 8
         let padY: CGFloat = 1
         let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
-        let image = UIGraphicsImageRenderer(size: size).image { _ in
-            ink.withAlphaComponent(Tokens.Palette.chipFillAlpha).setFill()
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: min(10, size.height / 2)).fill()
-            text.draw(at: CGPoint(x: padX, y: padY))
+        // The label differs per interface style, so the pill holds one drawing
+        // for each and picks at draw time (`StyledPillAttachment`).
+        let asset = UIImageAsset()
+        for interface in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: interface)
+            let text = NSAttributedString(
+                string: shown, attributes: [.font: font, .foregroundColor: label.resolvedColor(with: traits)]
+            )
+            let drawing = UIGraphicsImageRenderer(size: size).image { _ in
+                ink.resolvedColor(with: traits).withAlphaComponent(Tokens.Palette.chipFillAlpha).setFill()
+                let bounds = CGRect(origin: .zero, size: size)
+                UIBezierPath(roundedRect: bounds, cornerRadius: min(10, size.height / 2)).fill()
+                text.draw(at: CGPoint(x: padX, y: padY))
+            }
+            asset.register(drawing, with: traits)
         }
-        let attachment = NSTextAttachment(image: image)
+        let attachment = StyledPillAttachment(data: nil, ofType: nil)
+        attachment.asset = asset
         // Centre the pill on the line's x-height, as desktop's inline box sits.
         let y = (style.font.capHeight - size.height) / 2
         attachment.bounds = CGRect(x: 0, y: y, width: size.width, height: size.height)
@@ -462,16 +488,16 @@ struct NodeAnchor: Sendable, Equatable {
 
     static let moved = UserFacingError(
         code: "editor.nodeMoved",
-        title: "The text around it changed in another pane, so it went at the end of the paragraph.",
-        guidance: "Nothing was lost. Move it where you want it.",
+        title: String(localized: "The text around it changed in another pane, so it went at the end of the paragraph."),
+        guidance: String(localized: "Nothing was lost. Move it where you want it."),
         recourse: .blocked,
         isUserVisible: true
     )
 
     static let gone = UserFacingError(
         code: "editor.nodeGone",
-        title: "The text around it changed in another pane, so it was not put back.",
-        guidance: "Nothing was lost. Add it again where you want it.",
+        title: String(localized: "The text around it changed in another pane, so it was not put back."),
+        guidance: String(localized: "Nothing was lost. Add it again where you want it."),
         recourse: .blocked,
         isUserVisible: true
     )
@@ -524,5 +550,19 @@ struct NodeAnchor: Sendable, Equatable {
             if !segment.isNode, !segment.text.isEmpty { end = bytes }
         }
         return end
+    }
+}
+
+/// A tag pill that draws the variant for the interface style it is drawn in.
+/// TextKit 1 draws a plain attachment's `image` as given, so a theme change
+/// kept the other style's label; with no `image` it asks this override, under
+/// the text view's current traits.
+private final class StyledPillAttachment: NSTextAttachment {
+    var asset: UIImageAsset?
+
+    override func image(
+        forBounds imageBounds: CGRect, textContainer: NSTextContainer?, characterIndex charIndex: Int
+    ) -> UIImage? {
+        asset?.image(with: .current)
     }
 }

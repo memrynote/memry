@@ -129,17 +129,21 @@ final class NotesSplitRouter {
     /// what `⌘\` opens beside that note. Not saved.
     @ObservationIgnored private var lastLinks: [NotesPaneSlot: (from: NoteRoute, to: NoteRoute)] = [:]
 
-    private let snapshot: LaunchSnapshot?
+    @ObservationIgnored private var snapshot: LaunchSnapshot?
 
     init(snapshot: LaunchSnapshot? = nil) {
+        if let saved = snapshot?.stack(Self.snapshotKey, as: Saved.self) {
+            scope = saved.scope ?? .root
+            note = saved.note
+            trail = saved.trail ?? []
+            side = saved.side
+            focus = side == nil ? .main : saved.focus.flatMap(NotesPaneSlot.init(rawValue:)) ?? .main
+            ratio = saved.ratio ?? 0.5
+        }
+        // Set last, so the restore's `didSet`s save nothing: `NotesListView`
+        // builds a router on every render, and a signed-out root re-renders
+        // on every `UserDefaults` write, so a restore that wrote never settled.
         self.snapshot = snapshot
-        guard let saved = snapshot?.stack(Self.snapshotKey, as: Saved.self) else { return }
-        scope = saved.scope ?? .root
-        note = saved.note
-        trail = saved.trail ?? []
-        side = saved.side
-        focus = side == nil ? .main : saved.focus.flatMap(NotesPaneSlot.init(rawValue:)) ?? .main
-        ratio = saved.ratio ?? 0.5
     }
 
     static func restored() -> NotesSplitRouter { NotesSplitRouter(snapshot: .shared) }
@@ -350,9 +354,8 @@ struct NotesLink<Value: NotesSplitRoute, Label: View>: View {
     }
 }
 
-/// A list of notes that, inside the split view, selects the note a row links
-/// to instead of pushing it. Rows keep their `NavigationLink(value:)`: a value
-/// link in a list whose selection has the link's type sets the selection.
+/// In split view, a value link matching the list selection selects a note
+/// instead of pushing it. Compact stacks push the same link.
 struct NotesList<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(NotesSplitRouter.self) private var split: NotesSplitRouter?

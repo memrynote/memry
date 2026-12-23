@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Kun kalenderkilder kan forsøges igen",
     "invalidProviderSettings": "Ugyldige indstillinger for kalenderudbyderen",
     "getExternalEventFailed": "Kunne ikke indlæse denne begivenhed. Den er stadig i din kalender – prøv at åbne den igen.",
-    "listLinkedNotesFailed": "Kunne ikke indlæse noterne, der er linket til denne begivenhed."
+    "listLinkedNotesFailed": "Kunne ikke indlæse noterne, der er linket til denne begivenhed.",
+    "getSeriesScopesFailed": "Kunne ikke kontrollere, hvilke forekomster ændringen kan gælde for. Din begivenhed er uændret."
   },
   "canvasFolder": {
     "exists": "Der findes allerede en lærredsmappe med det navn her.",

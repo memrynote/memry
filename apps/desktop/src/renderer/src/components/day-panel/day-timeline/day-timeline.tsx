@@ -10,8 +10,10 @@ import {
 import { useT } from '@memry/i18n/renderer'
 import { useOptionalDragContext } from '@/contexts/drag-context'
 import { getEventBaseColor } from '@/lib/event-type-colors'
+import { cn } from '@/lib/utils'
 import { formatTimeOfDay, type ClockFormat } from '@/lib/time-format'
 import { parseLocalDate } from '@/components/calendar/date-utils'
+import { InviteResponseLabel, inviteResponse } from '@/components/calendar/invite-response'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import {
   TIMELINE_HOUR_HEIGHT,
@@ -132,15 +134,24 @@ export function DayTimeline({
     <div className="flex flex-col gap-1.5" data-testid="day-timeline">
       {allDay.length > 0 && (
         <ul aria-label={t('dayTimeline.allDay')} className="flex flex-wrap gap-1">
-          {allDay.map((item) => (
-            <li
-              key={item.projectionId}
-              className="max-w-full truncate rounded border-s-2 bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground/90"
-              style={{ borderColor: getEventBaseColor(item.visualType) }}
-            >
-              {item.title}
-            </li>
-          ))}
+          {allDay.map((item) => {
+            const response = inviteResponse(item)
+            return (
+              <li
+                key={item.projectionId}
+                data-response={response ?? undefined}
+                className={cn(
+                  'max-w-full truncate rounded border-s-2 px-1.5 py-0.5 text-[11px] font-medium text-foreground/90',
+                  response ? 'bg-transparent ring-1 ring-border ring-inset' : 'bg-muted',
+                  response === 'declined' && 'line-through opacity-60'
+                )}
+                style={{ borderColor: getEventBaseColor(item.visualType) }}
+              >
+                {item.title}
+                <InviteResponseLabel response={response} />
+              </li>
+            )
+          })}
         </ul>
       )}
       <div className="relative">

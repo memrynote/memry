@@ -120,13 +120,23 @@ export function RelationEditor({ value, onChange, targetTag, many = true }: Rela
         const identity =
           ref.exists && ref.targetType === 'note' ? objectIdentityOf(snapshot, ref.targetId) : null
         const objectColor = identity ? getTagColors(identity.color, identity.tag).text : null
+        const isBadgeRef = ref.targetType === 'note' || ref.targetType === 'canvas'
         const glyph =
           identity && !ref.emoji ? (
             <ObjectAvatar look={identity} title={label} size={16} />
           ) : ref.emoji ? (
-            <span className="size-3 shrink-0 leading-none text-[11px]" aria-hidden>
-              <NoteIconDisplay value={ref.emoji} />
-            </span>
+            isBadgeRef ? (
+              <NoteIconDisplay
+                value={ref.emoji}
+                badge
+                iconColor={ref.iconColor}
+                badgeClassName="size-4 rounded-[4px] text-[10px]"
+              />
+            ) : (
+              <span className="size-3 shrink-0 leading-none text-[11px]" aria-hidden>
+                <NoteIconDisplay value={ref.emoji} />
+              </span>
+            )
           ) : (
             <Icon className="size-3 shrink-0" aria-hidden />
           )

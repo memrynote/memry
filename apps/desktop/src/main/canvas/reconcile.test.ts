@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTestDataDb } from '@tests/utils/test-db'
 import sodiumModule from 'libsodium-wrappers-sumo'
 
 import * as schema from '@memry/db-schema/data-schema'
@@ -41,30 +41,8 @@ const { createCanvas, deleteCanvas, getCanvas, listCanvases } = await import('./
 const { deleteCanvasFolder, listCanvasFolders, renameCanvasFolder, setCanvasFolderIcon } =
   await import('./folder-store')
 
-const MIGRATIONS = [
-  '0035_spatial_canvas.sql',
-  '0036_canvas_assets.sql',
-  '0038_canvas_library_items.sql',
-  '0045_canvas_files.sql',
-  '0048_canvas_folders.sql',
-  '0057_sync_unknown_fields.sql',
-  '0058_canvas_owner_note.sql',
-  '0063_canvas_entity_edges.sql'
-]
-
 function freshDb() {
-  const sqlite = new Database(':memory:')
-  sqlite.pragma('foreign_keys = ON')
-  for (const file of MIGRATIONS) {
-    const sql = fs.readFileSync(
-      path.join(__dirname, '..', 'database', 'drizzle-data', file),
-      'utf8'
-    )
-    for (const statement of sql.split('--> statement-breakpoint')) {
-      const trimmed = statement.trim()
-      if (trimmed) sqlite.exec(trimmed)
-    }
-  }
+  const { sqlite } = createTestDataDb()
   return drizzle(sqlite, { schema })
 }
 

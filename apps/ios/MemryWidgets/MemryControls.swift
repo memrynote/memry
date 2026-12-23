@@ -43,6 +43,6 @@ private func quickActionControl(_ kind: ControlKind) -> some ControlWidgetConfig
             Label(kind.action.title, systemImage: kind.action.symbol)
         }
     }
-    .displayName(LocalizedStringResource(stringLiteral: kind.action.title))
-    .description(LocalizedStringResource(stringLiteral: kind.description))
+    .displayName(.verbatim(kind.action.title))
+    .description(.verbatim(kind.description))
 }

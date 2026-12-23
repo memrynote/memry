@@ -32,6 +32,10 @@ export const canvasFolderService: CanvasFolderService = {
   rename: ({ path, name }) => commands.canvasFolderRename(path, name),
   move: ({ path, parent }) => commands.canvasFolderMove(path, parent),
   setIcon: async ({ path, icon, iconColor }) => {
+    if (icon === undefined) {
+      if (iconColor === undefined) throw new TypeError('Expected an icon or icon color')
+      return commands.canvasFolderSetIconColor(path, iconColor)
+    }
     const res = await commands.canvasFolderSetIcon(path, icon)
     if (icon !== null && iconColor !== undefined) {
       return commands.canvasFolderSetIconColor(path, iconColor)

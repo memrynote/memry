@@ -83,7 +83,7 @@ struct TaskDetailTags: View {
                 add(trimmed)
             } label: {
                 Label {
-                    Text("\(TasksCopy.Detail.createTag) \(trimmed)")
+                    Text(TasksCopy.Detail.createTag(trimmed))
                 } icon: {
                     Image(systemName: "plus")
                 }

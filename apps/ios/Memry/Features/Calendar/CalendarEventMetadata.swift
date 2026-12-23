@@ -87,14 +87,25 @@ enum CalendarEventMetadata {
         }
         let count = Int(parts["INTERVAL"] ?? "1") ?? 1
         switch (parts["FREQ"] ?? "").uppercased() {
-        case "DAILY": return count == 1 ? "Repeats every day" : "Repeats every \(count) days"
+        case "DAILY":
+            return count == 1
+                ? String(localized: "Repeats every day") : String(localized: "Repeats every \(count) days")
         case "WEEKLY":
-            let base = count == 1 ? "Repeats every week" : "Repeats every \(count) weeks"
-            guard let days = parts["BYDAY"], !days.isEmpty else { return base }
-            return "\(base) on \(weekdayNames(days))"
-        case "MONTHLY": return count == 1 ? "Repeats every month" : "Repeats every \(count) months"
-        case "YEARLY": return count == 1 ? "Repeats every year" : "Repeats every \(count) years"
-        default: return "Repeats"
+            guard let days = parts["BYDAY"], !days.isEmpty else {
+                return count == 1
+                    ? String(localized: "Repeats every week") : String(localized: "Repeats every \(count) weeks")
+            }
+            let names = weekdayNames(days)
+            return count == 1
+                ? String(localized: "Repeats every week on \(names)")
+                : String(localized: "Repeats every \(count) weeks on \(names)")
+        case "MONTHLY":
+            return count == 1
+                ? String(localized: "Repeats every month") : String(localized: "Repeats every \(count) months")
+        case "YEARLY":
+            return count == 1
+                ? String(localized: "Repeats every year") : String(localized: "Repeats every \(count) years")
+        default: return String(localized: "Repeats")
         }
     }
 
@@ -262,9 +273,11 @@ struct CalendarReadOnlySheet: View {
         if let phone = CalendarEventMetadata.phone(record.conferenceDataJson) {
             row("phone") {
                 Button { openURL(phone.uri) } label: {
-                    let number = Text(phone.pin.map { "\(phone.number) · PIN \($0)" } ?? phone.number)
+                    let pinned = phone.pin.map { String(localized: "\(phone.number) · PIN \($0)") }
+                    let number = Text(pinned ?? phone.number)
                         .foregroundStyle(Tokens.Text.primary.color)
-                    Text("\(CalendarCopy.joinByPhone) \(number)").foregroundStyle(Tokens.Text.secondary.color)
+                    Text("Join by phone \(number)", comment: "Event: dial-in row; the number is styled separately")
+                        .foregroundStyle(Tokens.Text.secondary.color)
                 }
                 .accessibilityIdentifier("calendar.readonly.phone")
             }

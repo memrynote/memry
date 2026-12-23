@@ -223,7 +223,7 @@ fn note_icon_color_round_trips_through_create_read_update_and_export() {
     );
     assert!(html.contains("class=\"note-emoji-badge\""), "{html}");
     assert!(html.contains("background-color:#FFEDE0"), "{html}");
-    assert!(html.contains("border:1px solid #F7BC91"), "{html}");
+    assert!(html.contains("border-color:#F7BC91"), "{html}");
     assert!(html.contains("color:#A63E12"), "{html}");
 
     // Recoloring alone updates icon_color without touching emoji.

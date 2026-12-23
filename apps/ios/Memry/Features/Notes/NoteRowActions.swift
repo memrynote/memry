@@ -129,7 +129,7 @@ private struct NoteRowMenu: View {
             Button("Rename", systemImage: "pencil") { rename() }
             if let outline = model.outline {
                 MoveDestinationMenu(
-                    title: "Move to folder",
+                    title: String(localized: "Move to folder"),
                     outline: outline,
                     excluded: [],
                     current: note.folderPath
@@ -251,9 +251,9 @@ struct FolderRowActions: ViewModifier {
     /// contents too and a count is the only way to see that from here.
     private var deleteMessage: String {
         switch noteCount {
-        case 0: "It leaves every device on this account."
-        case 1: "Its 1 note goes with it, on every device on this account."
-        default: "Its \(noteCount) notes go with it, on every device on this account."
+        case 0: String(localized: "It leaves every device on this account.")
+        case 1: String(localized: "Its 1 note goes with it, on every device on this account.")
+        default: String(localized: "Its \(noteCount) notes go with it, on every device on this account.")
         }
     }
 }
@@ -306,7 +306,7 @@ private struct FolderRowMenu: View {
             Section {
                 if let outline = model.outline {
                     MoveDestinationMenu(
-                        title: "Move folder to",
+                        title: String(localized: "Move folder to"),
                         outline: outline,
                         excluded: Set(outline.node(at: context.path)?.subtreePaths ?? [context.path]),
                         current: parent

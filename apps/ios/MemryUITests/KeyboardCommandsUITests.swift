@@ -63,7 +63,7 @@ final class KeyboardCommandsUITests: XCTestCase {
 
     func testCommandPaletteRunsNewNote() throws {
         try openVault()
-        sidebarRow("Home").tap()
+        sidebarRow("Settings").tap()
         app.typeKey("p", modifierFlags: .command)
         let field = app.textFields["commands.palette.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘P did not open the command palette")

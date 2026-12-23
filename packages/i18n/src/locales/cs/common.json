@@ -201,7 +201,17 @@
       "tooMany": "Na import čeká příliš mnoho souborů. Přetáhněte méně souborů a zkuste to znovu.",
       "notAFile": "Složky sem přetáhnout nelze. Přetáhněte místo toho soubory, které obsahují.",
       "unreadable": "Přetažené soubory se nepodařilo přečíst. Zkuste je přetáhnout znovu."
-    }
+    },
+    "reminderDismiss": "Dismiss",
+    "reminderSnooze5m": "Snooze 5m",
+    "reminderSnoozeFailed": "Could not snooze reminder",
+    "reminderFallbackTitle": "Reminder",
+    "reminderTypeNote": "Note reminder",
+    "reminderTypeJournal": "Journal reminder",
+    "reminderTypeHighlight": "Highlight reminder",
+    "reminderTypeTask": "Task reminder",
+    "reminderTypeFallback": "Reminder due",
+    "calendarTitle": "Calendar"
   },
   "dateRelative": {
     "today": "Dnes",
@@ -737,7 +747,7 @@
       "feedbackTitle": "Odeslat zpětnou vazbu",
       "feedbackDescription": "Napište nám, co funguje, co nefunguje nebo co byste v aplikaci MemryNote chtěli mít. Čteme každou zprávu.",
       "feedbackPlaceholder": "Vaše zpětná vazba…",
-      "feedbackEmailHint": "Přidejte svůj e-mail, pokud chcete odpověď.",
+      "feedbackEmailHint": "Odpovídáme na každou zprávu. Přidejte svůj e-mail, abyste dostali odpověď.",
       "feedbackEmailLabel": "E-mail (nepovinné)",
       "feedbackReplyExplanation": "Odpovídáme na každou zprávu. Přidejte svůj e-mail, abyste dostali odpověď.",
       "feedbackPrivacyTitle": "Co se odesílá",

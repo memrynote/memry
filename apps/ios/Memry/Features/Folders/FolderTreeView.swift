@@ -97,7 +97,9 @@ struct FolderScreen: View {
                     .navigationTitle(node.title)
                     .toolbar { toolbar(for: node) }
                     // Tap for a note in this folder, hold for a folder inside it.
-                    .notesCreate(model, in: route.path, place: "Inside \(node.title).", open: openNote)
+                    .notesCreate(
+                        model, in: route.path, place: String(localized: "Inside \(node.title)."), open: openNote
+                    )
             } else if model.phase == .loading {
                 // A write reloads the outline; for that moment the folder is
                 // unknown, not missing.

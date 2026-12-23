@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Nya försök kan bara göras för kalenderkällor",
     "invalidProviderSettings": "Ogiltiga inställningar för kalendertjänsten",
     "getExternalEventFailed": "Det gick inte att läsa in händelsen. Den finns kvar i din kalender – försök öppna den igen.",
-    "listLinkedNotesFailed": "Det gick inte att läsa in anteckningarna som är länkade till den här händelsen."
+    "listLinkedNotesFailed": "Det gick inte att läsa in anteckningarna som är länkade till den här händelsen.",
+    "getSeriesScopesFailed": "Det gick inte att kontrollera vilka förekomster ändringen kan gälla. Din händelse är oförändrad."
   },
   "canvasFolder": {
     "exists": "Det finns redan en canvasmapp med det namnet här.",

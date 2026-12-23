@@ -18,6 +18,12 @@
  * cannot do is prove that main really hands the renderer raw text in the first
  * place, which is the premise the whole bug rests on.
  *
+ * Since #6701 (#6673) main promotes `[[X]]` itself when it seeds the shared doc,
+ * so the paragraph above describes what main did BEFORE: the renderer now finds
+ * the nodes already there and has nothing to promote, and opening a note writes
+ * nothing. The first test pins that; the renderer-side promotion for a doc an
+ * older build seeded as text stays covered by the unit sibling.
+ *
  * Nothing here types into the editor before asserting. A keystroke would
  * trigger `handleChange` and the assertions would say nothing.
  *
@@ -38,7 +44,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { ready, uniqueLabel } from './utils/desktop-test-helpers'
 import {
@@ -107,16 +113,6 @@ function noteFilePath(vaultPath: string, title: string): string {
   throw new Error(`no vault file for "${title}"`)
 }
 
-/** How many times CRDT write-back has run for this note so far. */
-async function writebackRuns(
-  electronApp: ElectronApplication,
-  page: Page,
-  title: string
-): Promise<number> {
-  const note = await getNoteHandleByTitle(page, title)
-  return (await getWritebackDebugById(electronApp, note.id))?.performedCount ?? 0
-}
-
 async function openWithoutTyping(page: Page, title: string): Promise<void> {
   await openNoteByTitle(page, title)
   await page.locator(SELECTORS.noteEditor).first().waitFor({ state: 'visible', timeout: 15_000 })
@@ -125,7 +121,8 @@ async function openWithoutTyping(page: Page, title: string): Promise<void> {
 test.describe('Wiki links on open', () => {
   test('a note opened and never typed into shows its links as chips', async ({
     page,
-    electronApp
+    electronApp,
+    testVaultPath
   }) => {
     await ready(page)
 
@@ -143,13 +140,21 @@ test.describe('Wiki links on open', () => {
       await expect(page.locator(`[data-wiki-link][data-target="${target}"]`)).toBeVisible()
     }
 
-    // …and once the promotion has genuinely reached disk — write-back runs off
-    // a CRDT doc update, so this only settles because the promotion happened —
-    // the body is unchanged: a `wikiLink` node serializes back to the same
-    // `[[…]]` bytes it was parsed from (#1434)
-    await expect
-      .poll(() => writebackRuns(electronApp, page, sourceTitle), { timeout: 30_000 })
-      .toBeGreaterThanOrEqual(1)
+    // …and opening wrote nothing. Main promotes `[[X]]` when it seeds the shared
+    // doc (#6673), so the doc already holds the nodes and the renderer has
+    // nothing to promote: no CRDT update, no write-back, no new bytes (#1434).
+    // A write-back that ran would mean the renderer rewrote the doc, and with
+    // it the file. Write-back is debounced, so wait out the debounce (500 ms)
+    // before asserting that none was scheduled.
+    const absPath = noteFilePath(testVaultPath, sourceTitle)
+    const mtimeAfterOpen = fs.statSync(absPath).mtimeMs
+    await page.waitForTimeout(3_000)
+    const note = await getNoteHandleByTitle(page, sourceTitle)
+    const writeback = await getWritebackDebugById(electronApp, note.id)
+    expect(writeback?.scheduledCount ?? 0).toBe(0)
+    expect(writeback?.performedCount ?? 0).toBe(0)
+    expect(writeback?.pending ?? false).toBe(false)
+    expect(fs.statSync(absPath).mtimeMs).toBe(mtimeAfterOpen)
     expect(await getNoteFileBodyByTitle(page, sourceTitle)).toBe(body)
   })
 

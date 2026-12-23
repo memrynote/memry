@@ -82,6 +82,7 @@ import { protectLockedFile } from '../vault-locks/files'
 import { writingFrontmatterOf } from '@memry/shared/writing-tools/markdown'
 import { reconcileTaskCheckboxesFromMarkdown } from '../tasks/reconcile-markdown-tasks'
 import { enqueueJournalDelete, enqueueJournalUpdate } from '../journal/runtime-effects'
+import { pushOutsideHeaderEdit } from './outside-header-push'
 import { recordTick, wasTicked } from './missed-journal-ticks'
 import { externalJournalEntry } from '../journal/external-entry'
 import {
@@ -100,6 +101,7 @@ import { isVaultReachable } from './init'
 import { findVaultFiles } from './indexer'
 import { isInAttachmentStore } from '@memry/shared/attachment-store'
 import { liveCanvasPaths, trackExternalCanvasRemoval } from '../canvas/delete'
+import { markNoteCanvasesForRemoval, removeNoteCanvases } from '../canvas/note-owned'
 import { isCanvasFilePath, resolveCanvasFile } from '../canvas/scene-file'
 import { hasBulkApplyJournal } from '../sync/bulk-apply'
 import { isGoneFromDisk } from './gone-from-disk'
@@ -149,6 +151,8 @@ interface NoteListItem {
   /** Null until the tier-1 backfill has measured the body. */
   wordCount: number | null
   snippet?: string | null
+  emoji?: string | null
+  iconColor?: string | null
   localOnly?: boolean
 }
 
@@ -656,11 +660,12 @@ export class VaultWatcher {
       const raw = await readVaultFile(vaultPath, cached.path)
       if (raw === null || !isOutsideEdit(db, cached.id, cached, raw)) continue
       if (isNoteLocked(cached.id, cached.path)) continue
-      if (!(await this.handleMarkdownFileChange(cached.path, cached, db))) continue
+      const ingest = await this.handleMarkdownFileChange(cached.path, cached, db)
+      if (!ingest) continue
       if (wasTicked(getDatabase(), cached.id, cached, raw)) continue
       // Invariant: an edit this device did not see happen still counts as this
-      // device's edit once found.
-      enqueueJournalUpdate(cached.id, cached.date)
+      // device's edit once found. A header edit the ingest pushed has ticked.
+      if (!ingest.headerPushed) enqueueJournalUpdate(cached.id, cached.date)
       recordTick(getDatabase(), cached.id, cached, raw)
     }
   }
@@ -922,7 +927,8 @@ export class VaultWatcher {
           fileSize: stats.size,
           // The canonical row owns both; the index row can lag behind it.
           localOnly: claimed.localOnly,
-          emoji: claimed.emoji
+          emoji: claimed.emoji,
+          iconColor: claimed.iconColor
         },
         { isNew: false }
       )
@@ -1035,7 +1041,7 @@ export class VaultWatcher {
     absolutePath: string,
     relativePath: string,
     db: ReturnType<typeof getIndexDatabase>,
-    claimed: { id: string; createdAt: string } | null
+    claimed: CanonicalNoteRef | null
   ): Promise<string | null> {
     const vaultPath = this.vaultPath
     if (!vaultPath) return null
@@ -1080,7 +1086,10 @@ export class VaultWatcher {
         title,
         createdAt,
         modifiedAt,
-        fileSize: stats.size
+        fileSize: stats.size,
+        ...(claimed
+          ? { localOnly: claimed.localOnly, emoji: claimed.emoji, iconColor: claimed.iconColor }
+          : {})
       },
       { isNew: claimed === null }
     )
@@ -1096,7 +1105,9 @@ export class VaultWatcher {
       // Null, not zero: the body has not been read, so the count is unknown
       // rather than empty. The backfill's UPDATED event replaces it.
       wordCount: null,
-      localOnly: false
+      emoji: claimed?.emoji ?? null,
+      iconColor: claimed?.iconColor ?? null,
+      localOnly: claimed?.localOnly ?? false
     }
 
     // No sync item and no Y.Doc here. Both are gated on the file's size class,
@@ -1117,7 +1128,8 @@ export class VaultWatcher {
       vaultPath,
       absolutePath,
       relativePath,
-      fileBytes: stats.size
+      fileBytes: stats.size,
+      adoptedNew: claimed === null
     })
 
     if (claimed === null) recordActivity({ kind: 'added', source: 'watcher', path: relativePath })
@@ -1207,7 +1219,8 @@ export class VaultWatcher {
         modifiedAt: stats.mtime.toISOString(),
         fileSize: stats.size,
         localOnly: cached?.localOnly ?? false,
-        emoji: cached?.emoji ?? null
+        emoji: cached?.emoji ?? null,
+        iconColor: cached?.iconColor ?? null
       },
       { isNew: false }
     )
@@ -1237,7 +1250,8 @@ export class VaultWatcher {
         vaultPath: this.vaultPath,
         absolutePath: path.join(this.vaultPath, relativePath),
         relativePath,
-        fileBytes: stats.size
+        fileBytes: stats.size,
+        adoptedNew: false
       })
     }
   }
@@ -1382,7 +1396,7 @@ export class VaultWatcher {
     relativePath: string,
     cached: NonNullable<ReturnType<typeof getNoteCacheByPath>>,
     db: ReturnType<typeof getIndexDatabase>
-  ): Promise<boolean> {
+  ): Promise<false | { headerPushed: boolean }> {
     if (!this.vaultPath) return false
     // A twin that leaves between the read and the check below leaves the file
     // unshared, holding bytes that may not be this note's (#5624).
@@ -1410,7 +1424,8 @@ export class VaultWatcher {
 
     // `cached` was read before the file. A write-back that recorded its bytes
     // since, or is recording them, wrote no edit to feed back (#5605).
-    if (!isOutsideEdit(db, cached.id, getNoteCacheById(db, cached.id) ?? cached, content)) {
+    const indexed = getNoteCacheById(db, cached.id) ?? cached
+    if (!isOutsideEdit(db, cached.id, indexed, content)) {
       return false
     }
 
@@ -1446,12 +1461,20 @@ export class VaultWatcher {
         createdAt: cached.createdAt,
         modifiedAt: parsed.modified,
         localOnly: cached.localOnly ?? false,
-        emoji: cached.emoji ?? null
+        emoji: cached.emoji ?? null,
+        iconColor: cached.iconColor ?? null
       },
       { isNew: false }
     )
     void flushProjectionEvents()
     queueEmbeddedVaultFiles(cached.id, parsed.content)
+    // The header (cover, tags, aliases, properties) reaches peers only in the
+    // note or journal record; the feed below carries the body alone (#6675).
+    const headerPushed = pushOutsideHeaderEdit(
+      { id: cached.id, date: syncResult.date },
+      syncResult.frontmatterHash,
+      indexed.frontmatterHash
+    )
 
     const tags = syncResult.tags
     const properties = extractProperties(parsed.frontmatter)
@@ -1514,7 +1537,7 @@ export class VaultWatcher {
         source: 'external'
       })
     }
-    return true
+    return { headerPushed }
   }
 
   /**
@@ -1660,6 +1683,8 @@ export class VaultWatcher {
           ) {
             return
           }
+          // Before the note goes, so a crash before its whiteboards follow is resumed.
+          markNoteCanvasesForRemoval(cached.id)
           // Enqueue sync delete BEFORE cache removal (enqueue reads cache for vector clock)
           if (isJournal && journalDate) {
             await enqueueJournalDelete(cached.id, journalDate)
@@ -1672,6 +1697,8 @@ export class VaultWatcher {
           // A folder delete and a file removed outside the app both land here,
           // and neither goes through `deleteNoteCommand`.
           void unlinkTasksFromDeletedNote(cached.id)
+          // Its whiteboards go with it, kept for a put-back from the Trash (#6668).
+          await removeNoteCanvases(cached.id)
 
           recordActivity({ kind: 'removed', source: 'watcher', path: relativePath })
 

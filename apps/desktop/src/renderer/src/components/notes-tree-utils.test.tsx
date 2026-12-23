@@ -498,12 +498,13 @@ describe('buildTreeFromNotes', () => {
     expect(tree.folders[0].children[0].children[0].name).toBe('c')
   })
 
-  it('preserves folder icon from FolderInfo', () => {
+  it('preserves folder icon and iconColor from FolderInfo', () => {
     const notes: NoteListItem[] = []
-    const folders = [{ path: 'Archive', icon: '📦' }]
+    const folders = [{ path: 'Archive', icon: '📦', iconColor: 'amber' }]
 
     const tree = buildTreeFromNotes(notes, folders, {})
     expect(tree.folders[0].icon).toBe('📦')
+    expect(tree.folders[0].iconColor).toBe('amber')
   })
 })
 
@@ -512,10 +513,12 @@ describe('buildTreeFromNotes', () => {
 // ============================================================================
 
 describe('getFileIcon', () => {
-  it('renders emoji when note has one', () => {
-    const note = createNote({ emoji: '🔥' })
+  it('renders emoji inside a tinted badge when note has one', () => {
+    const note = createNote({ emoji: '🔥', iconColor: 'orange' })
     const { container } = render(getFileIcon(note))
     expect(container.textContent).toContain('🔥')
+    const badge = container.querySelector('[data-icon-badge]')
+    expect(badge?.getAttribute('data-icon-color')).toBe('orange')
   })
 
   it('renders FileText icon for markdown', () => {

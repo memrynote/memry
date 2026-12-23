@@ -58,7 +58,7 @@ final class VaultBrowseViewModel {
     /// The search sheet's recently opened results (#4322).
     let recents: (any SearchRecentsStoring)?
     /// The notes and days this device opened, Quick Open's empty list.
-    let opens: CoreNoteOpens?
+    let opens: (any NoteOpensStoring)?
     /// The task writes a note screen makes (TP054), `nil` without an
     /// identity to sign with, like ``writer``.
     let noteTasks: (any NoteTaskWriting)?
@@ -91,7 +91,7 @@ final class VaultBrowseViewModel {
         metadataWriter: (any NoteMetadataWriting)? = nil,
         search: (any VaultSearching)? = nil,
         recents: (any SearchRecentsStoring)? = nil,
-        opens: CoreNoteOpens? = nil,
+        opens: (any NoteOpensStoring)? = nil,
         noteTasks: (any NoteTaskWriting)? = nil
     ) {
         self.reader = reader
@@ -184,8 +184,9 @@ final class VaultBrowseViewModel {
     func loadDetails() async {
         do {
             let rows = try await reader.listDetails()
+            // One row per note id: the core reads them from `notes`' key.
             try Task.checkCancellation()
-            details = Dictionary(uniqueKeysWithValues: rows.map { ($0.noteId, NoteRowDetail($0)) })
+            details = Dictionary(rows.map { ($0.noteId, NoteRowDetail($0)) }, uniquingKeysWith: { first, _ in first })
         } catch is CancellationError {
             return
         } catch {

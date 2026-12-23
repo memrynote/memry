@@ -48,7 +48,7 @@ vi.mock('./review-formatting-toolbar', () => ({
 }))
 
 vi.mock('@blocknote/react', () => ({
-  BlockColorsItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  useDictionary: () => ({}),
   RemoveBlockItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SideMenu: ({ dragHandleMenu: DragHandleMenu }: { dragHandleMenu: React.FC }) => (
     <DragHandleMenu />

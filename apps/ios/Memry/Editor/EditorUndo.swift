@@ -175,7 +175,7 @@ extension EditorUndoStep {
     /// `next` to `previous` and redo puts it again, and their typing stays.
     static func text(blockId: String, from previous: String, to next: String) -> EditorUndoStep {
         EditorUndoStep(
-            name: "Typing",
+            name: String(localized: "Typing"),
             backward: .replaceText(blockId: blockId, text: previous, base: next),
             forward: .replaceText(blockId: blockId, text: next, base: previous)
         )
@@ -196,7 +196,7 @@ extension EditorUndoStep {
         let texts = next + [previous]
         let back = zip(texts, texts.dropFirst()).map { BlockEdit.replaceText(blockId: blockId, text: $1, base: $0) }
         return EditorUndoStep(
-            name: "Typing",
+            name: String(localized: "Typing"),
             backward: back[0],
             forward: .replaceText(blockId: blockId, text: typed, base: previous),
             forwardNodes: nodes,
@@ -220,7 +220,7 @@ extension EditorUndoStep {
             )
         }
         return EditorUndoStep(
-            name: "Date", backward: node(previous), forward: node(next),
+            name: String(localized: "Date"), backward: node(previous), forward: node(next),
             date: DateRewrite(blockId: blockId, chip: chip, from: previous, to: next)
         )
     }
@@ -241,7 +241,7 @@ extension EditorUndoStep {
         -> EditorUndoStep
     {
         EditorUndoStep(
-            name: "Insert block",
+            name: String(localized: "Insert block"),
             backward: .delete(blockId: blockId),
             forward: .insertBlock(
                 kind: kind, afterBlockId: after, text: text, newBlockId: blockId
@@ -254,7 +254,7 @@ extension EditorUndoStep {
         -> EditorUndoStep
     {
         EditorUndoStep(
-            name: "Turn into",
+            name: String(localized: "Turn into"),
             backward: .turnInto(blockId: blockId, kind: previous),
             forward: .turnInto(blockId: blockId, kind: next)
         )
@@ -265,7 +265,7 @@ extension EditorUndoStep {
         -> EditorUndoStep
     {
         EditorUndoStep(
-            name: "Formatting",
+            name: String(localized: "Formatting"),
             backward: .removeMark(
                 blockId: blockId, start: UInt32(start), end: UInt32(end), mark: mark
             ),

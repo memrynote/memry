@@ -16,6 +16,7 @@ import { shouldEmitThrottled } from '../../telemetry/throttle'
 import { recordExternalTaskUpdate } from '../../tasks/activity-log'
 import { publishProjectionEvent } from '../../projections'
 import { CALENDAR_EVENT_SYNCABLE_FIELDS } from '../field-merge-calendar'
+import { remoteRecurrenceChanges } from '../event-recurrence'
 import { emitCalendarChanged, emitCalendarProjectionChanged } from '../change-events'
 import {
   mapGoogleEventToCalendarEventChanges,
@@ -335,7 +336,18 @@ export async function applyProviderWriteback(
 
   switch (binding.sourceType) {
     case 'event': {
-      const remoteChanges = mapGoogleEventToCalendarEventChanges(remote)
+      const existing = remote.seriesRecurrence
+        ? db.select().from(calendarEvents).where(eq(calendarEvents.id, binding.sourceId)).get()
+        : undefined
+      // A provider that reports the series' own rule and cancelled starts
+      // (CalDAV) changes them here too, so an occurrence deleted remotely is
+      // not pushed back by Memry's next write (#7731).
+      const remoteChanges = {
+        ...mapGoogleEventToCalendarEventChanges(remote),
+        ...(existing && remote.seriesRecurrence
+          ? remoteRecurrenceChanges(existing, remote.seriesRecurrence)
+          : {})
+      }
       db.update(calendarEvents)
         .set({
           ...remoteChanges,

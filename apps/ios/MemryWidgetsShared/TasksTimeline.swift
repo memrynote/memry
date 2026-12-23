@@ -27,6 +27,9 @@ struct TasksConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show Completed", default: false)
     var showCompleted: Bool
 
+    @Parameter(title: "Checkboxes", default: true)
+    var checkboxes: Bool
+
     var selection: TaskListSelection { TaskListSelection(list) }
 }
 
@@ -45,6 +48,7 @@ struct TasksPage: Equatable {
     var scope: TaskListScope?
     /// #4924. The done rows follow the open ones under "Completed".
     var showCompleted = false
+    var checkboxes = false
 
     /// The header's title: the tab's, or the project's or filter's name.
     var title: String { scope?.title ?? key.title }
@@ -129,18 +133,19 @@ enum TasksTimeline {
     static func timeline(
         _ list: TaskListSelection,
         showCompleted: Bool = false,
+        checkboxes: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         now: Date,
         zone: TimeZone = .current
     ) -> Timeline<TasksEntry> {
-        let first = entry(list, showCompleted: showCompleted, file: file, meta: meta, at: now, zone: zone)
+        let first = entry(list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: now, zone: zone)
         // Only a list for today rolls over; the other states wait for the app.
         guard first.state.rollsOver, let days = file.value?.days else {
             return Timeline(entries: [first], policy: .never)
         }
         let later = midnights(after: now, days: days, zone: zone).map {
-            entry(list, showCompleted: showCompleted, file: file, meta: meta, at: $0, zone: zone)
+            entry(list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: $0, zone: zone)
         }
         return Timeline(entries: [first] + later, policy: .never)
     }
@@ -149,6 +154,7 @@ enum TasksTimeline {
     static func entry(
         _ selection: TaskListSelection,
         showCompleted: Bool = false,
+        checkboxes: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         at date: Date,
@@ -202,7 +208,8 @@ enum TasksTimeline {
                 vaultId: file.vaultId,
                 showContent: showContent,
                 scope: scope,
-                showCompleted: showCompleted
+                showCompleted: showCompleted,
+                checkboxes: checkboxes
             ))
         case .empty, .noSnapshot: state = .noSnapshot
         case .stale: state = .stale

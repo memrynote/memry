@@ -19,11 +19,10 @@ struct JournalDayPage: View {
     let open: (NoteRoute) -> Void
     @Binding var titleCollapsed: Bool
     /// The shown page's fog, which the day screen continues under the toolbar.
-    @Binding var fog: JournalFogPlacement?
+    let fog: JournalFog.Shown
 
     @Environment(TasksRouter.self) private var tasksRouter: TasksRouter?
     @Environment(\.requestVaultSync) private var requestVaultSync
-    @State private var brokenLink: String?
     @State private var headerFrame: CGRect = .zero
     @State private var scrollY: CGFloat = 0
 
@@ -75,7 +74,7 @@ struct JournalDayPage: View {
             scrollY = offset
         }
         .onChange(of: isShown ? fogPlacement : nil, initial: true) { _, placement in
-            if let placement { fog = placement }
+            if let placement { fog.placement = placement }
         }
         .modifier(NoteFindScroll(
             target: .journalDay(date),
@@ -133,22 +132,12 @@ struct JournalDayPage: View {
                     // section (Paper J01, J10); `nil` hides the backlinks.
                     open: store.cachedDay(date) == nil ? nil : open,
                     openTag: nil,
-                    brokenLink: $brokenLink,
                     emptyBody: { preview in emptyBody(preview, model: model) },
                     keepsEmptyBody: model.handingOff,
                     currentJournalDate: date
                 )
             }
             .modifier(NotePageEnvironment(model: model.read, taskBridge: taskBridge))
-            // The note page's own copy for a link naming no note.
-            .alert(
-                "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}",
-                isPresented: Binding(get: { brokenLink != nil }, set: { if !$0 { brokenLink = nil } })
-            ) {
-                Button("OK", role: .cancel) { brokenLink = nil }
-            } message: {
-                Text("The link points at a note this vault does not hold. You can create it on another device.")
-            }
         } else {
             switch model.read.phase {
             case let .unreadable(error):

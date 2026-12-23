@@ -49,6 +49,7 @@ interface SimilarNote {
   score: number
   snippet: string
   emoji: string | null
+  iconColor: string | null
 }
 
 interface FilingPattern {
@@ -365,7 +366,13 @@ async function findSimilarNotes(content: string, limit: number = 5): Promise<Sim
 
     const infoById = new Map<
       string,
-      { path: string; title: string; snippet: string | null; emoji: string | null }
+      {
+        path: string
+        title: string
+        snippet: string | null
+        emoji: string | null
+        iconColor: string | null
+      }
     >()
     const rows = indexDb
       .select({
@@ -373,7 +380,8 @@ async function findSimilarNotes(content: string, limit: number = 5): Promise<Sim
         path: noteCache.path,
         title: noteCache.title,
         snippet: noteCache.snippet,
-        emoji: noteCache.emoji
+        emoji: noteCache.emoji,
+        iconColor: noteCache.iconColor
       })
       .from(noteCache)
       .where(
@@ -398,7 +406,8 @@ async function findSimilarNotes(content: string, limit: number = 5): Promise<Sim
         // 0..1 so "% match" and the folder blend mean what they did.
         score: calibrateSimilarity(1 - row.distance),
         snippet: info.snippet || '',
-        emoji: info.emoji ?? null
+        emoji: info.emoji ?? null,
+        iconColor: info.iconColor ?? null
       })
     }
 
@@ -761,7 +770,8 @@ export async function getSuggestions(itemId: string): Promise<FilingSuggestion[]
           id: note.noteId,
           title: note.noteTitle,
           snippet: note.snippet.slice(0, 150),
-          emoji: note.emoji
+          emoji: note.emoji,
+          iconColor: note.iconColor
         }
         noteSuggestions.push({
           destination: {

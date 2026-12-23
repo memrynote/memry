@@ -55,6 +55,10 @@ struct CalendarEventRemindersValue: Equatable, Sendable {
         overrides.filter { $0.method == "popup" }.map(\.minutes).sorted()
     }
 
+    var emailOverrides: [CalendarEventReminderOverride] {
+        overrides.filter { $0.method == "email" }
+    }
+
     var canAddMore: Bool {
         overrides.count < Self.maxOverrides
     }

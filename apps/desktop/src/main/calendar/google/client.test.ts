@@ -446,7 +446,8 @@ describe('google calendar client — push channels (Task 7)', () => {
                   summary: 'Work',
                   timeZone: 'Europe/Istanbul',
                   backgroundColor: '#3367d6',
-                  primary: true
+                  primary: true,
+                  accessRole: 'owner'
                 }
               ]
             }),
@@ -478,14 +479,16 @@ describe('google calendar client — push channels (Task 7)', () => {
           title: 'primary',
           timezone: null,
           color: null,
-          isPrimary: false
+          isPrimary: false,
+          accessRole: null
         },
         {
           id: 'work',
           title: 'Work',
           timezone: 'Europe/Istanbul',
           color: '#3367d6',
-          isPrimary: true
+          isPrimary: true,
+          accessRole: 'owner'
         }
       ])
       await expect(client.createCalendar({ title: 'Team', timezone: 'UTC' })).resolves.toEqual({
@@ -493,7 +496,8 @@ describe('google calendar client — push channels (Task 7)', () => {
         title: 'Team',
         timezone: 'UTC',
         color: '#111111',
-        isPrimary: false
+        isPrimary: false,
+        accessRole: null
       })
     })
 
@@ -714,6 +718,39 @@ describe('google calendar client — push channels (Task 7)', () => {
         })
       )
       expect(JSON.stringify(loggerMock.warn.mock.calls)).not.toContain('Secret title')
+    })
+
+    it('keeps the series and original start of a minimal cancelled occurrence', async () => {
+      loggerMock.warn.mockClear()
+      fetchMock.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            nextSyncToken: 'cursor-2',
+            items: [
+              {
+                id: 'series-1_20261020T070000Z',
+                status: 'cancelled',
+                recurringEventId: 'series-1',
+                originalStartTime: { dateTime: '2026-10-20T09:00:00+02:00' }
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+
+      const client = createGoogleCalendarClient({ accountId: LEGACY_DEFAULT_ACCOUNT_ID })
+      const result = await client.listEvents({ calendarId: 'primary', syncCursor: 'cursor-1' })
+
+      expect(result.events).toEqual([
+        expect.objectContaining({
+          id: 'series-1_20261020T070000Z',
+          status: 'cancelled',
+          recurringEventId: 'series-1',
+          originalStartTime: '2026-10-20T09:00:00+02:00'
+        })
+      ])
+      expect(loggerMock.warn).not.toHaveBeenCalled()
     })
 
     it('resets a stale sync cursor on HTTP 410 and fetches individual timed events', async () => {
@@ -1113,6 +1150,7 @@ describe('google calendar client — push channels (Task 7)', () => {
     it('covers delete tolerances and watch expiration fallback', async () => {
       fetchMock
         .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response(null, { status: 410 }))
         .mockResolvedValueOnce(new Response('server broke', { status: 500 }))
         .mockResolvedValueOnce(
           new Response(
@@ -1130,6 +1168,10 @@ describe('google calendar client — push channels (Task 7)', () => {
       await expect(
         client.deleteEvent({ calendarId: 'primary', eventId: 'already-deleted' })
       ).resolves.toBeUndefined()
+      // A delete another device already sent (#7367): Google answers 410 for a cancelled event.
+      await expect(
+        client.deleteEvent({ calendarId: 'primary', eventId: 'already-cancelled' })
+      ).resolves.toBeUndefined()
       await expect(
         client.deleteEvent({ calendarId: 'primary', eventId: 'broken' })
       ).rejects.toThrow('googleCalendar.temporarilyUnavailable')
@@ -1144,7 +1186,7 @@ describe('google calendar client — push channels (Task 7)', () => {
       expect(watched.resourceId).toBe('resource-1')
       expect(watched.expiration).toBeGreaterThanOrEqual(beforeWatch + 60_000)
       expect(watched.expiration).toBeLessThanOrEqual(afterWatch + 60_000)
-      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(fetchMock).toHaveBeenCalledTimes(4)
       expect(loggerMock.error).toHaveBeenCalled()
     })
   })

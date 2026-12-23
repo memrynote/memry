@@ -19,6 +19,7 @@ interface ProjectRailProps {
   counts: { notes: number; files: number; events: number }
   onOpenNote: (noteId: string) => void
   onNoteIconChange: (noteId: string, icon: string | null) => void
+  onNoteIconColorChange?: (noteId: string, iconColor: string | null) => void
   onChanged: () => void
 }
 
@@ -33,6 +34,7 @@ export const ProjectRail = ({
   counts,
   onOpenNote,
   onNoteIconChange,
+  onNoteIconColorChange,
   onChanged
 }: ProjectRailProps): React.JSX.Element => {
   const { t } = useT('tasks')
@@ -58,6 +60,7 @@ export const ProjectRail = ({
         pinnedNotes={pinnedNotes}
         onOpenNote={onOpenNote}
         onNoteIconChange={onNoteIconChange}
+        onNoteIconColorChange={onNoteIconColorChange}
         onChanged={onChanged}
       />
       <RailProgress progress={progress} />

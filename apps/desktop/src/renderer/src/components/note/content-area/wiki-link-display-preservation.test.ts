@@ -15,7 +15,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import type { Block } from '@blocknote/core'
 import { createWikiLinkEditPlugin, replaceActiveRunWithWikiLink } from './wiki-link-edit-plugin'
-import { normalizeWikiLinks } from './wiki-link-utils'
+import { normalizeWikiLinks } from '@memry/editor-schema/inline'
 
 const schema = new Schema({
   nodes: {

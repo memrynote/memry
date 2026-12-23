@@ -98,7 +98,8 @@ struct PlansView: View {
         guard let product = store.product(plan, period) else { return nil }
         switch plan {
         case .believer: return product.displayPrice
-        case .plus, .pro: return "\(product.displayPrice)/\(yearly ? BillingCopy.year : BillingCopy.month)"
+        case .plus, .pro:
+            return BillingCopy.price(product.displayPrice, per: yearly ? BillingCopy.year : BillingCopy.month)
         }
     }
 
@@ -110,7 +111,7 @@ struct PlansView: View {
         else { return BillingCopy.yearly }
         let full = NSDecimalNumber(decimal: monthly * 12).doubleValue
         let percent = Int(((full - NSDecimalNumber(decimal: annual).doubleValue) / full * 100).rounded(.down))
-        return percent > 0 ? "\(BillingCopy.yearly) · \(BillingCopy.save(percent))" : BillingCopy.yearly
+        return percent > 0 ? BillingCopy.yearlySaving(percent) : BillingCopy.yearly
     }
 
     @ViewBuilder

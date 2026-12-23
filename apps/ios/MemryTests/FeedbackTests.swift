@@ -20,6 +20,13 @@ private final class Outbox: @unchecked Sendable {
 
 private struct Refused: Error {}
 
+private func freshDefaults() -> UserDefaults {
+    let name = "feedback-tests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+}
+
 private func temporaryDirectory() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("feedback-tests-\(UUID().uuidString)")
 }
@@ -31,9 +38,10 @@ struct FeedbackTests {
         signedIn: Bool = false,
         logs: String = "line one\nline two\n",
         outbox: Outbox = Outbox(),
-        fails: Bool = false
+        fails: Bool = false,
+        defaults: UserDefaults = freshDefaults()
     ) -> FeedbackModel {
-        FeedbackModel(signedIn: signedIn, facts: facts, readLogs: { logs }) { body in
+        FeedbackModel(signedIn: signedIn, facts: facts, defaults: defaults, readLogs: { logs }) { body in
             if fails { throw Refused() }
             outbox.append(body)
         }
@@ -105,6 +113,25 @@ struct FeedbackTests {
 
         #expect(signedOut.payload().email == "me@example.com")
         #expect(signedIn.payload().email == nil, "the server names the account from the token")
+    }
+
+    @Test func the_next_report_has_the_last_sent_email_filled_in() async {
+        let defaults = freshDefaults()
+        let first = model(defaults: defaults)
+        first.message = "hi"
+        first.replyEmail = " me@example.com "
+
+        await first.submit()
+
+        #expect(model(defaults: defaults).replyEmail == "me@example.com")
+        #expect(model(signedIn: true, defaults: defaults).replyEmail.isEmpty)
+
+        let cleared = model(defaults: defaults)
+        cleared.message = "again"
+        cleared.replyEmail = ""
+        await cleared.submit()
+
+        #expect(model(defaults: defaults).replyEmail.isEmpty, "sending without an email forgets it")
     }
 
     @Test func send_waits_for_a_message_and_a_valid_email() {

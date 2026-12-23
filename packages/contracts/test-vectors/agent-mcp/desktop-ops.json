@@ -11708,6 +11708,52 @@
                   }
                 ]
               },
+              "reminders": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "useDefault": {
+                        "type": "boolean"
+                      },
+                      "overrides": {
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "default": "popup",
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "popup"
+                              ]
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 40320
+                            }
+                          },
+                          "required": [
+                            "minutes"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "useDefault",
+                      "overrides"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "targetCalendarId": {
                 "anyOf": [
                   {
@@ -11735,51 +11781,6 @@
                       "grape",
                       "graphite"
                     ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "reminders": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "useDefault": {
-                        "type": "boolean"
-                      },
-                      "overrides": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "method": {
-                              "type": "string",
-                              "enum": [
-                                "email",
-                                "popup"
-                              ]
-                            },
-                            "minutes": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 40320
-                            }
-                          },
-                          "required": [
-                            "method",
-                            "minutes"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "useDefault",
-                      "overrides"
-                    ],
-                    "additionalProperties": false
                   },
                   {
                     "type": "null"
@@ -11899,6 +11900,52 @@
                   }
                 ]
               },
+              "reminders": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "useDefault": {
+                        "type": "boolean"
+                      },
+                      "overrides": {
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "default": "popup",
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "popup"
+                              ]
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 40320
+                            }
+                          },
+                          "required": [
+                            "minutes"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "useDefault",
+                      "overrides"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "targetCalendarId": {
                 "anyOf": [
                   {
@@ -11926,51 +11973,6 @@
                       "grape",
                       "graphite"
                     ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "reminders": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "useDefault": {
-                        "type": "boolean"
-                      },
-                      "overrides": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "method": {
-                              "type": "string",
-                              "enum": [
-                                "email",
-                                "popup"
-                              ]
-                            },
-                            "minutes": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 40320
-                            }
-                          },
-                          "required": [
-                            "method",
-                            "minutes"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "useDefault",
-                      "overrides"
-                    ],
-                    "additionalProperties": false
                   },
                   {
                     "type": "null"

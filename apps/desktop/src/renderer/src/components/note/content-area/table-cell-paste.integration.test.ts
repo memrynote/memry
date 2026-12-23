@@ -17,7 +17,12 @@ import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from '
 // jsdom ships neither, and BlockNote's paste path constructs both.
 class FakeDataTransfer {
   private readonly store = new Map<string, string>()
-  readonly files: unknown[] = []
+  readonly files: File[] = []
+
+  /** A file item the way Chromium hands one over: listed in `items`, typed `Files`. */
+  get items(): Array<{ kind: string; type: string; getAsFile: () => File }> {
+    return this.files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file }))
+  }
 
   clearData(): void {
     this.store.clear()
@@ -32,7 +37,7 @@ class FakeDataTransfer {
   }
 
   get types(): string[] {
-    return [...this.store.keys()]
+    return [...this.store.keys(), ...(this.files.length ? ['Files'] : [])]
   }
 }
 
@@ -53,9 +58,10 @@ afterEach(() => {
   }
 })
 
-function mountEditor(): BlockNoteEditor {
+function mountEditor(uploadFile?: (file: File) => Promise<string>): BlockNoteEditor {
   const editor = BlockNoteEditor.create({
     pasteHandler: handleEditorPaste,
+    uploadFile,
     initialContent: [
       { type: 'paragraph', content: 'Intro' },
       {
@@ -205,6 +211,61 @@ describe('pasting markdown with Windows line endings', () => {
   it('parses the markdown when the clipboard also carries HTML', async () => {
     const blocks = await pastedBlocks({ 'text/html': '<p>rendered</p>', 'text/plain': doc })
     expect(blocks).toEqual(expect.arrayContaining(expected))
+  })
+})
+
+describe('pasting an image copied outside the app', () => {
+  // A browser's Copy Image carries the PNG and an `<img>` pointing back at the
+  // web. The note has to keep the picture, not a link a `blob:` or expired URL
+  // leaves blank (#7199).
+  async function pasteWithImageFile(
+    html: string
+  ): Promise<{ editor: BlockNoteEditor; uploads: string[] }> {
+    const uploads: string[] = []
+    const editor = mountEditor(async (file) => {
+      uploads.push(file.name)
+      return `memry-file://local/attachments/${file.name}`
+    })
+    const intro = findText(editor, 'Intro')
+    select(editor, intro.to, intro.to)
+    const data = new FakeDataTransfer()
+    data.setData('text/html', html)
+    data.files.push(
+      new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' })
+    )
+    const before = JSON.stringify(editor.document)
+    dispatchClipboardEvent(editor, 'paste', data)
+    await vi.waitFor(() => expect(JSON.stringify(editor.document)).not.toBe(before))
+    return { editor, uploads }
+  }
+
+  it.each([
+    [
+      'a browser Copy Image',
+      '<html><body>\r\n<!--StartFragment--><img src="blob:https://web.example/5f1c" alt="cat"/><!--EndFragment-->\r\n</body></html>'
+    ],
+    [
+      'a Docs image with its stylesheet and zero-width marks',
+      '<style>p{margin:0}</style><b id="docs-internal-guid">\u200b<img src="https://lh7.example/cat"></b>'
+    ]
+  ])('saves the picture when the HTML is only the image (%s)', async (_source, html) => {
+    const { editor, uploads } = await pasteWithImageFile(html)
+    await vi.waitFor(() =>
+      expect(
+        editor.document
+          .filter((block) => block.type === 'image')
+          .map((block: any) => block.props.url)
+      ).toEqual(['memry-file://local/attachments/image.png'])
+    )
+    expect(uploads).toEqual(['image.png'])
+  })
+
+  it('pastes the HTML when it carries text next to the image', async () => {
+    const { editor, uploads } = await pasteWithImageFile(
+      '<p>Quarterly numbers</p><img src="https://example.com/chart.png">'
+    )
+    expect(uploads).toEqual([])
+    expect(JSON.stringify(editor.document)).toContain('Quarterly numbers')
   })
 })
 

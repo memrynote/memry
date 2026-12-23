@@ -128,10 +128,16 @@ struct DevicesScreen: View {
 
     private func detail(_ device: AccountDevice) -> String {
         let platform = Self.platformName(device.platform)
-        if device.isCurrent { return "\(platform) · \(SettingsCopy.thisDeviceLabel)" }
-        guard let seen = device.lastSyncAt else { return "\(platform) · \(SettingsCopy.neverSeen)" }
-        let date = Date(timeIntervalSince1970: TimeInterval(seen > 10_000_000_000 ? seen / 1000 : seen))
-        return "\(platform) · \(SettingsCopy.lastSeen(SettingsLabels.relative(date)))"
+        let status: String
+        if device.isCurrent {
+            status = SettingsCopy.thisDeviceLabel
+        } else if let seen = device.lastSyncAt {
+            let date = Date(timeIntervalSince1970: TimeInterval(seen > 10_000_000_000 ? seen / 1000 : seen))
+            status = SettingsCopy.lastSeen(SettingsLabels.relative(date))
+        } else {
+            status = SettingsCopy.neverSeen
+        }
+        return String(localized: "\(platform) · \(status)", comment: "Device row detail: platform, then status")
     }
 
     static func platformName(_ platform: String) -> String {

@@ -29,7 +29,7 @@ export interface UpdaterHost {
   onUpToDate(): void
   onDownloadProgress(percent: number): void
   onDownloaded(update: AvailableUpdate): void
-  onError(error: unknown): void
+  onError(error: unknown, phase?: UpdaterErrorPhase): void
   currentPhase(): UpdaterErrorPhase
   isAutoDownloadEnabled(): boolean
 }

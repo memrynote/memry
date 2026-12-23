@@ -428,7 +428,10 @@ describe('more leaf renderer surfaces', () => {
         onOpenCustomDialog={onOpenCustomDialog}
       />
     )
-    fireEvent.click(screen.getByText('doesNotRepeat'))
+    // The trigger shows the same label as the option while nothing repeats.
+    const [trigger, option] = screen.getAllByText('doesNotRepeat')
+    expect(trigger).toHaveClass('truncate')
+    fireEvent.click(option)
     fireEvent.click(screen.getByText('custom'))
     expect(onRepeatChange).toHaveBeenCalledWith(null)
     expect(onOpenCustomDialog).toHaveBeenCalledTimes(1)

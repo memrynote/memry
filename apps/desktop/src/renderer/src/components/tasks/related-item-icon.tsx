@@ -53,15 +53,27 @@ export const RelatedIcon = ({
 }): React.JSX.Element => {
   if (kind === 'canvas') {
     const icon = info?.kind === 'canvas' ? info.icon : null
+    const iconColor = info?.kind === 'canvas' ? info.iconColor : null
     return icon ? (
-      <NoteIconDisplay value={icon} className="size-3.5 shrink-0 text-[13px] leading-3.5" />
+      <NoteIconDisplay
+        value={icon}
+        badge
+        iconColor={iconColor}
+        badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+      />
     ) : (
       <PenTool className="size-3.5 shrink-0 text-text-tertiary" aria-hidden="true" />
     )
   }
   const emoji = info?.kind === 'note' ? info.emoji : null
+  const iconColor = info?.kind === 'note' ? info.iconColor : null
   return emoji ? (
-    <NoteIconDisplay value={emoji} className="size-3.5 shrink-0 text-[13px] leading-3.5" />
+    <NoteIconDisplay
+      value={emoji}
+      badge
+      iconColor={iconColor}
+      badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+    />
   ) : (
     <RelatedFileIcon
       fileType={info?.kind === 'note' ? info.fileType : 'markdown'}

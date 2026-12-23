@@ -20,6 +20,10 @@ pub struct SearchResult {
     /// The note's stored icon value verbatim (an emoji, or a desktop icon
     /// reference the shell may not draw), and `None` for everything else.
     pub emoji: Option<String>,
+    /// The note's icon background color (`iconColor`, §13.4), and `None` for
+    /// everything else.
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// The note's vault folder (`Work/Accounts`), `None` at the vault root and
     /// for everything that is not a note.
     pub folder_path: Option<String>,
@@ -43,11 +47,15 @@ pub struct SearchResult {
 
 impl From<SearchHit> for SearchResult {
     fn from(hit: SearchHit) -> Self {
-        let (kind, journal_date, emoji, folder_path) = match hit.kind {
-            HitKind::Note { emoji, folder_path } => ("note", None, emoji, folder_path),
-            HitKind::Journal { date } => ("journal", Some(date), None, None),
-            HitKind::Task => ("task", None, None, None),
-            HitKind::Inbox => ("inbox", None, None, None),
+        let (kind, journal_date, emoji, icon_color, folder_path) = match hit.kind {
+            HitKind::Note {
+                emoji,
+                icon_color,
+                folder_path,
+            } => ("note", None, emoji, icon_color, folder_path),
+            HitKind::Journal { date } => ("journal", Some(date), None, None, None),
+            HitKind::Task => ("task", None, None, None, None),
+            HitKind::Inbox => ("inbox", None, None, None, None),
         };
         Self {
             id: hit.id,
@@ -55,6 +63,7 @@ impl From<SearchHit> for SearchResult {
             kind: kind.to_owned(),
             journal_date,
             emoji,
+            icon_color,
             folder_path,
             score: hit.score,
             snippet: hit.snippet,

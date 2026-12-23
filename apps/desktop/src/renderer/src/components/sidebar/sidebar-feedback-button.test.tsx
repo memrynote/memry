@@ -56,6 +56,7 @@ vi.mock('@/components/ui/dialog', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   mocks.email = null
   mocks.submit.mockResolvedValue({ success: true })
   ;(window as unknown as { api: unknown }).api = { feedback: { submit: mocks.submit } }
@@ -95,7 +96,8 @@ describe('SidebarFeedbackButton', () => {
     fireEvent.change(screen.getByPlaceholderText('feedbackPlaceholder'), {
       target: { value: '  great app  ' }
     })
-    fireEvent.change(screen.getByPlaceholderText('feedbackEmailHint'), {
+    expect(screen.getByText('feedbackEmailHint')).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('feedbackEmailLabel'), {
       target: { value: 'me@example.com' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'feedbackSend' }))
@@ -111,11 +113,29 @@ describe('SidebarFeedbackButton', () => {
     expect(mocks.toastSuccess).toHaveBeenCalled()
   })
 
+  it('fills in the email from the last sent report after a restart', async () => {
+    const first = render(<SidebarFeedbackButton />)
+    fireEvent.change(screen.getByPlaceholderText('feedbackPlaceholder'), {
+      target: { value: 'first' }
+    })
+    fireEvent.change(screen.getByPlaceholderText('feedbackEmailLabel'), {
+      target: { value: ' me@example.com ' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'feedbackSend' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
+    first.unmount()
+
+    render(<SidebarFeedbackButton />)
+
+    expect(screen.getByPlaceholderText('feedbackEmailLabel')).toHaveValue('me@example.com')
+  })
+
   it('uses the signed-in email and hides the email field', async () => {
     mocks.email = 'signed-in@example.com'
     render(<SidebarFeedbackButton />)
 
-    expect(screen.queryByPlaceholderText('feedbackEmailHint')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('feedbackEmailLabel')).not.toBeInTheDocument()
+    expect(screen.queryByText('feedbackEmailHint')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('feedbackPlaceholder'), {
       target: { value: 'hello' }

@@ -42,18 +42,18 @@ enum NoteDates {
     static func suggestions(from today: Date, calendar: Calendar = .current) -> [(String, Date)] {
         let start = calendar.startOfDay(for: today)
         return [
-            ("Today", start),
-            ("Tomorrow", calendar.date(byAdding: .day, value: 1, to: start) ?? start),
-            ("Next week", calendar.date(byAdding: .day, value: 7, to: start) ?? start),
-            ("Next month", calendar.date(byAdding: .month, value: 1, to: start) ?? start),
+            (String(localized: "Today"), start),
+            (String(localized: "Tomorrow"), calendar.date(byAdding: .day, value: 1, to: start) ?? start),
+            (String(localized: "Next week"), calendar.date(byAdding: .day, value: 7, to: start) ?? start),
+            (String(localized: "Next month"), calendar.date(byAdding: .month, value: 1, to: start) ?? start),
         ]
     }
 
     /// How a chosen date reads in the note.
     static func label(for date: Date, calendar: Calendar = .current, now: Date = Date()) -> String {
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return String(localized: "Today") }
+        if calendar.isDateInTomorrow(date) { return String(localized: "Tomorrow") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return date.formatted(date: .abbreviated, time: .omitted)
     }
 }
@@ -173,10 +173,10 @@ enum PastedLink: Equatable, Sendable {
 
     var name: String {
         switch self {
-        case .url: "Link"
-        case .mention: "Mention a note"
-        case .video: "Embed the video"
-        case .bookmark: "Bookmark card"
+        case .url: String(localized: "Link")
+        case .mention: String(localized: "Mention a note")
+        case .video: String(localized: "Embed the video")
+        case .bookmark: String(localized: "Bookmark card")
         }
     }
 

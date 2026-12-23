@@ -298,6 +298,12 @@ describe('generateUniqueFilename', () => {
     expect(result).not.toContain(')')
   })
 
+  it('drops a dash the byte cap leaves at the end', () => {
+    const result = generateUniqueFilename(`${'a'.repeat(149)} 領.png`)
+
+    expect(result).toMatch(new RegExp(`^[a-z0-9]{6}-a{149}\\.png$`))
+  })
+
   it('T392: generates different prefixes each time', () => {
     const result1 = generateUniqueFilename('file.png')
     const result2 = generateUniqueFilename('file.png')
@@ -335,6 +341,24 @@ describe('attachment operations', () => {
   })
 
   describe('saveAttachment', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}'
+
+    it.each([
+      ['CJK', '領'.repeat(100), /^領+$/],
+      ['ZWJ family emoji', family.repeat(20), new RegExp(`^(?:${family})+$`, 'u')]
+    ])('fits a long %s name in the 255-byte file name limit', async (_label, base, whole) => {
+      const result = await saveAttachment('note123', Buffer.from('data'), `${base}.png`)
+
+      expect(result.success).toBe(true)
+      const stored = path.basename(result.diskPath!)
+      expect(Buffer.byteLength(stored, 'utf8')).toBeLessThanOrEqual(255)
+      expect(fs.existsSync(result.diskPath!)).toBe(true)
+      // Whole characters only: the cut never leaves half a grapheme behind.
+      const storedBase = stored.slice(7, -'.png'.length)
+      expect(Buffer.byteLength(storedBase, 'utf8')).toBeLessThanOrEqual(150)
+      expect(storedBase).toMatch(whole)
+    })
+
     it('T393: saves attachment to note folder', async () => {
       const data = Buffer.from('test image data')
 

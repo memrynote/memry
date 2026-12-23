@@ -348,6 +348,7 @@ describe('notes-handlers extra coverage', () => {
       id: 'note-a',
       title: 'Daily',
       emoji: 'x',
+      iconColor: null,
       snippet: 'Preview text',
       tags: [
         { name: 'work', color: 'blue' },

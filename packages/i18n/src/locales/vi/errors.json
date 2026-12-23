@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Chỉ có thể thử lại các nguồn lịch",
     "invalidProviderSettings": "Cài đặt nhà cung cấp lịch không hợp lệ",
     "getExternalEventFailed": "Không thể tải sự kiện này. Sự kiện vẫn còn trong lịch của bạn; thử mở lại.",
-    "listLinkedNotesFailed": "Không thể tải các ghi chú được liên kết với sự kiện này."
+    "listLinkedNotesFailed": "Không thể tải các ghi chú được liên kết với sự kiện này.",
+    "getSeriesScopesFailed": "Không thể kiểm tra thay đổi này áp dụng được cho những lần lặp nào. Sự kiện của bạn không thay đổi."
   },
   "canvasFolder": {
     "exists": "Đã có thư mục bảng trắng trùng tên tại đây.",

@@ -15,18 +15,26 @@ vi.mock('@/lib/custom-icons-store', () => ({
 }))
 
 describe('FolderIconButton custom icons', () => {
-  // The picker button is the row's 20px slot, and its font size is the one icon
-  // size every kind shares: a custom image takes one em of it, as an emoji does.
-  it('renders a URL-backed folder icon in the same em box as emoji and library icons', () => {
+  // The picker button renders custom folder icons inside the tinted rounded-square
+  // badge so emojis, library icons, and uploaded images share the same 20px container.
+  it('renders a URL-backed folder icon inside the tinted badge', () => {
     const { container } = render(
-      <FolderIconButton icon="custom:known" isExpanded={false} onIconChange={vi.fn()} />
+      <FolderIconButton
+        icon="custom:known"
+        iconColor="orange"
+        isExpanded={false}
+        onIconChange={vi.fn()}
+      />
     )
 
+    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    expect(badge).not.toBeNull()
+    expect(badge?.getAttribute('data-icon-color')).toBe('orange')
     const img = container.querySelector('img')
-    expect(img?.className).toContain('h-[1em] w-[1em]')
+    expect(img?.className).toContain('h-[72%] w-[72%]')
+    expect(img?.className).toContain('object-contain')
     expect(img?.getAttribute('alt')).toBe('Rocket')
     expect(img?.closest('button')?.className).toContain('h-5 w-5')
-    expect(img?.closest('button')?.className).toContain('text-base')
   })
 
   it('keeps the same box when the icon is missing from the library', () => {
@@ -35,8 +43,10 @@ describe('FolderIconButton custom icons', () => {
     )
 
     expect(container.querySelector('img')).toBeNull()
-    const placeholder = container.querySelector('button span > span')
-    expect(placeholder?.className).toBe('h-[1em] w-[1em]')
+    const badge = container.querySelector('[data-icon-badge]')
+    expect(badge?.getAttribute('data-icon-color')).toBe('default')
+    const placeholder = badge?.querySelector(':scope > span > span')
+    expect(placeholder?.className).toBe('h-[72%] w-[72%]')
   })
 
   it('falls back to the built-in folder glyph when the folder has no icon', () => {
@@ -45,6 +55,7 @@ describe('FolderIconButton custom icons', () => {
     )
 
     expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-icon-badge]')).toBeNull()
     expect(container.querySelector('svg')).not.toBeNull()
   })
 })

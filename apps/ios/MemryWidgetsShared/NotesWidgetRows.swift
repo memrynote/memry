@@ -15,7 +15,6 @@ struct NotesWidgetRow: View {
     var showsFolder = false
     /// One lane for every emoji and glyph, so titles line up.
     @ScaledMetric(relativeTo: .caption) private var lane: CGFloat = 16
-    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         if showsFolder, let folder = row.folder {
@@ -91,7 +90,7 @@ struct NotesWidgetRow: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if !redactions.contains(.privacy), StoredIconKind.parse(row.emoji).isRenderable {
+        if StoredIconKind.parse(row.emoji).isRenderable {
             StoredIconView(
                 value: row.emoji,
                 badge: true,
@@ -169,11 +168,10 @@ struct NotesWidgetRowStack: View {
 /// The source's emoji or symbol and its title.
 struct NotesWidgetTitle: View {
     let page: NotesPage
-    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         HStack(spacing: Tokens.Space.tight) {
-            if !redactions.contains(.privacy), StoredIconKind.parse(page.emoji).isRenderable {
+            if StoredIconKind.parse(page.emoji).isRenderable {
                 StoredIconView(
                     value: page.emoji,
                     badge: true,

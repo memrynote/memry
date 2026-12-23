@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "Vain kalenterilähteitä voi yrittää uudelleen",
     "invalidProviderSettings": "Virheelliset kalenteripalvelun asetukset",
     "getExternalEventFailed": "Tämän tapahtuman lataaminen epäonnistui. Se on yhä kalenterissasi; yritä avata se uudelleen.",
-    "listLinkedNotesFailed": "Tähän tapahtumaan linkitettyjä muistiinpanoja ei voitu ladata."
+    "listLinkedNotesFailed": "Tähän tapahtumaan linkitettyjä muistiinpanoja ei voitu ladata.",
+    "getSeriesScopesFailed": "Ei voitu tarkistaa, mihin esiintymiin muutos voi vaikuttaa. Tapahtumasi on ennallaan."
   },
   "canvasFolder": {
     "exists": "Tässä sijainnissa on jo samanniminen taulukansio.",

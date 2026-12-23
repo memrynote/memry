@@ -266,7 +266,7 @@ final class ReminderScheduler {
             let eventKit = CalendarEventKitStore.shared
             eventKit.refreshAccess()
             eventKit.reloadCalendars(synced: sources)
-            alerts.append(contentsOf: eventKit.activeAlerts(now: now, horizonMs: horizonMs))
+            alerts.append(contentsOf: eventKit.activeAlerts(now: now, horizonMs: horizonMs, synced: sources))
         }
         return alerts
     }

@@ -67,7 +67,7 @@ describe('NoteCover image covers', () => {
     renderCover()
 
     const image = screen.getByRole('img', { name: 'Cover image' })
-    expect(image).toHaveAttribute('src', EXPECTED_SRC)
+    expect(image.getAttribute('src')?.split('?')[0]).toBe(EXPECTED_SRC)
   })
 
   it('leaves a cover that already carries a scheme untouched', () => {
@@ -240,6 +240,18 @@ describe('NoteCover credit', () => {
       />
     )
     expect(screen.queryByTestId('note-cover-credit')).not.toBeInTheDocument()
+  })
+
+  it('names no source for a credit link that is not on Unsplash', () => {
+    renderCover({
+      credit: 'George Chernilevsky',
+      creditUrl: 'https://commons.wikimedia.org/wiki/File:Owl.jpg'
+    })
+
+    const link = screen.getByTestId('note-cover-credit')
+    expect(link).toHaveTextContent('Photo by George Chernilevsky')
+    expect(link).not.toHaveTextContent('Unsplash')
+    expect(link).toHaveAttribute('href', 'https://commons.wikimedia.org/wiki/File:Owl.jpg')
   })
 })
 

@@ -19,6 +19,8 @@ const PNG_BYTES = Buffer.from(
 )
 const PNG_BASE64 = PNG_BYTES.toString('base64')
 
+const NOTE_ID = 'note-a'
+
 let vaultPath: string
 let outsidePath: string
 
@@ -40,7 +42,7 @@ describe('inlineExportImages', () => {
   it('inlines a note-relative image as a data URI carrying the file bytes', async () => {
     const html = await inlineExportImages(
       '<p><img src="../attachments/note-a/photo.png" alt="pic"></p>',
-      { notePath: 'Folder/Note.md', vaultPath }
+      { noteId: NOTE_ID, notePath: 'Folder/Note.md', vaultPath }
     )
 
     expect(html).toBe(`<p><img src="data:image/png;base64,${PNG_BASE64}" alt="pic"></p>`)
@@ -48,6 +50,7 @@ describe('inlineExportImages', () => {
 
   it('resolves a relative ref for a note that sits at the vault root', async () => {
     const html = await inlineExportImages('<img src="attachments/note-a/photo.png">', {
+      noteId: NOTE_ID,
       notePath: 'Note.md',
       vaultPath
     })
@@ -59,6 +62,7 @@ describe('inlineExportImages', () => {
     writeFileSync(path.join(vaultPath, 'attachments', 'note-a', 'my photo.png'), PNG_BYTES)
 
     const html = await inlineExportImages('<img src="attachments/note-a/my%20photo.png">', {
+      noteId: NOTE_ID,
       notePath: 'Note.md',
       vaultPath
     })
@@ -71,6 +75,7 @@ describe('inlineExportImages', () => {
     writeFileSync(outside, PNG_BYTES)
 
     const html = await inlineExportImages(`<img src="${outside}">`, {
+      noteId: NOTE_ID,
       notePath: 'Folder/Note.md',
       vaultPath
     })
@@ -83,6 +88,7 @@ describe('inlineExportImages', () => {
     writeFileSync(outside, PNG_BYTES)
 
     const html = await inlineExportImages(`<img src="${pathToFileURL(outside).href}">`, {
+      noteId: NOTE_ID,
       notePath: 'Folder/Note.md',
       vaultPath
     })
@@ -95,6 +101,7 @@ describe('inlineExportImages', () => {
     writeFileSync(outside, PNG_BYTES)
 
     const html = await inlineExportImages(`<img src="${toMemryFileUrl(outside)}">`, {
+      noteId: NOTE_ID,
       notePath: 'Folder/Note.md',
       vaultPath
     })
@@ -105,7 +112,11 @@ describe('inlineExportImages', () => {
   it('leaves an unreadable path untouched and logs it', async () => {
     const source = '<img src="attachments/note-a/missing.png">'
 
-    const html = await inlineExportImages(source, { notePath: 'Note.md', vaultPath })
+    const html = await inlineExportImages(source, {
+      noteId: NOTE_ID,
+      notePath: 'Note.md',
+      vaultPath
+    })
 
     expect(html).toBe(source)
     expect(mocks.warn).toHaveBeenCalledWith(
@@ -118,7 +129,9 @@ describe('inlineExportImages', () => {
     const source =
       '<img src="data:image/gif;base64,R0lGOD"><img src="https://example.com/a.png"><img src="http://example.com/b.png">'
 
-    expect(await inlineExportImages(source, { notePath: 'Note.md', vaultPath })).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Note.md', vaultPath })
+    ).toBe(source)
     expect(mocks.warn).not.toHaveBeenCalled()
   })
 
@@ -128,14 +141,18 @@ describe('inlineExportImages', () => {
     writeFileSync(path.join(vaultPath, 'escape.png'), PNG_BYTES)
     const source = '<img src="../../escape.png">'
 
-    expect(await inlineExportImages(source, { notePath: 'Folder/Note.md', vaultPath })).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Folder/Note.md', vaultPath })
+    ).toBe(source)
   })
 
   it('leaves a readable file whose extension is not a known image type', async () => {
     writeFileSync(path.join(vaultPath, 'attachments', 'note-a', 'photo.heic'), PNG_BYTES)
     const source = '<img src="attachments/note-a/photo.heic">'
 
-    expect(await inlineExportImages(source, { notePath: 'Note.md', vaultPath })).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Note.md', vaultPath })
+    ).toBe(source)
     expect(mocks.warn).toHaveBeenCalledWith(
       'Export skipped a reference that is not a known image type',
       expect.objectContaining({ src: 'attachments/note-a/photo.heic' })
@@ -148,7 +165,11 @@ describe('inlineExportImages', () => {
 
     for (const src of [secret, pathToFileURL(secret).href, toMemryFileUrl(secret)]) {
       const source = `<img src="${src}">`
-      const html = await inlineExportImages(source, { notePath: 'Folder/Note.md', vaultPath })
+      const html = await inlineExportImages(source, {
+        noteId: NOTE_ID,
+        notePath: 'Folder/Note.md',
+        vaultPath
+      })
 
       expect(html).toBe(source)
       expect(html).not.toContain('PRIVATE KEY BYTES')
@@ -172,6 +193,7 @@ describe('inlineExportImages', () => {
     for (const [filename, mime] of cases) {
       writeFileSync(path.join(vaultPath, 'attachments', 'note-a', filename), PNG_BYTES)
       const html = await inlineExportImages(`<img src="attachments/note-a/${filename}">`, {
+        noteId: NOTE_ID,
         notePath: 'Note.md',
         vaultPath
       })
@@ -184,6 +206,7 @@ describe('inlineExportImages', () => {
     writeFileSync(path.join(vaultPath, 'attachments', 'note-a', '%E0%A4%A.png'), PNG_BYTES)
 
     const html = await inlineExportImages('<img src="attachments/note-a/%E0%A4%A.png">', {
+      noteId: NOTE_ID,
       notePath: 'Note.md',
       vaultPath
     })
@@ -195,14 +218,16 @@ describe('inlineExportImages', () => {
     for (const src of ['file://host/photo.png', 'memry-file://local/%E0%A4%A.png']) {
       const source = `<img src="${src}">`
 
-      expect(await inlineExportImages(source, { notePath: 'Note.md', vaultPath })).toBe(source)
+      expect(
+        await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Note.md', vaultPath })
+      ).toBe(source)
     }
   })
 
   it('rewrites every occurrence of a repeated image and keeps the original quoting', async () => {
     const html = await inlineExportImages(
       '<img src="attachments/note-a/photo.png"><img src=\'attachments/note-a/photo.png\'>',
-      { notePath: 'Note.md', vaultPath }
+      { noteId: NOTE_ID, notePath: 'Note.md', vaultPath }
     )
 
     expect(html).toBe(
@@ -213,13 +238,50 @@ describe('inlineExportImages', () => {
   it('leaves the html alone when the note path or the vault path is unknown', async () => {
     const source = '<img src="attachments/note-a/photo.png">'
 
-    expect(await inlineExportImages(source, { notePath: undefined, vaultPath })).toBe(source)
-    expect(await inlineExportImages(source, { notePath: 'Note.md', vaultPath: null })).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: undefined, vaultPath })
+    ).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Note.md', vaultPath: null })
+    ).toBe(source)
   })
 
   it('does not touch a src attribute that is not on an img tag', async () => {
     const source = '<script src="attachments/note-a/photo.png"></script>'
 
-    expect(await inlineExportImages(source, { notePath: 'Note.md', vaultPath })).toBe(source)
+    expect(
+      await inlineExportImages(source, { noteId: NOTE_ID, notePath: 'Note.md', vaultPath })
+    ).toBe(source)
+  })
+
+  // The rule the editor shows and sync uploads by (#6703).
+  describe('a nested note linking attachments/images/photo.png', () => {
+    const source = '<img src="attachments/images/photo.png">'
+    const exported = (): Promise<string> =>
+      inlineExportImages(source, {
+        noteId: NOTE_ID,
+        notePath: 'Projects/Deep/Nested.md',
+        vaultPath
+      })
+    const place = (relative: string, bytes: Buffer): void => {
+      mkdirSync(path.dirname(path.join(vaultPath, relative)), { recursive: true })
+      writeFileSync(path.join(vaultPath, relative), bytes)
+    }
+
+    it('inlines the root file when nothing is beside the note', async () => {
+      place('attachments/images/photo.png', PNG_BYTES)
+
+      expect(await exported()).toBe(`<img src="data:image/png;base64,${PNG_BASE64}">`)
+    })
+
+    it('inlines the file beside the note over the root file', async () => {
+      const beside = Buffer.from('beside bytes')
+      place('attachments/images/photo.png', PNG_BYTES)
+      place('Projects/Deep/attachments/images/photo.png', beside)
+
+      expect(await exported()).toBe(
+        `<img src="data:image/png;base64,${beside.toString('base64')}">`
+      )
+    })
   })
 })

@@ -1,36 +1,10 @@
 import Foundation
 import MemryCore
 
-// The search sheet's filters (#4321): a single-select scope over the types,
-// and a menu holding one date preset and any number of tags. The core applies
+// The search palette's filters (#4321): a menu holding one date preset and
+// any number of tags. Search always runs over every type. The core applies
 // them (`domain/search/filter.rs`); the shell owns only the choice and the
 // local calendar that turns a preset into epoch milliseconds.
-
-/// The scope picker under the search field.
-enum SearchScope: CaseIterable, Hashable {
-    case all, notes, journal, tasks, inbox
-
-    var title: String {
-        switch self {
-        case .all: "All"
-        case .notes: "Notes"
-        case .journal: "Journal"
-        case .tasks: "Tasks"
-        case .inbox: "Inbox"
-        }
-    }
-
-    /// The core's types for this scope; empty searches every type.
-    var types: [SearchType] {
-        switch self {
-        case .all: []
-        case .notes: [.note]
-        case .journal: [.journal]
-        case .tasks: [.task]
-        case .inbox: [.inbox]
-        }
-    }
-}
 
 /// Desktop's three modified-date presets (`search-date-presets.ts`).
 enum SearchDatePreset: CaseIterable, Hashable {
@@ -38,9 +12,9 @@ enum SearchDatePreset: CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .today: "Today"
-        case .thisWeek: "This week"
-        case .thisMonth: "This month"
+        case .today: String(localized: "Today", comment: "Search date filter: modified today")
+        case .thisWeek: String(localized: "This week")
+        case .thisMonth: String(localized: "This month")
         }
     }
 
@@ -65,9 +39,8 @@ enum SearchDatePreset: CaseIterable, Hashable {
     }
 }
 
-/// What the scope picker and the filter menu hold.
+/// What the filter menu holds.
 struct SearchFilters: Equatable {
-    var scope: SearchScope = .all
     var date: SearchDatePreset?
     var tags: Set<String> = []
 
@@ -83,7 +56,7 @@ struct SearchFilters: Equatable {
         if tags.remove(tag) == nil { tags.insert(tag) }
     }
 
-    /// Clears the menu's date and tags. The scope is its own control.
+    /// Clears the menu's date and tags.
     mutating func clear() {
         date = nil
         tags = []
@@ -91,9 +64,9 @@ struct SearchFilters: Equatable {
 
     /// The core's filter, or `nil` when nothing is narrowed.
     func record(now: Date, calendar: Calendar) -> SearchFilter? {
-        guard scope != .all || isNarrowed else { return nil }
+        guard isNarrowed else { return nil }
         return SearchFilter(
-            types: scope.types,
+            types: [],
             modified: date?.range(now: now, calendar: calendar),
             tags: tags.sorted()
         )

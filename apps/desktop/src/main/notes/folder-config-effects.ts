@@ -26,7 +26,7 @@ const log = createLogger('FolderConfigEffects')
  */
 export function syncFolderConfigCreate(folderPath: string): void {
   if (!folderPath) return
-  syncFolderConfigSet(folderPath, null)
+  syncFolderConfigSet(folderPath, null, null)
 }
 
 /**
@@ -53,29 +53,46 @@ function recordFoundFolder(
   db: NonNullable<ReturnType<typeof getDatabase>>,
   folderPath: string
 ): void {
-  if (hasPulledRecordsSinceStart()) return syncFolderConfigSet(folderPath, null)
+  if (hasPulledRecordsSinceStart()) return syncFolderConfigSet(folderPath, null, null)
   const now = utcNow()
   db.insert(folderConfigs)
-    .values({ path: folderPath, icon: null, createdAt: now, modifiedAt: now })
+    .values({ path: folderPath, icon: null, iconColor: null, createdAt: now, modifiedAt: now })
     .run()
 }
 
-export function syncFolderConfigSet(folderPath: string, icon: string | null | undefined): void {
+export function syncFolderConfigSet(
+  folderPath: string,
+  icon: string | null | undefined,
+  iconColor?: string | null
+): void {
   const db = getDatabase()
   if (!db) return
 
   const existing = db.select().from(folderConfigs).where(eq(folderConfigs.path, folderPath)).get()
   const now = utcNow()
+  const resolvedIcon = icon ?? null
+  const resolvedIconColor =
+    iconColor !== undefined
+      ? iconColor
+      : resolvedIcon === null
+        ? null
+        : (existing?.iconColor ?? null)
 
   if (existing) {
     db.update(folderConfigs)
-      .set({ icon: icon ?? null, modifiedAt: now })
+      .set({ icon: resolvedIcon, iconColor: resolvedIconColor, modifiedAt: now })
       .where(eq(folderConfigs.path, folderPath))
       .run()
     enqueueLocalSyncUpdate('folder_config', folderPath)
   } else {
     db.insert(folderConfigs)
-      .values({ path: folderPath, icon: icon ?? null, createdAt: now, modifiedAt: now })
+      .values({
+        path: folderPath,
+        icon: resolvedIcon,
+        iconColor: resolvedIconColor,
+        createdAt: now,
+        modifiedAt: now
+      })
       .run()
     enqueueLocalSyncCreate('folder_config', folderPath)
   }
@@ -99,6 +116,7 @@ export function syncFolderConfigRename(oldPath: string, newPath: string): void {
       const snapshot = JSON.stringify({
         path: existing.path,
         icon: existing.icon,
+        iconColor: existing.iconColor,
         clock: existing.clock
       })
       tx.delete(folderConfigs).where(eq(folderConfigs.path, existing.path)).run()
@@ -106,10 +124,16 @@ export function syncFolderConfigRename(oldPath: string, newPath: string): void {
 
       const now = utcNow()
       tx.insert(folderConfigs)
-        .values({ path: targetPath, icon: existing.icon, createdAt: now, modifiedAt: now })
+        .values({
+          path: targetPath,
+          icon: existing.icon,
+          iconColor: existing.iconColor,
+          createdAt: now,
+          modifiedAt: now
+        })
         .onConflictDoUpdate({
           target: folderConfigs.path,
-          set: { icon: existing.icon, modifiedAt: now }
+          set: { icon: existing.icon, iconColor: existing.iconColor, modifiedAt: now }
         })
         .run()
       enqueueLocalSyncCreate('folder_config', targetPath)
@@ -130,6 +154,7 @@ export function syncFolderConfigDelete(folderPath: string): void {
     const snapshot = JSON.stringify({
       path: existing.path,
       icon: existing.icon,
+      iconColor: existing.iconColor,
       clock: existing.clock
     })
     db.delete(folderConfigs).where(eq(folderConfigs.path, existing.path)).run()
@@ -178,7 +203,7 @@ export async function backfillFolderConfigs(): Promise<number> {
 function selectSubtree(
   db: Pick<NonNullable<ReturnType<typeof getDatabase>>, 'select'>,
   folderPath: string
-): { path: string; icon: string | null; clock: unknown }[] {
+): { path: string; icon: string | null; iconColor: string | null; clock: unknown }[] {
   const prefix = `${folderPath}/`
   return db
     .select()

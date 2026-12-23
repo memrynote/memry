@@ -35,13 +35,13 @@ export const CalendarChangeEntityTypeSchema = z.enum([
 ])
 
 export const CalendarEventReminderOverrideSchema = z.object({
-  method: z.enum(['email', 'popup']),
+  method: z.enum(['email', 'popup']).default('popup'),
   minutes: z.number().int().min(0).max(40320)
 })
 
 export const CalendarEventRemindersSchema = z.object({
   useDefault: z.boolean(),
-  overrides: z.array(CalendarEventReminderOverrideSchema)
+  overrides: z.array(CalendarEventReminderOverrideSchema).max(5)
 })
 
 export const CreateCalendarEventSchema = z.object({
@@ -54,9 +54,9 @@ export const CreateCalendarEventSchema = z.object({
   isAllDay: z.boolean().default(false),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
+  reminders: CalendarEventRemindersSchema.optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
-  color: CalendarEventColorSchema.nullable().optional(),
-  reminders: CalendarEventRemindersSchema.optional().nullable()
+  color: CalendarEventColorSchema.nullable().optional()
 })
 
 export const UpdateCalendarEventSchema = z.object({
@@ -70,9 +70,33 @@ export const UpdateCalendarEventSchema = z.object({
   isAllDay: z.boolean().optional(),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
+  reminders: CalendarEventRemindersSchema.optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
-  color: CalendarEventColorSchema.nullable().optional(),
-  reminders: CalendarEventRemindersSchema.optional().nullable()
+  color: CalendarEventColorSchema.nullable().optional()
+})
+
+/**
+ * #7731: which occurrences of a native repeating event an edit or delete
+ * reaches: the one occurrence, it and every later one, or the whole series.
+ */
+export const CalendarEventOccurrenceScopeSchema = z.enum(['this', 'following', 'all'])
+
+/** One occurrence of a series, named by the series id and its original start. */
+const CalendarEventOccurrenceRefSchema = z.object({
+  seriesId: z.string().min(1),
+  originalStartTime: z.iso.datetime(),
+  scope: CalendarEventOccurrenceScopeSchema
+})
+
+export const UpdateCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSchema.extend(
+  UpdateCalendarEventSchema.omit({ id: true }).shape
+)
+
+export const DeleteCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSchema
+
+/** #7731: which edit scopes one repeating event allows. */
+export const GetEventSeriesScopesSchema = z.object({
+  seriesId: z.string().min(1)
 })
 
 export const PromoteExternalEventSchema = z.object({
@@ -414,6 +438,10 @@ export type CalendarChangeEntityType = z.infer<typeof CalendarChangeEntityTypeSc
 
 export type CreateCalendarEventInput = z.infer<typeof CreateCalendarEventSchema>
 export type UpdateCalendarEventInput = z.infer<typeof UpdateCalendarEventSchema>
+export type CalendarEventOccurrenceScope = z.infer<typeof CalendarEventOccurrenceScopeSchema>
+export type UpdateCalendarEventOccurrenceInput = z.infer<typeof UpdateCalendarEventOccurrenceSchema>
+export type DeleteCalendarEventOccurrenceInput = z.infer<typeof DeleteCalendarEventOccurrenceSchema>
+export type GetEventSeriesScopesInput = z.infer<typeof GetEventSeriesScopesSchema>
 export type ListCalendarEventsInput = z.infer<typeof ListCalendarEventsSchema>
 export type SearchCalendarEventsInput = z.infer<typeof SearchCalendarEventsSchema>
 export type ListLinkedNotesInput = z.infer<typeof ListLinkedNotesSchema>
@@ -601,9 +629,29 @@ export interface CalendarProjectionItem {
   }
   /**
    * For `task` items: a date a repeating task will be due on later, not the
-   * task row itself. It is read-only, and `sourceId` is the current task.
+   * task row itself. `sourceId` is the current task; moving it retimes the
+   * whole series and its date stays.
    */
   isOccurrence?: boolean
+  /**
+   * For `event` items: one occurrence of a native repeating event. `sourceId`
+   * is the series row; `originalStartTime` names this occurrence in the
+   * occurrence edit and delete operations. Undefined for single events and for
+   * a series' edited occurrences, which are events of their own.
+   */
+  recurrence?: {
+    seriesId: string
+    originalStartTime: string
+    rrule: string
+  }
+}
+
+export interface CalendarEventSeriesScopes {
+  /**
+   * The provider the series is written to when it cannot take an edit of one
+   * occurrence ("This event"), or null when it can. Deletes are never blocked.
+   */
+  editThisBlockedBy: string | null
 }
 
 export type CalendarProviderAccountConnectionStatus =
@@ -649,6 +697,17 @@ export interface CalendarProviderStatus {
 export interface CalendarChangedEvent {
   entityType: CalendarChangeEntityType
   id: string
+}
+
+/**
+ * A local change its calendar provider refused for a reason a retry will not
+ * change, such as a calendar the account can only read (#7367). The change
+ * stays in MemryNote only. `message` says why, in the user's language.
+ */
+export interface CalendarWriteFailedEvent {
+  sourceType: 'event' | 'task' | 'reminder' | 'inbox_snooze'
+  sourceId: string
+  message: string
 }
 
 export interface CalendarEventMutationResponse {
@@ -800,3 +859,41 @@ export interface SetDefaultGoogleCalendarResponse {
 }
 
 export type SetDefaultProviderCalendarResponse = SetDefaultGoogleCalendarResponse
+
+// ============================================================================
+// Calendar Event Alerts (in-app & desktop notifications)
+// ============================================================================
+
+export interface CalendarEventAlert {
+  alertKey: string
+  sourceType: 'event' | 'external_event'
+  eventId: string
+  title: string
+  startAt: string
+  endAt: string | null
+  isAllDay: boolean
+  location: string | null
+  minutesBefore: number
+  isRepeat?: boolean
+}
+
+export interface CalendarEventAlertDueEvent {
+  alerts: CalendarEventAlert[]
+  count: number
+}
+
+export interface CalendarEventAlertClickedEvent {
+  alert: CalendarEventAlert
+}
+
+export const DismissCalendarEventAlertSchema = z.object({
+  alertKey: z.string().min(1)
+})
+
+export const SnoozeCalendarEventAlertSchema = z.object({
+  alertKey: z.string().min(1),
+  snoozeUntil: z.iso.datetime()
+})
+
+export type DismissCalendarEventAlertInput = z.infer<typeof DismissCalendarEventAlertSchema>
+export type SnoozeCalendarEventAlertInput = z.infer<typeof SnoozeCalendarEventAlertSchema>

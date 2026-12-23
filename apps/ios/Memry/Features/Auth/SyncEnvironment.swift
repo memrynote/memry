@@ -66,24 +66,24 @@ enum SyncEnvironmentFault: Sendable, Equatable {
         case .unrecognisedName:
             UserFacingError(
                 code: "shell.syncEnvironmentUnrecognised",
-                title: "This build of Memry names a server that does not exist.",
-                guidance: "It has not contacted anything. Install a build from the App Store.",
+                title: String(localized: "This build of Memry names a server that does not exist."),
+                guidance: String(localized: "It has not contacted anything. Install a build from the App Store."),
                 recourse: .blocked,
                 isUserVisible: true
             )
         case .productionNotSelectable:
             UserFacingError(
                 code: "shell.syncEnvironmentProductionRefused",
-                title: "This build of Memry may not use the live server.",
-                guidance: "It has not contacted anything. Install a build from the App Store.",
+                title: String(localized: "This build of Memry may not use the live server."),
+                guidance: String(localized: "It has not contacted anything. Install a build from the App Store."),
                 recourse: .blocked,
                 isUserVisible: true
             )
         case .notConfigured:
             UserFacingError(
                 code: "shell.syncEnvironmentMissing",
-                title: "This build of Memry has no server configured.",
-                guidance: "It has not contacted anything. Install a build from the App Store.",
+                title: String(localized: "This build of Memry has no server configured."),
+                guidance: String(localized: "It has not contacted anything. Install a build from the App Store."),
                 recourse: .blocked,
                 isUserVisible: true
             )

@@ -67,7 +67,9 @@ function RowIcon({ candidate }: { candidate: LinkCandidate }): React.JSX.Element
     return (
       <NoteIconDisplay
         value={candidate.emoji}
-        className="flex size-4 shrink-0 items-center justify-center text-sm"
+        badge
+        iconColor={candidate.iconColor}
+        badgeClassName="size-5 rounded-[6px] text-[12px]"
       />
     )
   }

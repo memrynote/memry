@@ -12,6 +12,12 @@ struct MemryWidgetsBundle: WidgetBundle {
         QuickActionWidget()
         TasksWidget()
         TaskProgressWidget()
+        UpNextWidget()
+        MonthWidget()
+        InboxWidget()
+        JournalWidget()
+        TodayWidget()
+        EventLiveActivity()
         NotesWidget()
         NoteWidget()
         MemryControls().body

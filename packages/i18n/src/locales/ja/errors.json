@@ -242,7 +242,8 @@
     "onlyCalendarSourcesRetryable": "再試行できるのはカレンダーソースのみです",
     "invalidProviderSettings": "カレンダープロバイダーの設定が無効です",
     "getExternalEventFailed": "この予定を読み込めませんでした。予定はカレンダーに残っています。もう一度開いてみてください。",
-    "listLinkedNotesFailed": "このイベントにリンクされたノートを読み込めませんでした。"
+    "listLinkedNotesFailed": "このイベントにリンクされたノートを読み込めませんでした。",
+    "getSeriesScopesFailed": "この変更をどの予定に適用できるか確認できませんでした。イベントは変更されていません。"
   },
   "canvasFolder": {
     "exists": "この場所には同じ名前のキャンバスフォルダーがすでにあります。",

@@ -49,6 +49,7 @@ export interface UseNoteEditorReturn {
   updateTitle: (title: string) => Promise<void>
   updateContent: (content: string) => void
   updateEmoji: (emoji: string | null) => Promise<void>
+  updateIconColor: (iconColor: string | null) => Promise<void>
   updateHeaderTags: (edit: HeaderTagEdit) => Promise<void>
 
   // Manual save (bypasses debounce)
@@ -363,6 +364,34 @@ export function useNoteEditor(
     [noteId, note, isDeleted, showToasts]
   )
 
+  const updateIconColor = useCallback(
+    async (iconColor: string | null) => {
+      if (!noteId || !note || isDeleted) return
+
+      try {
+        const result = unwrapIpcResult(
+          await notesService.update({ id: noteId, iconColor }),
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToUpdateEmoji')
+        )
+        if (result) {
+          // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- notesService.update/create results are IPC payloads typed as a union; the Note shape is what the hook stores
+          setNote(result as unknown as Note)
+        }
+      } catch (err) {
+        trackRendererError('note_icon_color_update_failed', err)
+        const message = extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToUpdateEmoji')
+        )
+        setError(message)
+        if (showToasts) {
+          toast.error(message)
+        }
+      }
+    },
+    [noteId, note, isDeleted, showToasts]
+  )
+
   const updateHeaderTags = useCallback(
     async (headerTags: HeaderTagEdit) => {
       if (!noteId || !note || isDeleted) return
@@ -429,6 +458,7 @@ export function useNoteEditor(
     updateTitle,
     updateContent,
     updateEmoji,
+    updateIconColor,
     updateHeaderTags,
     saveNow,
     clearError

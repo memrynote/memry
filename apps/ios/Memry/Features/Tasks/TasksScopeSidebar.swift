@@ -122,5 +122,5 @@ struct TasksScopeSidebar: View {
 }
 
 extension TasksCopy {
-    static let manageProjects = "Manage projects"
+    static let manageProjects = String(localized: "Manage projects")
 }

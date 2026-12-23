@@ -35,6 +35,10 @@ A file with no bytes is not attached. MemryNote says "This file is empty, so it 
 
 When a file you paste or drop can't be attached, for example because it is empty, too large or of a type MemryNote doesn't take, a notification says why and the note stays as it was. The block the file would have filled is taken out again rather than left behind as an empty image that reads "Loading...".
 
+### Copying blocks between notes and vaults
+
+Copy an image, file, PDF, audio or video block and paste it into another note, and it keeps showing its file. Within one vault the pasted block points at the same file, wherever the two notes sit, and nothing is duplicated. Pasted into a note in another vault, the file is copied into that note's attachments folder, so it loads there and syncs with that vault. If the file is gone from the vault it was copied from, or can't be copied, a notification says so and the block is left out of the paste.
+
 ## File Block
 
 Each attachment renders as a block with:
@@ -249,10 +253,18 @@ MemryNote resolves those paths against the note's own folder, so the images show
 up as normal image blocks. Nothing is copied or rewritten — the markdown on disk
 keeps its relative path, so the vault stays readable by the app that wrote it.
 
+A vault that keeps its media in one shared `attachments/` folder at the vault
+root links it the same way from every folder, as `attachments/images/photo.png`.
+For a note in a subfolder, MemryNote first looks for that path beside the note.
+When nothing is there, it shows the file from the vault's own `attachments/`
+folder. A file beside the note always wins. Sync uploads the same file the note
+shows.
+
 A path that points outside the vault is left alone rather than resolved, and so
 are absolute paths (including Windows `\\server\share` style ones) and `http(s)`
 URLs. If an image shows up broken, check that the referenced file actually sits
-where the path points, relative to the note.
+where the path points, relative to the note, or for an `attachments/` path, in
+the vault's own `attachments/` folder.
 
 ### One File, Several Notes
 
@@ -286,7 +298,7 @@ Click the file block menu to:
 
 ## Storage
 
-Attachments live in `<vault>/attachments/`. They are encrypted on sync — see [Cryptography](/architecture/cryptography).
+Attachments live in `<vault>/attachments/`. A file is stored as its 6-character prefix plus its name, with the name shortened to 150 bytes so long Chinese, Japanese, or emoji names still fit the file system's 255-byte limit. The block keeps showing the full original name. Attachments are encrypted on sync — see [Cryptography](/architecture/cryptography).
 
 [Settings → Vault](/user-guide/settings#vault) shows how much synced storage your account uses, as used of your plan's limit (for example `1.2 GB of 10 GB used`). The total covers the encrypted data the sync server holds for every synced vault in your account. A stacked bar and its legend split that data into four categories:
 
@@ -317,7 +329,7 @@ When the upload fails because you're offline or the server is unreachable, Memry
 
 ### Catching Up an Attachment That Was Never Offered
 
-A note whose attachments were never handed to the server at all — because they were added while a build could not queue them — is picked up on the next start. MemryNote looks for notes that sync but have no attachment on the server, and queues the files sitting in their `<vault>/attachments/` folder. It also queues any file elsewhere in the vault that the note's body embeds, such as an imported note pointing at `images/photo.png` next to it, so pictures and PDFs that were never saved through the editor still reach your other devices. Links to the web and paths outside the vault are ignored, as is a file in the vault that is a symlink to a file outside it, and so is an embedded image, PDF, audio or video file that is a note of its own in the sidebar once that note has uploaded its file or is about to: the file syncs with that note, so it is not uploaded a second time. Nothing is re-uploaded that already made it: MemryNote remembers the files it uploaded and downloaded, and before it uploads a file from elsewhere in the vault it checks whether the note already has the same bytes on the server. That happens when the same file reached a second device another way, such as through iCloud or Dropbox. The file is then tied to the copy already there, so your storage is never spent on a second copy. Local-only notes are never included.
+A note whose attachments were never handed to the server at all — because they were added while a build could not queue them — is picked up on the next start. MemryNote looks for notes that sync but have no attachment on the server, and queues the files sitting in their `<vault>/attachments/` folder. It also queues any file elsewhere in the vault that the note's body embeds, such as an imported note pointing at `images/photo.png` next to it, so pictures and PDFs that were never saved through the editor still reach your other devices. That covers `![]()` embeds, file blocks, `<img>` and `<figure>` HTML, and an image `cover:`. A vault that keeps its pictures in one shared folder, such as `attachments/images/`, works too: a note in a subfolder that links `attachments/images/photo.png` with nothing at that path beside it gets the file from the vault's own `attachments/` folder. The note is never rewritten, and each note that links a shared file uploads it as one of its own attachments. Links to the web and paths outside the vault are ignored, as is a file in the vault that is a symlink to a file outside it, and so is an embedded image, PDF, audio or video file that is a note of its own in the sidebar once that note has uploaded its file or is about to: the file syncs with that note, so it is not uploaded a second time. Nothing is re-uploaded that already made it: MemryNote remembers the files it uploaded and downloaded, and before it uploads a file from elsewhere in the vault it checks whether the note already has the same bytes on the server. That happens when the same file reached a second device another way, such as through iCloud or Dropbox. The file is then tied to the copy already there, so your storage is never spent on a second copy. Local-only notes are never included.
 
 On your other devices, a file the note embeds from elsewhere in the vault, such as `sources/report.csv`, is put at that same path, so the link works there too. If something already sits at that path, or the path leads out of the vault, the file stays in the note's `<vault>/attachments/` folder instead, and the note is never rewritten. Images, PDFs, audio and video are notes of their own in the sidebar, so they reach that path through their own sync.
 

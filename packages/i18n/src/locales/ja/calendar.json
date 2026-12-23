@@ -95,7 +95,22 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -104,7 +119,12 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "started": "In progress",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "予定を削除しますか？",
@@ -248,7 +268,10 @@
       "could-not-reschedule": "タスクを再スケジュールできませんでした",
       "could-not-remove-due-date": "期限を削除できませんでした",
       "could-not-open-note": "ノートを開けませんでした"
-    }
+    },
+    "change-due": "期限 {due}。日付または時刻を変更",
+    "change-series-time": "期限 {due}。すべての予定の時刻を変更",
+    "series-time-hint": "これは後の予定です。この時刻はタスクのすべての予定に適用されます。"
   },
   "eventNotes": {
     "heading": "ノート",
@@ -440,5 +463,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "繰り返しイベントを編集",
+    "delete-title": "繰り返しイベントを削除",
+    "description": "この繰り返しイベントのどの予定に変更を適用するか選択してください。",
+    "this": "このイベント",
+    "following": "このイベントと今後のイベント",
+    "all": "すべてのイベント",
+    "confirm": "OK",
+    "move-failed": "繰り返しイベントを移動できませんでした。変更はされていません。",
+    "this-unavailable": "{provider} は、1 件の予定だけへの変更をまだ保存できません。"
   }
 }

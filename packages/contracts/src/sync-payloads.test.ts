@@ -281,31 +281,39 @@ describe('CanvasSyncPayloadSchema', () => {
     expect(CanvasSyncPayloadSchema.safeParse({ clock: { 'device-a': -1 } }).success).toBe(false)
   })
 
-  it('carries folder and icon through a new-shape payload', () => {
+  it('carries folder, icon, and iconColor through a new-shape payload', () => {
     const parsed = CanvasSyncPayloadSchema.safeParse({
       id: 'canvas-1',
       title: 'Plan',
       scene: '{}',
       folder: 'Work/Q3',
-      icon: '🎨'
+      icon: '🎨',
+      iconColor: 'orange'
     })
     expect(parsed.success).toBe(true)
     expect(parsed.data?.folder).toBe('Work/Q3')
     expect(parsed.data?.icon).toBe('🎨')
+    expect(parsed.data?.iconColor).toBe('orange')
   })
 
-  it('accepts null folder and null icon (explicit root, no icon)', () => {
-    const parsed = CanvasSyncPayloadSchema.safeParse({ folder: null, icon: null })
+  it('accepts null folder, icon, and iconColor (explicit root, no icon, default color)', () => {
+    const parsed = CanvasSyncPayloadSchema.safeParse({
+      folder: null,
+      icon: null,
+      iconColor: null
+    })
     expect(parsed.success).toBe(true)
     expect(parsed.data?.folder).toBeNull()
     expect(parsed.data?.icon).toBeNull()
+    expect(parsed.data?.iconColor).toBeNull()
   })
 
-  it('parses an old-shape payload with no folder or icon', () => {
+  it('parses an old-shape payload with no folder, icon, or iconColor', () => {
     const parsed = CanvasSyncPayloadSchema.safeParse({ id: 'c1', title: 'Plan', scene: '{}' })
     expect(parsed.success).toBe(true)
     expect(parsed.data?.folder).toBeUndefined()
     expect(parsed.data?.icon).toBeUndefined()
+    expect(parsed.data?.iconColor).toBeUndefined()
   })
 
   it('rejects a non-string folder', () => {
@@ -320,12 +328,24 @@ describe('CanvasFolderSyncPayloadSchema', () => {
       vaultId: 'v1',
       path: 'Work',
       icon: '📁',
+      iconColor: 'teal',
       clock: { deviceA: 1 },
       deletedAt: null
     })
     expect(parsed.success).toBe(true)
     expect(parsed.data?.path).toBe('Work')
     expect(parsed.data?.icon).toBe('📁')
+    expect(parsed.data?.iconColor).toBe('teal')
+  })
+
+  it('accepts explicit null iconColor and absent iconColor', () => {
+    const cleared = CanvasFolderSyncPayloadSchema.safeParse({ iconColor: null })
+    expect(cleared.success).toBe(true)
+    expect(cleared.data?.iconColor).toBeNull()
+
+    const absent = CanvasFolderSyncPayloadSchema.safeParse({ path: 'Work' })
+    expect(absent.success).toBe(true)
+    expect(absent.data?.iconColor).toBeUndefined()
   })
 
   it('parses an empty payload from a future client', () => {
@@ -425,6 +445,13 @@ describe('NoteSyncPayloadSchema', () => {
     expect(result.success).toBe(false)
     if (result.success) throw new Error('expected the check above to fail')
     expect(result.error.issues[0].path).toContain('fileType')
+  })
+
+  it('accepts optional nullable iconColor', () => {
+    expect(NoteSyncPayloadSchema.parse({ iconColor: 'blue' }).iconColor).toBe('blue')
+    expect(NoteSyncPayloadSchema.parse({ iconColor: null }).iconColor).toBeNull()
+    expect(NoteSyncPayloadSchema.parse({}).iconColor).toBeUndefined()
+    expect(NoteSyncPayloadSchema.safeParse({ iconColor: 123 }).success).toBe(false)
   })
 
   it('rejects non-string tag entry', () => {
@@ -539,8 +566,18 @@ describe('FolderConfigSyncPayloadSchema', () => {
     expect(FolderConfigSyncPayloadSchema.safeParse({ icon: null }).success).toBe(true)
   })
 
-  it('accepts string icon', () => {
-    expect(FolderConfigSyncPayloadSchema.safeParse({ icon: 'folder' }).success).toBe(true)
+  it('accepts string icon and optional nullable iconColor', () => {
+    const colored = FolderConfigSyncPayloadSchema.safeParse({ icon: 'folder', iconColor: 'rose' })
+    expect(colored.success).toBe(true)
+    expect(colored.data?.iconColor).toBe('rose')
+
+    const cleared = FolderConfigSyncPayloadSchema.safeParse({ icon: 'folder', iconColor: null })
+    expect(cleared.success).toBe(true)
+    expect(cleared.data?.iconColor).toBeNull()
+
+    const legacy = FolderConfigSyncPayloadSchema.safeParse({ icon: 'folder' })
+    expect(legacy.success).toBe(true)
+    expect(legacy.data?.iconColor).toBeUndefined()
   })
 
   it('rejects missing icon field', () => {

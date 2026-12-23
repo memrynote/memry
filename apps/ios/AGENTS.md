@@ -14,7 +14,7 @@ This directory owns the native iOS app, a SwiftUI shell over the Rust core in [c
 
 ## Build and simulators
 
-- After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. `pnpm dev:mobile` does this first.
+- After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. With no argument (and with `--release`, as CI and TestFlight run it) it builds all three slices. `build-xcframework.sh aarch64-apple-ios-sim` builds only the simulator slice of an Apple Silicon Mac, `x86_64-apple-ios` that of an Intel Mac, and `aarch64-apple-ios` only the device slice. `pnpm dev:mobile` builds its simulator slice first, and `pnpm dev:mobile:device` the device slice. A build for a destination whose slice is missing fails at `import memry_coreFFI` with an error naming the command that builds it.
 - Agents build, test, and install only on `-destination 'platform=iOS Simulator,name=iPhone 17'`. `iPhone 17 Pro` runs Kaan's `pnpm dev:mobile` session, and any `xcodebuild test` or `simctl install` there kills his running app. Never touch it.
 - For iPad, agents use `iPad Air 13-inch (M4)` (large) and `iPad mini (A17 Pro)` (small).
 - There is no pnpm entry point for tests. Use `xcodebuild` with the `Memry` scheme:
@@ -28,6 +28,7 @@ xcodebuild test -project apps/ios/Memry.xcodeproj -scheme Memry -testPlan Unit \
 
 - Debug builds talk to staging and Release builds talk to production, set by `MEMRY_SYNC_ENVIRONMENT` in the project's build settings. A Release build on a device or simulator signs in to real accounts and reads production data, so agents build Debug.
 - `.github/workflows/ios-testflight.yml` archives, signs, and uploads a build. It runs only when someone dispatches it by hand from the Actions tab. An upload counts as a release: ask Kaan before each one.
+- The workflow runs on the `xcode-27` runner and archives with its newest Xcode 27. The app needs the iOS 27 SDK: `ToggleTaskIntent` declares the `.main` execution target, which the macOS 26 image's Xcode 26 cannot compile. No pull-request check compiles the app.
 - Signing is Xcode automatic signing, authorised by the App Store Connect API key in the repo secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_P8`. Nothing in the repo holds a certificate or a profile.
 - Each run's cloud signing mints an `Apple Development: Created via API` certificate, and the run's last step (`scripts/revoke-ci-dev-certs.mjs`) revokes them. At Apple's certificate limit the Archive fails with `Choose a certificate to revoke`: run that script by hand with the key's env vars.
 - The build number is `1000 + run number`. A build uploaded by hand from Xcode needs a number below 1000.
@@ -44,7 +45,7 @@ Run the narrowest of the three plans that covers the change:
 
 The plans run on iPad as well: pass `name=iPad Air 13-inch (M4)` or `name=iPad mini (A17 Pro)` as the destination. On iPad the tab bar sits at the top and XCUITest finds no `tabBars` element, so a UI test finds a tab as `app.buttons["<title>"]`.
 
-The layout verification matrix comes from one script. It runs `TabletLayoutUITests`, which opens each main screen (Home, Notes, a note, Inbox, an Inbox item, Tasks, a task, the Journal day, Calendar, Settings) and attaches a screenshot in portrait and in landscape:
+The layout verification matrix comes from one script. It runs `TabletLayoutUITests`, which opens each main screen (Notes, a note, Inbox, an Inbox item, Tasks, a task, the Journal day, Calendar, Settings) and attaches a screenshot in portrait and in landscape:
 
 ```bash
 node apps/ios/scripts/screenshot-matrix.mjs                       # iPad Air 13-inch (M4), iPad mini (A17 Pro), iPhone 17
@@ -68,7 +69,10 @@ node apps/ios/scripts/screenshot-matrix.mjs --plan UI --class WidgetPlacementUIT
 
 - `WidgetRenderTests` renders each kind, family and state at the family's size in eight variants (`light`, `dark`, `accented`, `vibrant`, `largest-type`, `redacted` for the placeholder, `privacy` for a locked device where only `privacySensitive()` views redact, `luminance-reduced`) and attaches `<kind>-<family>-<state>-<variant>`. Open every PNG with `read`. A new widget adds one test per kind there through `renderWidget`, and a new screen adds its row to `WidgetCanvas` in `MemryTests/WidgetRender.swift`.
 - `WidgetPlacementUITests` places the widget on the Home Screen and the Lock Screen, checks the tile's size against `WidgetSizes`, edits its configuration and taps through to the app from a terminated process. It runs only from `TestPlans/Widgets.xctestplan` with `MEMRY_WIDGET_SIMULATOR=1`, which the script sets; the `UI` plan skips it. Each test clears the app's widgets from page 1 and adds its tile there, so page 1 must have room for it. Its setUp opens Tasks and fails without the seeded `Fixture urgent call`. One Home Screen test takes about five minutes, because SpringBoard waits to go idle before a tap. Its steps live in `MemryUITests/WidgetBoard.swift`, which also adds and taps Control Center controls.
+- `EventActivityRenderTests` renders the Live Activity's Lock Screen banner and Dynamic Island regions (`event-activity-<region>-<state>-<variant>`); the simulator never captures the Dynamic Island, so these renders are its only picture. `ImageRenderer` draws a timer `ProgressView` as a yellow placeholder bar: the Lock Screen capture of a running activity proves the bar.
+- Widget parameters are `String?` ids with a `DynamicOptionsProvider` and no default, mapped back to the app's type with a defined fallback (`TaskListSelection`): on the iOS 26.5 simulator with the Xcode 27.2 SDK a custom `AppEntity` or `AppEnum` parameter reaches the provider as its default. `WidgetBoard.edit` picks such an option, a sectioned one included (`testTasksProject` picks a project under "Projects"), on an ad hoc signed build with no re-sign step. `openOptions` and `showsOption` read the option list. The option list is a menu with no search field on iOS 26.5, even with 60+ options, a `promptLabel` and indexed collation (#4929), and an `AppEntity` parameter's `EntityStringQuery` search fails the same way. Typed search works on 26.5 through a second `String?` parameter that the user types into, read by the options provider with `@IntentParameterDependency` to filter `results()`: the Note widget's `find` (#6212), which `testNoteFind` types into with `WidgetBoard.type`. A widget placed before that parameter existed reads it as nil, so a nil or blank value lists every option, and its name is persisted like the others. A `find` that matches nothing leaves no options, so the Note row opens no menu, and the typed text stays in the configuration and narrows the list again at the next edit until the user clears it. Assert on tile text that changes with the edit: a screenshot cannot tell an unconfigured tile from one that lost its configuration.
 - An attachment name outside the class's pattern fails the run and names the file.
+- A widget checkbox runs `ToggleTaskIntent.perform()` in the app, on iOS 26.5 as on iOS 27, because Xcode 27 writes the `.main` target into the intent's static metadata (#4933). Prove a change to that path on two tagged simulators, one on the iOS 27.2 runtime and one on iOS 26.5 (`xcrun simctl create 'iPhone 17 <tag>' com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-2`). `testTasksCheckboxInApp` taps a circle with the app terminated and reads the app group container from the host: an empty outbox and a `tasks.json` the app rewrote.
 - `-MEMRY_WIDGET_FIXTURE YES`, Debug builds only, starts a fresh install on a local vault seeded once by `Memry/Features/Widgets/Debug/WidgetFixture.swift`: tasks, events, journal days, notes and inbox items, each titled `Fixture ...` and dated relative to the first launch. It never writes into a local vault it did not create. Extend that file when a widget needs more data.
 - A simulator cannot prove a tinted or clear Home Screen, StandBy, CarPlay, the Action button, a locked device, or the widget's refresh budget. Those stay device checks (#4946). Its date is the host's and cannot be pinned.
 
@@ -97,6 +101,7 @@ Test gotchas:
 
 - Read `DESIGN.md` before any UI change. iOS adapts the desktop reference through system navigation and controls, and keeps desktop's vocabulary and semantics for every shared concept.
 - Dynamic Type, VoiceOver labels, reduced motion, and WCAG AA contrast are baseline requirements.
+- The app ships every language the Settings picker offers (desktop's list, #6316). Text a user sees or hears reaches the UI through a SwiftUI literal or `String(localized:)`, never a plain `String` literal, and a new key gets a translation in every language of its String Catalog (`Memry/Resources/Localizable.xcstrings`, `MemryWidgets/`, `MemryShare/`), reusing desktop's wording from `packages/i18n/src/locales`. `LocalizationTests` fails on a missing one. Values written to the vault or parsed (default status names, file names, date phrases) stay English. The catalog key is the English text, so one English word used in two senses (a "File" button and a "File" row) shares one translation; give the second sense its own key with `defaultValue:`. Interpolate a year as `year.formatted(.number.grouping(.never))`: an `Int` is grouped by region ("2.099").
 
 ## iPad
 
@@ -106,6 +111,7 @@ The app is one Universal build. iPad layouts adapt the iPhone app, not replace i
 - Compact width keeps the iPhone layout and behavior exactly. Every layout change shows an iPhone screenshot proving it.
 - `userInterfaceIdiom` picks only copy and symbols, such as "iPhone" versus "iPad" in a sentence.
 - The app has a single scene (`UIApplicationSupportsMultipleScenes = false`). The `static let shared` singletons assume one window.
+- `safeAreaRegions` on every hosting controller belongs to `KeyboardDock` (`Memry/App/KeyboardDock.swift`), which drops the keyboard from it while the keyboard floats or is split (#7371). A view that must ignore the keyboard uses `.ignoresSafeArea(.keyboard)`.
 - A layout change attaches screenshots of: iPhone portrait (plus landscape where relevant), iPad 13" portrait and landscape, iPad 13" at about half width (Split View or Stage Manager, set by hand), iPad mini portrait, one at the largest Dynamic Type size, and one in dark mode. Inspect each one.
 
 ## Data

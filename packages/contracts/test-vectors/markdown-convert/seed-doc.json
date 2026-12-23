@@ -1899,7 +1899,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[Note|alias]]\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"x\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element wikiLink alias=\"alias\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Note\" textColor=\"default\" underline=false\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"x\"",
           "roots": {
             "markdownSource": {
               "source": "| a | b |\n| - | - |\n| [[Note|alias]] | x |\n",
@@ -2487,7 +2487,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See [[Wiki Link]] and [[Target|alias]] and [[A#h]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Wiki Link\" textColor=\"default\" underline=false\n3 text \" and \"\n3 element wikiLink alias=\"alias\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Target\" textColor=\"default\" underline=false\n3 text \" and \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"A#h\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": {
               "source": "See [[Wiki Link]] and [[Target|alias]] and [[A#h]]\n",
@@ -2767,7 +2767,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"![[photo.png]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"!\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"photo.png\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": {
               "source": "![[photo.png]]\n",
@@ -2795,7 +2795,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"![[photo.png|300]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"!\"\n3 element wikiLink alias=\"300\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"photo.png\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": {
               "source": "![[photo.png|300]]\n",
@@ -2823,7 +2823,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text ![[photo.png]] more\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text !\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"photo.png\" textColor=\"default\" underline=false\n3 text \" more\"",
           "roots": {
             "markdownSource": {
               "source": "text ![[photo.png]] more\n",
@@ -2851,7 +2851,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"![[Some Note]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"!\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Some Note\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": {
               "source": "![[Some Note]]\n",
@@ -6505,7 +6505,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[Note]]\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Note\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -6528,7 +6528,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"default\" type=\"info\"\n3 text \"Intro\"\n2 element blockGroup\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"see [[Note]]\"\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"b\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"default\" type=\"info\"\n3 text \"Intro\"\n2 element blockGroup\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"see \"\n5 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Note\" textColor=\"default\" underline=false\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"b\"",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -8612,7 +8612,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[Roadmap]]\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"#work\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Roadmap\" textColor=\"default\" underline=false\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"#work\"",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -8658,7 +8658,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[Roadmap|the plan]]\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"bold\" bold={}\n6 text \" \"\n6 text \"it\" italic={}\n6 text \" \"\n6 text \"s\" strike={}",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element wikiLink alias=\"the plan\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Roadmap\" textColor=\"default\" underline=false\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"bold\" bold={}\n6 text \" \"\n6 text \"it\" italic={}\n6 text \" \"\n6 text \"s\" strike={}",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -8681,7 +8681,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[A]]\" bold={}\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element dateMention anchorId=\"a1\" dateFormat=\"relative\" dateISO=\"2026-08-14T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element wikiLink alias=\"\" backgroundColor=\"default\" bold=true code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element dateMention anchorId=\"a1\" dateFormat=\"relative\" dateISO=\"2026-08-14T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -8750,7 +8750,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See [[Roadmap]] and #tag and \"\n3 element linkMention domain=\"x.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://x.com\"\n3 text \" inline.\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Roadmap\" textColor=\"default\" underline=false\n3 text \" and #tag and \"\n3 element linkMention domain=\"x.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://x.com\"\n3 text \" inline.\"",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -9187,7 +9187,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Above\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=true size=\"none\" strike=false target=\"Dune\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Below with [[Arrakis]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Above\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=true size=\"none\" strike=false target=\"Dune\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Below with \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Arrakis\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -11371,7 +11371,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!--\"\n3 text \" never closes\"\n3 element hardBreak\n3 text \"more [[F]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!--\"\n3 text \" never closes\"\n3 element hardBreak\n3 text \"more \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"F\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],
@@ -16392,7 +16392,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a_b_c and 5 * 3 and [[_draft]]\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a_b_c and 5 * 3 and \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"_draft\" textColor=\"default\" underline=false",
           "roots": {
             "markdownSource": null,
             "criticMarkupMarks": [],

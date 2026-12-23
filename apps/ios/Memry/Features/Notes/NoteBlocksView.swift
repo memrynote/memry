@@ -71,7 +71,9 @@ struct NoteBlocksView: View {
                 VStack(alignment: .leading, spacing: Tokens.Space.medium) { items }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Top: a lazy stack is placed taller than it measured until its rows
+        // realise, and centring it would lift it over what sits above (#6674).
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .onChange(of: blocks) { old, new in
             flipped = NoteBlockList.flipped(flipped, from: old, to: new)
         }

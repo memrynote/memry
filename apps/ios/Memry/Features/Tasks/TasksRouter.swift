@@ -48,7 +48,10 @@ enum VaultTab: String, Hashable, Sendable {
 
     @MainActor var isShown: Bool {
         switch self {
-        case .home, .notes, .more: true
+        // Home is hidden until its page has content; Notes carries its
+        // quick capture and vault switch meanwhile.
+        case .home: false
+        case .notes, .more: true
         case .inbox: LocalSettings.shared.isOn(.inbox)
         case .tasks: LocalSettings.shared.isOn(.tasks)
         case .journal: LocalSettings.shared.isOn(.journal)

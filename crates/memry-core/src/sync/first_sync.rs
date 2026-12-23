@@ -421,6 +421,7 @@ impl FirstSync {
             )
             .await?;
         report.bodies_owed = read_body_counts(&self.db).await?.1 as usize;
+        report.metadata_corrupt = progress::read_corrupt_count(&self.db).await?;
 
         self.db
             .call(move |conn| {
@@ -554,7 +555,6 @@ impl FirstSync {
         for chunk in outstanding.chunks(METADATA_CHUNK) {
             let page = self.pull.fetch_ids(chunk).await?;
             report.metadata_applied += page.applied;
-            report.metadata_corrupt += page.corrupt;
             self.records_progress(true).await?;
         }
         Ok(())

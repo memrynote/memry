@@ -32,9 +32,9 @@ import {
   applyDownloadedAttachmentName,
   buildRenamedFilename,
   renameAttachment,
-  resolveCollision,
-  sanitizeAttachmentName
+  resolveCollision
 } from './attachment-rename'
+import { sanitizeAttachmentName } from './attachments'
 import { NoteError } from '../lib/errors'
 
 const NOTE_ID = 'n1'

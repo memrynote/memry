@@ -330,7 +330,7 @@ impl Notes {
         url: String,
     ) -> Result<BlockAttachment, StorageError> {
         self.db
-            .read_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
+            .call_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
     }
 }
 

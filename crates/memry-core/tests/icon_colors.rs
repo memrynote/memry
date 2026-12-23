@@ -250,7 +250,11 @@ fn note_icon_color_write_duplicate_clear_and_sync_merge() {
         // Set color, then clear emoji without explicit iconColor -> clears iconColor too.
         notes::set_icon_and_color(conn, "n1", None, Some(Some("teal")), DEVICE_A, NOW + 4)?;
         assert_eq!(color_row(conn, "note", "n1").as_deref(), Some("teal"));
-        notes::set_icon(conn, "n1", None, DEVICE_A, NOW + 5)?;
+        notes::set_icon_color(conn, "n1", Some("default"), DEVICE_A, NOW + 5)?;
+        assert_eq!(color_row(conn, "note", "n1"), None);
+        assert_eq!(payload_of(conn, "note", "n1")["iconColor"], Value::Null);
+        notes::set_icon_color(conn, "n1", Some("teal"), DEVICE_A, NOW + 6)?;
+        notes::set_icon(conn, "n1", None, DEVICE_A, NOW + 7)?;
         assert_eq!(color_row(conn, "note", "n1"), None);
         assert_eq!(payload_of(conn, "note", "n1")["emoji"], Value::Null);
         assert_eq!(payload_of(conn, "note", "n1")["iconColor"], Value::Null);

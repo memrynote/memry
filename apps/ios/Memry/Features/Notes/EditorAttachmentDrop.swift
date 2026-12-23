@@ -1,9 +1,10 @@
 import Foundation
 import UniformTypeIdentifiers
 
-// #4357. Files dropped on a note's block go through the pickers' one upload
-// (`attach`), so the core and the server hold them to the same limits, and a
-// refusal shows the same alert (`EditorAttachmentSources`).
+// #4357. Files dropped on a note's block, and pictures pasted into one
+// (#7196), go through the pickers' one upload (`attach`), so the core and
+// the server hold them to the same limits, and a refusal shows the same
+// alert (`EditorAttachmentSources`).
 
 extension NoteAttachmentComposer {
     /// Uploads under a prefixed name, as desktop saves every attachment, so a
@@ -57,14 +58,19 @@ extension NoteAttachmentComposer {
         case let .failure(refusal): return .failure(refusal)
         case .success:
             return await .success(session.insertAttachment(
-                AttachmentBlock.make(noteId: noteId, filename: filename, mimeType: payload.mimeType, size: payload.bytes.count),
+                AttachmentBlock.make(
+                    noteId: noteId, filename: filename, name: payload.name,
+                    mimeType: payload.mimeType, size: payload.bytes.count
+                ),
                 after: blockId
             ))
         }
     }
 
     /// The file's bytes, named as Choose File names a file. A picture desktop
-    /// cannot draw (HEIC from Photos) becomes JPEG, as the photo picker's does.
+    /// cannot draw (HEIC from Photos) becomes JPEG, as the photo picker's does,
+    /// and a picture with no name of its own (a copied screenshot) is named as
+    /// the photo picker names one.
     private static func payload(_ provider: NSItemProvider, type: UTType) async -> AttachmentPayload? {
         let suggested = provider.suggestedName
         let read: (Data, String, String)? = await withCheckedContinuation { continuation in
@@ -80,7 +86,7 @@ extension NoteAttachmentComposer {
         }
         guard let (data, filename, mimeType) = read else { return nil }
         let ext = (filename as NSString).pathExtension.lowercased()
-        if type.conforms(to: .image), !AttachmentBlock.imageExtensions.contains(ext) {
+        if type.conforms(to: .image), suggested == nil || !AttachmentBlock.imageExtensions.contains(ext) {
             return AttachmentPayload.picture(data, type: type)
         }
         return AttachmentPayload(filename: filename, mimeType: mimeType, bytes: data)
@@ -90,16 +96,16 @@ extension NoteAttachmentComposer {
 extension ErrorMapping {
     static let droppedFileUnreadable = UserFacingError(
         code: "attachment.dropUnreadable",
-        title: "Memry could not read a dropped file.",
-        guidance: "Drop it again, or add it with Choose File.",
+        title: String(localized: "Memry could not read a dropped file."),
+        guidance: String(localized: "Drop it again, or add it with Choose File."),
         recourse: .retry,
         isUserVisible: true
     )
 
     static let droppedNotFile = UserFacingError(
         code: "attachment.dropNotFile",
-        title: "Memry can only attach files here.",
-        guidance: "Drop text on its own to insert it.",
+        title: String(localized: "Memry can only attach files here."),
+        guidance: String(localized: "Drop text on its own to insert it."),
         recourse: .retry,
         isUserVisible: true
     )
@@ -107,7 +113,9 @@ extension ErrorMapping {
     /// A batch's refusals in one alert: the first one's words, after how
     /// many of the files were not added.
     static func notAdded(_ refused: Int, of total: Int, _ first: UserFacingError) -> UserFacingError {
-        let count = refused == 1 ? "1 of \(total) files wasn't added." : "\(refused) of \(total) files weren't added."
+        let count = refused == 1
+            ? String(localized: "1 of \(total) files wasn't added.")
+            : String(localized: "\(refused) of \(total) files weren't added.")
         return UserFacingError(
             code: first.code,
             title: first.title,
@@ -122,8 +130,10 @@ extension ErrorMapping {
     static func noteDropMissedItsLine(_ count: Int) -> UserFacingError {
         UserFacingError(
             code: "editor.dropNoteMissedLine",
-            title: count == 1 ? "The dropped note wasn't linked." : "The \(count) dropped notes weren't linked.",
-            guidance: "Another line took the caret first. Drop the note again.",
+            title: count == 1
+                ? String(localized: "The dropped note wasn't linked.")
+                : String(localized: "The \(count) dropped notes weren't linked."),
+            guidance: String(localized: "Another line took the caret first. Drop the note again."),
             recourse: .blocked,
             isUserVisible: true
         )
@@ -133,8 +143,10 @@ extension ErrorMapping {
     static func notesNotLinked(_ count: Int) -> UserFacingError {
         UserFacingError(
             code: "editor.dropNoteMissing",
-            title: count == 1 ? "A dropped note isn't in this vault." : "\(count) dropped notes aren't in this vault.",
-            guidance: "Only notes from this vault can be linked.",
+            title: count == 1
+                ? String(localized: "A dropped note isn't in this vault.")
+                : String(localized: "\(count) dropped notes aren't in this vault."),
+            guidance: String(localized: "Only notes from this vault can be linked."),
             recourse: .blocked,
             isUserVisible: true
         )

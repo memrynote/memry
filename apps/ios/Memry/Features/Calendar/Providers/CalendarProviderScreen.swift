@@ -246,38 +246,57 @@ struct CalendarEventKitScreen: View {
 
 extension CalendarCopy {
     static func pushToProvider(_ provider: String) -> String {
-        provider == "google" ? "Push memrynote events to Google" : "Push memrynote events to this calendar"
+        provider == "google"
+            ? String(localized: "Push memrynote events to Google")
+            : String(localized: "Push memrynote events to this calendar")
     }
-    static let aiReads = "Let AI read these events"
-    static let syncedSettingFooter = "These choices sync with your other devices."
-    static let syncError = "Couldn't sync"
-    static let notSyncedYet = "Not synced yet"
-    static func updated(_ when: String) -> String { "Updated \(when)" }
+
+    static let aiReads = String(localized: "Let AI read these events")
+    static let syncedSettingFooter = String(localized: "These choices sync with your other devices.")
+    static let syncError = String(localized: "Couldn't sync")
+    static let notSyncedYet = String(localized: "Not synced yet")
+    static func updated(_ when: String) -> String {
+        String(localized: "Updated \(when)", comment: "Sync status; the argument is a relative time like 5 min ago")
+    }
 
     /// `settings.json` `subscriptions.errors.*`.
     static func feedError(_ code: String) -> String {
         switch code {
-        case "invalid_url": "That link isn't a valid calendar address."
-        case "unreachable": "Couldn't reach the calendar. Check the link or your connection."
-        case "timeout": "The calendar took too long to respond."
-        case "not_found": "No calendar was found at that link."
-        case "unauthorized": "The calendar needs a password or is private."
-        case "too_large": "The calendar is too large to import."
-        case "not_a_calendar": "That link doesn't point to a calendar."
-        case "too_many_redirects": "The link redirected too many times."
-        case "unsupported_redirect": "The link redirected somewhere memrynote can't follow."
-        default: "Couldn't update (\(code))."
+        case "invalid_url": String(localized: "That link isn't a valid calendar address.")
+        case "unreachable": String(localized: "Couldn't reach the calendar. Check the link or your connection.")
+        case "timeout": String(localized: "The calendar took too long to respond.")
+        case "not_found": String(localized: "No calendar was found at that link.")
+        case "unauthorized": String(localized: "The calendar needs a password or is private.")
+        case "too_large": String(localized: "The calendar is too large to import.")
+        case "not_a_calendar": String(localized: "That link doesn't point to a calendar.")
+        case "too_many_redirects": String(localized: "The link redirected too many times.")
+        case "unsupported_redirect": String(localized: "The link redirected somewhere memrynote can't follow.")
+        default: String(localized: "Couldn't update (\(code)).")
         }
     }
 
-    static let eventKitExplainer = "Shows every calendar the Calendar app already has on this \(ThisDevice.noun): iCloud, Google, Exchange. No sign-in, read-only, and the events never leave this \(ThisDevice.noun)."
-    static let eventKitAllow = "Allow calendar access"
-    static let eventKitAsksOnce = "iOS asks once. You can change it later in Settings."
-    static let eventKitRestrictedBody = "Calendar access is restricted on this \(ThisDevice.noun) (Screen Time or a device profile), so memrynote can't read its calendars."
-    static let eventKitShow = "Show This \(ThisDevice.noun)'s calendars"
-    static let eventKitDeniedBody = "Calendar access is off for memrynote. Turn it on in Settings › Privacy & Security › Calendars, then check again."
-    static let eventKitWriteOnlyBody = "memrynote can add events but not read them. Choose Full Access in Settings › Privacy & Security › Calendars, then check again."
-    static let openSettings = "Open Settings"
-    static let checkAgain = "Check again"
-    static let eventKitDuplicate = "Already connected in memrynote, so it starts off to avoid doubles."
+    static let eventKitExplainer = String(localized: """
+        Shows every calendar the Calendar app already has on this \(ThisDevice.noun): iCloud, Google, Exchange. \
+        No sign-in, read-only, and the events never leave this \(ThisDevice.noun).
+        """)
+    static let eventKitAllow = String(localized: "Allow calendar access")
+    static let eventKitAsksOnce = String(localized: "iOS asks once. You can change it later in Settings.")
+    static let eventKitRestrictedBody = String(localized: """
+        Calendar access is restricted on this \(ThisDevice.noun) (Screen Time or a device profile), \
+        so memrynote can't read its calendars.
+        """)
+    static let eventKitShow = String(localized: "Show This \(ThisDevice.noun)'s calendars")
+    static let eventKitDeniedBody = String(localized: """
+        Calendar access is off for memrynote. Turn it on in Settings › Privacy & Security › Calendars, \
+        then check again.
+        """)
+    static let eventKitWriteOnlyBody = String(localized: """
+        memrynote can add events but not read them. Choose Full Access in Settings › Privacy & Security › \
+        Calendars, then check again.
+        """)
+    static let openSettings = String(localized: "Open Settings")
+    static let checkAgain = String(localized: "Check again")
+    static let eventKitDuplicate = String(
+        localized: "Already connected in memrynote, so it starts off to avoid doubles."
+    )
 }

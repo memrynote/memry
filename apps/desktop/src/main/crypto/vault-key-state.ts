@@ -69,9 +69,21 @@ const KEY_SCOPED_SYNC_STATE_KEYS = [
   'lastManifestCheckAt'
 ] as const
 
+// Mirrors BODY_REPUBLISH_PENDING and ATTACHMENT_RECHECK_PENDING in
+// sync/engine/sync-context.ts: what this device pushed under the old key may
+// be gone from the server, so its bodies and attachments are offered again.
+const KEY_CHANGE_REPUBLISH_KEYS = ['bodyRepublishPending', 'attachmentRecheckPending'] as const
+
 function purgeKeyScopedSyncState(db: DataDb): void {
   for (const key of KEY_SCOPED_SYNC_STATE_KEYS) {
     db.delete(schema.syncState).where(eq(schema.syncState.key, key)).run()
+  }
+  const updatedAt = new Date()
+  for (const key of KEY_CHANGE_REPUBLISH_KEYS) {
+    db.insert(schema.syncState)
+      .values({ key, value: '1', updatedAt })
+      .onConflictDoUpdate({ target: schema.syncState.key, set: { value: '1', updatedAt } })
+      .run()
   }
 }
 

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import Database from 'better-sqlite3'
+import type Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { createTestDataDb } from '@tests/utils/test-db'
 
 import * as schema from '@memry/db-schema/data-schema'
 import { canvasFolderSyncId } from '@memry/contracts/canvas-folder-types'
@@ -33,16 +34,6 @@ import { createCanvas, listCanvases } from './store'
 import { CANVAS_DIR } from './scene-file'
 import { MAX_CANVAS_FOLDER_DEPTH } from './folder-paths'
 
-const MIGRATIONS = [
-  '0035_spatial_canvas.sql',
-  '0036_canvas_assets.sql',
-  '0045_canvas_files.sql',
-  '0048_canvas_folders.sql',
-  '0057_sync_unknown_fields.sql',
-  '0058_canvas_owner_note.sql',
-  '0063_canvas_entity_edges.sql'
-]
-
 /**
  * The raw handle behind the drizzle db, so a test can make the DATABASE fail for
  * real (`PRAGMA query_only`) instead of stubbing the store's own internals.
@@ -50,19 +41,8 @@ const MIGRATIONS = [
 let sqliteHandle: Database.Database
 
 function freshDb() {
-  const sqlite = new Database(':memory:')
+  const { sqlite } = createTestDataDb()
   sqliteHandle = sqlite
-  sqlite.pragma('foreign_keys = ON')
-  for (const file of MIGRATIONS) {
-    const sql = fs.readFileSync(
-      path.join(__dirname, '..', 'database', 'drizzle-data', file),
-      'utf8'
-    )
-    for (const statement of sql.split('--> statement-breakpoint')) {
-      const trimmed = statement.trim()
-      if (trimmed) sqlite.exec(trimmed)
-    }
-  }
   return drizzle(sqlite, { schema })
 }
 
@@ -215,12 +195,15 @@ describe('canvas folder store', () => {
       expect(folderPaths()).toEqual(['work'])
     })
 
-    it('carries the icon across', () => {
+    it('carries the icon and iconColor across', () => {
       createCanvasFolder(db, vault, VAULT_ID, null, 'Work')
-      setCanvasFolderIcon(db, VAULT_ID, 'Work', '🎨')
+      setCanvasFolderIcon(db, VAULT_ID, 'Work', '🎨', 'orange')
 
-      expect(renameCanvasFolder(db, vault, VAULT_ID, 'Work', 'Job')?.icon).toBe('🎨')
+      const renamed = renameCanvasFolder(db, vault, VAULT_ID, 'Work', 'Job')
+      expect(renamed?.icon).toBe('🎨')
+      expect(renamed?.iconColor).toBe('orange')
       expect(listCanvasFolders(db, VAULT_ID)[0].icon).toBe('🎨')
+      expect(listCanvasFolders(db, VAULT_ID)[0].iconColor).toBe('orange')
     })
 
     it('returns null for a folder that has no live row, touching nothing', () => {
@@ -382,13 +365,27 @@ describe('canvas folder store', () => {
   })
 
   describe('setCanvasFolderIcon', () => {
-    it('sets and clears the icon', () => {
+    it('sets and clears the icon and iconColor independently, clearing iconColor when icon is removed', () => {
       createCanvasFolder(db, vault, VAULT_ID, null, 'Work')
 
-      expect(setCanvasFolderIcon(db, VAULT_ID, 'Work', '🎨')?.icon).toBe('🎨')
-      expect(listCanvasFolders(db, VAULT_ID)[0].icon).toBe('🎨')
-      expect(setCanvasFolderIcon(db, VAULT_ID, 'Work', null)?.icon).toBeNull()
+      const withIcon = setCanvasFolderIcon(db, VAULT_ID, 'Work', '🎨')
+      expect(withIcon?.icon).toBe('🎨')
+      expect(withIcon?.iconColor).toBeNull()
+
+      const withColor = setCanvasFolderIcon(db, VAULT_ID, 'Work', undefined, 'blue')
+      expect(withColor?.icon).toBe('🎨')
+      expect(withColor?.iconColor).toBe('blue')
+
+      const clearedColor = setCanvasFolderIcon(db, VAULT_ID, 'Work', undefined, null)
+      expect(clearedColor?.icon).toBe('🎨')
+      expect(clearedColor?.iconColor).toBeNull()
+
+      setCanvasFolderIcon(db, VAULT_ID, 'Work', 'icon:FolderIcon', 'amber')
+      const clearedIcon = setCanvasFolderIcon(db, VAULT_ID, 'Work', null)
+      expect(clearedIcon?.icon).toBeNull()
+      expect(clearedIcon?.iconColor).toBeNull()
       expect(listCanvasFolders(db, VAULT_ID)[0].icon).toBeNull()
+      expect(listCanvasFolders(db, VAULT_ID)[0].iconColor).toBeNull()
     })
 
     it('returns null for a folder that has no live row', () => {

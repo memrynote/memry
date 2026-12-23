@@ -71,12 +71,12 @@ enum BrowseSort: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .nameAscending: "Name A \u{2192} Z"
-        case .nameDescending: "Name Z \u{2192} A"
-        case .modifiedNewest: "Modified: newest first"
-        case .modifiedOldest: "Modified: oldest first"
-        case .createdNewest: "Created: newest first"
-        case .createdOldest: "Created: oldest first"
+        case .nameAscending: String(localized: "Name A \u{2192} Z")
+        case .nameDescending: String(localized: "Name Z \u{2192} A")
+        case .modifiedNewest: String(localized: "Modified: newest first")
+        case .modifiedOldest: String(localized: "Modified: oldest first")
+        case .createdNewest: String(localized: "Created: newest first")
+        case .createdOldest: String(localized: "Created: oldest first")
         }
     }
 
@@ -198,7 +198,7 @@ extension BrowseRow {
     static func note(_ note: NoteSummary, depth: Int = 0) -> BrowseRow {
         BrowseRow(
             kind: .note(note),
-            title: note.title.isEmpty ? "Untitled note" : note.title,
+            title: note.title.isEmpty ? String(localized: "Untitled note") : note.title,
             isPlaceholderTitle: note.title.isEmpty,
             depth: depth
         )

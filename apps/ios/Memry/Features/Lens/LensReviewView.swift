@@ -241,10 +241,10 @@ private extension LensReviewView {
 
     var saveButtonTitle: String {
         switch model.saveState {
-        case .buildingPDF: "Building searchable PDF..."
-        case .saving: "Saving..."
-        case .saved: "Saved"
-        case .idle, .failed: "Save"
+        case .buildingPDF: String(localized: "Building searchable PDF...")
+        case .saving: String(localized: "Saving...")
+        case .saved: String(localized: "Saved")
+        case .idle, .failed: String(localized: "Save")
         }
     }
 
@@ -324,15 +324,15 @@ enum LensDiscardIntent: Equatable {
 
     var title: String {
         switch self {
-        case .cancel: "Discard this scan?"
-        case .retakeAll: "Retake all pages?"
+        case .cancel: String(localized: "Discard this scan?")
+        case .retakeAll: String(localized: "Retake all pages?")
         }
     }
 
     var confirmTitle: String {
         switch self {
-        case .cancel: "Discard"
-        case .retakeAll: "Retake all"
+        case .cancel: String(localized: "Discard")
+        case .retakeAll: String(localized: "Retake all")
         }
     }
 }

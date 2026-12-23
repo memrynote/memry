@@ -22,9 +22,23 @@ describe('calendarRpc domain shape', () => {
     }
   })
 
-  it('declares a single onCalendarChanged event', () => {
-    expect(Object.keys(calendarRpc.events)).toEqual(['onCalendarChanged'])
+  it('declares the calendar events on their channels', () => {
+    expect(Object.keys(calendarRpc.events)).toEqual([
+      'onCalendarChanged',
+      'onCalendarWriteFailed',
+      'onCalendarEventAlertDue',
+      'onCalendarEventAlertClicked'
+    ])
     expect(calendarRpc.events.onCalendarChanged.channel).toBe(CalendarChannels.events.CHANGED)
+    expect(calendarRpc.events.onCalendarWriteFailed.channel).toBe(
+      CalendarChannels.events.WRITE_FAILED
+    )
+    expect(calendarRpc.events.onCalendarEventAlertDue.channel).toBe(
+      CalendarChannels.events.EVENT_ALERT_DUE
+    )
+    expect(calendarRpc.events.onCalendarEventAlertClicked.channel).toBe(
+      CalendarChannels.events.EVENT_ALERT_CLICKED
+    )
   })
 
   it('wires CRUD methods to CalendarChannels.invoke', () => {
@@ -34,6 +48,12 @@ describe('calendarRpc domain shape', () => {
     expect(calendarRpc.methods.deleteEvent.channel).toBe(CalendarChannels.invoke.DELETE_EVENT)
     expect(calendarRpc.methods.listEvents.channel).toBe(CalendarChannels.invoke.LIST_EVENTS)
     expect(calendarRpc.methods.getRange.channel).toBe(CalendarChannels.invoke.GET_RANGE)
+    expect(calendarRpc.methods.dismissEventAlert.channel).toBe(
+      CalendarChannels.invoke.DISMISS_EVENT_ALERT
+    )
+    expect(calendarRpc.methods.snoozeEventAlert.channel).toBe(
+      CalendarChannels.invoke.SNOOZE_EVENT_ALERT
+    )
   })
 
   it('provider methods share the CalendarProviderRequest input', () => {

@@ -468,7 +468,7 @@ export interface NoteWithProperties {
   /** Emoji icon (if set) */
   emoji: string | null
 
-  /** Icon badge background color id */
+  /** Background/tint color id for the icon badge (if set) */
   iconColor?: string | null
 
   /**
