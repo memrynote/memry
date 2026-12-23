@@ -13,6 +13,7 @@ import {
   type AppIcon
 } from '@/lib/icons'
 import { useAuthOptional } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import { useSync } from '@/contexts/sync-context'
 import { notesService } from '@/services/notes-service'
 import { useNowMinute } from '@/hooks/use-now-minute'
@@ -132,9 +133,8 @@ export function useSyncStatus(): SyncStatusResult {
   const auth = useAuthOptional()
   const { state, triggerSync, pause, resume, clearError } = useSync()
   const encryptionState: EncryptionState =
-    auth?.state.status === 'authenticated'
-      ? (auth.state.encryptionState ?? 'not-required')
-      : 'not-required'
+    auth?.state.status === 'authenticated' ? auth.state.encryptionState : 'not-required'
+  const encryptionAction = pendingEncryptionAction(encryptionState)
   const {
     status,
     lastSyncAt,
@@ -159,18 +159,13 @@ export function useSyncStatus(): SyncStatusResult {
   const localOnlyCount = localOnlyData?.count ?? 0
 
   const display = useMemo((): SyncStatusDisplay => {
-    if (encryptionState === 'setup-needed') {
+    if (encryptionAction) {
       return {
-        label: t('account.sync.statuses.setupRequired'),
-        dotColor: 'bg-amber-500',
-        IconComponent: Lock,
-        isAnimating: false
-      }
-    }
-
-    if (encryptionState === 'unlock-needed') {
-      return {
-        label: t('account.sync.statuses.unlockRequired'),
+        label: t(
+          encryptionAction === 'unlock-needed'
+            ? 'account.sync.statuses.unlockRequired'
+            : 'account.sync.statuses.setupRequired'
+        ),
         dotColor: 'bg-amber-500',
         IconComponent: Lock,
         isAnimating: false
@@ -221,7 +216,7 @@ export function useSyncStatus(): SyncStatusResult {
       ...nextDisplay,
       label: t(nextDisplay.labelKey)
     }
-  }, [encryptionState, status, pendingCount, syncActivity, deviceKeysMissing, t])
+  }, [encryptionAction, status, pendingCount, syncActivity, deviceKeysMissing, t])
 
   const lastSyncLabel = useMemo(
     () =>

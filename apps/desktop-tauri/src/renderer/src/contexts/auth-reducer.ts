@@ -1,5 +1,11 @@
 import type { EncryptionState } from '@memry/contracts/ipc-auth'
 
+export type PendingEncryptionAction = 'setup-needed' | 'unlock-needed'
+
+export function pendingEncryptionAction(state: EncryptionState): PendingEncryptionAction | null {
+  return state === 'setup-needed' || state === 'unlock-needed' ? state : null
+}
+
 export type AuthStatus =
   | 'idle'
   | 'checking'
@@ -92,6 +98,7 @@ export type AuthAction =
   | { type: 'RECOVERY_CONFIRMED' }
   | { type: 'RECOVERY_LINKED'; deviceId: string }
   | { type: 'LINKING_COMPLETED'; deviceId?: string }
+  | { type: 'LINKING_FAILED'; error: string }
   | {
       type: 'ENCRYPTION_STATE_SYNCED'
       encryptionState: EncryptionState
@@ -220,11 +227,14 @@ export const authReducer = (state: AuthState, action: AuthAction): AuthState => 
         error: null,
         ...WIZARD_IDLE_FIELDS
       }
+    case 'LINKING_FAILED':
+      return state.status === 'authenticated'
+        ? { ...state, error: action.error }
+        : { ...state, error: action.error, status: 'error' }
     case 'ENCRYPTION_STATE_SYNCED': {
       const prev = state.encryptionState
       const next = action.encryptionState
-      const needsAction = next === 'setup-needed' || next === 'unlock-needed'
-      if (!needsAction) {
+      if (!pendingEncryptionAction(next)) {
         // Keep the post-setup Done/QR step visible if this device just finished setup and a
         // trailing billing refresh confirmed `ready`.
         const keepDoneOpen = prev === 'ready' && next === 'ready' && state.encryptionPromptOpen

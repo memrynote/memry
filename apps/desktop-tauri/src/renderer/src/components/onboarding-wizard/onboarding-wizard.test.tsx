@@ -48,14 +48,24 @@ vi.mock('@/components/traffic-lights', () => ({
 const authState = vi.hoisted(() => ({
   status: 'unauthenticated',
   wizardStep: 'idle',
-  email: ''
+  email: '',
+  encryptionState: 'not-required' as 'not-required' | 'setup-needed' | 'unlock-needed' | 'ready',
+  billingPlan: null as string | null
+}))
+
+const authActions = vi.hoisted(() => ({
+  dismissEncryptionPrompt: vi.fn(),
+  markEncryptionReady: vi.fn(),
+  markEncryptionUnlockNeeded: vi.fn(),
+  linkViaRecovery: vi.fn()
 }))
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ state: authState })
+  useAuth: () => ({ state: authState, ...authActions })
 }))
 
 import { trackTelemetry } from '@/lib/telemetry'
+import { authService } from '@/services/auth-service'
 import { commands, type ImporterMeta } from '../../../../generated/bindings'
 import { FirstRunGate } from './first-run-gate'
 import { finishFirstRunWizard } from './first-run-store'
@@ -109,6 +119,8 @@ describe('first-run wizard', () => {
     authState.status = 'unauthenticated'
     authState.wizardStep = 'idle'
     authState.email = ''
+    authState.encryptionState = 'not-required'
+    authState.billingPlan = null
     api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
     api.vault.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
     api.vault.create = vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
@@ -512,5 +524,47 @@ describe('first-run wizard', () => {
     expect(services.setFeaturesSettings).not.toHaveBeenCalled()
     expect(services.setAISettings).not.toHaveBeenCalled()
     expect(services.setGeneralSettings.mock.calls).toEqual([[{ onboardingCompleted: true }]])
+  })
+
+  it('keeps the user on RecoveryStep when pressing Escape instead of looping back into PlanStep', async () => {
+    const words = Array.from({ length: 24 }, (_, i) => `word${i + 1}`)
+    authState.status = 'authenticated'
+    authState.email = 'paid@example.test'
+    authState.encryptionState = 'setup-needed'
+    authState.billingPlan = 'pro'
+    const beginSpy = vi
+      .spyOn(authService, 'beginEncryptionSetup')
+      .mockResolvedValue({ success: true, phrase: words.join(' ') })
+    const cancelSpy = vi
+      .spyOn(authService, 'cancelEncryptionSetup')
+      .mockResolvedValue({ success: true })
+
+    try {
+      render(<FirstRunGate />)
+      await press(/welcome\.getStarted/)
+      await press(/keys\.continue/) // theme
+      await press(/keys\.continue/) // modules
+      await press(/keys\.continue/) // import
+      await press(/keys\.continue/) // agent
+      await act(async () => {
+        fireEvent.click(screen.getByRole('radio', { name: /storage\.sync/ }))
+      })
+      await press(/keys\.continue/) // storage -> account -> recovery
+
+      expect(await screen.findByTestId('onboarding-recovery-step')).toBeInTheDocument()
+      await waitFor(() => expect(beginSpy).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('button', { name: /keys\.back/ })).not.toBeInTheDocument()
+
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'Escape' })
+      })
+
+      expect(screen.getByTestId('onboarding-recovery-step')).toBeInTheDocument()
+      expect(beginSpy).toHaveBeenCalledTimes(1)
+      expect(cancelSpy).not.toHaveBeenCalled()
+    } finally {
+      beginSpy.mockRestore()
+      cancelSpy.mockRestore()
+    }
   })
 })

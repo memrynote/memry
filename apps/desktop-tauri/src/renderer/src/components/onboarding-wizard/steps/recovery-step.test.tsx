@@ -219,4 +219,48 @@ describe('onboarding account and recovery routing', () => {
     expect(mocks.auth.markEncryptionReady).toHaveBeenCalledWith('dev-linked')
     expect(dispatch).toHaveBeenCalledWith({ type: 'next' })
   })
+
+  it('cancels the generated phrase in Rust memory when unmounted before completion', async () => {
+    const dispatch = vi.fn()
+    const { unmount } = render(<RecoveryStep state={recoveryState} dispatch={dispatch} />)
+
+    await screen.findByTestId('recovery-display-phrase')
+    unmount()
+
+    expect(mocks.cancelEncryptionSetup).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not cancel encryption setup on unmount after completion succeeded', async () => {
+    const dispatch = vi.fn()
+    const { unmount } = render(<RecoveryStep state={recoveryState} dispatch={dispatch} />)
+
+    await screen.findByTestId('recovery-display-phrase')
+    fireEvent.click(screen.getByRole('button', { name: 'saved-phrase' }))
+    fireEvent.click(screen.getByRole('button', { name: 'confirm-recovery' }))
+    await waitFor(() => expect(mocks.auth.markEncryptionReady).toHaveBeenCalledWith('dev-1'))
+
+    unmount()
+    expect(mocks.cancelEncryptionSetup).not.toHaveBeenCalled()
+  })
+
+  it('reports busy state via onBusyChange while completeEncryptionSetup is in flight', async () => {
+    let finishComplete: (val: { success: true; deviceId: string }) => void = () => {}
+    mocks.completeEncryptionSetup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishComplete = resolve
+      })
+    )
+    const dispatch = vi.fn()
+    const onBusyChange = vi.fn()
+    render(<RecoveryStep state={recoveryState} dispatch={dispatch} onBusyChange={onBusyChange} />)
+
+    await screen.findByTestId('recovery-display-phrase')
+    fireEvent.click(screen.getByRole('button', { name: 'saved-phrase' }))
+    fireEvent.click(screen.getByRole('button', { name: 'confirm-recovery' }))
+
+    expect(onBusyChange).toHaveBeenCalledWith(true)
+
+    finishComplete({ success: true, deviceId: 'dev-in-flight' })
+    await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false))
+  })
 })

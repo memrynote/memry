@@ -11,7 +11,7 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ExternalLink, Lock, RefreshCw } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -19,6 +19,7 @@ import { hasActivePaidSync } from '@/lib/paid-sync'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useAuth } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import { useSync } from '@/contexts/sync-context'
 import { useSyncStatus } from '@/hooks/use-sync-status'
 import { SetupWizard } from './setup-wizard'
@@ -338,12 +339,10 @@ export function AccountSettings() {
       await loadStorage()
       if (isActive) {
         const refreshedState =
-          (await refreshAccountEncryptionState?.()) ??
-          (result.encryptionKeyState === 'unconfigured'
-            ? 'setup-needed'
-            : (state.encryptionState ?? 'not-required'))
-        if (refreshedState === 'setup-needed' || refreshedState === 'unlock-needed') {
-          openEncryptionPrompt?.()
+          (await refreshAccountEncryptionState()) ??
+          (result.encryptionKeyState === 'unconfigured' ? 'setup-needed' : state.encryptionState)
+        if (pendingEncryptionAction(refreshedState)) {
+          openEncryptionPrompt()
         } else {
           await triggerSync()
           toast.success(t('account.billing.toasts.billingActive'))
@@ -414,22 +413,16 @@ export function AccountSettings() {
 
   const email = billing?.email ?? state.email
   const initial = (email ?? 'U').charAt(0).toUpperCase()
-  const encryptionState = state.encryptionState ?? 'not-required'
-  const encryptionAction =
-    encryptionState === 'setup-needed' || encryptionState === 'unlock-needed'
-      ? encryptionState
-      : null
-  const canLinkDevice = encryptionState === 'ready'
+  const encryptionAction = pendingEncryptionAction(state.encryptionState)
   const isSyncActive = syncStatus.status !== 'paused'
   const isToggleDisabled = syncStatus.status === 'syncing' || syncStatus.status === 'offline'
   // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
   // whose open vault is local-only, undecided or foreign, and that account keeps the paid
   // Sync group. Until billing loads, `local_only` decides, as in Electron.
   const isSyncLocked = billing ? !hasActivePaidSync(billing) : syncStatus.status === 'local_only'
+  const canLinkDevice =
+    state.encryptionState === 'ready' && (billing === null || hasActivePaidSync(billing))
   const showSyncControls = !encryptionAction && !isSyncLocked
-  // An unknown plan (loading, offline) offers the QR, and the server answers 402 to an
-  // unpaid account.
-  const linkNeedsPlan = billing !== null && !hasActivePaidSync(billing)
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),
@@ -550,7 +543,7 @@ export function AccountSettings() {
 
       <SettingsGroup label={t('account.groups.sync')}>
         {encryptionAction ? (
-          <EncryptionSetupCard mode={encryptionAction} onAction={() => openEncryptionPrompt?.()} />
+          <EncryptionSetupCard mode={encryptionAction} onAction={openEncryptionPrompt} />
         ) : isSyncLocked ? (
           <SyncUpgradeCard
             billingStatus={billing?.status}
@@ -733,26 +726,7 @@ export function AccountSettings() {
 
       <Dialog open={showLinkingQr} onOpenChange={(open) => setQrOwner(open ? accountDevice : null)}>
         <DialogContent className="sm:max-w-[400px] rounded-xl">
-          {/* Without a plan nothing syncs, so a linked device would open an empty vault. */}
-          {linkNeedsPlan ? (
-            <div className="flex flex-col gap-1.5">
-              <DialogTitle className="font-heading text-xl font-semibold tracking-tight text-foreground">
-                {t('devices.linkNeedsPlan.title')}
-              </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">
-                {t('devices.linkNeedsPlan.description')}
-              </DialogDescription>
-              <SyncUpgradeCard
-                billingStatus={billing?.status}
-                isCheckoutStarting={isCheckoutStarting}
-                isBillingRefreshing={isBillingRefreshing}
-                onStartCheckout={() => void handleStartCheckout()}
-                onRefreshBilling={() => void handleRefreshBilling()}
-              />
-            </div>
-          ) : showLinkingQr ? (
-            <QrLinking onCancel={() => setQrOwner(null)} />
-          ) : null}
+          {showLinkingQr && <QrLinking onCancel={() => setQrOwner(null)} />}
         </DialogContent>
       </Dialog>
     </div>

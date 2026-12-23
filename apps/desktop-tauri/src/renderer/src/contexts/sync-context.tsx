@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from './auth-context'
+import { pendingEncryptionAction } from './auth-reducer'
 import { onVaultStatusChanged } from '@/services/vault-service'
 import {
   onDeviceRevoked,
@@ -37,11 +38,9 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { requestOpenSettings } from '@/lib/settings-navigation'
 import { DeviceRevokedDialog } from '@/components/sync/device-revoked-dialog'
-import { EncryptionSetupModal } from '@/components/sync/encryption-setup-modal'
 import { VaultRecoveryDialog } from '@/components/sync/vault-recovery-dialog'
 import { VaultBindingDialog } from '@/components/sync/vault-binding-dialog'
 import { SessionExpiredDialog } from '@/components/sync/session-expired-dialog'
-import { useFirstRunWizardActive } from '@/components/onboarding-wizard/first-run-store'
 import {
   isSessionEndedReason,
   type InitialSyncPhase,
@@ -324,7 +323,6 @@ interface SyncProviderProps {
 
 export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element {
   const { state: authState, logout, openEncryptionPrompt } = useAuth()
-  const firstRunActive = useFirstRunWizardActive()
   const { t } = useT('errors')
   const { t: tSettings } = useT('settings')
   const [state, dispatch] = useReducer(syncReducer, initialState)
@@ -619,10 +617,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
   const triggerSync = useCallback(async (): Promise<void> => {
     if (authState.status !== 'authenticated') return
-    if (
-      authState.encryptionState === 'setup-needed' ||
-      authState.encryptionState === 'unlock-needed'
-    ) {
+    if (pendingEncryptionAction(authState.encryptionState)) {
       openEncryptionPrompt()
       return
     }
@@ -772,9 +767,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
         onChoose={resolveVaultBinding}
         onDismiss={() => setBindingPromptDismissed(true)}
       />
-      {authState.status === 'authenticated' &&
-        authState.encryptionPromptOpen &&
-        !firstRunActive && <EncryptionSetupModal />}
     </SyncContext.Provider>
   )
 }

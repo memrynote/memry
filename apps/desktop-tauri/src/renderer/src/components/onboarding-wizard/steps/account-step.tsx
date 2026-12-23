@@ -4,15 +4,9 @@ import { useAuth } from '@/contexts/auth-context'
 import { Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { SetupWizard } from '@/pages/settings/setup-wizard'
-import type { PlanId } from '../wizard-model'
+import { toPlanId } from '../wizard-model'
 import { useDeviceLabel } from '../wizard-ui'
 import type { StepProps } from './basic-steps'
-
-const PLANS: readonly PlanId[] = ['plus', 'pro', 'believer']
-
-function toPlanId(plan: string | null | undefined): PlanId | null {
-  return PLANS.find((id) => id === plan) ?? null
-}
 
 /**
  * Sign-in, code, recovery phrase and device unlock all run through the same

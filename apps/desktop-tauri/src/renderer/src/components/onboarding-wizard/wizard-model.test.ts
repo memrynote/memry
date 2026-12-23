@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   activeImports,
   initialState,
+  stepsFor,
   themeSettingsFor,
+  toPlanId,
   wizardReducer,
   type WizardAction,
   type WizardState
@@ -101,6 +103,44 @@ describe('onboarding wizard steps', () => {
     ])
     expect(state).toMatchObject({ path: 'new', step: 'theme', draft: { storage: 'sync' } })
     expect(walk(state)).toContain('plan')
+  })
+
+  it('omits plan once paidPlan is set and advances cleanly from plan to recovery or ready', () => {
+    const paidRecovery = run([
+      { type: 'update', patch: { storage: 'sync' } },
+      { type: 'goto', step: 'plan' },
+      { type: 'update', patch: { paidPlan: 'pro', needsRecovery: true } },
+      { type: 'next' }
+    ])
+    expect(paidRecovery.step).toBe('recovery')
+    expect(stepsFor(paidRecovery.path, paidRecovery.draft)).not.toContain('plan')
+
+    const paidReady = run([
+      { type: 'update', patch: { storage: 'sync' } },
+      { type: 'goto', step: 'plan' },
+      { type: 'update', patch: { paidPlan: 'plus', needsRecovery: false } },
+      { type: 'next' }
+    ])
+    expect(paidReady.step).toBe('ready')
+    expect(stepsFor(paidReady.path, paidReady.draft)).not.toContain('plan')
+  })
+
+  it('blocks Back on the recovery step so it never loops back into plan or account', () => {
+    const atRecovery = run([
+      { type: 'update', patch: { storage: 'sync', paidPlan: 'pro', needsRecovery: true } },
+      { type: 'goto', step: 'recovery' }
+    ])
+    expect(run([{ type: 'back' }], atRecovery).step).toBe('recovery')
+  })
+
+  it('parses known paid plan ids and rejects free or unknown values', () => {
+    expect(toPlanId('plus')).toBe('plus')
+    expect(toPlanId('pro')).toBe('pro')
+    expect(toPlanId('believer')).toBe('believer')
+    expect(toPlanId('free')).toBeNull()
+    expect(toPlanId('enterprise')).toBeNull()
+    expect(toPlanId(null)).toBeNull()
+    expect(toPlanId(undefined)).toBeNull()
   })
 })
 

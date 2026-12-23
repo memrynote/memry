@@ -1267,7 +1267,7 @@
   },
   "encryptionSetup": {
     "intro": {
-      "titleWithPlan": "{plan} planınız etkin",
+      "titleWithPlan": "{plan} etkin",
       "titleDefault": "Kurtarma anahtarınızı ayarlayın",
       "description": "Notlarınızı uçtan uca şifrelemek için 24 kelimelik bir kurtarma anahtarı oluşturun. Memry anahtarınızı asla görmez ve sıfırlayamaz.",
       "detail": "Bunu güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz kasanızı yeni bir cihazda açmak için bunu kullanırsınız.",

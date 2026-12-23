@@ -8,7 +8,7 @@ import { hasActivePaidSync } from '@/lib/paid-sync'
 import { cn } from '@/lib/utils'
 import { authService } from '@/services/auth-service'
 import { commands, type BillingStatusResult } from '../../../../../generated/bindings'
-import type { PlanCadence, PlanId } from '../wizard-model'
+import { PAID_PLANS, toPlanId, type PlanCadence, type PlanId } from '../wizard-model'
 import {
   ContinueButton,
   OptionCard,
@@ -30,12 +30,11 @@ const PRICES: Record<PlanId, { monthly: number; annual: number } | { lifetime: n
   believer: { lifetime: 500 }
 }
 
-const PLANS: PlanId[] = ['plus', 'pro', 'believer']
 const BADGE: Partial<Record<PlanId, string>> = { pro: 'popular', believer: 'founding' }
 
 function paidPlanOf(result: BillingStatusResult): PlanId | null {
   if (!('plan' in result) || !hasActivePaidSync(result)) return null
-  return PLANS.find((id) => id === result.plan) ?? null
+  return toPlanId(result.plan)
 }
 
 export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
@@ -185,7 +184,7 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
         label={t(`${K}.title`)}
         className="w-full max-w-[520px] gap-2.5 pt-4"
       >
-        {PLANS.map((id) => {
+        {PAID_PLANS.map((id) => {
           const price = PRICES[id]
           const amount =
             'lifetime' in price

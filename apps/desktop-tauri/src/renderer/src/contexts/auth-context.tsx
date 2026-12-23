@@ -28,6 +28,7 @@ import { isSessionEndedReason } from '@memry/contracts/ipc-events'
 import {
   authReducer,
   initialState,
+  pendingEncryptionAction,
   type AuthState,
   type VerifyOtpResult,
   type WizardData,
@@ -93,46 +94,46 @@ interface AuthProviderProps {
   children: ReactNode
 }
 
-function needsEncryptionAction(state: EncryptionState): boolean {
-  return state === 'setup-needed' || state === 'unlock-needed'
+interface SignInOutcomeInput {
+  deviceId?: string
+  encryptionState?: EncryptionState
+  needsRecoverySetup?: boolean
+  needsRecoveryInput?: boolean
 }
 
 export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element => {
   const [state, dispatch] = useReducer(authReducer, initialState)
 
-  const applyFirstDeviceResult = useCallback(
-    (result: SetupFirstDeviceResult, routeWizard: boolean) => {
-      const encryptionState = result.encryptionState
-      if (encryptionState === 'not-required') {
+  const applySignInOutcome = useCallback(
+    async (result: SignInOutcomeInput, routeWizard: boolean): Promise<VerifyOtpResult> => {
+      const { encryptionState } = result
+      if (
+        encryptionState === 'not-required' ||
+        encryptionState === 'setup-needed' ||
+        encryptionState === 'ready'
+      ) {
+        const deviceId = result.deviceId ?? ''
+        let billingPlan: string | null | undefined
+        if (encryptionState === 'setup-needed') {
+          const info = await authService.getAccountInfo().catch(() => null)
+          if (info?.signedIn) billingPlan = info.plan ?? null
+        }
         dispatch({
           type: 'OTP_VERIFIED',
-          deviceId: result.deviceId ?? '',
+          deviceId,
           needsRecoverySetup: false,
-          encryptionState: 'not-required',
-          openEncryptionPrompt: false
+          encryptionState,
+          billingPlan,
+          openEncryptionPrompt: encryptionState === 'setup-needed'
         })
-        return
-      }
-      if (encryptionState === 'setup-needed') {
-        dispatch({
-          type: 'OTP_VERIFIED',
-          deviceId: result.deviceId ?? '',
+        return {
+          deviceId,
           needsRecoverySetup: false,
-          encryptionState: 'setup-needed',
-          openEncryptionPrompt: true
-        })
-        return
+          needsRecoveryInput: false,
+          encryptionState
+        }
       }
-      if (encryptionState === 'ready') {
-        dispatch({
-          type: 'OTP_VERIFIED',
-          deviceId: result.deviceId ?? '',
-          needsRecoverySetup: false,
-          encryptionState: 'ready',
-          openEncryptionPrompt: false
-        })
-        return
-      }
+
       if (encryptionState === 'unlock-needed' || result.needsRecoveryInput) {
         dispatch({
           type: 'OTP_VERIFIED',
@@ -142,16 +143,59 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           openEncryptionPrompt: false
         })
         if (routeWizard) dispatch({ type: 'WIZARD_SET_STEP', step: 'linking-choice' })
-        return
+        return {
+          deviceId: '',
+          needsRecoverySetup: true,
+          needsRecoveryInput: true,
+          encryptionState: 'unlock-needed'
+        }
       }
+
+      if (result.needsRecoverySetup) {
+        const deviceId = result.deviceId ?? ''
+        dispatch({
+          type: 'OTP_VERIFIED',
+          deviceId,
+          needsRecoverySetup: true,
+          openEncryptionPrompt: false
+        })
+        if (routeWizard) dispatch({ type: 'WIZARD_SET_STEP', step: 'recovery-display' })
+        return {
+          deviceId,
+          needsRecoverySetup: true,
+          needsRecoveryInput: false
+        }
+      }
+
+      if (result.deviceId) {
+        dispatch({
+          type: 'OTP_VERIFIED',
+          deviceId: result.deviceId,
+          needsRecoverySetup: false,
+          encryptionState: 'ready',
+          openEncryptionPrompt: false
+        })
+        return {
+          deviceId: result.deviceId,
+          needsRecoverySetup: false,
+          needsRecoveryInput: false,
+          encryptionState: 'ready'
+        }
+      }
+
       dispatch({
         type: 'OTP_VERIFIED',
-        deviceId: result.deviceId ?? '',
-        needsRecoverySetup: !!result.needsRecoverySetup,
+        deviceId: '',
+        needsRecoverySetup: true,
+        encryptionState: 'unlock-needed',
         openEncryptionPrompt: false
       })
-      if (routeWizard && result.needsRecoverySetup) {
-        dispatch({ type: 'WIZARD_SET_STEP', step: 'recovery-display' })
+      if (routeWizard) dispatch({ type: 'WIZARD_SET_STEP', step: 'linking-choice' })
+      return {
+        deviceId: '',
+        needsRecoverySetup: true,
+        needsRecoveryInput: true,
+        encryptionState: 'unlock-needed'
       }
     },
     []
@@ -168,9 +212,9 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   }, [])
   const onOAuthVerified = useCallback(
     (result: SetupFirstDeviceResult) => {
-      applyFirstDeviceResult(result, true)
+      void applySignInOutcome(result, true)
     },
-    [applyFirstDeviceResult]
+    [applySignInOutcome]
   )
   const { oauthSession, isOAuthBusy, initOAuth, retryOAuth, cancelOAuth } = useOAuthSignIn({
     onStart: onOAuthStart,
@@ -210,7 +254,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             email,
             encryptionState,
             billingPlan,
-            openEncryptionPrompt: needsEncryptionAction(encryptionState)
+            openEncryptionPrompt: pendingEncryptionAction(encryptionState) !== null
           })
           // Offline at launch or right after a wake is not a sign-out: main
           // keeps the tokens and refreshes again once the server answers.
@@ -264,7 +308,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             email: result.email ?? undefined,
             encryptionState,
             billingPlan: result.plan ?? null,
-            openEncryptionPrompt: needsEncryptionAction(encryptionState)
+            openEncryptionPrompt: pendingEncryptionAction(encryptionState) !== null
           })
         })
         .catch(() => {})
@@ -311,7 +355,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       if (deviceId) {
         dispatch({ type: 'LINKING_COMPLETED', deviceId })
       } else if (error) {
-        dispatch({ type: 'SET_ERROR', error })
+        dispatch({ type: 'LINKING_FAILED', error })
       }
     })
   }, [])
@@ -358,103 +402,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             )
           )
         }
-
-        if (result.encryptionState === 'not-required') {
-          const deviceId = result.deviceId ?? ''
-          dispatch({
-            type: 'OTP_VERIFIED',
-            deviceId,
-            needsRecoverySetup: false,
-            encryptionState: 'not-required',
-            openEncryptionPrompt: false
-          })
-          return {
-            deviceId,
-            needsRecoverySetup: false,
-            needsRecoveryInput: false,
-            encryptionState: 'not-required'
-          }
-        }
-
-        if (result.encryptionState === 'setup-needed') {
-          const deviceId = result.deviceId ?? ''
-          dispatch({
-            type: 'OTP_VERIFIED',
-            deviceId,
-            needsRecoverySetup: false,
-            encryptionState: 'setup-needed',
-            openEncryptionPrompt: true
-          })
-          return {
-            deviceId,
-            needsRecoverySetup: false,
-            needsRecoveryInput: false,
-            encryptionState: 'setup-needed'
-          }
-        }
-
-        if (result.encryptionState === 'ready') {
-          const deviceId = result.deviceId ?? ''
-          dispatch({
-            type: 'OTP_VERIFIED',
-            deviceId,
-            needsRecoverySetup: false,
-            encryptionState: 'ready',
-            openEncryptionPrompt: false
-          })
-          return {
-            deviceId,
-            needsRecoverySetup: false,
-            needsRecoveryInput: false,
-            encryptionState: 'ready'
-          }
-        }
-
-        if (result.encryptionState === 'unlock-needed' || result.needsRecoveryInput) {
-          dispatch({
-            type: 'OTP_VERIFIED',
-            deviceId: '',
-            needsRecoverySetup: true,
-            encryptionState: 'unlock-needed',
-            openEncryptionPrompt: false
-          })
-          return {
-            deviceId: '',
-            needsRecoverySetup: true,
-            needsRecoveryInput: true,
-            encryptionState: 'unlock-needed'
-          }
-        }
-
-        if (result.deviceId) {
-          dispatch({
-            type: 'OTP_VERIFIED',
-            deviceId: result.deviceId,
-            needsRecoverySetup: false,
-            encryptionState: 'ready',
-            openEncryptionPrompt: false
-          })
-          return {
-            deviceId: result.deviceId,
-            needsRecoverySetup: false,
-            needsRecoveryInput: false,
-            encryptionState: 'ready'
-          }
-        }
-
-        dispatch({
-          type: 'OTP_VERIFIED',
-          deviceId: '',
-          needsRecoverySetup: true,
-          encryptionState: 'unlock-needed',
-          openEncryptionPrompt: false
-        })
-        return {
-          deviceId: '',
-          needsRecoverySetup: true,
-          needsRecoveryInput: true,
-          encryptionState: 'unlock-needed'
-        }
+        return await applySignInOutcome(result, false)
       } catch (err) {
         trackRendererError('auth_otp_verify_failed', err)
         const message = extractErrorMessage(
@@ -465,7 +413,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         throw new Error(message, { cause: err })
       }
     },
-    [state.email]
+    [applySignInOutcome, state.email]
   )
 
   const resendOtp = useCallback(async (): Promise<{ expiresIn?: number }> => {
@@ -509,7 +457,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           dispatch({ type: 'SET_ERROR', error: message })
           return { ...result, error: message }
         }
-        applyFirstDeviceResult(result, false)
+        await applySignInOutcome(result, false)
         return result
       } catch (err) {
         dispatch({
@@ -522,7 +470,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         return null
       }
     },
-    [applyFirstDeviceResult]
+    [applySignInOutcome]
   )
 
   const confirmRecoveryPhrase = useCallback(async (): Promise<void> => {

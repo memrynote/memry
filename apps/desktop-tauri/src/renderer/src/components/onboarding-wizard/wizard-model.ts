@@ -19,6 +19,12 @@ export type StorageChoice = 'local' | 'sync'
 export type PlanId = 'plus' | 'pro' | 'believer'
 export type PlanCadence = 'monthly' | 'annual'
 
+export const PAID_PLANS: readonly PlanId[] = ['plus', 'pro', 'believer']
+
+export function toPlanId(plan: string | null | undefined): PlanId | null {
+  return PAID_PLANS.find((id) => id === plan) ?? null
+}
+
 export interface PlanChoice {
   plan: PlanId
   cadence: PlanCadence
@@ -113,7 +119,8 @@ export function stepsFor(path: WizardPath, draft: WizardDraft): StepId[] {
   if (draft.aiEnabled) steps.push('agent')
   steps.push('storage')
   if (draft.storage === 'sync') {
-    steps.push('account', 'plan')
+    steps.push('account')
+    if (draft.paidPlan === null) steps.push('plan')
     if (draft.needsRecovery) steps.push('recovery')
   }
   steps.push('ready')
@@ -147,6 +154,14 @@ export function activeImports(draft: WizardDraft): ImportChoice[] {
 function move(state: WizardState, delta: 1 | -1): WizardState {
   const steps = stepsFor(state.path, state.draft)
   const index = steps.indexOf(state.step)
+  if (index === -1 && state.step === 'plan') {
+    // Paying on the plan step omits 'plan' from `stepsFor` right before `next` fires; anchor at
+    // 'account' so forward moves cleanly to 'recovery' or 'ready' and back returns to 'account'.
+    const accountIndex = steps.indexOf('account')
+    if (accountIndex === -1) return state
+    const target = delta === 1 ? steps[accountIndex + 1] : steps[accountIndex]
+    return target ? { ...state, step: target } : state
+  }
   const target = steps[index + delta]
   return target ? { ...state, step: target } : state
 }
@@ -159,7 +174,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case 'next':
       return move(state, 1)
     case 'back':
-      if (state.step === 'welcome') return state
+      if (state.step === 'welcome' || state.step === 'recovery') return state
       return move(state, -1)
     case 'goto':
       return stepsFor(state.path, state.draft).includes(action.step)

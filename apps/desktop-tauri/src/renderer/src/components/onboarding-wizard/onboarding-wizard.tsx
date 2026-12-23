@@ -84,11 +84,16 @@ function isTyping(target: EventTarget | null): boolean {
   )
 }
 
-function useWizardKeys(state: WizardState, back: () => void): void {
+function useWizardKeys(state: WizardState, back: () => void, locked: boolean): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
-      if (event.key === 'Escape' && state.step !== 'welcome') {
+      if (
+        event.key === 'Escape' &&
+        state.step !== 'welcome' &&
+        state.step !== 'recovery' &&
+        !locked
+      ) {
         event.preventDefault()
         back()
         return
@@ -107,7 +112,7 @@ function useWizardKeys(state: WizardState, back: () => void): void {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state.step, back])
+  }, [state.step, back, locked])
 }
 
 export function OnboardingWizard(): React.JSX.Element {
@@ -118,9 +123,13 @@ export function OnboardingWizard(): React.JSX.Element {
     draft: initialDraft(true)
   }))
   const [focusedModule, setFocusedModule] = useState<ModuleKey>('journal')
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
 
-  const back = (): void => dispatch({ type: 'back' })
-  useWizardKeys(state, back)
+  const back = (): void => {
+    if (recoveryBusy) return
+    dispatch({ type: 'back' })
+  }
+  useWizardKeys(state, back, recoveryBusy)
 
   const progress = progressFor(state)
   const props = { state, dispatch }
@@ -142,7 +151,7 @@ export function OnboardingWizard(): React.JSX.Element {
     label: key(label)
   }))
   const hints: KeyHint[] =
-    state.step === 'welcome'
+    state.step === 'welcome' || state.step === 'recovery'
       ? []
       : SELF_KEYED.has(state.step)
         ? [backHint]
@@ -202,7 +211,7 @@ export function OnboardingWizard(): React.JSX.Element {
         {state.step === 'storage' && <StorageStep {...props} />}
         {state.step === 'account' && <AccountStep {...props} />}
         {state.step === 'plan' && <PlanStep {...props} />}
-        {state.step === 'recovery' && <RecoveryStep {...props} />}
+        {state.step === 'recovery' && <RecoveryStep {...props} onBusyChange={setRecoveryBusy} />}
         {state.step === 'ready' && <ReadyStep {...props} />}
         {state.step === 'vault' && <VaultStep {...props} />}
       </div>

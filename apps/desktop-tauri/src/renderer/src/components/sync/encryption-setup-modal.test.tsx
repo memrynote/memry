@@ -22,8 +22,12 @@ const mocks = vi.hoisted(() => {
     encryptionPromptOpen: true,
     encryptionPromptDismissedForSession: false
   }
+  const finalizedListeners = new Set<
+    (payload: { deviceId: string | null; error: string | null }) => void
+  >()
   return {
     authState,
+    finalizedListeners,
     dismissEncryptionPrompt: vi.fn(),
     markEncryptionReady: vi.fn(),
     markEncryptionUnlockNeeded: vi.fn(),
@@ -71,6 +75,22 @@ vi.mock('@/services/sync-service', () => ({
 vi.mock('../../../../generated/bindings', () => ({
   commands: {
     clipboardClearSensitive: mocks.clipboardClearSensitive
+  },
+  events: {
+    syncLinkingFinalizedEvent: {
+      listen: vi.fn(
+        async (
+          handler: (event: { payload: { deviceId: string | null; error: string | null } }) => void
+        ) => {
+          const cb = (payload: { deviceId: string | null; error: string | null }): void =>
+            handler({ payload })
+          mocks.finalizedListeners.add(cb)
+          return () => {
+            mocks.finalizedListeners.delete(cb)
+          }
+        }
+      )
+    }
   }
 }))
 
@@ -142,14 +162,19 @@ vi.mock('./recovery-phrase-input', () => ({
 vi.mock('./linking-code-entry', () => ({
   LinkingCodeEntry: ({
     onLinked,
+    onError,
     onBack
   }: {
     onLinked: (sessionId: string, code?: string) => void
+    onError: (error: string) => void
     onBack: () => void
   }) => (
     <div>
       <button type="button" onClick={() => onLinked('sess-1', '123456')}>
         submit-qr-code
+      </button>
+      <button type="button" onClick={() => onError('invalid linking payload')}>
+        fail-qr-code
       </button>
       <button type="button" onClick={onBack}>
         back-from-qr
@@ -162,16 +187,29 @@ vi.mock('./linking-pending', () => ({
   LinkingPending: ({
     sessionId,
     onComplete,
+    onPickVaults,
+    onError,
     onCancel
   }: {
     sessionId: string
     onComplete: () => void
+    onPickVaults: (vaults: Array<{ vaultUuid: string }>) => void
+    onError: (error: string) => void
     onCancel: () => void
   }) => (
     <div>
       <span>pending:{sessionId}</span>
       <button type="button" onClick={onComplete}>
         approve-qr
+      </button>
+      <button
+        type="button"
+        onClick={() => onPickVaults([{ vaultUuid: 'v-1' }, { vaultUuid: 'v-2' }])}
+      >
+        pick-vaults
+      </button>
+      <button type="button" onClick={() => onError('session expired')}>
+        fail-pending
       </button>
       <button type="button" onClick={onCancel}>
         cancel-qr
@@ -181,7 +219,20 @@ vi.mock('./linking-pending', () => ({
 }))
 
 vi.mock('./vault-picker-step', () => ({
-  VaultPickerStep: ({ sessionId }: { sessionId: string }) => <div>picker:{sessionId}</div>
+  VaultPickerStep: ({
+    sessionId,
+    onError
+  }: {
+    sessionId: string
+    onError: (error: string) => void
+  }) => (
+    <div>
+      <span>picker:{sessionId}</span>
+      <button type="button" onClick={() => onError('folder write denied')}>
+        fail-vault-picker
+      </button>
+    </div>
+  )
 }))
 
 vi.mock('./qr-linking', () => ({
@@ -194,9 +245,14 @@ vi.mock('./qr-linking', () => ({
   )
 }))
 
+function emitLinkingFinalized(payload: { deviceId: string | null; error: string | null }): void {
+  for (const listener of mocks.finalizedListeners) listener(payload)
+}
+
 describe('EncryptionSetupModal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.finalizedListeners.clear()
     mocks.authState.encryptionState = 'setup-needed'
     mocks.authState.billingPlan = 'pro'
     mocks.beginEncryptionSetup.mockResolvedValue({ success: true, phrase })
@@ -212,7 +268,7 @@ describe('EncryptionSetupModal', () => {
 
     expect(screen.getByTestId('encryption-setup-modal')).toBeInTheDocument()
     expect(
-      screen.getByText('encryptionSetup.intro.titleWithPlan:{"plan":"Pro"}')
+      screen.getByText('encryptionSetup.intro.titleWithPlan:{"plan":"account.billing.plans.pro"}')
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('encryption-setup-create'))
@@ -238,11 +294,14 @@ describe('EncryptionSetupModal', () => {
     expect(mocks.markEncryptionReady).toHaveBeenLastCalledWith()
   })
 
-  it('uses the default title when billingPlan is null or free', () => {
-    mocks.authState.billingPlan = null
-    render(<EncryptionSetupModal />)
-    expect(screen.getByText('encryptionSetup.intro.titleDefault')).toBeInTheDocument()
-  })
+  it.each([null, 'free', 'enterprise'])(
+    'falls back to the generic title when billingPlan is %s',
+    (plan) => {
+      mocks.authState.billingPlan = plan
+      render(<EncryptionSetupModal />)
+      expect(screen.getByText('encryptionSetup.intro.titleDefault')).toBeInTheDocument()
+    }
+  )
 
   it('keeps the phrase and offers Retry on transient completion failure', async () => {
     mocks.completeEncryptionSetup
@@ -285,9 +344,9 @@ describe('EncryptionSetupModal', () => {
     expect(screen.getByTestId('encryption-setup-conflict-notice')).toBeInTheDocument()
   })
 
-  it('supports Mode B Unlock via 24-word recovery phrase and via QR linking', async () => {
+  it('supports Mode B Unlock via 24-word recovery phrase', async () => {
     mocks.authState.encryptionState = 'unlock-needed'
-    const { unmount } = render(<EncryptionSetupModal />)
+    render(<EncryptionSetupModal />)
 
     expect(screen.getByTestId('encryption-setup-step-unlock-choice')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('encryption-unlock-recovery'))
@@ -296,16 +355,76 @@ describe('EncryptionSetupModal', () => {
     await waitFor(() => expect(mocks.linkViaRecovery).toHaveBeenCalledWith(phrase))
     expect(mocks.markEncryptionReady).toHaveBeenCalledWith('dev-unlocked')
     expect(mocks.triggerSync).toHaveBeenCalledTimes(1)
-    unmount()
+  })
 
-    vi.clearAllMocks()
+  it('waits for syncLinkingFinalizedEvent before completing QR unlock and blocks Escape while finalizing', async () => {
+    mocks.authState.encryptionState = 'unlock-needed'
     render(<EncryptionSetupModal />)
+
     fireEvent.click(screen.getByTestId('encryption-unlock-qr'))
     fireEvent.click(screen.getByRole('button', { name: 'submit-qr-code' }))
     expect(screen.getByText('pending:sess-1')).toBeInTheDocument()
+    await waitFor(() => expect(mocks.finalizedListeners.size).toBe(1))
+
     fireEvent.click(screen.getByRole('button', { name: 'approve-qr' }))
-    expect(mocks.markEncryptionReady).toHaveBeenCalledWith(undefined)
+    expect(screen.getByTestId('encryption-setup-step-unlock-qr-finalizing')).toBeInTheDocument()
+    expect(mocks.markEncryptionReady).not.toHaveBeenCalled()
+    expect(mocks.triggerSync).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(screen.getByTestId('encryption-setup-modal'), { key: 'Escape' })
+    expect(mocks.dismissEncryptionPrompt).not.toHaveBeenCalled()
+
+    act(() => emitLinkingFinalized({ deviceId: 'dev-qr-final', error: null }))
+    expect(mocks.markEncryptionReady).toHaveBeenCalledWith('dev-qr-final')
     expect(mocks.triggerSync).toHaveBeenCalledTimes(1)
+  })
+
+  it('displays syncLinkingFinalizedEvent error with retry and back options instead of closing', async () => {
+    mocks.authState.encryptionState = 'unlock-needed'
+    render(<EncryptionSetupModal />)
+
+    fireEvent.click(screen.getByTestId('encryption-unlock-qr'))
+    fireEvent.click(screen.getByRole('button', { name: 'submit-qr-code' }))
+    await waitFor(() => expect(mocks.finalizedListeners.size).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'approve-qr' }))
+
+    act(() => emitLinkingFinalized({ deviceId: null, error: 'keychain locked' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('keychain locked')
+    expect(mocks.markEncryptionReady).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId('encryption-unlock-retry'))
+    expect(screen.getByTestId('encryption-setup-step-unlock-qr-code')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'submit-qr-code' }))
+    await waitFor(() => expect(mocks.finalizedListeners.size).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'approve-qr' }))
+    act(() => emitLinkingFinalized({ deviceId: null, error: 'still locked' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('still locked')
+
+    fireEvent.click(screen.getByTestId('encryption-unlock-back'))
+    expect(screen.getByTestId('encryption-setup-step-unlock-choice')).toBeInTheDocument()
+  })
+
+  it('surfaces onError from LinkingCodeEntry, LinkingPending, and VaultPickerStep visibly', async () => {
+    mocks.authState.encryptionState = 'unlock-needed'
+    render(<EncryptionSetupModal />)
+
+    fireEvent.click(screen.getByTestId('encryption-unlock-qr'))
+    fireEvent.click(screen.getByRole('button', { name: 'fail-qr-code' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('invalid linking payload')
+
+    fireEvent.click(screen.getByRole('button', { name: 'submit-qr-code' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'fail-pending' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('session expired')
+
+    fireEvent.click(screen.getByRole('button', { name: 'pick-vaults' }))
+    expect(screen.getByText('picker:sess-1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'fail-vault-picker' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('folder write denied')
   })
 
   it('calls dismissEncryptionPrompt on Not now and blocks Escape while submitting', async () => {

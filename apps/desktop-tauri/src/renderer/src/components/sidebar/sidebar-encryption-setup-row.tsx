@@ -1,6 +1,7 @@
 import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 
 const ROW =
   'flex h-7 w-full items-center gap-1.5 rounded-[5px] ps-1 pe-2.5 text-[13px] leading-4 font-medium text-sidebar-foreground'
@@ -14,11 +15,11 @@ export function SidebarEncryptionSetupRow(): React.JSX.Element | null {
   const auth = useAuth()
   if (auth.state.status !== 'authenticated') return null
 
-  const { encryptionState } = auth.state
-  if (encryptionState !== 'setup-needed' && encryptionState !== 'unlock-needed') return null
+  const action = pendingEncryptionAction(auth.state.encryptionState)
+  if (!action) return null
 
   const label = t(
-    encryptionState === 'unlock-needed'
+    action === 'unlock-needed'
       ? 'encryptionSetup.sidebar.unlockNeeded'
       : 'encryptionSetup.sidebar.setupNeeded'
   )

@@ -44,10 +44,6 @@ vi.mock('./auth-context', () => ({
   })
 }))
 
-vi.mock('@/components/sync/encryption-setup-modal', () => ({
-  EncryptionSetupModal: () => <div data-testid="encryption-setup-modal-stub" />
-}))
-
 vi.mock('@/components/sync/device-revoked-dialog', () => ({
   DeviceRevokedDialog: ({
     open,
@@ -238,10 +234,6 @@ beforeEach(async () => {
 
 import { useAuth } from './auth-context'
 import { onOpenSettingsRequested } from '@/lib/settings-navigation'
-import {
-  finishFirstRunWizard,
-  startFirstRunWizard
-} from '@/components/onboarding-wizard/first-run-store'
 import { useHomeSeedGate } from '@/hooks/use-home-seed-gate'
 import {
   SyncProvider,
@@ -451,28 +443,6 @@ describe('SyncProvider', () => {
 
       expect(openEncryptionPromptMock).toHaveBeenCalledTimes(1)
       expect(mockSyncOps.triggerSync).not.toHaveBeenCalled()
-    })
-
-    it('#then mounts EncryptionSetupModal when prompt is open and suppresses it during first-run onboarding', async () => {
-      vi.mocked(useAuth).mockReturnValue({
-        state: {
-          status: 'authenticated',
-          encryptionState: 'setup-needed',
-          encryptionPromptOpen: true
-        },
-        logout: logoutMock,
-        openEncryptionPrompt: openEncryptionPromptMock
-      } as never)
-      const { rerender } = renderHook(() => useSync(), { wrapper })
-      expect(screen.getByTestId('encryption-setup-modal-stub')).toBeInTheDocument()
-
-      act(() => startFirstRunWizard())
-      rerender()
-      expect(screen.queryByTestId('encryption-setup-modal-stub')).not.toBeInTheDocument()
-
-      act(() => finishFirstRunWizard())
-      rerender()
-      expect(screen.getByTestId('encryption-setup-modal-stub')).toBeInTheDocument()
     })
   })
 

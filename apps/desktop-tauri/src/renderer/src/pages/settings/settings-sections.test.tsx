@@ -910,8 +910,7 @@ describe('settings section coverage', () => {
     expect(screen.queryByText('account.sync.upsell.guarantee')).not.toBeInTheDocument()
     expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
-    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
     expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
     // Two refresh buttons now (sync card + billing actions); either must refresh.

@@ -1267,7 +1267,7 @@
   },
   "encryptionSetup": {
     "intro": {
-      "titleWithPlan": "Your {plan} plan is active",
+      "titleWithPlan": "Your {plan} is active",
       "titleDefault": "Set up your recovery key",
       "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
       "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",

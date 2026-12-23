@@ -253,7 +253,7 @@ describe('AuthProvider', () => {
     expect(result.current.state.status).toBe('unauthenticated')
   })
 
-  it('signs paid unconfigured OTP accounts in and opens the deferred encryption prompt', async () => {
+  it('signs paid unconfigured OTP accounts in, populates billingPlan, and opens the deferred encryption prompt', async () => {
     serviceMocks.authService.verifyOtp.mockResolvedValueOnce({
       success: true,
       needsSetup: true,
@@ -261,6 +261,14 @@ describe('AuthProvider', () => {
       deviceId: 'paid-device',
       isPaid: true,
       encryptionState: 'setup-needed'
+    })
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce(signedOut).mockResolvedValueOnce({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'paid-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'setup-needed',
+      plan: 'pro'
     })
     const { result } = renderHook(() => useAuth(), { wrapper })
     await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
@@ -282,7 +290,30 @@ describe('AuthProvider', () => {
     })
     expect(result.current.state.status).toBe('authenticated')
     expect(result.current.state.encryptionState).toBe('setup-needed')
+    expect(result.current.state.billingPlan).toBe('pro')
     expect(result.current.state.encryptionPromptOpen).toBe(true)
+  })
+
+  it('keeps an already-authenticated session intact when QR unlock finalization reports an error', async () => {
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'unlock-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'unlock-needed',
+      plan: 'pro'
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+
+    act(() => {
+      linkingFinalizedCallback?.({ error: 'keychain write failed' })
+    })
+
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+    expect(result.current.state.error).toBe('keychain write failed')
   })
 
   it('opens the encryption prompt on cold launch and on live free-to-paid billing upgrades', async () => {
@@ -679,7 +710,7 @@ describe('AuthProvider', () => {
     expect(result.current.state.status).toBe('unauthenticated')
   })
 
-  it('routes Google OAuth paid-unconfigured sign-in into the deferred encryption prompt', async () => {
+  it('routes Google OAuth paid-unconfigured sign-in into the deferred encryption prompt with billingPlan', async () => {
     serviceMocks.authService.setupFirstDevice.mockResolvedValueOnce({
       success: true,
       deviceId: 'oauth-paid-device',
@@ -687,6 +718,14 @@ describe('AuthProvider', () => {
       needsRecoveryInput: false,
       isPaid: true,
       encryptionState: 'setup-needed'
+    })
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce(signedOut).mockResolvedValueOnce({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'oauth-paid-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'setup-needed',
+      plan: 'plus'
     })
     const { result } = renderHook(() => useAuth(), { wrapper })
     await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
@@ -702,6 +741,7 @@ describe('AuthProvider', () => {
     await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
     expect(result.current.state.deviceId).toBe('oauth-paid-device')
     expect(result.current.state.encryptionState).toBe('setup-needed')
+    expect(result.current.state.billingPlan).toBe('plus')
     expect(result.current.state.encryptionPromptOpen).toBe(true)
     expect(result.current.state.wizardStep).toBe('idle')
   })

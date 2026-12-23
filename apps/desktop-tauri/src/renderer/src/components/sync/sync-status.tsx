@@ -13,6 +13,7 @@ import { DockButton, type DockBadgeTone } from '@/components/sidebar/footer-dock
 import { useT } from '@memry/i18n/renderer'
 import { useSyncOptional } from '@/contexts/sync-context'
 import { useAuth } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import type { VaultBindingState } from '@memry/contracts/ipc-sync-ops'
 import { syncAccountService } from '@/services/sync-account-service'
 
@@ -201,21 +202,15 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
     clockSkewDetected,
     initialSyncProgress,
     syncActivity,
-    encryptionState: statusEncryptionState,
     triggerSync,
     pause,
     resume,
     clearError
   } = useSyncStatus()
-  const auth = useAuth()
-  const { resetAuthState, openEncryptionPrompt } = auth
+  const { state: authState, resetAuthState, openEncryptionPrompt } = useAuth()
   const [popoverOpen, setPopoverOpen] = useState(false)
 
-  const encryptionState = auth.state?.encryptionState ?? statusEncryptionState
-  const encryptionAction =
-    encryptionState === 'setup-needed' || encryptionState === 'unlock-needed'
-      ? encryptionState
-      : null
+  const encryptionAction = pendingEncryptionAction(authState.encryptionState)
   const isSyncing = status === 'syncing'
   const isOffline = status === 'offline'
   // No plan, no sync runtime — nothing here is retryable and nothing failed.
@@ -232,7 +227,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
 
   const handleOpenEncryptionSetup = (): void => {
     setPopoverOpen(false)
-    openEncryptionPrompt?.()
+    openEncryptionPrompt()
   }
 
   const handleSync = async (): Promise<void> => {
@@ -256,7 +251,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
       if (result.status === 'sync-not-started') {
         if (result.reason === 'encryption-setup-required') {
           setPopoverOpen(false)
-          openEncryptionPrompt?.()
+          openEncryptionPrompt()
           toast.info(
             tPhaseF('phaseF.componentsSyncSyncStatus.syncNotStarted.encryption-setup-required'),
             { duration: 10000 }
