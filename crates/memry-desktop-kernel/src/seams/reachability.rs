@@ -2,33 +2,43 @@
 //! (`apps/desktop/src/main/sync/network.ts`).
 //!
 //! The state is `Wifi` while at least one usable address is up (not loopback, not link-local, not
-//! unspecified), else `Offline`; a desktop never reports `Cellular`. `if-watch` delivers the
-//! address changes (macOS `SCDynamicStore`, Windows `NotifyIpInterfaceChange`, Linux netlink), so
-//! nothing polls. A change is reported once it has held for [`DEBOUNCE`], so a flapping interface
-//! makes no callback; the first address set the OS reports at start applies at once.
+//! unspecified), else `Offline`; a desktop never reports `Cellular`. On macOS (`SCDynamicStore`)
+//! and Windows (`NotifyIpInterfaceChange`), `if-watch` delivers address changes; on Linux, a
+//! `NETLINK_ROUTE` socket tracks both link state (`IFF_UP | IFF_LOWER_UP | IFF_RUNNING`,
+//! non-loopback) and addresses so a link dropping or losing carrier while keeping a static IPv4
+//! address reads as `Offline`. Nothing polls. A change is reported once it has held for
+//! [`DEBOUNCE`], so a flapping interface makes no callback; the first state the OS reports at
+//! start applies at once.
 //!
-//! Addresses, not links: a network that goes away by removing its address (Wi-Fi off, a DHCP lease
-//! or NetworkManager connection dropped, an adapter disabled on Windows) reads as `Offline`. An
-//! interface whose link drops while it keeps a static IPv4 address reads as online, because the OS
-//! reports no address change (#3696). So does a machine whose only usable addresses belong to
-//! virtual adapters that stay up with no path out: `docker0`, a Hyper-V or WSL `vEthernet`,
-//! VMware's `vmnet`, a VPN's `utun` or `wg` interface. In both cases requests fail and sync backs
-//! off as on any failed request.
+//! Virtual adapters that stay up with no path out (`docker0`, a Hyper-V or WSL `vEthernet`,
+//! VMware's `vmnet`, a VPN's `utun` or `wg` interface) still read as online; requests fail and sync
+//! backs off as on any failed request.
 //!
 //! After the watcher fails, the state reads as online for good (requests decide), and a suspend
 //! and resume come back to it.
 //!
 //! Step 17 (#3534) calls [`DesktopReachability::on_power_suspend`] and
 //! [`DesktopReachability::on_power_resume`] from the power monitor: a suspend reports `Offline` at
-//! once, and a resume re-reads the addresses, as `network.ts` does.
+//! once, and a resume re-reads the network state, as `network.ts` does.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod netlink;
+
+#[cfg(any(not(target_os = "linux"), test))]
 use std::collections::HashSet;
 use std::io;
 use std::net::IpAddr;
+#[cfg(any(not(target_os = "linux"), test))]
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+#[cfg(any(not(target_os = "linux"), test))]
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_util::{FutureExt as _, Stream, StreamExt as _};
+#[cfg(any(not(target_os = "linux"), test))]
 use if_watch::{IfEvent, IpNet};
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use tokio::sync::Notify;
@@ -39,39 +49,85 @@ use tokio::time::Instant;
 pub const DEBOUNCE: Duration = Duration::from_secs(2);
 
 /// An address a request to the sync server could leave from.
-fn usable(net: &IpNet) -> bool {
-    match net.addr() {
+fn usable_ip(ip: IpAddr) -> bool {
+    match ip {
         IpAddr::V4(ip) => !(ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()),
         IpAddr::V6(ip) => !(ip.is_loopback() || ip.is_unspecified() || ip.is_unicast_link_local()),
     }
 }
 
+#[cfg(any(not(target_os = "linux"), test))]
 fn classify(addrs: &HashSet<IpNet>) -> Reachable {
-    if addrs.iter().any(usable) {
+    if addrs.iter().any(|net| usable_ip(net.addr())) {
         Reachable::Wifi
     } else {
         Reachable::Offline
     }
 }
 
-struct State {
+#[cfg(any(not(target_os = "linux"), test))]
+struct AddrEvents<S> {
+    inner: S,
     addrs: HashSet<IpNet>,
+}
+
+#[cfg(any(not(target_os = "linux"), test))]
+impl<S> AddrEvents<S> {
+    fn new(inner: S) -> Self {
+        Self {
+            inner,
+            addrs: HashSet::new(),
+        }
+    }
+}
+
+#[cfg(any(not(target_os = "linux"), test))]
+impl<S> Stream for AddrEvents<S>
+where
+    S: Stream<Item = io::Result<IfEvent>> + Unpin,
+{
+    type Item = io::Result<Reachable>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.as_mut().get_mut();
+        match Pin::new(&mut this.inner).poll_next(cx) {
+            Poll::Ready(Some(Ok(event))) => {
+                match event {
+                    IfEvent::Up(net) => {
+                        this.addrs.insert(net);
+                    }
+                    IfEvent::Down(net) => {
+                        this.addrs.remove(&net);
+                    }
+                }
+                Poll::Ready(Some(Ok(classify(&this.addrs))))
+            }
+            Poll::Ready(Some(Err(error))) => Poll::Ready(Some(Err(error))),
+            Poll::Ready(None) => Poll::Ready(None),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+struct State {
+    /// Latest reachability reported by the OS watcher.
+    live: Reachable,
     reported: Reachable,
     /// A change waiting out the debounce: the state it would report, and when.
     pending: Option<(Reachable, Instant)>,
-    /// The OS has reported its first address set.
+    /// The OS has reported its first network state.
     settled: bool,
-    /// The watcher failed: requests decide from here on, so the addresses read as online.
+    /// The watcher failed: requests decide from here on, so the state reads as online.
     failed: bool,
 }
 
 impl State {
-    /// What the addresses say now (online for good once the watcher failed).
+    /// What the OS watcher says now (online for good once the watcher failed).
     fn current(&self) -> Reachable {
         if self.failed {
             Reachable::Wifi
         } else {
-            classify(&self.addrs)
+            self.live
         }
     }
 }
@@ -113,8 +169,8 @@ impl Shared {
         drop(delivery);
     }
 
-    /// Re-reads the address set: a change starts (or keeps) its debounce, and a return to the
-    /// reported state cancels it. The first set the OS reports applies at once.
+    /// Re-reads the live state: a change starts (or keeps) its debounce, and a return to the
+    /// reported state cancels it. The first state the OS reports applies at once.
     fn recompute(&self) {
         self.transition(|state, now| {
             let current = state.current();
@@ -132,7 +188,7 @@ impl Shared {
         });
     }
 
-    /// The debounce ran out: the state the addresses give now is reported.
+    /// The debounce ran out: the live state now is reported.
     fn fire(&self) {
         self.transition(|state, now| {
             let (_, at) = state.pending?;
@@ -144,12 +200,8 @@ impl Shared {
         });
     }
 
-    fn apply(&self, event: IfEvent) {
-        let mut state = lock(&self.state);
-        match event {
-            IfEvent::Up(net) => state.addrs.insert(net),
-            IfEvent::Down(net) => state.addrs.remove(&net),
-        };
+    fn apply(&self, live: Reachable) {
+        lock(&self.state).live = live;
     }
 
     /// The watcher failed: requests decide from here on, so the state stays online and sync keeps
@@ -181,31 +233,53 @@ impl DesktopReachability {
 
     /// Watches the OS network events on `runtime` until dropped.
     pub fn start(runtime: &tokio::runtime::Handle) -> Self {
-        let watcher = {
-            let _entered = runtime.enter();
-            if_watch::tokio::IfWatcher::new()
-        };
-        match watcher {
-            Ok(watcher) => Self::with_events(runtime, watcher),
-            Err(error) => Self::failed(runtime, &error),
+        #[cfg(target_os = "linux")]
+        {
+            let watcher = {
+                let _entered = runtime.enter();
+                linux::LinuxWatcher::open()
+            };
+            match watcher {
+                Ok(watcher) => Self::with_updates(runtime, watcher.into_stream()),
+                Err(error) => Self::failed(runtime, &error),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let watcher = {
+                let _entered = runtime.enter();
+                if_watch::tokio::IfWatcher::new()
+            };
+            match watcher {
+                Ok(watcher) => Self::with_events(runtime, watcher),
+                Err(error) => Self::failed(runtime, &error),
+            }
         }
     }
 
     /// A watcher that could not start: online from the start.
     fn failed(runtime: &tokio::runtime::Handle, error: &io::Error) -> Self {
-        let reachability = Self::with_events(runtime, futures_util::stream::pending());
+        let reachability = Self::with_updates(runtime, futures_util::stream::pending());
         reachability.shared.give_up(error);
         reachability
     }
 
-    /// The same over any stream of address events, for tests.
+    /// The same over any stream of address events, for non-Linux watchers and tests.
+    #[cfg(any(not(target_os = "linux"), test))]
     pub(crate) fn with_events<S>(runtime: &tokio::runtime::Handle, events: S) -> Self
     where
         S: Stream<Item = io::Result<IfEvent>> + Unpin + Send + 'static,
     {
+        Self::with_updates(runtime, AddrEvents::new(events))
+    }
+
+    fn with_updates<S>(runtime: &tokio::runtime::Handle, updates: S) -> Self
+    where
+        S: Stream<Item = io::Result<Reachable>> + Unpin + Send + 'static,
+    {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                addrs: HashSet::new(),
+                live: Reachable::Offline,
                 reported: Reachable::Offline,
                 pending: None,
                 settled: false,
@@ -215,7 +289,7 @@ impl DesktopReachability {
             delivery: Mutex::new(()),
             wake: Notify::new(),
         });
-        let task = runtime.spawn(watch(shared.clone(), events));
+        let task = runtime.spawn(watch(shared.clone(), updates));
         Self {
             shared,
             task: Some(task),
@@ -231,7 +305,7 @@ impl DesktopReachability {
         self.shared.wake.notify_one();
     }
 
-    /// The machine woke: the addresses are read again now rather than at the next OS event.
+    /// The machine woke: the network state is read again now rather than at the next OS event.
     pub fn on_power_resume(&self) {
         self.shared.recompute();
         self.shared.wake.notify_one();
@@ -256,9 +330,9 @@ impl Reachability for DesktopReachability {
     }
 }
 
-async fn watch<S>(shared: Arc<Shared>, mut events: S)
+async fn watch<S>(shared: Arc<Shared>, mut updates: S)
 where
-    S: Stream<Item = io::Result<IfEvent>> + Unpin,
+    S: Stream<Item = io::Result<Reachable>> + Unpin,
 {
     // After a failure the loop keeps running without the stream, so a debounce started by a
     // resume still fires.
@@ -272,14 +346,14 @@ where
             }
         };
         tokio::select! {
-            event = events.next(), if watching => {
-                let mut next = event;
+            update = updates.next(), if watching => {
+                let mut next = update;
                 // Everything the stream has ready is one change: the first set at start, or the
-                // several addresses of one interface.
+                // several events of one interface transition.
                 loop {
                     let failure = match next {
-                        Some(Ok(event)) => {
-                            shared.apply(event);
+                        Some(Ok(live)) => {
+                            shared.apply(live);
                             None
                         }
                         Some(Err(error)) => Some(error),
@@ -290,7 +364,7 @@ where
                         watching = false;
                         break;
                     }
-                    match events.next().now_or_never() {
+                    match updates.next().now_or_never() {
                         Some(more) => next = more,
                         None => break,
                     }
