@@ -143,7 +143,7 @@ pub fn record(app: &AppHandle<Wry>, exit: GpuExit) {
 
 /// The window was revealed by the 10 s fallback, not by a first paint: on Windows and Linux that
 /// is what a GPU that never composites looks like. The marker is written at once, as Electron
-/// records a GPU fault the moment it sees it (`apps/desktop/src/main/gpu-crash-guard.ts:120-128`),
+/// records a GPU fault the moment it sees it (`electron-final:src/main/gpu-crash-guard.ts:120-128`),
 /// so a quit, kill or crash right after keeps it. A page that paints within
 /// [`gpu_guard::REVEAL_FALLBACK_GRACE`] was only a slow start, and the marker is cleared again.
 pub fn record_reveal_fallback(app: &AppHandle<Wry>) {

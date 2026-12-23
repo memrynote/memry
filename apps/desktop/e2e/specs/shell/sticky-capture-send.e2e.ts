@@ -1,7 +1,7 @@
 // The sticky from open to send (Step 31, #3548): typing saves a draft, Escape and clicking away
 // tuck it to the edge tab, and a send lands as a task or in today's journal. Electron's
 // `apps/desktop/src/renderer/src/components/sticky/sticky-capture.tsx:105-107` (Escape) and
-// `:129-134` (blur), and `apps/desktop/src/main/stickies/send.ts:84-99` (task), `:102-104`
+// `:129-134` (blur), and `electron-final:src/main/stickies/send.ts:84-99` (task), `:102-104`
 // (journal) and `:110` (tasks off). Electron has no spec for them.
 
 import { invokeTest } from '../../harness/invoke-test'

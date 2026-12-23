@@ -495,7 +495,7 @@ pub fn startup_state(app: &AppHandle<Wry>) -> StartupState {
 
 /// The vault a main window built now shows: the open one, so a macOS Dock reopen after the user
 /// left the launch picker for a vault gets the app window, not the picker
-/// (`apps/desktop/src/main/vault/index.ts:1430-1435`, `index.ts:777`). `None` builds the picker.
+/// (`electron-final:src/main/vault/index.ts:1430-1435`, `index.ts:777`). `None` builds the picker.
 pub fn launch_vault(open: Option<&OpenVault>) -> Option<String> {
     open.map(|vault| vault.path.to_string_lossy().into_owned())
 }

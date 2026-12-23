@@ -1,5 +1,5 @@
 //! The calendar projection seed under test (Step 29, #3546): Electron's `seedCalendarProjection`
-//! (`apps/desktop/src/main/test-hooks.ts:331`). The task, reminder, snoozed capture, provider
+//! (`electron-final:src/main/test-hooks.ts:331`). The task, reminder, snoozed capture, provider
 //! consent and Memry event each go through the command the renderer calls, so each lands with
 //! that command's events and push. The imported Google event, which only a Google pull writes,
 //! goes through the core's pull ([`calendar_seed::import_google_event`]) and is announced as the

@@ -7,7 +7,7 @@ This directory owns the Rust workspace. `memry-core` is the shared core under th
 - Everything that is not UI lives once, in `memry-core`: sync, crypto, CRDT through yrs, SQLite storage, auth, and domain rules. When a shell needs a decision the core does not expose, the core gains an API and the shell gains no logic.
 - `memry-core/src/api/` is the UniFFI API the shells call. `memry-core/src/seams/` defines the traits each shell implements for platform capabilities, such as transport, secure store, reachability, notifications, background work, and code capture. A new seam needs a written reason.
 - The core implements the wire schemas and conformance vectors in `packages/contracts`, which is the schema source of truth. A Rust type that drifts from a contract is a bug in the Rust.
-- The core owns markdown conversion in both directions, in `memry-core/src/markdown/`. Desktop and iOS carry markdown verbatim until they call the core. Until Step 05 (#3522) of the Tauri epic merges, the TypeScript converter in `apps/desktop/src/main/sync/blocknote-converter.ts` is the production converter and the oracle that generates the conversion vectors; after it merges, the Rust converter is the owner and the vectors keep it equal to the frozen TypeScript.
+- The core owns markdown conversion in both directions, in `memry-core/src/markdown/`. The frozen conversion vectors hold it equal to the final Electron TypeScript converter (`electron-final:src/main/sync/blocknote-converter.ts`).
 - Desktop is Rust on this core. The Electron app's TypeScript implementation stays as the vector oracle until the cutover step deletes it. The two implementations agree through conformance vectors, never by reading each other's code.
 
 ## Desktop crates
@@ -64,11 +64,11 @@ The same binary runs the embedding model (Step 23, #3540): `embed.rs` holds `mem
 
 ### Embedding input
 
-`memry-core/src/domain/embedding_input.rs` (Step 23, #3540) ports Electron's `apps/desktop/src/main/lib/embedding-input.ts` and is tested against `packages/contracts/test-vectors/embedding-input-electron.json`, which `apps/desktop/scripts/embedding-input-oracle/` generates by running that module in Node. Regenerate with `pnpm --filter @memry/desktop vectors:embedding-input`; `vectors:embedding-input:check` runs in CI. Lengths are UTF-16 code units, and a cut that splits a surrogate pair is U+FFFD on both sides.
+`memry-core/src/domain/embedding_input.rs` (Step 23, #3540) ports Electron's `electron-final:src/main/lib/embedding-input.ts` and is tested against the frozen `packages/contracts/test-vectors/embedding-input-electron.json`. Lengths are UTF-16 code units, and a cut that splits a surrogate pair is U+FFFD on both sides.
 
 ### HTML block text
 
-`memry-desktop/src/services/file_text/html.rs` (Step 25, #3542) ports Electron's `apps/desktop/src/main/file-text/html-text.ts` on html5ever and is tested against `packages/contracts/test-vectors/html-text.json`, which `apps/desktop/scripts/html-text-oracle/` generates by running that module in Node. Regenerate with `pnpm --filter @memry/desktop vectors:html-text`; `vectors:html-text:check` runs in CI. Two cases differ on purpose and the test pins both: foster-parented table text, and elements inside `select` (the module doc says why).
+`memry-desktop/src/services/file_text/html.rs` (Step 25, #3542) ports Electron's `electron-final:src/main/file-text/html-text.ts` on html5ever and is tested against the frozen `packages/contracts/test-vectors/html-text.json`. Two cases differ on purpose and the test pins both: foster-parented table text, and elements inside `select` (the module doc says why).
 
 ### Agent MCP
 
@@ -76,7 +76,7 @@ The same binary runs the embedding model (Step 23, #3540): `embed.rs` holds `mem
 
 ### Note export
 
-`memry-desktop-kernel/src/export` (Step 34, #3551) ports Electron's note export renderer (`apps/desktop/src/main/lib/export-utils.ts`, `export-image-inliner.ts`) on comrak and is tested against `packages/contracts/test-vectors/export.json`, which `apps/desktop/scripts/export-oracle/` generates by running those modules in Node over the fixture vault `memry-desktop/tests/fixtures/export/vault`. Regenerate with `pnpm --filter @memry/desktop vectors:export`; `vectors:export:check` runs in CI. `export/marked.rs` writes comrak's tree the way `marked` writes it, and `tests/export_vectors.rs` holds every document byte for byte. A case in the test's `DEPARTURES` differs on purpose and is held to the same DOM instead; a new difference is fixed in `export/marked.rs` or `export/markdown.rs`, not added there. The library icon table `memry-desktop/resources/export-icons.json.gz` comes from `@hugeicons/core-free-icons` (`pnpm --filter @memry/desktop generate:export-icons`; `pnpm check:export-icons` runs in CI).
+`memry-desktop-kernel/src/export` (Step 34, #3551) ports Electron's note export renderer (`electron-final:src/main/lib/export-utils.ts`, `export-image-inliner.ts`) on comrak and is tested against the frozen `packages/contracts/test-vectors/export.json` over the fixture vault `memry-desktop/tests/fixtures/export/vault`. `export/marked.rs` writes comrak's tree the way `marked` writes it, and `tests/export_vectors.rs` holds every document byte for byte. A case in the test's `DEPARTURES` differs on purpose and is held to the same DOM instead; a new difference is fixed in `export/marked.rs` or `export/markdown.rs`, not added there. The library icon table `memry-desktop/resources/export-icons.json.gz` comes from `@hugeicons/core-free-icons` (`pnpm --filter @memry/desktop generate:export-icons`; `pnpm check:export-icons` runs in CI).
 
 ### Embeddings text
 
@@ -105,7 +105,7 @@ The same binary runs the embedding model (Step 23, #3540): `embed.rs` holds `mem
 
 ### Note fold
 
-`memry-desktop/src/fold` (Step 14h, #3531; model levels Step 22, #3539) ports Electron's fold (`apps/desktop/src/main/note-fold/`) and is tested against `packages/contracts/test-vectors/note-fold-text.json`, `note-fold.json` and `note-fold-model.json` (Key, Takeaway and Topic: the local fallback lines, assembled model lines, chunk prompts and reply validation), which `apps/desktop/scripts/note-fold-oracle/` generates by running that engine in Node. The queue and service rules (`fold-service.ts`) are tested on a fake model in `tests/note_fold_queue.rs`, each test citing the Electron line it ports.
+`memry-desktop/src/fold` (Step 14h, #3531; model levels Step 22, #3539) ports Electron's fold (`electron-final:src/main/note-fold/`) and is tested against the frozen `packages/contracts/test-vectors/note-fold-text.json`, `note-fold.json` and `note-fold-model.json` (Key, Takeaway and Topic: the local fallback lines, assembled model lines, chunk prompts and reply validation). The queue and service rules (`fold-service.ts`) are tested on a fake model in `tests/note_fold_queue.rs`, each test citing the Electron line it ports.
 
 - Regenerate with `pnpm --filter @memry/desktop vectors:note-fold`; `vectors:note-fold:check` runs in CI. Each file records the `process.versions.icu` and `unicode` it was written under, and the check fails first on a different ICU: regenerate, then fix `fold/tokens.rs` `long_date` (ICU's date strings, written by hand) and `fold/text.rs` until the Rust tests pass.
 - Known divergence: word counts of the scripts ICU splits with a dictionary. `unicode-segmentation` (UAX #29) has no dictionary, so in a note that does not read as Chinese, Japanese or Korean, a Han, Hiragana, Thai, Lao, Khmer or Myanmar run counts one word per character (more than Electron) and a Katakana run one word (at most Electron's). For those notes the fold threshold, chunk split and Brief word window can land differently from Electron. Accepted (Kaan, 2026-11-06) over adding ICU4X `icu_segmenter`; `note_fold_text_vectors.rs` holds each such case to its bound, so a change in either direction fails.

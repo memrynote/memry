@@ -3,7 +3,7 @@
 //
 // The OS keychain is machine-global and outlives the throwaway app data dir. Every e2e app
 // runs under `MEMRY_DEVICE=e2e-<uuid>[-A|-B]`, and the sync and inline AI accounts are suffixed
-// with it (`apps/desktop/src/main/crypto/keychain-account.ts`), so a run mints a handful of items
+// with it (`electron-final:src/main/crypto/keychain-account.ts`), so a run mints a handful of items
 // that only this module reclaims. Best effort: a failure is logged and never thrown.
 import { spawnSync } from 'node:child_process'
 

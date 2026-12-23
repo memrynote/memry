@@ -76,7 +76,7 @@ pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
 /// `MEMRY_ELECTRON_PROFILE_DIR` names, never the host user's. A device run reads only the
 /// device's own profile, `<appData>/@memry/desktop-<device>`: Electron skips
 /// `applyMemrynoteIdentity` for a device and suffixes its default userData with the device
-/// (`apps/desktop/src/main/index.ts` `resolveDeviceId` and the `if (deviceId)` block), so a dev
+/// (`electron-final:src/main/index.ts` `resolveDeviceId` and the `if (deviceId)` block), so a dev
 /// or A/B/C run never imports the production `memrynote` profile. An e2e build's run given
 /// `TEST_SAFE_STORAGE_VAR` reads the profile as a macOS one: the e2e fixture's secrets are
 /// macOS `v10` ciphertexts under Chromium's mock keychain password, on every OS the suite runs.

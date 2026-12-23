@@ -1,4 +1,4 @@
-//! Plan, checkout, billing portal and plan changes (`apps/desktop/src/main/ipc/account-handlers.ts`
+//! Plan, checkout, billing portal and plan changes (`electron-final:src/main/ipc/account-handlers.ts`
 //! `account:*` billing channels). Each command calls one `BillingService` method; a server or
 //! network failure rejects, as Electron's handlers throw.
 

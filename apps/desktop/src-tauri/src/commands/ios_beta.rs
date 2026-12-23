@@ -1,4 +1,4 @@
-//! "Join the iPhone beta" (`apps/desktop/src/main/ipc/ios-beta-handlers.ts`). The request goes
+//! "Join the iPhone beta" (`electron-final:src/main/ipc/ios-beta-handlers.ts`). The request goes
 //! through the pinned transport, as `feedback_submit` does; the renderer never reaches the sync
 //! host.
 

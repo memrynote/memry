@@ -172,7 +172,7 @@
         "notifyExternalEvents"
       ],
       "maps": [],
-      "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
+      "source": "electron-final:src/main/calendar/calendar-settings-sync.ts"
     },
     "calendar.google": {
       "defaults": {
@@ -190,7 +190,7 @@
         "agentReadEventsConsent"
       ],
       "maps": [],
-      "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
+      "source": "electron-final:src/main/calendar/calendar-settings-sync.ts"
     },
     "calendar.caldav": {
       "defaults": {
@@ -202,7 +202,7 @@
         "pushEventsToProvider"
       ],
       "maps": [],
-      "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
+      "source": "electron-final:src/main/calendar/calendar-settings-sync.ts"
     },
     "calendar.ics": {
       "defaults": {
@@ -213,7 +213,7 @@
         "pushEventsToProvider"
       ],
       "maps": [],
-      "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
+      "source": "electron-final:src/main/calendar/calendar-settings-sync.ts"
     },
     "calendar.apple-eventkit": {
       "defaults": {
@@ -221,7 +221,7 @@
       },
       "syncable": [],
       "maps": [],
-      "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
+      "source": "electron-final:src/main/calendar/calendar-settings-sync.ts"
     },
     "features": {
       "defaults": {
@@ -351,7 +351,7 @@
           "inGroup": true
         }
       ],
-      "source": "apps/desktop/src/main/ipc/settings-handlers.ts"
+      "source": "electron-final:src/main/ipc/settings-handlers.ts"
     },
     "tabs": {
       "defaults": {
@@ -360,7 +360,7 @@
       },
       "syncable": [],
       "maps": [],
-      "source": "apps/desktop/src/main/ipc/settings-handlers.ts"
+      "source": "electron-final:src/main/ipc/settings-handlers.ts"
     },
     "noteEditor": {
       "defaults": {
@@ -368,7 +368,7 @@
       },
       "syncable": [],
       "maps": [],
-      "source": "apps/desktop/src/main/ipc/settings-handlers.ts"
+      "source": "electron-final:src/main/ipc/settings-handlers.ts"
     },
     "sidebar": {
       "defaults": {
@@ -405,7 +405,7 @@
           "inGroup": true
         }
       ],
-      "source": "apps/desktop/src/main/settings/sidebar-*-store.ts"
+      "source": "electron-final:src/main/settings/sidebar-*-store.ts"
     }
   },
   "calendarLeaves": [

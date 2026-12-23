@@ -1,4 +1,4 @@
-// The Obsidian open-as-copy (`apps/desktop/src/main/vault/obsidian-vault-copy.ts`) as a user
+// The Obsidian open-as-copy (`electron-final:src/main/vault/obsidian-vault-copy.ts`) as a user
 // reaches it: the picker's "Open folder as vault" button, its folder dialog, then the prompt.
 // The dialog queue answers both (`OpenFolder` the folder, `Choose` the button index); no
 // native dialog opens.

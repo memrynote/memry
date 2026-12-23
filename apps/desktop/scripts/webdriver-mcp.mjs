@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stdio MCP server that drives the Tauri app over WebDriver. It replaces the Playwright MCP
-// (`playwright-memry`, CDP) for the Tauri app and keeps its tool names: browser_snapshot,
+// (former CDP MCP server) for the Tauri app and keeps its tool names: browser_snapshot,
 // browser_click, browser_type, browser_press_key, browser_take_screenshot, browser_evaluate,
 // browser_wait_for and browser_tabs.
 //

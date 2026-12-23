@@ -972,7 +972,7 @@ function FileBlockRender({
  * as file-block material.
  *
  * Mirrors `ALLOWED_IMAGE_EXTENSIONS` + `ALLOWED_FILE_EXTENSIONS` in
- * `apps/desktop/src/main/vault/attachments.ts`, which is the source of truth —
+ * `electron-final:src/main/vault/attachments.ts`, which is the source of truth —
  * the renderer cannot import from main, so the list is restated here. Without
  * it BlockNote's picker accepts every file type and lets the user choose
  * something the main process then rejects.

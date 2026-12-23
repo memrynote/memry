@@ -1,4 +1,4 @@
-//! The edge tab (`apps/desktop/src/main/stickies/edge-tab.ts`): a small tab on the screen edge
+//! The edge tab (`electron-final:src/main/stickies/edge-tab.ts`): a small tab on the screen edge
 //! that stands for the unsent drafts while the sticky is away. Hovering it fans the draft list
 //! out; a click unfolds the sticky on a draft. The rules are `memry_desktop::sticky::edge_tab`;
 //! this is the window adapter and what refreshes it.

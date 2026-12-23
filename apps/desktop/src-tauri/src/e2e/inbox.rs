@@ -1,5 +1,5 @@
 //! The inbox review nudge under test: Electron's `forceInboxReviewTickForE2E`
-//! (`apps/desktop/src/main/test-hooks.ts:922`) runs one review tick at a given local wall clock.
+//! (`electron-final:src/main/test-hooks.ts:922`) runs one review tick at a given local wall clock.
 //! Here it runs the scheduler's own [`InboxReview::tick`], so the nudge fires with the
 //! notification, the `inbox:review-due` event and the once-per-day guard of a real minute tick.
 //! `e2e/specs/inbox/inbox-review-reminder.e2e.ts` drives it.

@@ -42,7 +42,7 @@ function engineMenuServes(target: EventTarget | null): boolean {
  * flags `document.queryCommandEnabled` reports.
  *
  * Elsewhere on the page (a blank board, a header, an empty list) Electron shows no menu
- * (apps/desktop/src/main/index.ts:992-1012), while each engine shows its own: WKWebView Reload,
+ * (electron-final:src/main/index.ts:992-1012), while each engine shows its own: WKWebView Reload,
  * WebKitGTK Back/Forward/Reload, WebView2 Refresh/Save as/Print. Tauri cannot turn those off, so
  * this listener cancels a right-click no app menu claimed and the engine menu has nothing for.
  */

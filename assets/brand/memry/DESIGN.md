@@ -59,7 +59,7 @@ The desktop app icon is generated from `assets/brand/memry/icon-color.png` by
 `apps/desktop/scripts/generate-icons.mjs`. The generator wraps the transparent
 brand mark in a rounded macOS-style tile, adds a warm off-white background by
 default, and applies subtle depth to the mark with highlight, shade, and shadow
-overlays. Pass `--dark` to write flat-black dark-background Electron app icons instead.
+overlays. Pass `--dark` to write flat-black dark-background desktop app icons instead.
 
 Generated outputs:
 

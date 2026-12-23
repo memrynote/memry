@@ -1,5 +1,5 @@
 // The sticky's edge tab (Step 31, #3548): a tab on the screen edge stands for the drafts while
-// the sticky is away (`apps/desktop/src/main/stickies/edge-tab.ts`).
+// the sticky is away (`electron-final:src/main/stickies/edge-tab.ts`).
 
 import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp as App } from '../../harness/tauri-lifecycle'

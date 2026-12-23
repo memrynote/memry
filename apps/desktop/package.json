@@ -25,7 +25,7 @@
     "ipc:generate": "tsx scripts/generate-menu-table.mjs && tsx scripts/generate-ocr-language-data.mjs && cargo run --manifest-path ../../crates/Cargo.toml -p memry-tauri-bindings -- --out src/generated/bindings.ts",
     "ipc:check": "pnpm ipc:check:tables && node scripts/check-bindings.mjs",
     "ipc:check:tables": "tsx scripts/generate-menu-table.mjs --check && tsx scripts/generate-ocr-language-data.mjs --check",
-    "pretypecheck": "pnpm --dir ../.. check:contracts && pnpm --dir ../.. check:architecture && pnpm ipc:check:tables",
+    "pretypecheck": "pnpm --dir ../.. check:contracts && pnpm --dir ../.. check:architecture && pnpm --dir ../.. check:no-electron && pnpm ipc:check:tables",
     "typecheck:test:web": "node ../../scripts/typecheck.mjs tsconfig.test.web.typecheck.json",
     "typecheck": "node ../../scripts/typecheck.mjs tsconfig.web.json tsconfig.node.json tsconfig.e2e.json && pnpm typecheck:test:web",
     "test": "vitest run --config vitest.config.ts",

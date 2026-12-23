@@ -1,5 +1,5 @@
 // A rename repairs `[[Old]]` in a note that is open and being typed in (#1711, Electron
-// `rewriteInboundWikiLinks`, `apps/desktop/src/main/vault/rename-link-rewrite.ts:93`, which feeds
+// `rewriteInboundWikiLinks`, `electron-final:src/main/vault/rename-link-rewrite.ts:93`, which feeds
 // the rewrite into the open document, `landSourceRewrite`). `graph/graph-links.e2e.ts` renames
 // through `notes_rename` with no editor open; here the linking note A sits in the left pane with
 // typing it has not saved yet, and B is renamed from its own title field in the right pane. A

@@ -56,7 +56,7 @@ export const useMouseNavButtons = (): void => {
 
   // WebView2 keeps the side buttons and browser keys from the window, so no `WM_APPCOMMAND`
   // arrives (#7358). The page hands them to the shell, which raises the same
-  // `AppNavigationRequestedEvent` as Electron's `app-command` (apps/desktop/src/main/index.ts:976),
+  // `AppNavigationRequestedEvent` as Electron's `app-command` (electron-final:src/main/index.ts:976),
   // and that event is the one path that navigates. Elsewhere the page navigates itself.
   const request = useCallback(
     (command: AppNavigationCommandEvent): void => {

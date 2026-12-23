@@ -8,7 +8,7 @@ import { syncAccountService } from './sync-account-service'
 
 /**
  * The Rust account commands, answered in Electron's `{ success, error, errorCode }` envelopes
- * (`apps/desktop/src/main/ipc/auth-device-handlers.ts`), which the auth context branches on.
+ * (`electron-final:src/main/ipc/auth-device-handlers.ts`), which the auth context branches on.
  */
 type Failure = {
   success: false

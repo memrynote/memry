@@ -103,10 +103,9 @@ fn configured_host() -> (String, String, bool) {
     let ambient = std::env::var("SYNC_SERVER_URL").unwrap_or_default();
     let (url, source) = match (ambient.trim(), file.get("SYNC_SERVER_URL")) {
         (ambient, _) if !ambient.is_empty() => (ambient.to_owned(), "SYNC_SERVER_URL".to_owned()),
-        (_, Some(url)) if !url.trim().is_empty() => (
-            url.trim().to_owned(),
-            format!("apps/desktop/{file_name}"),
-        ),
+        (_, Some(url)) if !url.trim().is_empty() => {
+            (url.trim().to_owned(), format!("apps/desktop/{file_name}"))
+        }
         _ => (String::new(), "the default".to_owned()),
     };
     let host = url::Url::parse(&url)

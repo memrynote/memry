@@ -128,7 +128,7 @@ describe('resolveNoteRelativeUrl', () => {
 })
 
 describe('noteRelativeRef', () => {
-  // Mirrors `noteRelativeRef` in apps/desktop/src/main/lib/paths.ts, which
+  // Mirrors `noteRelativeRef` in electron-final:src/main/lib/paths.ts, which
   // covers the same cases — the renderer cannot import from main.
   it('climbs out of the note folder to reach the attachments tree', () => {
     expect(noteRelativeRef('notes/Meeting.md', 'attachments/note123/abc-plan.pdf')).toBe(

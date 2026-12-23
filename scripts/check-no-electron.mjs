@@ -79,14 +79,23 @@ const CONTENT_SKIP = [
   'apps/ios/SpikeEvidence/**',
   'packages/contracts/test-vectors/**',
   'apps/landing/src/lib/blog.ts',
-  // Docs pages are not kept in step with the code.
-  'apps/docs/src/**'
+  // Docs pages and archived skill/design notes are not kept in step with the code.
+  'apps/docs/src/**',
+  'docs/protocol/**',
+  'docs/improvement/**',
+  'docs/ideas/**',
+  'docs/agents/skill-patches/**'
 ].map(globRegex)
 
 // History in these trees stays: lines that mention `electron-final` or sit in
 // a comment are not scanned.
-const HISTORY_TREES = ['crates/**', 'apps/ios/**', 'packages/contracts/**'].map(globRegex)
-const COMMENT_LINE = /^(\/\/|\/\*|\*|#(?!\[)|<!--)/
+const HISTORY_TREES = [
+  'crates/**',
+  'apps/ios/**',
+  'packages/contracts/**',
+  'packages/swift/**'
+].map(globRegex)
+const COMMENT_LINE = /^(\/\/|\/\*|\*|#(?!\[)|<!--|--)/
 
 function escapeRegex(text) {
   return text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')

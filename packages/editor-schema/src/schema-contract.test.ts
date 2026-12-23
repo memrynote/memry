@@ -24,7 +24,7 @@
  * (`apps/desktop/src/renderer/src/components/note/content-area/editor-schema.test.ts`)
  * because the renderer's specs are React and this package must stay portable;
  * the bytes each block reaches the vault as are gated in
- * `apps/desktop/src/main/sync/blocknote-converter.test.ts`, against the real
+ * `electron-final:src/main/sync/blocknote-converter.test.ts`, against the real
  * `yDocToMarkdown`.
  *
  * Every case list below is derived from the exported type lists, so a spec

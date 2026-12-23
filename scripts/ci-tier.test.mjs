@@ -315,7 +315,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
   })
 
   it('sees an app change in a PR with thousands of files', () => {
-    const out = tier({ files: largeDiff('apps/desktop/src/main.tsx') })
+    const out = tier({ files: largeDiff('apps/desktop/src/renderer/src/main.tsx') })
     assert.equal(out.tauri, true)
     assert.equal(tier({ files: largeDiff('crates/memry-core/src/lib.rs') }).swift, true)
   })

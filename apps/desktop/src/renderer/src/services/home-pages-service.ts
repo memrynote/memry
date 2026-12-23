@@ -2,7 +2,7 @@
  * Home Pages Service
  *
  * The home board commands of Step 30c (`commands/home_pages.rs`) in the shapes of Electron's
- * `homePages:*` channels (`apps/desktop/src/preload/api/home-pages.ts`).
+ * `homePages:*` channels (`electron-final:src/preload/api/home-pages.ts`).
  */
 
 import type {

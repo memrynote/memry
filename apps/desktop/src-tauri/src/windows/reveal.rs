@@ -40,7 +40,7 @@ fn state(app: &AppHandle<Wry>) -> Arc<Reveal> {
 
 /// Called once the main window exists: records what to apply at reveal and starts the timers.
 /// A window rebuilt by a macOS Dock reopen is revealed again, as Electron keeps
-/// `mainWindowShown` per window (`apps/desktop/src/main/index.ts:894`).
+/// `mainWindowShown` per window (`electron-final:src/main/index.ts:894`).
 pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
     let reveal = state(app);
     *reveal.mode.lock().unwrap_or_else(PoisonError::into_inner) = mode;

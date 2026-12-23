@@ -27,7 +27,7 @@ const PNG = Buffer.from(
   'base64'
 )
 
-// `apps/desktop/src/main/import/markdown/__fixtures__/sample`.
+// `electron-final:src/main/import/markdown/__fixtures__/sample`.
 const IMAGE_NAME = `${'領'.repeat(50)}extra.png`
 const ROOT_NOTE = `---
 title: Root Note

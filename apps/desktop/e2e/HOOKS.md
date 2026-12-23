@@ -1,7 +1,7 @@
 # Electron test hooks and their e2e commands
 
 The Electron e2e suite reaches the main process through `electronApp.evaluate` and the
-`globalThis.__memryTestHooks` object (`apps/desktop/src/main/test-hooks.ts`, plus
+`globalThis.__memryTestHooks` object (`electron-final:src/main/test-hooks.ts`, plus
 `sync/sync-test-hooks.ts`). The Tauri app has no main-process eval. Every hook becomes a plain
 `#[tauri::command]` named `e2e_<verb>_<noun>`, registered in `src-tauri/src/e2e/<domain>.rs` and
 in `src-tauri/src/e2e/commands.rs`, and called from a spec with

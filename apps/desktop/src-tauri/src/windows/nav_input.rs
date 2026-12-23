@@ -10,7 +10,7 @@ use super::MAIN_LABEL;
 use crate::events::{AppNavigationRequestedEvent, send_to};
 
 /// One trackpad swipe. Electron listens for `swipe` on the main window only
-/// (`apps/desktop/src/main/index.ts:979`), so a swipe in a sticky note or quick capture window
+/// (`electron-final:src/main/index.ts:979`), so a swipe in a sticky note or quick capture window
 /// navigates nothing.
 pub fn on_swipe<R: Runtime>(app: &AppHandle<R>, in_main_window: bool, delta_x: f64) {
     if !in_main_window {

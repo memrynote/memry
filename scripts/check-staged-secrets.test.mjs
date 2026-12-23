@@ -76,7 +76,7 @@ describe('check-staged-secrets keyword word boundaries', () => {
     ].join('\n')
 
     assert.deepEqual(
-      scanTextForSecrets('apps/desktop/src/main/database/fts.ts', ddl).map((f) => f.rule),
+      scanTextForSecrets('crates/memry-core/src/storage/fts.ts', ddl).map((f) => f.rule),
       []
     )
   })

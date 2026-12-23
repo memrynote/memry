@@ -94,7 +94,7 @@ pub enum NavigationDirection {
 /// A mouse side button or browser key the calling page saw. Windows only routes them here:
 /// WebView2 keeps them from the window, so its `WM_APPCOMMAND` handler (`win32_caption`) never
 /// runs (#7358). Raises the event Electron's `app-command` sends
-/// (`apps/desktop/src/main/index.ts:976`).
+/// (`electron-final:src/main/index.ts:976`).
 #[tauri::command]
 #[specta::specta]
 pub fn window_request_navigation(

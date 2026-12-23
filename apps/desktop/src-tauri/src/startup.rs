@@ -23,7 +23,7 @@ pub struct StartupState {
     pub startup_vault: Option<String>,
     /// Set in an e2e build whose control file names a test vault: the init script marks the
     /// onboarding tour, the star prompt and the iPhone beta launch prompt as seen, so no overlay
-    /// covers the app (`apps/desktop/src/preload/lib/e2e-onboarding.ts`). Not part of the
+    /// covers the app (`electron-final:src/preload/lib/e2e-onboarding.ts`). Not part of the
     /// published state.
     #[serde(skip)]
     #[specta(skip)]
@@ -72,7 +72,7 @@ pub fn script(state: &StartupState) -> String {
     format!("{onboarding}window.__MEMRY_STARTUP__ = Object.freeze({json});")
 }
 
-/// The boot order of `apps/desktop/src/main/index.ts`.
+/// The boot order of `electron-final:src/main/index.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     Paths,

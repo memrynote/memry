@@ -1,5 +1,5 @@
 //! The main to renderer request channel of the Agent MCP tools (Step 28, #3545), Electron's
-//! `mainToRendererInvoke` (`apps/desktop/src/main/lib/window-rpc.ts:21-78`) over Tauri: a tool
+//! `mainToRendererInvoke` (`electron-final:src/main/lib/window-rpc.ts:21-78`) over Tauri: a tool
 //! asks a window by its label, the window hears `AgentMcpRequestedEvent { requestId, channel }`,
 //! fetches the payload with `agent_mcp_get_request` and answers with `agent_mcp_respond`. The
 //! pending table and its rules (only the asked window reads and answers, a dropped wait forgets its

@@ -1,4 +1,4 @@
-//! The sticky capture window (`apps/desktop/src/main/stickies/sticky-window.ts`): frameless,
+//! The sticky capture window (`electron-final:src/main/stickies/sticky-window.ts`): frameless,
 //! transparent and always on top, opened near the pointer by its own shortcut on the latest draft,
 //! a draft the edge tab unfolds, or blank. Tucking hides it, or off macOS destroys it when no other
 //! app window exists; the draft stays. The rules are `memry_desktop::sticky`; this is the window

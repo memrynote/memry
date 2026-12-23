@@ -184,7 +184,7 @@ fn work_areas(app: &AppHandle<Wry>) -> Vec<Rect> {
 }
 
 /// Grows the picker window to the app window when a vault opens and shrinks it back when the
-/// vault closes (`apps/desktop/src/main/index.ts:845-875`).
+/// vault closes (`electron-final:src/main/index.ts:845-875`).
 pub fn on_vault_status(app: &AppHandle<Wry>, is_open: bool) {
     let Some(window) = app.get_webview_window(MAIN_LABEL) else {
         return;

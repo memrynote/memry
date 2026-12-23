@@ -1,5 +1,5 @@
 //! Email sign-in, first-device setup, the recovery phrase and the account summary
-//! (`apps/desktop/src/main/ipc/auth-device-handlers.ts`, `auth-oauth-handlers.ts`). Each command
+//! (`electron-final:src/main/ipc/auth-device-handlers.ts`, `auth-oauth-handlers.ts`). Each command
 //! calls one `AccountService` method; the renderer wraps the answers into Electron's
 //! `{ success, error, errorCode }` envelopes (`services/auth-service.ts`).
 

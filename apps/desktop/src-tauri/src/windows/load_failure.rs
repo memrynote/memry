@@ -1,6 +1,6 @@
 //! The main window's failed page loads, which Tauri does not report (`PageLoadEvent` is `Started`
 //! or `Finished` only). Electron reveals the window on `did-fail-load` with the reason logged and
-//! counted (`apps/desktop/src/main/index.ts:938-953`); without this a page that cannot load stays
+//! counted (`electron-final:src/main/index.ts:938-953`); without this a page that cannot load stays
 //! hidden until the 10 s fallback of `reveal`. Main frame only, per engine:
 //! - WebView2: `NavigationCompleted` with `IsSuccess` false and no HTTP response (wry reports it as
 //!   `Finished` too). An HTTP error page is a loaded page, as in Electron ([`LoadFailure::webview2`]).

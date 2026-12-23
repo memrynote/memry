@@ -43,7 +43,7 @@ impl BadgeService {
 }
 
 /// The Dock tile is app-wide, as Electron's `app.setBadgeCount` is
-/// (apps/desktop/src/main/lib/reminders.ts:424-433): with the main window closed the app stays in
+/// (electron-final:src/main/lib/reminders.ts:424-433): with the main window closed the app stays in
 /// the Dock and its badge still follows the reminders. Tauri's badge API needs a window, so this
 /// sends what tao's window call sends (tao platform_impl/macos/badge.rs) without one.
 #[cfg(target_os = "macos")]

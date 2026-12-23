@@ -4,8 +4,8 @@
 // scopes and says deletes always ask, and a delete card has no menu
 // (`apps/desktop/src/renderer/src/agent-chat/messages/approval-actions.tsx:86-131`,
 // `tool-call-message.tsx:36,279`); `allow_always` records the tool on the conversation or the
-// vault (`apps/desktop/src/main/agent/runtime/runtime.ts:216-219`); the gate skips the card for
-// a trusted tool and never for a delete (`apps/desktop/src/main/agent/runtime/permission-gate.ts:49-68`).
+// vault (`electron-final:src/main/agent/runtime/runtime.ts:216-219`); the gate skips the card for
+// a trusted tool and never for a delete (`electron-final:src/main/agent/runtime/permission-gate.ts:49-68`).
 // Tauri-only, per Kaan (#3545): a delete asks in auto-accept mode too (#5143), and a canvas
 // element edit with `delete: true` and a card removal are deletes (Kaan, 7 Dec, #7274 and #7281;
 // `crates/memry-desktop/src/agent/runtime/gate.rs`).

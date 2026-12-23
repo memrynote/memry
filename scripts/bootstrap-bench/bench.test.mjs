@@ -15,6 +15,7 @@ import {
   bodyDebt,
   existingDbs,
   findBootstrapDb,
+  followLog,
   noBootstrapDbWarning,
   NO_DB_WARN_MS,
   catchUpHeadMs,

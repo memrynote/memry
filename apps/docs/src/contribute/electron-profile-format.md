@@ -1,6 +1,8 @@
 # Electron profile format
 
-The Tauri app imports the data of the Electron app on first launch. The Electron app (`apps/desktop`) still ships, so it keeps writing these files until the cutover. The readers live in `crates/memry-desktop/src/electron_import/` and never write to the Electron profile or to Electron's keychain items (`electron_import/mod.rs`). This page lists the files they read, the byte layouts, the Rust module that reads each one and where each comes from in the Electron app. Every example on this page is a format description or a synthetic fixture, never a user's data. [First-launch migration](/architecture/electron-migration) describes the run that uses these readers. A path under `apps/desktop/` names the Electron source as it is in the last Electron release.
+> **Historical reference.** The Electron desktop app was retired in #3560 (see the `electron-final` tag for the last Electron source tree). The Tauri app retains these read-only importers so users upgrading from an Electron install migrate automatically on first launch.
+
+The Tauri app imports the data of the retired Electron app on first launch. The readers live in `crates/memry-desktop/src/electron_import/` and never write to the Electron profile or to Electron's keychain items (`electron_import/mod.rs`). This page lists the files they read, the byte layouts, the Rust module that reads each one and where each came from in the Electron app. Every example on this page is a format description or a synthetic fixture, never a user's data. [First-launch migration](/architecture/electron-migration) describes the run that uses these readers. A path under `apps/desktop/` on this page names the Electron source at the `electron-final` tag.
 
 | File or directory                                  | Read by (`electron_import/`)                     |
 | -------------------------------------------------- | ------------------------------------------------ |

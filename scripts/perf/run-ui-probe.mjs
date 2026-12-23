@@ -33,12 +33,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import path, { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -58,8 +60,87 @@ import {
 import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
-import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
 import { uiProbe } from './ui-probe.js'
+
+const BENCH_DEVICE = 'launch-bench'
+const BENCH_DEVICE_PATTERN = /^launch-bench(?:-[a-z0-9]+)?$/
+const REAL_PROFILE_NAMES = ['memrynote', path.join('@memry', 'desktop')]
+
+function benchDevice(env) {
+  const device = (env.MEMRY_DEVICE ?? '').trim() || BENCH_DEVICE
+  if (!BENCH_DEVICE_PATTERN.test(device)) {
+    throw new Error(
+      `MEMRY_DEVICE=${JSON.stringify(device)} may hold a signed-in account; unset it or use launch-bench-<a-z0-9>`
+    )
+  }
+  return device
+}
+
+function electronAppData(env, platform, home) {
+  if (platform === 'darwin') return path.posix.join(home, 'Library/Application Support')
+  if (platform === 'win32') return env.APPDATA || path.win32.join(home, 'AppData', 'Roaming')
+  return env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
+}
+
+function checkUserData(userData, env, platform, home) {
+  const lib = platform === 'win32' ? path.win32 : path.posix
+  const fold = (dir) => (platform === 'linux' ? dir : dir.toLowerCase())
+  const target = fold(lib.resolve(userData))
+  for (const name of REAL_PROFILE_NAMES) {
+    const real = fold(lib.resolve(electronAppData(env, platform, home), name))
+    if (target === real || target.startsWith(`${real}${lib.sep}`)) {
+      throw new Error(`${userData} is inside the installed profile ${real}; pass a bench --profile`)
+    }
+  }
+}
+
+function resolveElectronExecutable(appPath, platform) {
+  if (platform === 'darwin' && /^\/Applications\//i.test(path.posix.resolve(appPath))) {
+    throw new Error(`${appPath} is the installed app; copy the release to a temp dir and pass that`)
+  }
+  if (appPath.endsWith('.AppImage')) return appPath
+  if (appPath.endsWith('.app')) {
+    if (!existsSync(path.join(appPath, 'Contents/Frameworks/Electron Framework.framework'))) {
+      throw new Error(`${appPath} is not an Electron build`)
+    }
+    const plist = readFileSync(path.join(appPath, 'Contents/Info.plist'), 'utf8')
+    const name = /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1]
+    if (!name) throw new Error(`no CFBundleExecutable in ${appPath}/Contents/Info.plist`)
+    return path.join(appPath, 'Contents/MacOS', name)
+  }
+  if (!existsSync(path.join(path.dirname(appPath), 'resources', 'app.asar'))) {
+    throw new Error(`${appPath} is not an Electron build (no resources/app.asar beside it)`)
+  }
+  return appPath
+}
+
+function electronLaunch({ processEnv, profile, executable, platform, home }) {
+  const device = benchDevice(processEnv)
+  const userData = `${profile}-${device}`
+  checkUserData(userData, processEnv, platform, home)
+  const env = {
+    ...processEnv,
+    MEMRY_DEVICE: device,
+    ...(executable.endsWith('.AppImage') ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {})
+  }
+  const args = (port) => [
+    `--remote-debugging-port=${port}`,
+    '--remote-allow-origins=*',
+    `--user-data-dir=${profile}`
+  ]
+  return { device, userData, env, args }
+}
+
+function freePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolvePort(port))
+    })
+  })
+}
 
 const PROBE = String(uiProbe)
 // The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.

@@ -1,6 +1,6 @@
 //! The `memrynote` terminal command: install, inspect and remove the shim, and pick the vault the
 //! CLI uses by default. The four `settings:*TerminalCommand*` channels of
-//! `apps/desktop/src/main/ipc/settings-handlers.ts`; the shim itself is `memrynote_cli::shim`.
+//! `electron-final:src/main/ipc/settings-handlers.ts`; the shim itself is `memrynote_cli::shim`.
 
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
 // Deleting a project from its sidebar menu (#3517). Electron's sidebar deletes through the
 // project modal (`apps/desktop/src/renderer/src/components/app-sidebar.tsx:390-394`), and its
-// `tasks:project-delete` handler (`apps/desktop/src/main/ipc/tasks-handlers.ts:220-227`) is the
+// `tasks:project-delete` handler (`electron-final:src/main/ipc/tasks-handlers.ts:220-227`) is the
 // `tasks_project_delete` command here.
 //
 // The confirm dialog makes a promise about data: "Tasks in this project are deleted. Your notes,

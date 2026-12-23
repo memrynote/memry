@@ -16,7 +16,7 @@ A `dropped` row names one of these reasons first:
 
 - `electron-updater`: exercises electron-updater, which the Tauri updater replaces.
 - `pdfjs-worker-chromium`: exercises the pdf.js worker under Electron's Chromium.
-- `playwright-memry-attach`: exercises the playwright-memry attach to a running Electron app.
+- `former CDP MCP server-attach`: exercises the former CDP MCP server attach to a running Electron app.
 
 <!-- prettier-ignore -->
 | Electron spec | Tauri spec | Reason |

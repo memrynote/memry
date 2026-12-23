@@ -1,6 +1,6 @@
 // Port of apps/desktop/tests/e2e/account-sync.e2e.ts. Electron's `account.getInfo` answered
 // `{ email, joinedAt }`, joinedAt being the earliest device `linkedAt`
-// (apps/desktop/src/main/ipc/account-handlers.ts:39-60). `account_get_info` answers
+// (electron-final:src/main/ipc/account-handlers.ts:39-60). `account_get_info` answers
 // `{ signedIn, email, deviceId, needsRecoveryConfirmation }`, so the spec reads `linkedAt` from the
 // device list and `signedIn` for the signed-out state. `sync_remove_device` answers null and
 // throws on failure where Electron answered `{ success }`.

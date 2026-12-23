@@ -20,6 +20,7 @@ import {
   bodyDebt,
   existingDbs,
   findBootstrapDb,
+  followLog,
   noBootstrapDbWarning,
   catchUpHeadMs,
   feedHeadMs,

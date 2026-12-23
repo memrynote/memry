@@ -40,7 +40,7 @@ type App = Parameters<typeof invokeTest>[0]
 
 /**
  * The bytes Electron's `initVault` writes: `JSON.stringify(DEFAULT_CONFIG, null, 2)`, with
- * `DEFAULT_CONFIG` copied by hand from `apps/desktop/src/main/vault/init.ts`.
+ * `DEFAULT_CONFIG` copied by hand from `electron-final:src/main/vault/init.ts`.
  */
 const ELECTRON_INIT_CONFIG = JSON.stringify(
   {

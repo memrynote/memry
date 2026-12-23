@@ -166,7 +166,7 @@ describe('file block helpers', () => {
 
   it('declares the vault-allowed extensions so the file picker cannot offer a rejected type', () => {
     // Mirrors ALLOWED_IMAGE_EXTENSIONS + ALLOWED_FILE_EXTENSIONS in
-    // apps/desktop/src/main/vault/attachments.ts.
+    // electron-final:src/main/vault/attachments.ts.
     expect(FILE_BLOCK_ACCEPT).toEqual([
       '.png',
       '.jpg',

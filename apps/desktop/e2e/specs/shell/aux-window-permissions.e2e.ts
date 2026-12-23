@@ -1,6 +1,6 @@
 // The sticky and its edge tab answer a web permission request through the app's handler, as the
 // main window does. Electron sets one deny-by-default handler on the session every window uses
-// (`apps/desktop/src/main/session-permissions.ts:108-121`); in Tauri each window installs it.
+// (`electron-final:src/main/session-permissions.ts:108-121`); in Tauri each window installs it.
 // Without it WebView2 shows its own prompt and WebKitGTK answers without the app's policy.
 // Geolocation, which the app never uses, reaches the engine's permission request on every
 // platform whatever devices the machine has, and the handler denies it. Off macOS the handler

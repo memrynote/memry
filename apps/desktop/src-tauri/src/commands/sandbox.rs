@@ -1,5 +1,5 @@
 //! The sandbox vault command (Electron `vault:prepare-sandbox`, `prepareSandboxVault` in
-//! `apps/desktop/src/main/vault/index.ts:1346`). The decisions live in
+//! `electron-final:src/main/vault/index.ts:1346`). The decisions live in
 //! `memry_desktop::sandbox::SandboxGenerator`; this parses, finds the bundled template and maps
 //! the result.
 

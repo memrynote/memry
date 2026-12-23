@@ -1,7 +1,7 @@
 //! Billing's place in the app: the service over the account and the session, the browser it
 //! opens the checkout and the portal in, window-focus / power-resume checks, and the
 //! `memry://billing/start` and `memry://billing/complete` handlers
-//! (`apps/desktop/src/main/index.ts:1229-1238`).
+//! (`electron-final:src/main/index.ts:1229-1238`).
 
 use std::sync::Arc;
 

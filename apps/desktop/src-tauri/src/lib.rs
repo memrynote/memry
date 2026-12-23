@@ -53,7 +53,7 @@ pub fn install_crypto_provider() {
 
 /// A non-Velopack Windows layout names the process `com.memrynote.memry`, the id the shortcut and
 /// the toast carry. A Velopack install keeps the one its bootstrap set, or Windows would show a
-/// second taskbar icon (`apps/desktop/src/main/windows-install-layout.ts`).
+/// second taskbar icon (`electron-final:src/main/windows-install-layout.ts`).
 #[cfg(windows)]
 pub fn set_app_user_model_id() {
     use memry_desktop::shell::install_layout::app_user_model_id_override;

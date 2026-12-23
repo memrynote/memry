@@ -1,4 +1,4 @@
-//! The macOS relaunch guard at boot (`apps/desktop/src/main/index.ts`,
+//! The macOS relaunch guard at boot (`electron-final:src/main/index.ts`,
 //! `showInstallingUpdateWindowAndExit`). The Dock icon vanishes while Velopack's updater swaps the
 //! bundle, and a user who relaunches then starts the old build mid-swap. Booting it would open the
 //! vault and offer the same update again while the updater replaces the files under it. So a

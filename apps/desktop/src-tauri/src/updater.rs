@@ -185,7 +185,7 @@ struct InitPlan {
 
 /// The profile the last Electron build used, which holds the marker it wrote before it handed
 /// over to this app. Electron wrote it to its own userData
-/// (`apps/desktop/src/main/telemetry/update-install-marker.ts:52`), so this is the profile the
+/// (`electron-final:src/main/telemetry/update-install-marker.ts:52`), so this is the profile the
 /// import reads, with the same device scoping and e2e gate.
 fn electron_profile(env: &LaunchEnv) -> Option<PathBuf> {
     match locate_profile(&launch_profile(env)?) {

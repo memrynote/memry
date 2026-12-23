@@ -1,4 +1,4 @@
-//! The tray icon and close-to-tray (`apps/desktop/src/main/tray.ts`). [`apply`] converges on the
+//! The tray icon and close-to-tray (`electron-final:src/main/tray.ts`). [`apply`] converges on the
 //! `general.minimizeToTray` setting and runs at startup, on every vault status change and on
 //! every write of the setting. A session with no tray host (a Linux desktop without a
 //! StatusNotifier host or `libayatana-appindicator3`) leaves the setting on, logs a warning and
@@ -210,7 +210,7 @@ pub fn on_menu_event(app: &AppHandle<Wry>, id: &str) -> bool {
     true
 }
 
-/// The menu's label keys, Show then Quit. Windows says Exit (`apps/desktop/src/main/tray.ts:48`).
+/// The menu's label keys, Show then Quit. Windows says Exit (`electron-final:src/main/tray.ts:48`).
 fn menu_keys(windows: bool) -> [&'static str; 2] {
     let quit = if windows {
         "menu:app.exit"

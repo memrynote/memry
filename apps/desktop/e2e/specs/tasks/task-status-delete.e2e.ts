@@ -1,5 +1,5 @@
 // Deleting a project's custom status from the project editor keeps the tasks that were in it.
-// Electron's `reconcileProjectStatuses` (apps/desktop/src/main/database/queries/projects.ts:533)
+// Electron's `reconcileProjectStatuses` (electron-final:src/main/database/queries/projects.ts:533)
 // deletes a status the editor dropped, and its tasks lose the status (`onDelete: 'set null'`,
 // projects.ts:265). Here the tasks keep the deleted id: a peer can always deliver a task naming a
 // status another device deleted, so readers adopt an unknown id instead (task_views.rs:13,

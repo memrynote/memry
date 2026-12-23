@@ -1,5 +1,5 @@
 //! The quick capture window (`showQuickCaptureWindow` and the `quick-capture:*` handlers of
-//! `apps/desktop/src/main/index.ts`): a frameless, always-on-top page centred on the primary
+//! `electron-final:src/main/index.ts`): a frameless, always-on-top page centred on the primary
 //! display, opened by the global capture shortcut. An open window is only focused ([`Press`]); a
 //! closed one is gone, so the next press builds a fresh page. It closes on Escape, after a capture, and
 //! 100 ms after it loses focus once shown ([`BlurRule`]).

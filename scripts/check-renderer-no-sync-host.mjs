@@ -4,7 +4,7 @@
  *
  * The certificate pins live in the Rust transport (`crates/memry-desktop-kernel/src/seams/tls`); a
  * webview request to the sync server would skip them, and the webview has no pin of its own
- * (Electron pinned its renderer session, `apps/desktop/src/main/index.ts:655-689`). So every
+ * (Electron pinned its renderer session in `electron-final:src/main/index.ts:655-689`). So every
  * sync, telemetry and feedback request goes through a Tauri command. The enforcement is the CSP:
  * `connect-src` in `apps/desktop/src-tauri/tauri.conf.json` names no memrynote.com host, so
  * the webview refuses such a request. This gate is the backstop that names the offending line

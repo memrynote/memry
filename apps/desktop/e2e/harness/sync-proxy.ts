@@ -123,7 +123,7 @@ export interface SyncProxy {
 }
 
 /**
- * Electron's `rateLimitCrdtBodyPullsForTests` (`apps/desktop/src/main/sync/sync-test-hooks.ts:162`)
+ * Electron's `rateLimitCrdtBodyPullsForTests` (`electron-final:src/main/sync/sync-test-hooks.ts:162`)
  * as a fault rule: every CRDT body read of `deviceId` (the batch probe, the update pages, the
  * snapshot and the manifest) answers 429 until `clearFaults`, so the client takes its real 429
  * path and the notes it would pull stay owed (`e2e_crdt_body_debts`). Body pushes pass. The proxy

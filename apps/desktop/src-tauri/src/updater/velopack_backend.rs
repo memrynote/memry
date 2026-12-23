@@ -1,4 +1,4 @@
-//! The Velopack update source (`apps/desktop/src/main/updater-backend-velopack.ts`): the only code
+//! The Velopack update source (`electron-final:src/main/updater-backend-velopack.ts`): the only code
 //! that names `velopack` besides the install hook in `main`. It reads the feed, downloads the
 //! release the last check found and hands it to Velopack's updater, which waits for this process
 //! to exit. One download at a time is the service's rule (`UpdaterService::download`), so a second

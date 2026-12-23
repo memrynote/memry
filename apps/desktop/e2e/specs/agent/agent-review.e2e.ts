@@ -1,7 +1,7 @@
 // In-page review of an agent's note edit: `vault_update_note` on an open note always asks, and
 // the note page draws the change with Accept, Edit and Reject instead of the agent pane's card.
 // Electron has no e2e spec for it; the behaviour is Electron's: the gate never trusts an in-page
-// review tool (`apps/desktop/src/main/agent/runtime/permission-gate.ts:56-61`), the page's bar
+// review tool (`electron-final:src/main/agent/runtime/permission-gate.ts:56-61`), the page's bar
 // offers Reject, Edit and Accept or Accept edits
 // (`apps/desktop/src/renderer/src/components/note/agent-review/agent-review-surface.tsx:177-197`),
 // and the decision is deny, allow, or edit_allow with the draft as the body

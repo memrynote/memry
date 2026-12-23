@@ -1,5 +1,5 @@
 //! The startup-error window (inv09#28), a port of `ensureStartupWindow`
-//! (`apps/desktop/src/main/index.ts:1148-1177`). A startup stage that fails would otherwise
+//! (`electron-final:src/main/index.ts:1148-1177`). A startup stage that fails would otherwise
 //! leave a process with no window that holds the single-instance lock, so every relaunch does
 //! nothing. The window also shows, with its own copy, when an app window's web content process
 //! keeps dying (`guards::process_gone`); closing it then quits through the quit sequence.

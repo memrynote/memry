@@ -1,6 +1,6 @@
 //! Refreshes the `memrynote` terminal command shims once per launch, in the background of the
 //! first vault open (#3552 design). Electron has no refresh: its shim ran the app with `--cli`
-//! (`apps/desktop/src/main/cli/terminal-command.ts:156-177`), as ours does. This rewrites a shim
+//! (`electron-final:src/main/cli/terminal-command.ts:156-177`), as ours does. This rewrites a shim
 //! that names another binary (an Electron install elsewhere, Electron's Linux headless switches)
 //! to the current template through
 //! `memrynote_cli::shim::refresh`, which keeps Electron's safe-write rules (`O_NOFOLLOW`, marker

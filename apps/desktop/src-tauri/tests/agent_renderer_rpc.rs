@@ -1,5 +1,5 @@
 //! The agent's requests to a window (`shell::agent_rpc`, Step 28, #3545), Electron's
-//! `mainToRendererInvoke` (`apps/desktop/src/main/lib/window-rpc.ts`): a scripted page hears
+//! `mainToRendererInvoke` (`electron-final:src/main/lib/window-rpc.ts`): a scripted page hears
 //! `AgentMcpRequestedEvent`, fetches the payload with `agent_mcp_get_request` and answers with
 //! `agent_mcp_respond` over the app's IPC, as the renderer's responders do. Then the tools built
 //! on it: `vault_get_current_note` and `vault_insert_at_cursor` (`tools/current-note.ts`).

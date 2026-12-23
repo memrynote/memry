@@ -2,7 +2,7 @@
 // on a CRDT or the outbox (`crates/memry-core/src/domain/notes/large_file.rs`), and shown in the
 // read-only virtualized viewer (`components/note/large-file-viewer.tsx`) instead of the editor.
 // Electron has no spec for it; it decides the class in
-// apps/desktop/src/main/vault/ingest-backfill.ts:216 and shows the same viewer
+// electron-final:src/main/vault/ingest-backfill.ts:216 and shows the same viewer
 // (apps/desktop/src/renderer/src/components/note/large-file-viewer.tsx:82). The data-loss seam
 // is a write: the editor path must never rewrite such a file, so its sha256 is compared after
 // the app lists it, after it is opened and searched, after 3 s idle and after a restart. Find

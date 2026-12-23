@@ -1,5 +1,5 @@
 //! Startup work the first frame does not depend on, run once the main window is on screen
-//! (`apps/desktop/src/main/post-reveal.ts`). The reveal arms the drain; the queue runs
+//! (`electron-final:src/main/post-reveal.ts`). The reveal arms the drain; the queue runs
 //! `POST_REVEAL_DELAY_MS` later, so it does not compete with the renderer's own boot calls.
 
 use std::collections::HashSet;

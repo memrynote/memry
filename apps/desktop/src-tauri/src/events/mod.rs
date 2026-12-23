@@ -63,7 +63,7 @@ pub use voice::*;
 /// The generated `listen` registers for any target, and Tauri hands every such listener each
 /// `emit_to` as well, so a `send_to` per window would deliver one copy per window. A failed
 /// delivery is logged and swallowed, because callers run inside database transactions
-/// (`apps/desktop/src/main/lib/window-broadcast.ts`). The wire name is the one
+/// (`electron-final:src/main/lib/window-broadcast.ts`). The wire name is the one
 /// `tauri_specta::Event` derives.
 pub fn broadcast<R, E>(app: &AppHandle<R>, event: E)
 where

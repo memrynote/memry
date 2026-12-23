@@ -46,7 +46,7 @@ describe('resolveStartupTheme', () => {
   })
 
   // '[object Object]' is what Electron's preload once cached from the `{ theme }` reply
-  // (apps/desktop/src/preload/lib/startup-theme.ts:22-24).
+  // (electron-final:src/preload/lib/startup-theme.ts:22-24).
   it.each(['purple', '', '[object Object]', 'DARK'])(
     'falls back to system for the cache value %j',
     (cached) => {

@@ -1,4 +1,4 @@
-//! The in-app updater (`apps/desktop/src/main/ipc/updater-handlers.ts`). Every command answers
+//! The in-app updater (`electron-final:src/main/ipc/updater-handlers.ts`). Every command answers
 //! the state after it ran; the same state also reaches every window as
 //! `UpdaterStateChangedEvent`.
 
