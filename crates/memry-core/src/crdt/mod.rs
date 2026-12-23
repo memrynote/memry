@@ -47,6 +47,7 @@ pub mod snapshots;
 pub(crate) mod table_order;
 pub mod text_extract;
 pub mod update_log;
+pub(crate) mod utf16;
 
 pub use canonical::canonical_fragment;
 pub use errors::CrdtError;

@@ -27230,10 +27230,8 @@ public func FfiConverterTypeRequestStats_lower(_ value: RequestStats) -> RustBuf
 /**
  * One review mark.
  *
- * `start` and `end` are **byte offsets into the note's flattened text**, not
- * block ids: a mark spans whatever text it covers, which may cross blocks.
- * Binding one to a block is the shell's job and is why those offsets are
- * carried verbatim rather than resolved here.
+ * Legacy offsets are carried verbatim. Anchored suggestions project to
+ * UTF-16 positions in the writer's Markdown layout, not block ids.
  */
 public struct ReviewComment: Equatable, Hashable {
     public var id: String
