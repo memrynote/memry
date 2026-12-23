@@ -525,10 +525,12 @@ export async function serializeNoteBody(
     marks.length > 0 && options?.readFileBody ? await options.readFileBody() : null
   let anchors: CriticMarkAnchors = { placed: [], moves: [], orphaned: [], unplaced: [] }
   let offsets: number[] | undefined
+  let offsetsPlain: string | undefined
   const placeMarks = (plain: string): CriticMarkupMark[] => {
     const matches = layout?.matches(plain)
+    const activeOffsets = offsetsPlain === plain ? offsets : undefined
     for (const { id, range, index } of ranges) {
-      const offset = matches ? layout?.runs[index]?.offset : offsets?.[index]
+      const offset = matches ? layout?.runs[index]?.offset : activeOffsets?.[index]
       positions.set(
         id,
         range && offset !== undefined
@@ -551,7 +553,6 @@ export async function serializeNoteBody(
   }
 
   const overflow = readWritingOverflowFromYDoc(doc)
-  let offsetsPlain: string | undefined
   const ensureOffsets = async (plain: string): Promise<void> => {
     if (layout && ranges.length && !layout.matches(plain) && offsetsPlain !== plain) {
       offsets = await renderedSuggestionOffsets(

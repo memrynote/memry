@@ -741,3 +741,23 @@ it('preserves anchored suggestions when a note combines block syntax with writin
   expect(body!.markdown).toContain('{~~Old~>Alpha~~}')
   expect(body!.markdown).toContain('# Heading')
 })
+
+it('refuses stale canonical offsets when writing sentinels alter serialized plain text', async () => {
+  const initial = '<!--ghost-->Ghost<!--/ghost--> {~~Old~>Alpha~~} end.\n'
+  const withHeading = initial + '\n# Heading\n'
+  const doc = new Y.Doc()
+  expect(await markdownToYFragment(initial, doc.getXmlFragment(CRDT_FRAGMENT_NAME))).toBe(true)
+  const [mark] = readCriticMarkupMarksFromYDoc(doc, Y)
+  expect(mark).toHaveProperty('anchorStart')
+  expect(await replaceDocBody(doc, NOTE, withHeading)).toBe(true)
+  const firstParagraph = paragraph(doc)
+  doc.transact(() => {
+    firstParagraph.format(0, 5, { code: true })
+    firstParagraph.insert(4, '`', { code: true })
+    firstParagraph.delete(5, 1)
+  })
+  const body = await serializeNoteBody(doc, {}, { yDocToMarkdown, yDocToMarkdownWithWritingRanges })
+  expect(body).not.toBeNull()
+  expect(body!.criticMarks.unplaced).toEqual([mark.id])
+  expect(body!.markdown).not.toContain('{~~Old~>pha')
+})
