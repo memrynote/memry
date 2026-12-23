@@ -13,7 +13,6 @@ on:
       - 'apps/sync-server/**'
       - 'packages/contracts/**'
       - 'packages/shared/**'
-      - 'packages/rpc/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'

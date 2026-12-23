@@ -18,8 +18,8 @@ import { it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const architecture = ['@memry/desktop#typecheck', '@memry/desktop-tauri#typecheck']
-const worker = ['@memry/sync-harness#test', '@memry/desktop#test']
+const architecture = ['@memry/desktop#typecheck']
+const worker = ['@memry/sync-harness#test']
 const probes = {
   'apps/ios/Memry/App/AppLink.swift': architecture,
   'apps/ios/MemryWidgets/TasksWidgets.swift': architecture,
@@ -27,30 +27,17 @@ const probes = {
   'apps/sync-server/src/index.ts': worker,
   'apps/sync-server/migrations/0001_baseline.sql': worker,
   // pretypecheck compares both generated tables. CI checks Rust bindings outside Turbo.
-  'crates/memry-desktop-kernel/src/shell/menu_table.generated.rs': [
-    '@memry/desktop-tauri#typecheck'
-  ],
-  'crates/memry-desktop/src/services/ocr_languages/data.generated.rs': [
-    '@memry/desktop-tauri#typecheck'
-  ],
-  'apps/desktop-tauri/src/generated/bindings.ts': ['@memry/desktop-tauri#typecheck'],
-  'crates/memry-desktop-kernel/src/shell/menu_spec.rs': ['@memry/desktop-tauri#test'],
-  'scripts/release/is-main.mjs': ['@memry/desktop-tauri#typecheck'],
-  // vitest `shared` projects include tests of packages neither app declares.
-  'packages/article-extract/src/index.ts': ['@memry/desktop#test', '@memry/desktop-tauri#test'],
-  // help-docs.ts globs the user guide; updater-rust-fixtures.test.ts reads the Rust fixtures.
-  'apps/docs/src/guide/install.md': ['@memry/desktop#test'],
-  'crates/memry-desktop/tests/fixtures/electron/updater/memry-config.json': ['@memry/desktop#test'],
+  'crates/memry-desktop-kernel/src/shell/menu_table.generated.rs': ['@memry/desktop#typecheck'],
+  'crates/memry-desktop/src/services/ocr_languages/data.generated.rs': ['@memry/desktop#typecheck'],
+  'apps/desktop/src/generated/bindings.ts': ['@memry/desktop#typecheck'],
+  'crates/memry-desktop-kernel/src/shell/menu_spec.rs': ['@memry/desktop#test'],
+  'scripts/release/is-main.mjs': ['@memry/desktop#typecheck'],
+  // vitest `shared` project includes tests of packages the app does not directly declare.
+  'packages/article-extract/src/index.ts': ['@memry/desktop#test'],
   // crypto-vectors.test.ts.
   'crates/memry-core/src/crypto/keys.rs': ['@memry/contracts#test'],
-  // project-links.test.ts imports desktop main modules.
-  'apps/desktop/src/main/tasks/capture-url.ts': ['@memry/cli#test'],
   // A package edit misses for the package and its dependents.
-  'packages/i18n/src/index.ts': [
-    '@memry/i18n#typecheck',
-    '@memry/desktop#typecheck',
-    '@memry/desktop-tauri#typecheck'
-  ]
+  'packages/i18n/src/index.ts': ['@memry/i18n#typecheck', '@memry/desktop#typecheck']
 }
 
 const globals = [

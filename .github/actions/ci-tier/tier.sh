@@ -21,11 +21,11 @@ files=$(cat)
 # "no match", so a large PR skipped the jobs its own changes needed.
 
 emit() {
-  { echo "full=$1"; echo "tauri=$2"; echo "swift=$3"; echo "electron=$4"; echo "intel=$5"; echo "macos=$6"
-    echo "rust_windows=$7"; echo "rust_macos=$8"; echo "tauri_windows=$9"; echo "tauri_macos=${10}"; echo "rust_linux_arm64=${11}"
-    echo "rust_models=${12}"; echo "e2e_only=${13}"; echo "post_merge=${14}"; echo "e2e_models=${15}"; echo "rust_budget=${16}"
-    echo "warm=${17:-false}"; }
-  echo "tier: full=$1 tauri=$2 swift=$3 electron=$4 intel=$5 macos=$6 rust_windows=$7 rust_macos=$8 tauri_windows=$9 tauri_macos=${10} rust_linux_arm64=${11} rust_models=${12} e2e_only=${13} post_merge=${14} e2e_models=${15} rust_budget=${16} warm=${17:-false}" >&2
+  { echo "full=$1"; echo "tauri=$2"; echo "swift=$3"; echo "intel=$4"; echo "macos=$5"
+    echo "rust_windows=$6"; echo "rust_macos=$7"; echo "tauri_windows=$8"; echo "tauri_macos=$9"; echo "rust_linux_arm64=${10}"
+    echo "rust_models=${11}"; echo "e2e_only=${12}"; echo "post_merge=${13}"; echo "e2e_models=${14}"; echo "rust_budget=${15}"
+    echo "warm=${16:-false}"; }
+  echo "tier: full=$1 tauri=$2 swift=$3 intel=$4 macos=$5 rust_windows=$6 rust_macos=$7 tauri_windows=$8 tauri_macos=$9 rust_linux_arm64=${10} rust_models=${11} e2e_only=${12} post_merge=${13} e2e_models=${14} rust_budget=${15} warm=${16:-false}" >&2
 }
 
 # A tiered PR is any PR whose base is not main: one into feat/tauri-v2, or one stacked on another PR's
@@ -40,16 +40,6 @@ intel=true
 if [ "$tiered" = true ] \
   || { { [ "$EVENT" = "push" ] || [ "$EVENT" = "schedule" ]; } && [ "$REF" = "refs/heads/feat/tauri-v2" ]; }; then
   intel=false
-fi
-
-# Electron desktop: the app, what it bundles or typechecks, the memrynote goldens it generates,
-# root configs and locks, and this workflow's own definitions.
-electron=true
-if [ "$LISTED" = true ]; then
-  electron=false
-  if printf '%s\n' "$files" | grep -E '^(apps/(desktop|extension|cli)/|crates/memrynote-cli/tests/golden/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig[^/]*\.json$|oxlint\.config\.mts$|\.oxfmtrc\.jsonc$|turbo\.json$|\.nvmrc$|\.husky/|\.github/(workflows/desktop-ci\.yml|actions/))' >/dev/null; then
-    electron=true
-  fi
 fi
 
 # The pull request files API stops at 3000 files, so a list that long may be cut short.
@@ -79,18 +69,18 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "ref
     warm=false
   fi
   if [ "${FULL_DUE:-false}" = true ]; then
-    emit true true true "$electron" "$intel" true tests tests tests tests true true false true true true "$warm"; exit 0
+    emit true true true "$intel" true tests tests tests tests true true false true true true "$warm"; exit 0
   fi
-  emit true true false "$electron" "$intel" false none none none none false false false covered false true "$warm"; exit 0
+  emit true true false "$intel" false none none none none false false false covered false true "$warm"; exit 0
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "schedule" ]; then
   if [ "$REF" != "refs/heads/feat/tauri-v2" ] || [ "${SCHEDULE_TESTED:-false}" = true ]; then
-    emit true true false "$electron" "$intel" false none none none none false false false covered false true; exit 0
+    emit true true false "$intel" false none none none none false false false covered false true; exit 0
   fi
-  emit true true true "$electron" "$intel" true tests tests tests tests true true false true true true; exit 0
+  emit true true true "$intel" true tests tests tests tests true true false true true true; exit 0
 fi
 
-# The e2e model leg (Desktop Tauri CI `e2e-models`): the specs that need the real embedding model and
+# The e2e model leg (Desktop CI `e2e-models`): the specs that need the real embedding model and
 # the Whisper model (semantic search, similar notes, local transcription), with a memry-ml-worker
 # built with `embed` and `transcribe`. It runs for a diff that can change search, embeddings or voice:
 # the ML crates and the Cargo inputs of $ml_pattern, the app's search, embedding and voice code (voice
@@ -100,7 +90,7 @@ fi
 # including every local action its job runs. Off on a fast-tier PR for any other diff, and on a
 # fast-tier PR whose diff is not e2e-only (below); the 6-hourly schedule and every other full run keep
 # it on.
-e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/(voice|inbox_jobs)/|services/inbox_items/voice\.rs$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|voice/memo|inbox_capture_voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|wdio\.shared\.ts$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page|app[^/]*)\.ts$|fixtures/record\.)|apps/desktop-tauri/vite\.config\.ts$|\.github/(actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|sccache|setup-pnpm|tesseract-sources)/|workflows/desktop-tauri-ci\.yml$))'
+e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/(voice|inbox_jobs)/|services/inbox_items/voice\.rs$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|apps/desktop/src-tauri/src/(ml_worker\.rs|commands/(search|voice|voice/memo|inbox_capture_voice|notes_similarity)\.rs)$|apps/desktop/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop/e2e/(models\.lock$|wdio\.shared\.ts$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page|app[^/]*)\.ts$|fixtures/record\.)|apps/desktop/vite\.config\.ts$|\.github/(actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|sccache|setup-pnpm|tesseract-sources)/|workflows/desktop-ci\.yml$))'
 e2e_models=true
 if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
   e2e_models=false
@@ -109,16 +99,16 @@ if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,
   fi
 fi
 
-# E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config)
-# or apps/desktop/tests/e2e/ (the Electron specs the parity ledger reads). Neither Rust nor renderer
-# code changed, so Desktop Tauri CI skips the debug and renderer jobs. A fast-tier PR runs its Linux
-# and Windows e2e legs only for such a diff (tauri-builds.jq), so a new spec runs on its PR before the
-# merge; a spec mixed with app code needs `full-ci` for that, or waits for the schedule.
+# E2E-only change: every changed file lives under apps/desktop/e2e/ (specs, harness, config).
+# Neither Rust nor renderer code changed, so Desktop CI skips the debug and renderer jobs. A
+# fast-tier PR runs its Linux and Windows e2e legs only for such a diff (tauri-builds.jq), so a
+# new spec runs on its PR before the merge; a spec mixed with app code needs `full-ci` for that,
+# or waits for the schedule.
 # Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
   non_empty=$(printf '%s\n' "$files" | grep -c . || true)
-  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/(desktop-tauri/e2e|desktop/tests/e2e)/' | grep -c . || true)
+  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/desktop/e2e/' | grep -c . || true)
   if [ "$non_empty" -gt 0 ] && [ "$outside_e2e" -eq 0 ]; then
     e2e_only=true
   fi
@@ -133,7 +123,7 @@ fi
 
 # Untiered runs, `full-ci` and an unreadable file list run every leg.
 if [ "$tiered" != true ] || [[ ",$LABELS," == *",full-ci,"* ]] || [ "$LISTED" != true ]; then
-  emit true true true "$electron" "$intel" true tests tests tests tests true true "$e2e_only" false "$e2e_models" true; exit 0
+  emit true true true "$intel" true tests tests tests tests true true "$e2e_only" false "$e2e_models" true; exit 0
 fi
 
 # A fast-tier PR adds the Linux arm64 worker leg when it changes the worker or the crates it links
@@ -142,7 +132,7 @@ fi
 # tessdata its tests read (arm64 float kernels can miss a tolerance x64 meets), or the CI that builds them.
 # Every full run, the 6-hourly schedule included, runs the leg.
 linux_arm64=false
-if printf '%s\n' "$files" | grep -E '^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|scripts/fetch-(pdfium|tesseract-sources)\.mjs$|packages/contracts/test-vectors/(embeddings-text|pixel-tensors|audio-features)\.json$|apps/desktop-tauri/src-tauri/resources/tessdata/|\.github/(actions/(ci-tier|free-disk|ort-static|tesseract-sources)/|workflows/rust-ci\.yml$))' >/dev/null; then
+if printf '%s\n' "$files" | grep -E '^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|scripts/fetch-(pdfium|tesseract-sources)\.mjs$|packages/contracts/test-vectors/(embeddings-text|pixel-tensors|audio-features)\.json$|apps/desktop/src-tauri/resources/tessdata/|\.github/(actions/(ci-tier|free-disk|ort-static|tesseract-sources)/|workflows/rust-ci\.yml$))' >/dev/null; then
   linux_arm64=true
 fi
 
@@ -152,18 +142,18 @@ fi
 # inputs and this CI. A fast-tier PR runs it only for such a diff; every full run keeps it, the
 # 6-hourly schedule included, so a path missed here still runs within hours of the merge.
 budget=false
-if printf '%s\n' "$files" | grep -E '^(apps/desktop-tauri/src-tauri/(src/commands/(calendar|mod|notes)\.rs$|tests/(calendar\.rs$|support/)|Cargo\.toml$|build\.rs$)|crates/memry-desktop/(src/calendar(/|\.rs$)|Cargo\.toml$)|crates/memry-desktop-kernel/(src/(session|settings)(/|\.rs$)|src/notes/property_definitions|Cargo\.toml$)|crates/memry-core/(src/(api/calendar|domain/calendar_items/|storage/)|Cargo\.toml$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|\.github/(actions/ci-tier/|workflows/rust-ci\.yml$))' >/dev/null; then
+if printf '%s\n' "$files" | grep -E '^(apps/desktop/src-tauri/(src/commands/(calendar|mod|notes)\.rs$|tests/(calendar\.rs$|support/)|Cargo\.toml$|build\.rs$)|crates/memry-desktop/(src/calendar(/|\.rs$)|Cargo\.toml$)|crates/memry-desktop-kernel/(src/(session|settings)(/|\.rs$)|src/notes/property_definitions|Cargo\.toml$)|crates/memry-core/(src/(api/calendar|domain/calendar_items/|storage/)|Cargo\.toml$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|\.github/(actions/ci-tier/|workflows/rust-ci\.yml$))' >/dev/null; then
   budget=true
 fi
 
-# App behavior: the Tauri app and its Rust shells, everything the renderer bundles
+# App behavior: the desktop app and its Rust shells, everything the renderer bundles
 # (packages/, minus the two packages only Swift and the extraction oracle consume),
 # dependency locks and toolchain, and the CI definitions. The pure article-extraction library
 # under crates/memry-web/src/web/extract/ has its own unit tests and its own oracle gate.
 tauri_exclude='^crates/memry-web/src/web/extract/'
 tauri=false
 if printf '%s\n' "$files" | grep -Ev "$tauri_exclude" \
-  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-desktop-kernel/|crates/memry-web/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
+  | grep -E '^(apps/desktop/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-desktop-kernel/|crates/memry-web/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|(crates/)?\.cargo/|pnpm-lock\.yaml$|packages/(contracts|domain-tasks|editor-schema|i18n|shared|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
   tauri=true
 fi
 
@@ -189,4 +179,4 @@ else
   legs="tests tests tests tests"
 fi
 read -r rust_windows rust_macos tauri_windows tauri_macos <<< "$legs"
-emit false "$tauri" "$swift" "$electron" "$intel" true "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models" "$budget"
+emit false "$tauri" "$swift" "$intel" true "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models" "$budget"

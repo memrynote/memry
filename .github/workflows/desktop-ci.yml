@@ -1,100 +1,199 @@
+# Desktop CI (Tauri v2). Checks the desktop app, shared packages, extension, i18n, and scripts,
+# and builds, launches, and tests the desktop app across OS legs.
 name: Desktop CI
 
 on:
   pull_request:
-    # `labeled` starts the full matrix for a tiered PR (base not main) once `full-ci` is added; the
-    # jobs below skip every other labeled event, so PRs into main see no change.
+    # `labeled` starts the full matrix for a tiered PR (base not main) once `full-ci` is added; every
+    # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
+  # A push runs the full matrix if no full run started in the last six hours (#7739).
+  # Otherwise only IPC bindings and Build debug (linux-x64) refill the sccache objects
+  # PRs read (#7682). The schedule remains a fallback for quiet periods.
   push:
     branches:
-      - main
       - feat/tauri-v2
-    # A push to main runs the full Electron matrix, e2e included. Skip it when
-    # every changed file sits in a tree the Electron app neither bundles nor tests:
-    # the iOS app, the Rust core and its generated Swift bindings. Anything else,
-    # including a path nobody listed here, still runs everything. The crates are
-    # listed by name, not as crates/**: Desktop CI checks the goldens of
-    # crates/memrynote-cli against the TypeScript CLI, so a change there still runs it.
-    paths-ignore:
-      - 'apps/docs/**'
-      - 'apps/landing/**'
-      - 'apps/ios/**'
-      - 'crates/*'
-      - 'crates/memry-*/**'
-      - 'crates/uniffi-bindgen-swift/**'
-      - 'crates/xtask/**'
-      - 'packages/swift/**'
   workflow_dispatch:
+    inputs:
+      # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
+      # artifacts. Off by default, so PR and scheduled runs keep their time.
+      embed_worker:
+        description: Build the arm64 e2e memry-ml-worker with `embed` and check it embeds one string
+        type: boolean
+        default: false
+  # Every 6 hours: the full matrix (every leg a fast-tier PR skips: the Linux, Windows x64, macos-arm64
+  # and windows-arm64 e2e specs, the model specs, the debug builds) on the head of feat/tauri-v2, the
+  # default branch, where schedules fire (#5035, #7681). A SHA a scheduled or promoted push run already
+  # passed is skipped.
+  schedule:
+    - cron: '41 */6 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '') }}
-  # Cancel superseded runs on PR branches only. On main, two pushes in a row
-  # used to cancel the earlier run's e2e-full mid-flight, so some commits never
-  # got full e2e coverage at all. Main runs now queue instead of cancelling.
-  # feat/tauri-v2 queues like main: every merge keeps its full-matrix result.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feat/tauri-v2' }}
+  # One group per workflow and ref; a PR with `full-ci` and the noop runs keep their own groups. A
+  # workflow_dispatch on feat/tauri-v2 gets its own group so a manual Intel run is neither cancelled
+  # by a push nor cancels one.
+  group: desktop-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && '-schedule') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
+  # main keeps running to completion, as before, and so does a feat/tauri-v2 push run: it writes the
+  # sccache objects as it compiles, and a burst of merges would otherwise cancel each writer in turn (a
+  # newer push waits as the one pending run). The next push must not cancel a promoted full run (#7739). Every other event and ref cancels.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
 
 env:
   CI: true
   HUSKY: 0
-  ELECTRON_DISABLE_SANDBOX: 1
   NODE_OPTIONS: --max-old-space-size=4096
-  TURBO_TELEMETRY_DISABLED: 1
+  CARGO_TERM_COLOR: always
+  # Line tables keep file:line in panics and backtraces of the debug builds this workflow uploads;
+  # full debug info only made every link slower and the cargo cache larger.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Swatinem/rust-cache exported this in every job that ran it. No job here caches cargo any more (its
+  # 11 entries were 13 GB per full push against the repo's 10 GB cap), and incremental data would only
+  # grow a target dir nothing saves.
+  CARGO_INCREMENTAL: 0
 
 jobs:
-  # Heavy jobs run only when the diff touches what they protect (apps/desktop, packages, root configs).
-  # Detected here, in the job, so the workflow always runs and the gate always reports. Pushes to main,
-  # dispatch and PRs into main are not path-gated: the output is true.
-  changes:
-    name: Changed paths
+  # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
+  # tier, plus the Windows and Apple Silicon legs its diff can break, and no Linux or Windows e2e leg
+  # unless its diff is e2e-only (the 6-hourly schedule runs them; Apple Silicon e2e stays under
+  # `tauri_macos=tests`, #7001); `full-ci`, the schedule and workflow_dispatch run everything. Every
+  # other trigger gets full = tauri = swift = true.
+  plan:
+    name: CI tier
     if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      # The post-merge lookup of the scheduled runs of this SHA.
+      actions: read
     outputs:
-      # Electron paths changed AND not only docs/landing (the old `paths-ignore`; main keeps it).
-      run: ${{ steps.run.outputs.run }}
+      full: ${{ steps.tier.outputs.full }}
+      post_merge: ${{ steps.tier.outputs.post_merge }}
+      tauri: ${{ steps.tier.outputs.tauri }}
+      swift: ${{ steps.tier.outputs.swift }}
+      intel: ${{ steps.tier.outputs.intel }}
+      macos: ${{ steps.tier.outputs.macos }}
+      e2e_only: ${{ steps.tier.outputs.e2e_only }}
+      e2e_models: ${{ steps.tier.outputs.e2e_models }}
+      build_matrix: ${{ steps.matrix.outputs.build }}
+      e2e_build_linux: ${{ steps.matrix.outputs.e2e_build_linux }}
+      e2e_linux: ${{ steps.matrix.outputs.e2e_linux }}
+      e2e_linux_any: ${{ steps.matrix.outputs.e2e_linux_any }}
+      e2e_build_windows: ${{ steps.matrix.outputs.e2e_build_windows }}
+      e2e_windows: ${{ steps.matrix.outputs.e2e_windows }}
+      e2e_windows_any: ${{ steps.matrix.outputs.e2e_windows_any }}
+      e2e_build_windows_arm64: ${{ steps.matrix.outputs.e2e_build_windows_arm64 }}
+      e2e_windows_arm64: ${{ steps.matrix.outputs.e2e_windows_arm64 }}
+      e2e_windows_arm64_any: ${{ steps.matrix.outputs.e2e_windows_arm64_any }}
+      e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
+      e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
+      e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
+      paths: ${{ steps.tier.outputs.push_paths == 'false' && 'false' || steps.paths.outputs.changed }}
+      staging_root_probe: ${{ steps.staging-root-probe.outputs.changed }}
     steps:
+      # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
+      # which files only Windows or macOS compiles (blobless and sparse: ~20 MB of .rs).
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          sparse-checkout: .github
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /crates/**/*.rs
+            /apps/desktop/src-tauri/**/*.rs
 
-      - name: Detect changed paths
+      - name: Decide tier
         id: tier
         uses: ./.github/actions/ci-tier
         with:
           token: ${{ github.token }}
+          source: ${{ github.workspace }}
+          post-merge: 'true'
+          # Filter ordinary pushes here, after the six-hour clock has had a chance to promote.
+          push-paths: |
+            .cargo/**
+            crates/**
+            rust-toolchain.toml
+            apps/desktop/src-tauri/**
+            .github/workflows/desktop-ci.yml
+            .github/actions/sccache/**
 
-      - name: Detect docs-only changes
-        id: docs
+      - name: Record full post-merge matrix
+        if: steps.tier.outputs.post_merge == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.tier.outputs.marker }}
+          path: ${{ runner.temp }}/full-matrix/run.txt
+          retention-days: 31
+          overwrite: true
+
+      # The build matrix (rules in .github/actions/ci-tier/tauri-builds.jq). Post-merge (#5035, #7681):
+      # a schedule or promoted push builds every leg unless the schedule skips a tested SHA. A leg
+      # with a `shard` runs e2e specs: its platform's app
+      # is built once in e2e-build, and each shard downloads it in the e2e job.
+      - name: Build the build matrix
+        id: matrix
+        env:
+          FULL: ${{ steps.tier.outputs.full }}
+          MACOS: ${{ steps.tier.outputs.macos }}
+          INTEL: ${{ steps.tier.outputs.intel }}
+          WINDOWS_LEGS: ${{ steps.tier.outputs.tauri_windows }}
+          MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
+          POST_MERGE: ${{ steps.tier.outputs.post_merge }}
+          E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg event "$EVENT" \
+            -f .github/actions/ci-tier/tauri-builds.jq)
+          split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
+          {
+            echo "build=$(jq -c .build <<<"$split")"
+            echo "e2e_build_linux=$(jq -c .e2e_build_linux <<<"$split")"
+            echo "e2e_linux=$(jq -c .e2e_linux <<<"$split")"
+            echo "e2e_linux_any=$(jq -c .e2e_linux_any <<<"$split")"
+            echo "e2e_build_windows=$(jq -c .e2e_build_windows <<<"$split")"
+            echo "e2e_windows=$(jq -c .e2e_windows <<<"$split")"
+            echo "e2e_windows_any=$(jq -c .e2e_windows_any <<<"$split")"
+            echo "e2e_build_windows_arm64=$(jq -c .e2e_build_windows_arm64 <<<"$split")"
+            echo "e2e_windows_arm64=$(jq -c .e2e_windows_arm64 <<<"$split")"
+            echo "e2e_windows_arm64_any=$(jq -c .e2e_windows_arm64_any <<<"$split")"
+            echo "e2e_build_macos=$(jq -c .e2e_build_macos <<<"$split")"
+            echo "e2e_macos=$(jq -c .e2e_macos <<<"$split")"
+            echo "e2e_macos_any=$(jq -c .e2e_macos_any <<<"$split")"
+          } >> "$GITHUB_OUTPUT"
+          echo "Build matrix: $matrix"
+
+      # Replaces the `pull_request.paths` filter: a filtered workflow never runs, so its required gate
+      # would never report. Pushes keep their own `paths`; every other event outputs true.
+      - name: Detect changed paths
+        id: paths
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          exclude: '^apps/(docs|landing)/'
+          include: '^(apps/(desktop|extension)/|crates/|\.cargo/|rust-toolchain\.toml$|packages/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig[^/]*\.json$|oxlint\.config\.mts$|\.oxfmtrc\.jsonc$|turbo\.json$|\.nvmrc$|\.husky/|\.github/workflows/desktop-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources|whisper-windows-arm64)/|scripts/|perf/)'
 
-      - name: Decide
-        id: run
-        env:
-          ELECTRON: ${{ steps.tier.outputs.electron }}
-          CODE: ${{ steps.docs.outputs.changed }}
-        run: |
-          run=false
-          if [ "$ELECTRON" = true ] && [ "$CODE" = true ]; then run=true; fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Detect staging root probe changes
+        if: github.event_name == 'pull_request'
+        id: staging-root-probe
+        uses: ./.github/actions/paths-changed
+        with:
+          token: ${{ github.token }}
+          include: '^crates/memry-desktop/examples/staging_root_probe\.rs$'
 
   static:
     name: Static checks
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.run == 'true' || needs.changes.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    needs: plan
+    # On the schedule too: the PR ran it on its head, not on the merged SHA (as for renderer-tests).
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -139,97 +238,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # One turbo run: the 14 workspace packages and @memry/desktop, whose typecheck covers the main
-      # process, renderer, and test and e2e tsconfigs, and whose pretypecheck adds the contract and
-      # architecture boundary checks.
-      - name: Typecheck workspace packages and desktop
-        run: >-
-          node scripts/run-turbo.js run typecheck
-          --filter=@memry/app-core
-          --filter=@memry/cli
-          --filter=@memry/contracts
-          --filter=@memry/db-schema
-          --filter=@memry/domain-inbox
-          --filter=@memry/domain-notes
-          --filter=@memry/domain-tasks
-          --filter=@memry/editor-schema
-          --filter=@memry/i18n
-          --filter=@memry/rpc
-          --filter=@memry/shared
-          --filter=@memry/storage-data
-          --filter=@memry/storage-vault
-          --filter=@memry/sync-core
-          --filter=@memry/desktop
-
-      - name: Check IPC generated files
-        run: pnpm --filter @memry/desktop run ipc:check
-
-      # The document schema is the same kind of renderer↔main contract the step
-      # above gates for IPC, and its failure mode is worse: y-prosemirror answers
-      # a node name its schema cannot build by DELETING the element from the
-      # shared Y.Doc, which replicates to every device. Runs here rather than in
-      # the unit job because it needs no native modules. The renderer↔main
-      # comparison and the write-back byte checks ride along with the desktop
-      # suite in the "Unit & integration tests" job.
-      - name: Check editor schema parity
-        run: node scripts/run-turbo.js run test --filter=@memry/editor-schema
-
-      # The Rust core reproduces packages/contracts/test-vectors byte for byte. The
-      # generator builds them from production code across contracts, sync-client,
-      # sync-core, domain-notes, domain-tasks, shared, editor-schema, and the
-      # desktop calendar mappers, so any of those, or a dependency bump, can move
-      # the output. This job runs for every change outside the docs and landing
-      # sites, which covers all of them. --check writes nothing.
-      - name: Check protocol vectors are current
-        run: pnpm --filter @memry/contracts vectors:check
-
-      # The Tauri app formats its native strings in Rust. The vectors hold what the real
-      # main-process i18n produces for every message of the four native namespaces.
-      - name: Check native string vectors are current
-        run: pnpm --filter @memry/i18n vectors:check
-
-      # The markdown-convert class is generated by running the Electron converter in
-      # place as the oracle, which a package cannot import, so vectors:check above only
-      # proves its files are present. This regenerates the class into a temp dir and
-      # diffs it against the committed files. Writes nothing.
-      - name: Check markdown-convert vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:markdown-convert:check
-
-      # The note fold vectors come from the Electron fold engine the same way.
-      - name: Check note fold vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:note-fold:check
-
-      # The embedding input vectors come from Electron's embedding-input.ts the same way.
-      - name: Check embedding input vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:embedding-input:check
-
-      # The HTML block text vectors come from Electron's file-text/html-text.ts the same way.
-      - name: Check HTML text vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:html-text:check
-
-      # The inbox folder scoring vectors come from Electron's inbox/folder-scoring.ts the same way.
-      - name: Check inbox suggestion vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:inbox-suggest:check
-
-      # The agent MCP contract vectors come from Electron's tool schemas and MCP server the same way.
-      - name: Check agent MCP vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:agent-mcp:check
-
-      # The note export vectors come from Electron's export-utils.ts and export-image-inliner.ts.
-      - name: Check note export vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:export:check
-      # The superseded activity id vectors come from Electron's tasks/activity-log.ts the same way.
-      - name: Check task superseded id vectors against the Electron oracle
-        run: pnpm --filter @memry/desktop vectors:task-superseded:check
-
-      # oxlint, type-aware, over the whole repo. Rules with a backlog are warnings held
-      # by the ratchet in scripts/lint-baseline.json; new violations show as annotations.
-      # --ignore-scripts skipped the extension's postinstall, and its tsconfig extends the
-      # file `wxt prepare` generates; type-aware lint rejects a project it cannot load.
+      # apps/extension/tsconfig.json extends a file `wxt prepare` generates, and type-aware lint
+      # rejects a project it cannot load. `--ignore-scripts` skipped it at install.
       - name: Lint
         run: |
           pnpm --filter @memry/extension exec wxt prepare
           pnpm lint
+
+      - name: Typecheck
+        # desktop's pretypecheck checks the generated tables (`ipc:check:tables`); the
+        # bindings are built and diffed in the IPC bindings job (#7701).
+        run: pnpm typecheck
 
       # Root pnpm typecheck skips the extension; wxt prepare ran in the Lint step.
       - name: Typecheck extension
@@ -239,61 +258,57 @@ jobs:
       - name: Test extension
         run: pnpm --filter @memry/extension test
 
+      - name: Check editor schema parity
+        run: node scripts/run-turbo.js run test --filter=@memry/editor-schema
+
+      - name: Check protocol vectors are current
+        run: pnpm --filter @memry/contracts vectors:check
+
+      - name: Check native string vectors are current
+        run: pnpm --filter @memry/i18n vectors:check
+
+      - name: Format
+        run: pnpm format:check
+
       - name: Check desktop i18n
         run: node apps/desktop/scripts/i18n/check.mjs --max-todo 0
 
-      # check.mjs exits 0 on warnings; these tests fail on incomplete locales,
-      # placeholder drift and orphan English keys.
       - name: Test i18n
         run: |
           pnpm --filter @memry/i18n test
           pnpm --filter @memry/desktop test:i18n-tools
 
-      - name: Check formatting
-        run: pnpm format:check
+      # The certificate pins live in the Rust transport; a webview request to a memry host skips them.
+      - name: Renderer makes no memry-host request
+        run: |
+          node --test scripts/check-renderer-no-sync-host.test.mjs
+          node scripts/check-renderer-no-sync-host.mjs
 
-      - name: Test macOS update-manifest validator
-        run: node --test scripts/validate-mac-update-manifest.test.mjs
-
-      # Guards the account matcher that decides which keychain items the purge
-      # deletes. Pure functions only, so it runs on any platform.
-      - name: Test e2e keychain cleanup tooling
-        run: node --test apps/desktop/scripts/purge-e2e-keychain.test.mjs
-
-      # Guards the install lock + atomic swap that keep a concurrent Electron
-      # install from breaking unrelated suites at `require('electron')` time.
-      # Runs fully offline against a fixture zip.
-      - name: Test Electron binary installer concurrency
-        run: node --test apps/desktop/scripts/install-electron-binary.test.cjs
-
-      # Guards the packaged Linux desktop entry (window class, StartupWMClass, hicolor
-      # icon sizes, #6313) through electron-builder's own LinuxPackager. Building the
-      # icon set downloads electron-builder's icons toolset, as a release build does.
-      - name: Test desktop packaging config
-        run: node --test apps/desktop/scripts/build-packaged-app-utils.test.cjs
-
-      # Globbed rather than listed by name. A script test nobody remembers to wire up
-      # is silent non-coverage. Every scripts/*.test.mjs is node:test and
-      # hermetic, so the next one is covered without anyone knowing this step exists.
       - name: Test repo scripts
-        run: node --test scripts/*.test.mjs
+        run: node --test scripts/*.test.mjs scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs scripts/bootstrap-bench/*.test.mjs
 
-  unit:
-    name: Unit & integration tests (${{ matrix.shard }}/8)
-    needs: changes
-    # The desktop suite is CPU-bound in a single vitest run (~25 min on one
-    # runner). Splitting it across 8 runners with `--shard` cuts the critical
-    # path; each shard writes a blob report that `unit-merge` combines into
-    # the same coverage output the single run used to produce. Past 8 shards the
-    # 2.7 min of setup per shard and `Static checks` (11 min) stop it paying.
-    if: ${{ !cancelled() && (needs.changes.outputs.run == 'true' || needs.changes.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+      - name: Check no Electron leftovers
+        run: pnpm check:no-electron
+
+      # The e2e jobs run these beside the specs; a run with no linux-x64 e2e leg (a tiered PR without
+      # `full-ci` whose diff is not e2e-only) runs them here. They need no app build.
+      - name: Harness unit tests
+        if: needs.plan.outputs.e2e_linux_any != 'true'
+        timeout-minutes: 5
+        run: pnpm --filter @memry/desktop test:e2e:harness
+
+  # The 1069 jsdom test files took 17 minutes in one vitest run on a 4-vCPU runner, the longest job
+  # of the fast tier once Rust CI went Linux-only. Three shards keep each under the Linux e2e build.
+  renderer-tests:
+    name: Renderer tests (${{ matrix.shard }}/3)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -307,531 +322,895 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Install system dependencies
+      # Only the Tauri app and the workspace packages it depends on: this job never runs the
+      # Electron app, the extension or the sites, and their dependencies were a quarter of the
+      # install (Windows ARM spent 6.5 minutes installing). `@memry/article-extract` is outside the
+      # app's closure; its tests run in the `shared` Vitest project and import its dependencies.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..." --filter "@memry/article-extract"
+
+      - name: Test (shard ${{ matrix.shard }}/3)
+        run: pnpm --filter @memry/desktop test --shard=${{ matrix.shard }}/3
+
+      - name: Script tests
+        if: matrix.shard == 1
+        run: pnpm --filter @memry/desktop test:scripts
+
+      # The library icon table the note export reads (crates/memry-desktop/resources) is
+      # generated from @hugeicons/core-free-icons; a bump of the package without a regenerate fails.
+      - name: Check export icons
+        if: matrix.shard == 1
+        run: pnpm check:export-icons
+
+  # The bindings drift check, out of Static checks: `ipc:check` builds memry-tauri-bindings (685
+  # crates, 7.5 of that job's 14.4 minutes) and diffs its output against src/generated/bindings.ts. A
+  # stale binding fails here, through the gate. It is the sccache writer Static checks was, on the push
+  # that follows a merge (see `on.push`): same cargo command and env, so the same objects.
+  ipc-bindings:
+    name: IPC bindings
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
         uses: ./.github/actions/apt-install
         timeout-minutes: 12
         with:
-          packages: libsecret-1-dev
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf
 
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      # One retry: a stalled rustup download is cut at 5 min and run again.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+
+      # The app and the workspace packages it depends on: the generators import @memry/contracts.
       - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
 
-      - name: Rebuild native modules for Node
-        run: bash apps/desktop/scripts/ensure-native.sh node
+      - name: IPC bindings are current
+        run: pnpm --filter @memry/desktop ipc:check
 
-      - name: Verify Electron module import fallback
-        run: ELECTRON_OVERRIDE_DIST_PATH=/usr/bin node -e "require('electron')"
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
 
-      - name: Run desktop tests with coverage (shard ${{ matrix.shard }}/8)
-        # Threshold enforcement is deferred to the separate "Coverage thresholds"
-        # job so a red badge here always means a real test failure, never a
-        # coverage regression. Coverage is collected into the blob report.
-        env:
-          ELECTRON_OVERRIDE_DIST_PATH: /usr/bin
-          MEMRY_SKIP_COVERAGE_THRESHOLDS: '1'
-        run: >-
-          pnpm --filter @memry/desktop exec vitest run --coverage
-          --config config/vitest.config.ts
-          --shard=${{ matrix.shard }}/8
-          --reporter=verbose --reporter=blob
-          --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}.json
-
-      - name: Upload blob report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-vitest-blob-${{ matrix.shard }}
-          path: apps/desktop/.vitest-reports/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-
-  # The CLI tests and the memrynote goldens ran in unit shard 1, which made it the critical path
-  # (+2 min over the others). Same setup as a unit shard: better-sqlite3 built for Node, libsecret.
-  cli-tests:
-    name: CLI tests
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.run == 'true' || needs.changes.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install system dependencies
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: libsecret-1-dev
-
-      - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
-
-      - name: Rebuild native modules for Node
-        run: bash apps/desktop/scripts/ensure-native.sh node
-
-      - name: Run CLI tests
-        run: pnpm test:cli
-
-      # The goldens of crates/memrynote-cli come from the TypeScript CLI (needs better-sqlite3
-      # built for Node, done above): a stale manifest or expected file fails here.
-      - name: memrynote goldens match the TypeScript CLI
-        run: |
-          node crates/memrynote-cli/tests/golden/generate.mjs --manifest --check
-          node crates/memrynote-cli/tests/golden/generate.mjs --check
-
-  unit-merge:
-    name: Unit & integration tests
-    # Merges the shard blob reports into one test summary and one coverage
-    # report (json-summary for the thresholds job, lcov for Codecov).
-    needs: [changes, unit]
-    if: ${{ !cancelled() && (needs.changes.outputs.run == 'true' || needs.changes.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
-
-      - name: Download blob reports
-        uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-vitest-blob-*
-          path: apps/desktop/.vitest-reports
-          merge-multiple: true
-
-      - name: Merge reports and coverage
-        env:
-          MEMRY_SKIP_COVERAGE_THRESHOLDS: '1'
-        run: >-
-          pnpm --filter @memry/desktop exec vitest run --coverage
-          --config config/vitest.config.ts
-          --merge-reports=.vitest-reports
-          --reporter=dot
-
-      - name: Fail if any shard failed
-        if: needs.unit.result != 'success'
-        run: |
-          echo "One or more unit test shards failed: ${{ needs.unit.result }}"
-          exit 1
-
-      - name: Upload coverage summary
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-coverage-summary
-          path: apps/desktop/coverage/coverage-summary.json
-          if-no-files-found: error
-
-      - name: Upload desktop coverage to Codecov
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: codecov/codecov-action@v5
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: apps/desktop/coverage/lcov.info
-          flags: desktop
-          name: desktop
-          fail_ci_if_error: true
-
-  coverage:
-    name: Coverage thresholds
-    # Gates the coverage ratchet floors (apps/desktop/config/coverage-thresholds.json)
-    # against the summary produced by unit-merge — a distinct check so coverage
-    # regressions never read as failing tests. Just reads JSON, so no install.
-    needs: [changes, unit-merge]
-    if: ${{ !cancelled() && needs.unit-merge.result == 'success' && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Download coverage summary
-        uses: actions/download-artifact@v4
-        with:
-          name: desktop-coverage-summary
-          path: apps/desktop/coverage
-
-      - name: Check coverage thresholds
-        run: node apps/desktop/scripts/check-coverage-thresholds.mjs
-
-  desktop-build:
-    name: Desktop build (Linux)
-    # Build once, test many. Every downstream Linux E2E job used to redo
-    # `pnpm install` + `ensure-native.sh electron` + `electron-vite build`
-    # itself: ~6 min before the first test ran, times 17 jobs. This job pays
-    # that once and ships the result as an artifact.
-    #
-    # The artifact is Linux-only by construction (native .node binaries built
-    # against this runner's ABI and glibc). The macOS/Windows smoke jobs must
-    # keep building for themselves.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache Electron binary
-        uses: ./.github/actions/cache-electron-binary
-
-      - name: Install system dependencies
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: libsecret-1-dev
-
-      - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
-
-      - name: Build desktop app
-        run: |
-          bash apps/desktop/scripts/check-cert-hashes.sh
-          bash apps/desktop/scripts/ensure-native.sh electron
-          pnpm --filter @memry/desktop exec electron-vite build
-
-      # The main bundle's require graph is platform-independent, so check it
-      # here, once, before the Linux E2E jobs download the artifact. Windows
-      # runs the same check, but only after its own build.
-      - name: Check main startup set
-        working-directory: apps/desktop
-        run: node scripts/check-main-startup-set.mjs
-
-      - name: Pack build output
-        # tar rather than a raw multi-path upload: it keeps file modes (the
-        # .node binaries), keeps the dot-prefixed stamp/store paths that
-        # upload-artifact hides by default, and is far faster than uploading
-        # thousands of small out/ files individually.
-        run: bash .github/scripts/pack-desktop-build.sh desktop-build-linux.tar.gz
-
-      - name: Upload build output
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-build-linux
-          path: desktop-build-linux.tar.gz
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
-
-  e2e-smoke:
-    name: Electron E2E smoke
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    needs: desktop-build
-    runs-on: ubuntu-latest
-    # The suite runs ~35 min here once a couple of specs burn a 3-minute first
-    # attempt before passing on retry, so 35 cancelled the job mid-run rather
-    # than reporting a test result. macOS smoke needs ~30 min for the same set.
-    timeout-minutes: 50
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache Electron binary
-        uses: ./.github/actions/cache-electron-binary
-
-      - name: Install system dependencies
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: libsecret-1-dev gnome-keyring dbus-x11 xvfb
-
-      - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright system dependencies
-        run: pnpm --filter @memry/desktop exec playwright install-deps chromium
-
-      - name: Download desktop build
-        uses: actions/download-artifact@v4
-        with:
-          name: desktop-build-linux
-
-      - name: Restore desktop build
-        # Unpacks out/ + the Electron-ABI native binaries + the ensure-native
-        # stamp, so the ensure-native.sh call below reports "already built" and
-        # exits instead of recompiling better-sqlite3/classic-level/keytar.
-        run: bash .github/scripts/restore-desktop-build.sh desktop-build-linux.tar.gz
-
-      - name: Run Electron smoke tests
-        run: |
-          bash apps/desktop/scripts/ensure-native.sh electron
-          dbus-run-session -- bash -c '
-            eval "$(printf "\n" | gnome-keyring-daemon --unlock)"
-            eval "$(printf "\n" | gnome-keyring-daemon --start --components=secrets)"
-            xvfb-run -a pnpm --filter @memry/desktop exec playwright test \
-              --config config/playwright.config.ts \
-              tests/e2e/vault.e2e.ts \
-              tests/e2e/notes.e2e.ts \
-              tests/e2e/tasks.e2e.ts
-          '
-
-      - name: Upload E2E failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-smoke-results
-          path: apps/desktop/test-results/
-          if-no-files-found: ignore
-
-  # Electron E2E smoke (macOS) and Packaged runtime smoke moved to
-  # .github/workflows/nightly-platform-smoke.yml — macOS minutes are billed at
-  # 10x ubuntu, and those two jobs alone were ~247 of the ~590 cost-units of a
-  # main push. They now run nightly plus on-demand via workflow_dispatch.
-
-  e2e-smoke-windows:
-    name: Electron E2E smoke (Windows)
-    # Push-to-main only, matching the ubuntu e2e-smoke/e2e-full jobs: Windows
-    # Electron E2E is ~15-25 min, too slow to run on every PR, and PRs already
-    # run lint + typecheck + unit + ubuntu coverage. (Ran ungated while the
-    # initial Windows-only failures were diagnosed and fixed; now stable.)
-    # windows-2022 is pinned — windows-latest ships VS 2026, which node-gyp
-    # cannot detect, breaking the native electron-rebuild (same reason the
-    # release build-windows job pins it).
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    runs-on: windows-2022
-    timeout-minutes: 45
-    # Copy packages out of the pnpm store instead of hardlinking them. Some
-    # windows-2022 runners mount D: as ReFS, where realpathSync.native on a
-    # hardlinked node_modules file returns its D:\.pnpm-store path. Vite then
-    # resolves wxt/utils/* from the store, and the extension's `wxt prepare`
-    # postinstall fails the install.
-    env:
-      pnpm_config_package_import_method: copy
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install dependencies
+  # Fast tier: linux-x64 (plus the windows-x64 and macos-arm64 legs the plan adds for a diff that can
+  # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
+  # (no Intel except on main and dispatch).
+  # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
+  # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
+  # also runs the launch smoke and the no-driver smoke. linux-arm64 builds the artifacts the arm64
+  # Ubuntu VM runs (tart; the vm-repro skill downloads its e2e one); it has no smoke or specs.
+  # macos-x64 has no e2e leg: nothing downloads it. The sharded e2e platforms (linux-x64,
+  # windows-x64, windows-arm64, macos-arm64) build in e2e-build-<os> instead, with these steps, and
+  # run their specs in the e2e-<os> job.
+  build:
+    name: Build ${{ matrix.variant }} (${{ matrix.platform }})
+    needs: plan
+    # A push to feat/tauri-v2 builds linux-x64 debug only, as an sccache writer (tauri-builds.jq).
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      # Built by the plan job (see "Build the build matrix"). The fallback is the fast tier, for a plan
+      # job that failed.
+      matrix: ${{ fromJSON(needs.plan.outputs.build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"debug"}]}') }}
+    env: &build-env
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
         shell: bash
+    steps: &build-steps
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      # Linux linking needs tens of GB; the image ships ~20 GB of toolchains we never use.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - &setup-pnpm
+        name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - &setup-node
+        name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - &apt-install
+        name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+
+      - name: Install mold (Linux x64)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+
+      # One retry: a stalled rustup download is cut at 5 min and run again.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+
+      # BoringSSL (btls-sys, under the Inbox web fetch's wreq client) assembles its x86 code with NASM
+      # when it builds natively on Windows x64. Windows ARM64 builds it without assembly (the btls-sys
+      # patch in crates/Cargo.toml) and needs no NASM.
+      - name: Install NASM
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+
+      # libsodium-sys-stable downloads its MSVC archive without a retry on Windows (build.rs:405
+      # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
+      # platform's sccache entries, and Linux x64 is the leg every pull request runs. The e2e build
+      # (Build e2e) reads them and writes none: 15 of 56 PRs ran it on 15 Dec, and its writes evicted
+      # the entries every PR restores (#7682).
+      - name: sccache
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        uses: ./.github/actions/sccache
+        with:
+          write: ${{ matrix.variant != 'e2e' }}
+
+      # Only the Tauri app and the workspace packages it depends on: this job never runs the
+      # Electron app, the extension or the sites, and their dependencies were a quarter of the
+      # install (Windows ARM spent 6.5 minutes installing).
+      - &install
+        name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
+
+      # An e2e build reports the version a release published today would get, from the resolver
+      # publish-release.yml uses, instead of tauri.conf.json's 0.0.0: the sync socket refuses a
+      # version below the server's MIN_APP_VERSION, so a 0.0.0 e2e build run against staging gets no
+      # realtime pushes (#3537). The identifier and data dirs stay the e2e build's own.
+      - name: Release version for the e2e build
+        id: e2e-version
+        if: matrix.variant != 'debug'
         env:
-          # Skip the postinstall electron-rebuild; it does not reliably produce the
-          # Electron-ABI binary on Windows. We run an explicit force rebuild below.
-          SKIP_ELECTRON_REBUILD: 1
+          GH_TOKEN: ${{ github.token }}
         run: |
-          attempts=3
-          for attempt in $(seq 1 "$attempts"); do
-            echo "::group::pnpm install (attempt $attempt/$attempts)"
-            if pnpm install --frozen-lockfile; then
-              echo "::endgroup::"
-              exit 0
-            fi
-            echo "::endgroup::"
-            if [ "$attempt" -lt "$attempts" ]; then
-              echo "::warning::pnpm install failed (attempt $attempt/$attempts); retrying in 20s"
-              sleep 20
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+
+      - name: Build (debug)
+        if: matrix.variant == 'debug'
+        run: pnpm --filter @memry/desktop exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
+
+      - name: Build (e2e)
+        if: matrix.variant == 'e2e'
+        env:
+          VITE_MEMRY_E2E: '1'
+        run: pnpm --filter @memry/desktop exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
+
+      # Every e2e artifact carries the worker and pdfium. Windows ARM64 uses the same native
+      # worker as packaging (#4888). Linux ARM64 builds pdf,ocr for VM checks; the other e2e
+      # workers only need pdf. A dispatch can also ask the Linux/macOS ARM64 workers to embed.
+      - name: Tesseract sources
+        if: (matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)) || (matrix.variant == 'debug' && matrix.platform == 'windows-x64')
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+
+      # After the app build, so ORT_LIB_LOCATION reaches only the worker's.
+      - name: ONNX Runtime static library (embed or transcribe worker)
+        if: (matrix.variant == 'debug' && matrix.platform == 'windows-x64') || matrix.variant == 'e2e' && (matrix.platform == 'windows-arm64' || (contains(fromJSON('["linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: matrix.variant == 'e2e' && matrix.platform == 'windows-arm64'
+
+      - name: Build the Windows ARM64 release worker for the e2e artifact
+        if: matrix.variant == 'e2e' && matrix.platform == 'windows-arm64'
+        run: |
+          node apps/desktop/scripts/build-sidecars.mjs --target aarch64-pc-windows-msvc
+          sidecars=apps/desktop/src-tauri/binaries
+          worker=crates/target/aarch64-pc-windows-msvc/debug/memry-ml-worker.exe
+          cp "$sidecars/memry-ml-worker-aarch64-pc-windows-msvc.exe" "$worker"
+          node scripts/release/pe-imports.mjs "$worker"
+          cp -R "$sidecars/pdfium" apps/desktop/src-tauri/resources/
+
+      - name: Build memry-ml-worker and fetch pdfium
+        if: matrix.variant == 'e2e' && matrix.platform != 'windows-arm64'
+        env:
+          EMBED: ${{ github.event_name == 'workflow_dispatch' && inputs.embed_worker && '1' || '' }}
+        run: |
+          case "${{ matrix.platform }}" in
+            linux-arm64) features=pdf,ocr target=linux-arm64 ;;
+            macos-arm64) features=pdf target=darwin-arm64 ;;
+            windows-x64) features=pdf target=win32-x64 ;;
+            linux-x64) features=pdf target=linux-x64 ;;
+            *) echo "::error::no worker features for ${{ matrix.platform }}"; exit 1 ;;
+          esac
+          case "${{ matrix.platform }}" in *-arm64) if [ -n "$EMBED" ]; then features="$features,embed"; fi ;; esac
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$features" --target ${{ matrix.triple }})
+          node scripts/fetch-pdfium.mjs --target "$target"
+
+      - name: sccache stats
+        if: env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
+
+      - name: Locate binary
+        id: binary
+        run: |
+          # The platform overlays (tauri.<os>.conf.json) set mainBinaryName, which renames the binary.
+          case "${{ runner.os }}" in
+            Windows) name=Memrynote.exe ;;
+            macOS) name=MemryNote ;;
+            *) name=memrynote ;;
+          esac
+          bin="crates/target/${{ matrix.triple }}/debug/$name"
+          echo "path=$bin" >> "$GITHUB_OUTPUT"
+
+      # No Windows binary the app ships may need the VC++ redistributable (#7382). A debug build
+      # links the C runtime as a release does: the same target feature (.cargo/config.toml) and the
+      # same `static_vcruntime` arguments. windows-x64 also builds the worker with its release
+      # features (`native`: ONNX Runtime, Tesseract, whisper.cpp); the windows-arm64 e2e leg checks
+      # its worker where it builds it.
+      - name: The app and the worker need no VC++ redistributable
+        if: matrix.variant == 'debug' && runner.os == 'Windows'
+        run: |
+          status=0
+          node scripts/release/pe-imports.mjs "${{ steps.binary.outputs.path }}" || status=1
+          if [ "${{ matrix.platform }}" = windows-x64 ]; then
+            (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --target ${{ matrix.triple }})
+            node scripts/release/pe-imports.mjs crates/target/${{ matrix.triple }}/debug/memry-ml-worker.exe || status=1
+          fi
+          exit $status
+
+      # `package_info().version` (the log header, X-App-Version, About) is this string literal.
+      - name: The e2e build carries the release version
+        if: matrix.variant == 'e2e'
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" "${{ steps.binary.outputs.path }}" && echo "the e2e build reports $APP_VERSION"
+
+      - name: Launch smoke
+        timeout-minutes: 5
+        if: matrix.variant == 'debug' && matrix.platform != 'linux-arm64'
+        run: node apps/desktop/scripts/smoke-launch.mjs "${{ steps.binary.outputs.path }}"
+
+      # A build without the `e2e` cargo feature, as a release is, started the way a test starts
+      # the app (`MEMRY_E2E=1`, a driver port), must not listen, must not log a driver and must
+      # carry no `e2e_` command and no model host override (`download::model_host`, which the
+      # e2e model leg checks is in the e2e build).
+      - name: No e2e command in the binary
+        if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
+        run: |
+          for needle in e2e_request_quit MEMRY_MODEL_BASE_URL; do
+            if grep -c "$needle" "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
+              echo "the binary carries $needle"
+              exit 1
             fi
           done
-          echo "::error::pnpm install failed after $attempts attempts"
-          exit 1
 
-      - name: Rebuild native modules for Electron
-        # Run @electron/rebuild's CLI directly via node with a RELATIVE path: it
-        # works under git-bash on Windows (an absolute MSYS path gets mangled when
-        # handed to node.exe) and avoids `pnpm exec`, whose pre-exec check can prune
-        # devDependencies. Then write the stamp file that ensure-native.sh normally
-        # writes — the E2E globalSetup precondition reads it to confirm the Electron
-        # ABI (node_modules/.native-build-target must say "electron").
+      - name: Launch smoke (carries no driver)
+        timeout-minutes: 5
+        if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
+        run: node apps/desktop/scripts/smoke-launch.mjs "${{ steps.binary.outputs.path }}" --expect-no-driver
+
+      # The Calendar helper keeps answering after EventKit posts a store change from its main
+      # queue (#7342). The Linux test:scripts run skips it: swiftc and EventKit are macOS only.
+      - name: EventKit helper answers after a store change
+        timeout-minutes: 10
+        if: matrix.variant == 'debug' && runner.os == 'macOS'
+        run: node --test apps/desktop/scripts/eventkit-helper.test.mjs
+
+      # The artifact stays flat: the app and the worker at the top, `resources/pdfium` and
+      # `resources/tessdata` under it, where a debug build copied off the runner reads them
+      # (`debug_resource_dir`, ml_worker.rs).
+      - name: Stage the app with its file text files
+        id: stage
+        if: matrix.variant == 'e2e'
+        run: |
+          dir="$RUNNER_TEMP/app-artifact"
+          bin="${{ steps.binary.outputs.path }}"
+          mkdir -p "$dir/resources"
+          cp "$bin" "$dir/"
+          worker=memry-ml-worker
+          if [ "${{ runner.os }}" = Windows ]; then worker=memry-ml-worker.exe; fi
+          cp "$(dirname "$bin")/$worker" "$dir/"
+          cp -R apps/desktop/src-tauri/resources/pdfium "$dir/resources/"
+          if [ "${{ runner.os }}" != macOS ]; then cp -R apps/desktop/src-tauri/resources/tessdata "$dir/resources/"; fi
+          ls -R "$dir" | head -30
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: memry-tauri-${{ matrix.variant }}-${{ matrix.platform }}
+          path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
+          retention-days: 14
+
+      - name: Build Windows staging root probe without contacting staging
+        if: matrix.platform == 'windows-arm64' && matrix.variant == 'e2e' && needs.plan.outputs.staging_root_probe == 'true'
+        timeout-minutes: 45
+        working-directory: crates
+        run: |
+          cargo test --locked -p memry-desktop --target aarch64-pc-windows-msvc --example staging_root_probe
+          cargo build --locked --release -p memry-desktop --target aarch64-pc-windows-msvc --example staging_root_probe
+          node ../scripts/release/pe-imports.mjs target/aarch64-pc-windows-msvc/release/examples/staging_root_probe.exe
+
+      - name: Upload Windows staging root probe
+        if: matrix.platform == 'windows-arm64' && matrix.variant == 'e2e' && needs.plan.outputs.staging_root_probe == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-root-probe-windows-arm64
+          path: crates/target/aarch64-pc-windows-msvc/release/examples/staging_root_probe.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # The uploaded worker loads the embedding model's text files (pinned in e2e/models.lock, the
+      # layout `--model-cache` reads) and embeds one string.
+      - name: The worker embeds (embed worker)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        timeout-minutes: 10
+        run: |
+          temp="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
+          grep -v '^#' apps/desktop/e2e/models.lock | grep ' onnx-community/embeddinggemma-2-ONNX ' | while read -r sum size repo revision file; do
+            dest="$temp/e2e-models/$repo/$file"
+            mkdir -p "$(dirname "$dest")"
+            curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            if [ "$(wc -c < "$dest" | tr -d ' ')" != "$size" ] || [ "$(cmake -E sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+          worker="$(dirname "${{ steps.binary.outputs.path }}")/memry-ml-worker"
+          if [ "$RUNNER_OS" = Windows ]; then worker="$worker.exe"; fi
+          node scripts/release/smoke-embed.mjs "$worker" apps/desktop/src-tauri/resources/pdfium "$temp/e2e-models"
+
+      # The spec steps below run in a build leg without `shards` (an unsharded e2e platform) and in
+      # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
+      - &harness-tests
+        name: Harness unit tests
+        if: matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard == 1)
+        # A test that awaits a child's exit would otherwise hang to the job limit.
+        timeout-minutes: 5
+        run: pnpm --filter @memry/desktop test:e2e:harness
+
+      # The app's own crash handler misses a fail-fast (Rust's abort) and a stack overflow; WER
+      # writes those too. The harness copies the dump of an app that died under it (#3967).
+      - &wer-dumps
+        name: WER local dumps (Windows)
+        if: matrix.variant == 'e2e' && runner.os == 'Windows' && (!matrix.shards || matrix.shard || matrix.multi)
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Memrynote.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value "$env:RUNNER_TEMP\wer-dumps" -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 50 -Force | Out-Null
+
+      # `dbus-run-session` gives libsecret a session bus; the keyring is unlocked with an empty
+      # password. Every other OS has its keychain already.
+      - &e2e-specs
+        name: E2E specs
+        if: matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && runner.os != 'Linux' && (!matrix.shards || matrix.shard || matrix.multi)
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
+          MEMRY_E2E_WER_DUMPS: ${{ runner.os == 'Windows' && format('{0}\wer-dumps', runner.temp) || '' }}
+          # Every e2e leg builds the worker and pdfium: a missing one fails the PDF specs. Only the
+          # windows-arm64 worker has `ocr`, so only that leg runs the OCR specs.
+          MEMRY_E2E_PDF_WORKER: '1'
+          MEMRY_E2E_FILE_TEXT: ${{ matrix.platform == 'windows-arm64' && '1' || '' }}
+          # One app per vCPU: 4 on the Windows runners, 2 on the 3-vCPU macOS runner.
+          MEMRY_E2E_WORKERS: ${{ runner.os == 'Windows' && '4' || '2' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
+          MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
+        run: |
+          if [ -n "$MULTI_ONLY" ]; then
+            pnpm --filter @memry/desktop test:e2e:multi
+          elif [ -n "$MEMRY_E2E_SHARD" ]; then
+            pnpm --filter @memry/desktop test:e2e
+          else
+            pnpm --filter @memry/desktop test:e2e
+            pnpm --filter @memry/desktop test:e2e:multi
+          fi
+
+      - &e2e-specs-linux
+        name: E2E specs (Linux)
+        if: matrix.variant == 'e2e' && matrix.platform == 'linux-x64' && (!matrix.shards || matrix.shard || matrix.multi)
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
+          # One app per vCPU.
+          MEMRY_E2E_WORKERS: '4'
+          # Every app gets an Xvfb of its own with the X input focus, as a user's window has.
+          # On the shared display no window is focused and `document.hasFocus()` is false, and
+          # WebKitGTK then collapses a contenteditable selection (#3967).
+          MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # The build ships a pdf-only worker and pdfium: a missing one fails the PDF specs.
+          MEMRY_E2E_PDF_WORKER: '1'
+          # The session locale of Ubuntu images and containers, under which WebKitGTK collated in
+          # code point order (#7357, `specs/shell/page-collation.e2e.ts`).
+          LANG: C.UTF-8
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
+          MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
+        run: |
+          if [ -n "$MULTI_ONLY" ]; then
+            specs="pnpm --filter @memry/desktop test:e2e:multi"
+          elif [ -n "$MEMRY_E2E_SHARD" ]; then
+            specs="pnpm --filter @memry/desktop test:e2e"
+          else
+            specs="pnpm --filter @memry/desktop test:e2e && pnpm --filter @memry/desktop test:e2e:multi"
+          fi
+          # -noreset: by default Xvfb resets when its last client disconnects and closes every
+          # client still in connection setup. An app connecting then panics in GTK init with exit
+          # 101; each wdio run hit this when `onPrepare` killed its probe app (#3947).
+          dbus-run-session -- bash -c "
+            echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' bash -c '$specs'
+          "
+
+      - &purge-keychain
+        name: Purge leaked e2e keychain items
+        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
+        run: pnpm --filter @memry/desktop keychain:purge-e2e || true
+
+      - &upload-results
+        name: Upload e2e results
+        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && format('-multi-{0}', matrix.multi) || (matrix.shard && format('-{0}', matrix.shard) || '') }}
+          path: apps/desktop/test-results/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Per-OS e2e build -> e2e shards chains so Linux shards start immediately after the Linux build
+  # instead of waiting for Windows.
+  e2e-build-linux:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || ((needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_linux_any == 'true')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8}]}') }}
+    env: *build-env
+    defaults:
+      run:
         shell: bash
+    steps: *build-steps
+
+  e2e-linux:
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-linux]
+    if: ${{ !cancelled() && needs.e2e-build-linux.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":4}]}') }}
+    defaults:
+      run:
+        shell: bash
+    steps: &e2e-steps
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *apt-install
+      - *install
+
+      - name: Download app
+        uses: actions/download-artifact@v4
+        with:
+          name: memry-tauri-e2e-${{ matrix.platform }}
+          path: e2e-app
+
+      # A debug app on a runner reads <checkout>/src-tauri/resources before the dir beside the exe
+      # (`debug_resource_dir`, ml_worker.rs), and the harness checks pdfium there too
+      # (e2e/harness/file-text.ts). pdfium is gitignored, so the shard puts the build's copy there.
+      - name: Place pdfium in the checkout
+        run: cp -R e2e-app/resources/pdfium apps/desktop/src-tauri/resources/
+
+      # The artifact zip drops the executable bit.
+      - name: Locate binary
+        id: binary
+        run: |
+          case "${{ runner.os }}" in
+            Windows) name=Memrynote.exe ;;
+            macOS) name=MemryNote ;;
+            *) name=memrynote ;;
+          esac
+          chmod +x "e2e-app/$name"
+          if [ "${{ runner.os }}" != Windows ]; then chmod +x e2e-app/memry-ml-worker; fi
+          echo "path=e2e-app/$name" >> "$GITHUB_OUTPUT"
+
+      - *harness-tests
+      - *wer-dumps
+      - *e2e-specs
+      - *e2e-specs-linux
+      - *purge-keychain
+      - *upload-results
+
+  e2e-build-windows:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_windows_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_windows) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-windows:
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-windows]
+    if: ${{ !cancelled() && needs.e2e-build-windows.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # windows-arm64 shards since its build plus every spec in one `build` job took 61-79 min and a red
+  # reran all of it (#6748). Its own chain, so it neither waits for nor blocks the windows-x64 build.
+  e2e-build-windows-arm64:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_windows_arm64_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_windows_arm64) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  # An eighth of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  e2e-windows-arm64:
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-windows-arm64]
+    if: ${{ !cancelled() && needs.e2e-build-windows-arm64.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows_arm64) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # macOS shards since its 171 specs took 75-77 min in one job with 2 apps on the 3-vCPU runner and
+  # ran past the 90-min limit with the ~11-min build (run 46405473795).
+  e2e-build-macos:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_macos_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_macos) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-macos:
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-macos]
+    if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_macos) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # The specs that need the real models (#3540, #3541): semantic search and similar notes on the
+  # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
+  # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
+  # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
+  # lock's hash). It also runs the ignored real-model test of tests/transcribe.rs on that model. The
+  # tier runs it for a diff that can change search, embeddings or voice (tier.sh `e2e_models`), and
+  # on the 6-hourly schedule of feat/tauri-v2.
+  e2e-models:
+    name: E2E model specs (linux-x64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && needs.plan.outputs.e2e_models == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    # The linux-x64 values of *build-env, so the cargo flags match the e2e build's.
+    env:
+      RUSTFLAGS: -D warnings
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+
+      - name: Install mold
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # memry-ml links ONNX Runtime statically (crates/AGENTS.md, ONNX Runtime).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      # No cargo cache: Rust CI's entry never matched here (its environment hash differs: this
+      # workflow's CARGO_PROFILE_DEV_DEBUG and CARGO_INCREMENTAL), 29 of 29 runs on 15 Dec (#7682).
+      # sccache reads the objects the IPC bindings and Build debug jobs wrote, and writes none.
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          write: 'false'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
+
+      # As in the build legs (`e2e-version`): the release version, not 0.0.0.
+      - name: Release version for the e2e build
+        id: e2e-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+
+      - name: Build (e2e)
+        env:
+          VITE_MEMRY_E2E: '1'
+        run: pnpm --filter @memry/desktop exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json"
+
+      # The other half of `No e2e command in the binary`: the string that step must not find is in
+      # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
+      - name: The e2e build carries the model host override
+        run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
+
+      - name: The e2e build carries the release version
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" crates/target/debug/memrynote && echo "the e2e build reports $APP_VERSION"
+
+      # Built from crates/ (inheriting repo-root .cargo/config.toml `[env]` for whisper.cpp); it lands beside
+      # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
+      # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
+      - name: Build memry-ml-worker (embed, transcribe) and fetch pdfium
+        run: |
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+
+      - name: Restore the models
+        id: models-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop/e2e/models.lock') }}
+
+      # Downloads only on a cache miss; checks every file against its pin either way.
+      - name: Fetch and check the models
+        working-directory: ${{ runner.temp }}/
+        run: |
+          grep -v '^#' "$GITHUB_WORKSPACE/apps/desktop/e2e/models.lock" | while read -r sum size repo revision file; do
+            dest="e2e-models/$repo/$file"
+            if [ ! -f "$dest" ]; then
+              mkdir -p "$(dirname "$dest")"
+              curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            fi
+            if [ "$(stat -c %s "$dest")" != "$size" ] || [ "$(sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+
+      - name: Save the models
+        if: steps.models-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop/e2e/models.lock') }}
+
+      # tests/transcribe.rs requires the worker's `native` feature, so the test build links
+      # Tesseract: the cmake build is restored from the key rust-ci.yml saves.
+      - name: Tesseract sources
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+
+      # The pinned Whisper model through the real worker binary, again after a kill (#3541). Selected
+      # by its exact name, so the other ignored tests (transcribe_60s_perf_report among them) stay
+      # off; a renamed test fails the step instead of running nothing.
+      - name: memry-ml-worker real transcription
+        working-directory: crates
+        timeout-minutes: 30
+        env:
+          MEMRY_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          test=the_pinned_model_hears_the_fixture_and_again_after_a_kill
+          cargo test -p memry-ml-worker --test transcribe -- --ignored --exact "$test" 2>&1 | tee "$RUNNER_TEMP/transcribe.log"
+          if ! grep -qxF "test $test ... ok" "$RUNNER_TEMP/transcribe.log"; then
+            echo "::error::$test did not run and pass"
+            exit 1
+          fi
+
+      - name: E2E model specs
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/crates/target/debug/memrynote
+          MEMRY_E2E_WORKERS: '2'
+          MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # A missing worker or model fails the semantic specs instead of skipping them.
+          MEMRY_E2E_SEMANTIC: '1'
+          MEMRY_E2E_MODEL_DIR: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX
+          MEMRY_TEST_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          # Both specs are required: a renamed or deleted one fails the leg instead of shrinking it.
+          specs=""
+          for spec in e2e/specs/notes/semantic-search.e2e.ts e2e/specs/voice-capture.e2e.ts; do
+            if [ ! -f "apps/desktop/$spec" ]; then
+              echo "::error::apps/desktop/$spec is missing: the model leg requires it (update this list, the case list below and e2e_models_pattern in .github/actions/ci-tier/tier.sh)"
+              exit 1
+            fi
+            specs="$specs --spec $spec"
+          done
+          dbus-run-session -- bash -c "
+            echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop test:e2e $specs
+          "
+
+      # A model case that skipped would pass the step above: each must have run and passed.
+      - name: Every model case ran
         working-directory: apps/desktop
         run: |
-          node node_modules/@electron/rebuild/lib/cli.js -f -o better-sqlite3,classic-level,keytar
-          echo electron > node_modules/.native-build-target
+          failed=0
+          while IFS='|' read -r spec title; do
+            line=$(grep -hF "name=\"$title\"" test-results/e2e/*.xml || true)
+            if [ -z "$line" ] || grep -qE '<skipped/>|<failure' <<<"$line"; then
+              echo "::error::$spec: '$title' did not run and pass"
+              failed=1
+            else
+              echo "ran: $title"
+            fi
+          done <<'EOF'
+          e2e/specs/notes/semantic-search.e2e.ts|a note is found by meaning with no shared word
+          e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
+          e2e/specs/notes/semantic-search.e2e.ts|a failed model download backs off before the next load
+          e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
+          e2e/specs/voice-capture.e2e.ts|a voice memo lands in the inbox and is transcribed
+          EOF
+          exit "$failed"
 
-      - name: Build desktop app
-        shell: bash
-        run: pnpm --filter @memry/desktop exec electron-vite build
+      - name: Purge leaked e2e keychain items
+        if: always()
+        run: pnpm --filter @memry/desktop keychain:purge-e2e || true
 
-      # `pnpm build` chains this after electron-vite, but CI invokes electron-vite
-      # directly, so the check has to be run explicitly. It catches a worker chunk
-      # that reaches require("electron") — which crashes the worker in packaged
-      # builds while leaving every vitest suite green.
-      - name: Check worker bundles
-        shell: bash
-        working-directory: apps/desktop
-        run: node scripts/check-worker-bundles.mjs
-
-      # Fails if the main bundle's top-level require graph reaches jsdom, ai,
-      # @ai-sdk/* or @blocknote/*: those load on first use, and one stray static
-      # import puts them back into every launch's memory.
-      - name: Check main startup set
-        shell: bash
-        working-directory: apps/desktop
-        run: node scripts/check-main-startup-set.mjs
-
-      - name: Run Electron smoke tests
-        # No xvfb/dbus/gnome-keyring: Windows runners have an interactive desktop
-        # session, and keytar uses the Windows Credential Manager directly.
-        shell: bash
-        run: |
-          pnpm --filter @memry/desktop exec playwright test \
-            --config config/playwright.config.ts \
-            tests/e2e/startup-recovery.e2e.ts \
-            tests/e2e/vault.e2e.ts \
-            tests/e2e/notes.e2e.ts \
-            tests/e2e/tasks.e2e.ts \
-            tests/e2e/file-attachments-viewer.e2e.ts \
-            tests/e2e/crdt-preflight-crash.e2e.ts \
-            tests/e2e/i18n.e2e.ts \
-            tests/e2e/sidebar-folder-drag.e2e.ts
-
-      - name: Upload E2E artifacts
+      - name: Upload e2e results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-smoke-windows-results
-          path: apps/desktop/test-results/
+          name: e2e-results-linux-x64-models
+          path: apps/desktop/test-results/e2e
           if-no-files-found: ignore
-
-  e2e-full:
-    name: Electron E2E full (${{ matrix.shard }})
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    needs: desktop-build
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    # 8 shards x 2 Playwright workers = the same 16 lanes the 16-shard matrix
-    # had, for half the per-job setup. See workers in config/playwright.config.ts.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - 1/8
-          - 2/8
-          - 3/8
-          - 4/8
-          - 5/8
-          - 6/8
-          - 7/8
-          - 8/8
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache Electron binary
-        uses: ./.github/actions/cache-electron-binary
-
-      - name: Install system dependencies
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: libsecret-1-dev gnome-keyring dbus-x11 xvfb
-
-      - name: Install dependencies
-        env:
-          SKIP_ELECTRON_REBUILD: 1
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright system dependencies
-        run: pnpm --filter @memry/desktop exec playwright install-deps chromium
-
-      - name: Download desktop build
-        uses: actions/download-artifact@v4
-        with:
-          name: desktop-build-linux
-
-      - name: Restore desktop build
-        run: bash .github/scripts/restore-desktop-build.sh desktop-build-linux.tar.gz
-
-      - name: Run Electron E2E shard
-        env:
-          GOOGLE_CALENDAR_E2E: 1
-          GOOGLE_CALENDAR_E2E_REFRESH_TOKEN: ${{ secrets.GOOGLE_CALENDAR_E2E_REFRESH_TOKEN }}
-          GOOGLE_CALENDAR_E2E_CLIENT_ID: ${{ secrets.GOOGLE_CALENDAR_E2E_CLIENT_ID }}
-          GOOGLE_CALENDAR_E2E_CLIENT_SECRET: ${{ secrets.GOOGLE_CALENDAR_E2E_CLIENT_SECRET }}
-        run: |
-          bash apps/desktop/scripts/ensure-native.sh electron
-          dbus-run-session -- bash -c '
-            eval "$(printf "\n" | gnome-keyring-daemon --unlock)"
-            eval "$(printf "\n" | gnome-keyring-daemon --start --components=secrets)"
-            xvfb-run -a pnpm --filter @memry/desktop exec playwright test \
-              --config config/playwright.config.ts \
-              --shard=${{ matrix.shard }}
-          '
-
-      - name: Upload E2E failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-full-results-${{ strategy.job-index }}
-          path: apps/desktop/test-results/
-          if-no-files-found: ignore
+          retention-days: 7
 
   # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). Matrix legs
   # and fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
@@ -840,16 +1219,20 @@ jobs:
     name: Desktop CI gate
     needs:
       [
-        changes,
+        plan,
         static,
-        unit,
-        cli-tests,
-        unit-merge,
-        coverage,
-        desktop-build,
-        e2e-smoke,
-        e2e-smoke-windows,
-        e2e-full
+        ipc-bindings,
+        renderer-tests,
+        build,
+        e2e-build-linux,
+        e2e-linux,
+        e2e-build-windows,
+        e2e-windows,
+        e2e-build-windows-arm64,
+        e2e-windows-arm64,
+        e2e-build-macos,
+        e2e-macos,
+        e2e-models
       ]
     # The PR run is the only gate before a merge (#7681). A noop run (a label other than `full-ci`)
     # reports the gate of the newest real run on the head commit (noop-mirror.sh): skipped, it would
@@ -861,7 +1244,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      # The noop mirror's script only; a failed checkout fails the gate.
+      # The e2e rule's and the noop mirror's scripts only; a failed checkout fails the gate.
       - name: Checkout
         uses: actions/checkout@v6
         with:
@@ -878,12 +1261,61 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ID: ${{ github.run_id }}
           GATE: Desktop CI gate
-          DETECT: Changed paths
+          DETECT: CI tier
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          DETECT_RESULT: ${{ needs.changes.result }}
+          DETECT_RESULT: ${{ needs.plan.result }}
+          PATHS: ${{ needs.plan.outputs.paths }}
+          POST_MERGE: ${{ needs.plan.outputs.post_merge }}
+          IPC_BINDINGS_RESULT: ${{ needs.ipc-bindings.result }}
+          E2E_BUILD_LINUX_RESULT: ${{ needs.e2e-build-linux.result }}
+          E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
+          E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
+          E2E_WINDOWS_RESULT: ${{ needs.e2e-windows.result }}
+          E2E_BUILD_WINDOWS_ARM64_RESULT: ${{ needs.e2e-build-windows-arm64.result }}
+          E2E_WINDOWS_ARM64_RESULT: ${{ needs.e2e-windows-arm64.result }}
+          E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
+          E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
           if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
-          if [ "$DETECT_RESULT" != success ]; then echo "::error::changes job result was $DETECT_RESULT"; exit 1; fi
+          if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # The bindings drift check starts with the tier's paths and is skipped only for a SHA a
+          # scheduled run already passed: skipped on any other run, it checked nothing.
+          if [ "$PATHS" = true ] && [ "$POST_MERGE" != covered ] && [ "$IPC_BINDINGS_RESULT" != success ]; then
+            echo "::error::IPC bindings result was $IPC_BINDINGS_RESULT"
+            exit 1
+          fi
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
+
+  # A failed scheduled run, or a failed promoted push run (the push's full matrix, #7739), opens (or
+  # comments on) one issue: nothing else reads its result. Write access to issues only, and no
+  # checkout, so nothing from the repo runs with it.
+  report:
+    name: Report a scheduled failure
+    needs: [plan, gate]
+    if: ${{ always() && (github.event_name == 'schedule' || needs.plan.outputs.post_merge == 'true') && needs.gate.result == 'failure' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          body="Desktop CI failed on the ${{ github.event_name == 'push' && 'promoted push' || 'scheduled' }} post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. That run is the full matrix and the first run of most e2e legs on the merged SHA: a fast-tier PR skips them (#7681, #7739)."
+          gh label create post-merge-ci --description "Scheduled post-merge CI failure on feat/tauri-v2" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --label post-merge-ci --title "Scheduled post-merge CI failure on feat/tauri-v2" --body "$body"
+          fi

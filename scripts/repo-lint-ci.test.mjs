@@ -4,18 +4,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-// Root `pnpm lint` runs in two jobs only, each gated on the diff: Desktop CI's `Static checks` (the
-// `electron` regex of the ci-tier action, minus docs and landing) and Desktop Tauri CI's (the `include`
-// regex of its plan job). A PR that touches only files neither regex names lints nothing, and a lint
-// error it merges fails `Lint` for every other PR (#7711, #7721). Repo lint (repo-lint.yml) covers the
-// rest. These cases derive every tracked file oxlint lints and fail for one no lint job starts on.
+// Root `pnpm lint` runs in two jobs only, each gated on the diff: Desktop CI's `Static checks`
+// (the `include` regex of its plan job) and Repo lint (repo-lint.yml) covering the rest.
+// These cases derive every tracked file oxlint lints and fail for one no lint job starts on.
 const repo = new URL('..', import.meta.url).pathname
 const read = (path) => readFileSync(join(repo, path), 'utf8')
 
 const desktopCi = read('.github/workflows/desktop-ci.yml')
-const tauriCi = read('.github/workflows/desktop-tauri-ci.yml')
 const repoLint = read('.github/workflows/repo-lint.yml')
-const tier = read('.github/actions/ci-tier/tier.sh')
 
 function capture(text, pattern, what) {
   const match = pattern.exec(text)
@@ -49,26 +45,9 @@ const lintJobs = [
     starts: (() => {
       const include = new RegExp(
         capture(
-          tier,
-          /electron=false\n\s+if printf[^\n]*grep -E '([^']+)'/,
-          'the tier `electron` regex'
-        )
-      )
-      const exclude = new RegExp(
-        capture(desktopCi, /exclude: '([^']+)'/, 'the Desktop CI docs exclude')
-      )
-      return (file) => include.test(file) && !exclude.test(file)
-    })()
-  },
-  {
-    workflow: tauriCi,
-    name: 'Desktop Tauri CI',
-    starts: (() => {
-      const include = new RegExp(
-        capture(
-          tauriCi,
-          /include: '(\^\(apps\/desktop-tauri\/[^']+)'/,
-          'the Desktop Tauri CI include regex'
+          desktopCi,
+          /include: '(\^\(apps\/\(desktop\|extension\)\/[^']+)'/,
+          'the Desktop CI include regex'
         )
       )
       return (file) => include.test(file)
@@ -123,7 +102,7 @@ function lintStepProblems(workflow) {
 }
 
 describe('every file root lint covers has a PR job that runs it', () => {
-  it('the three lint jobs still run `pnpm lint`', () => {
+  it('the lint jobs still run `pnpm lint`', () => {
     for (const job of lintJobs) assert.match(job.workflow, /^\s+pnpm lint$/m, job.name)
   })
 

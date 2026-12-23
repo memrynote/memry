@@ -7,7 +7,7 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - **Zero knowledge.** The server stores ciphertext and the metadata it needs to route it. It never sees plaintext or keys. Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. A feature that needs the server to read content is a redesign, not a server change.
 - **Local first.** Each device's SQLite databases and vault files hold the user's data, and the app reads and writes them offline. Sync catches up later. Sync merges note and journal bodies as Yjs CRDTs, and tasks and projects with field-level vector clocks. Item metadata lives in D1 and encrypted payloads in R2, which keeps payloads clear of D1's 1 MB row limit.
 - **Shipped formats are contracts.** Devices on different app versions share one vault and one server. Anything persisted or exchanged between builds accepts data from older and newer versions. See [Compatibility](#compatibility).
-- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop`, `crates/memry-desktop`, `crates/memry-ml`); iOS and Android use the same core through SwiftUI and Jetpack Compose, respectively. Until the cutover step of the Tauri epic deletes it, the Electron app in `apps/desktop` is frozen: only critical bug fixes land there. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
+- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop`, `crates/memry-desktop`, `crates/memry-ml`); iOS and Android use the same core through SwiftUI and Jetpack Compose, respectively. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
 - **One owner per responsibility.** Each decision and each piece of authoritative state has one owner. Callers use the owner's operations. Indexes and caches derive from the owner and can be rebuilt from it. Fix bad state where it is produced, not in every reader.
 
 ## Working agreement
@@ -98,7 +98,7 @@ After code changes, run these with full output and fix every error before commit
 
 ```bash
 pnpm lint           # oxlint, type-aware, over the whole JS/TS repo, held by the ratchet below
-pnpm typecheck      # TypeScript 7 via oxlint --type-check: shared packages, cli, desktop, desktop-tauri, sync-server; desktop's pretypecheck adds check:contracts, check:architecture, ipc:check
+pnpm typecheck      # TypeScript 7 via oxlint --type-check: shared packages, desktop, sync-server; desktop's pretypecheck adds check:contracts, check:architecture, ipc:check:tables
 pnpm format:check   # oxfmt
 git diff --check
 ```
@@ -149,14 +149,13 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 
 Read the matching guide in full before starting. Commands and details live there.
 
-- Desktop app, local databases, IPC, native modules, and the shared TypeScript packages: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
-- Tauri desktop app, its renderer copy, command and event rules: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
+- Desktop app (Tauri v2), renderer, IPC command/event rules, and live-app verification: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
 - iOS app: [apps/ios/AGENTS.md](apps/ios/AGENTS.md).
 - Android app: [apps/android/AGENTS.md](apps/android/AGENTS.md).
 - Rust core, UniFFI bindings, and conformance vectors: [crates/AGENTS.md](crates/AGENTS.md).
 - Sync server, D1, and R2: [apps/sync-server/AGENTS.md](apps/sync-server/AGENTS.md).
 - Sync wire schemas and conformance vectors: `packages/contracts` and `packages/contracts/test-vectors/`.
-- CLI: [apps/cli/AGENTS.md](apps/cli/AGENTS.md).
+- CLI: [crates/memrynote-cli/AGENTS.md](crates/memrynote-cli/AGENTS.md).
 - Browser extension: [apps/extension/AGENTS.md](apps/extension/AGENTS.md).
 - Raycast extension: [apps/raycast/AGENTS.md](apps/raycast/AGENTS.md).
 - Docs site: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).

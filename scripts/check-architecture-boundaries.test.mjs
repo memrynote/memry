@@ -8,16 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'check-architecture-boundaries.js')
 
-// The script reads every root relative to its cwd, so the smallest tree it walks
-// is these empty directories. The iOS and non-Node client roots are skipped when absent.
-const fixtureDirs = [
-  'apps/desktop/src/renderer/src',
-  'apps/desktop/src/main/ipc',
-  'apps/desktop/src/main/notes',
-  'apps/desktop/src/main/journal',
-  'apps/desktop/src/main/database/queries/notes',
-  'apps/desktop-tauri/src/renderer/src'
-]
+const fixtureDirs = ['apps/desktop/src/renderer/src']
 
 function runCheck(files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'arch-boundaries-'))
@@ -33,11 +24,6 @@ function runCheck(files = {}) {
     rmSync(root, { recursive: true, force: true })
   }
 }
-
-const rendererFiles = [
-  'apps/desktop/src/renderer/src/z.ts',
-  'apps/desktop-tauri/src/renderer/src/z.ts'
-]
 
 const importForms = {
   named: (specifier) => `import { a } from '${specifier}'\n`,
@@ -58,62 +44,61 @@ test('check-architecture-boundaries', async (t) => {
     assert.match(output, /architecture boundary check passed/)
   })
 
-  for (const file of rendererFiles) {
-    for (const [form, write] of Object.entries(importForms)) {
-      await t.test(`${file}: ${form} import of @main/* fails`, () => {
-        const { status, output } = runCheck({ [file]: write('@main/foo') })
-        assert.equal(status, 1, output)
-        assert.match(
-          output,
-          new RegExp(`${file} -> @main/foo \\(renderer import of @main/\\* is not allowed\\)`)
-        )
-      })
-    }
+  for (const [form, write] of Object.entries(importForms)) {
+    await t.test(`renderer ${form} import of @main/* fails`, () => {
+      const file = 'apps/desktop/src/renderer/src/z.ts'
+      const { status, output } = runCheck({ [file]: write('@main/foo') })
+      assert.equal(status, 1, output)
+      assert.match(
+        output,
+        new RegExp(`${file} -> @main/foo \\(renderer import of @main/\\* is not allowed\\)`)
+      )
+    })
   }
 
-  await t.test('a Tauri renderer reaching @main/sync fails', () => {
-    const file = 'apps/desktop-tauri/src/renderer/src/z.ts'
-    const { status, output } = runCheck({ [file]: "import '@main/sync/x'\n" })
-    assert.equal(status, 1, output)
-    assert.match(output, new RegExp(`${file} -> @main/sync/x`))
-  })
-
-  await t.test('a renderer dynamic import of main code by relative path fails', () => {
+  await t.test('electron import in apps/desktop/src fails', () => {
     const file = 'apps/desktop/src/renderer/src/z.ts'
-    const { status, output } = runCheck({ [file]: "await import('../../main/sync/engine')\n" })
+    const { status, output } = runCheck({ [file]: "import { app } from 'electron'\n" })
     assert.equal(status, 1, output)
-    assert.match(
-      output,
-      new RegExp(
-        `${file} -> \\.\\./\\.\\./main/sync/engine \\(renderer import of main sync code is not allowed\\)`
-      )
-    )
+    assert.match(output, /electron import is not allowed in desktop src/)
   })
 
-  await t.test('an IPC handler dynamically importing a query module fails', () => {
-    const file = 'apps/desktop/src/main/ipc/z-handlers.ts'
+  await t.test('better-sqlite3 import in apps/desktop/src fails', () => {
+    const file = 'apps/desktop/src/renderer/src/z.ts'
+    const { status, output } = runCheck({ [file]: "import Database from 'better-sqlite3'\n" })
+    assert.equal(status, 1, output)
+    assert.match(output, /better-sqlite3 import is not allowed in desktop src/)
+  })
+
+  await t.test('node builtin import in apps/desktop/src fails', () => {
+    const file = 'apps/desktop/src/renderer/src/z.ts'
+    const { status, output } = runCheck({ [file]: "import fs from 'node:fs'\n" })
+    assert.equal(status, 1, output)
+    assert.match(output, /node builtin import is not allowed in desktop src/)
+  })
+
+  await t.test('direct @tauri-apps/api import outside generated/allowlist fails', () => {
+    const file = 'apps/desktop/src/renderer/src/z.ts'
     const { status, output } = runCheck({
-      [file]: "export const run = async () => (await import('@main/database/queries/notes')).x\n"
+      [file]: "import { invoke } from '@tauri-apps/api/core'\n"
     })
     assert.equal(status, 1, output)
-    assert.match(
-      output,
-      new RegExp(`${file} -> @main/database/queries/notes \\(direct IPC query import\\)`)
-    )
+    assert.match(output, /direct @tauri-apps\/api import outside src\/generated\/\*\* or allowlist/)
   })
 
-  await t.test('the IPC sync allowance covers only its own file and specifier', () => {
-    const allowed = runCheck({
-      'apps/desktop/src/main/ipc/vault-handlers.ts': "await import('../sync/vault-directory')\n"
+  await t.test('@tauri-apps/api import in src/generated and allowlisted seam passes', () => {
+    const { status, output } = runCheck({
+      'apps/desktop/src/generated/bindings.ts': "import { invoke } from '@tauri-apps/api/core'\n",
+      'apps/desktop/src/renderer/src/lib/ipc-binary.ts':
+        "import { invoke } from '@tauri-apps/api/core'\n"
     })
-    assert.equal(allowed.status, 0, allowed.output)
+    assert.equal(status, 0, output)
+  })
 
-    const file = 'apps/desktop/src/main/ipc/vault-handlers.ts'
-    const { status, output } = runCheck({ [file]: "await import('../sync/engine')\n" })
+  await t.test('node builtin in non-Node client (apps/extension/src) fails', () => {
+    const file = 'apps/extension/src/z.ts'
+    const { status, output } = runCheck({ [file]: "import fs from 'node:fs'\n" })
     assert.equal(status, 1, output)
-    assert.match(
-      output,
-      new RegExp(`${file} -> \\.\\./sync/engine \\(feature IPC import of sync module\\)`)
-    )
+    assert.match(output, /node builtin reachable from a non-Node client/)
   })
 })

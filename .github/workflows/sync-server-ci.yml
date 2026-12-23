@@ -9,22 +9,13 @@ on:
     paths:
       - 'apps/sync-server/**'
       - 'packages/contracts/**'
-      - 'packages/rpc/**'
       - 'packages/shared/**'
-      - 'packages/sync-core/**'
       - 'tests/sync-harness/**'
       # The harness runs the core device (`memry`) against the Worker (#5232).
       - 'crates/memry-core/**'
       - 'crates/memry-cli/**'
       - 'crates/Cargo.*'
       - 'rust-toolchain.toml'
-      # The attachment client is exercised against the real Worker by the
-      # integration spec below, so a client-side change must re-run this job.
-      # http-client.ts owns binaryFetch and AttachmentTooLargeError, which the
-      # spec exercises just as directly as attachments.ts itself.
-      - 'apps/desktop/src/main/sync/attachments.ts'
-      - 'apps/desktop/src/main/sync/attachments.integration.test.ts'
-      - 'apps/desktop/src/main/sync/http-client.ts'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -43,7 +34,6 @@ env:
   CI: true
   HUSKY: 0
   NODE_OPTIONS: --max-old-space-size=4096
-  SKIP_ELECTRON_REBUILD: 1
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -74,7 +64,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/sync-server/|packages/(contracts|rpc|shared|sync-core)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|rust-toolchain\.toml$|apps/desktop/src/main/sync/(attachments\.ts|attachments\.integration\.test\.ts|http-client\.ts)$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
+          include: '^(apps/sync-server/|packages/(contracts|shared)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|rust-toolchain\.toml$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
 
       - name: Checkout
         if: steps.paths.outputs.changed == 'true'
@@ -171,18 +161,6 @@ jobs:
       - name: Run sync protocol harness
         if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-harness test
-
-      # Real client against the real Worker (miniflare + real D1 + real R2).
-      # Both sides' unit suites mock this seam and stayed green through a 58-day
-      # attachment upload outage, so this is the job that actually covers it.
-      # Needs no Electron binary and no display server (the spec injects fetchFn
-      # and stubs the electron import), and runs in seconds.
-      - name: Run attachment client/server integration spec
-        if: steps.paths.outputs.changed == 'true'
-        run: |
-          pnpm --filter @memry/desktop exec vitest run \
-            --config config/vitest.config.ts \
-            --project main-integration
 
       - name: Validate Worker bundle
         if: steps.paths.outputs.changed == 'true'

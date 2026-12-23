@@ -230,7 +230,7 @@ it('writes sccache objects from the IPC bindings and Build debug jobs only', () 
       uses.push(`${file} ${step(lines, i).match(/^\s*write: (.*)$/m)?.[1] ?? 'default'}`)
     }
   }
-  const file = '.github/workflows/desktop-tauri-ci.yml'
+  const file = '.github/workflows/desktop-ci.yml'
   assert.deepEqual(uses, [
     `${file} default`,
     `${file} \${{ matrix.variant != 'e2e' }}`,

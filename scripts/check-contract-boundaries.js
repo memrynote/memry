@@ -4,19 +4,13 @@ const path = require('path')
 const repoRoot = process.cwd()
 const contractsDir = path.resolve(repoRoot, 'packages/contracts/src')
 const desktopRoot = path.resolve(repoRoot, 'apps/desktop')
-const legacySharedRoot = path.resolve(desktopRoot, 'src/shared')
-const legacySharedSchemaDir = path.resolve(legacySharedRoot, 'db/schema')
 const blockedPackageImports = [
   { prefix: '@memry/db-schema', reason: 'db schema import' },
   { prefix: '@memry/desktop', reason: 'app package import' },
   { prefix: '@memry/sync-server', reason: 'app package import' }
 ]
 const appRoots = [
-  path.resolve(desktopRoot, 'src/main'),
-  path.resolve(desktopRoot, 'src/preload'),
   path.resolve(desktopRoot, 'src/renderer'),
-  path.resolve(repoRoot, 'apps/desktop-tauri/src/renderer'),
-  legacySharedRoot,
   path.resolve(repoRoot, 'apps/sync-server')
 ]
 
@@ -42,12 +36,6 @@ function isTestFile(filePath) {
 function resolveImport(fromFile, specifier) {
   if (specifier.startsWith('.')) {
     return path.resolve(path.dirname(fromFile), specifier)
-  }
-
-  if (specifier.startsWith('@shared/')) {
-    // Keep resolving the removed alias so future regressions still fail
-    // the boundary check instead of being ignored as unresolved imports.
-    return path.resolve(legacySharedRoot, specifier.slice('@shared/'.length))
   }
 
   return null
@@ -94,11 +82,6 @@ async function main() {
       const resolvedPath = resolveImport(filePath, specifier)
 
       if (!resolvedPath) {
-        continue
-      }
-
-      if (isInside(resolvedPath, legacySharedSchemaDir)) {
-        violations.push(`${path.relative(repoRoot, filePath)} -> ${specifier} (db schema import)`)
         continue
       }
 

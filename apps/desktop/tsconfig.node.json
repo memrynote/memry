@@ -6,7 +6,8 @@
   ],
   "exclude": [
     "**/*.test.ts",
-    "**/*.test.mjs"
+    "**/*.test.mjs",
+    "scripts/i18n/fixtures/**"
   ],
   "compilerOptions": {
     "target": "esnext",

@@ -1,23 +1,12 @@
-# Tauri desktop guide
+# Desktop guide
 
-This directory owns the Tauri v2 desktop app (`@memry/desktop`), the app that replaces the Electron app in `apps/desktop` at the cutover (epic #3517). Read [crates/AGENTS.md](../../crates/AGENTS.md) before changing Rust.
+This directory owns the Tauri v2 desktop app (`@memry/desktop`). Read [crates/AGENTS.md](../../crates/AGENTS.md) before changing Rust.
 
 ## Ownership
 
 - `src/renderer` uses the generated `commands` and `events` in `src/generated/bindings.ts`. Reuse the services in `src/renderer/src/services/` for shared calls and subscriptions. Use `src/renderer/src/lib/ipc-binary.ts` for raw bytes.
 - `src-tauri` is the `memry-tauri` bin crate, the Tauri adapters only. A command parses its arguments, calls one service method and maps the error. Domain decisions live in `crates/memry-core` and `crates/memry-desktop`.
 - `crates/memry-desktop` owns launch environment (`LaunchEnv`), app paths, logging, the HTTP client and the command failure throttle. It never depends on `tauri`. `memry-desktop-kernel/src/seams/` holds the desktop implementations of the core seams: `secure_store`, `transport`, `tls` and `reachability`. The renderer never requests a memry host: sync, telemetry and feedback go through Tauri commands to the pinned transport, and `node scripts/check-renderer-no-sync-host.mjs` enforces it. The `FileProtection` seam stays unimplemented on desktop: the core has no consumer, and the session passes `<vault>/.memry/core/` to `Vault::open`. `LaunchEnv` is the only reader of the process environment for launch switches; nothing else calls `std::env::var` for one.
-
-## Dual renderer rule
-
-The Tauri renderer uses Rust bindings. The Electron renderer in `apps/desktop/src/renderer` uses its own preload script. Compare one file with `git diff --no-index apps/desktop/src/renderer/<path> apps/desktop/src/renderer/<path>`.
-
-- A renderer change for the desktop app (feature, port or fix) goes in `apps/desktop/src/renderer` only.
-- Change the Electron renderer only for a critical fix to the shipped app ([Electron guide](../desktop/AGENTS.md)). Apply the fix to both renderers in the same PR and name both paths in the PR body.
-- Write each copy's fix against that copy's own code. A file copied across carries the other app's IPC calls.
-- Some Electron paths have no Tauri file to mirror. The `memry-ml-worker` sidecar reads PDFs, so the Tauri copy has no `pdf-host.html` or `src/pdf-host/` (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) into an `AudioBuffer` instead of using `MediaRecorder`, because the three webviews write different containers (#3541).
-- A main -> feat/tauri-v2 sync PR carries the output of `node scripts/list-renderer-ports.mjs <sync merge sha | origin/feat/tauri-v2..HEAD>` in its body: each Electron renderer commit it brings, marked ported, missing or needs-review against the Tauri copy. Compare each needs-review row's files by hand and replace its status with ported, missing or n.a. (the change does not apply to the Tauri copy). Then link a port issue (lane) in the row of every user-visible commit that is missing.
-- No CI check compares the two trees; review holds the rule. `scripts/check-staged-renderer-guards.mjs` reads the Electron copy only to skip a Tauri file that is still byte-identical to it.
 
 ## Commands
 
@@ -41,7 +30,7 @@ The Tauri renderer uses Rust bindings. The Electron renderer in `apps/desktop/sr
 
 ## Capture server
 
-`memry_desktop::services::capture` serves the browser extension over HTTP on `127.0.0.1` only, on the first free port from 7849 to 7856. It is Electron's `apps/desktop/src/main/capture/server.ts`, and its routes, status codes, error codes, headers, port range and 25 MiB body cap are a shipped contract: the extension (`apps/extension/src/lib/capture-client.ts`) updates on its own schedule. `src-tauri/src/shell/capture.rs` starts it in the `Schedulers` stage, stops it in the `stop-capture-server` shutdown step, shows the pairing consent dialog, and routes the `pair` deep link to `Pairing::open_window` after Step 11's confirm dialog.
+`memry_desktop::services::capture` serves the browser extension over HTTP on `127.0.0.1` only, on the first free port from 7849 to 7856. Its routes, status codes, error codes, headers, port range and 25 MiB body cap are a shipped contract (originally ported from `electron-final`): the extension (`apps/extension/src/lib/capture-client.ts`) updates on its own schedule. `src-tauri/src/shell/capture.rs` starts it in the `Schedulers` stage, stops it in the `stop-capture-server` shutdown step, shows the pairing consent dialog, and routes the `pair` deep link to `Pairing::open_window` after Step 11's confirm dialog.
 
 - The server is app-scoped: it survives vault switches and answers `503 vault-closed` while no vault is open. `/capture` hands the row to the inbox owner (`memry_core::api::inbox::Inbox`); the server stores only the screenshot and PDF files.
 - `pairing.rs` owns the token (keychain service `com.memrynote.memry.capture`, account `pairing-token`, unsuffixed under `MEMRY_DEVICE` as in Electron) and the allowlist (`captureAllowedOrigins` in `memry-config.json`, written through `AppConfig::update`, which keeps every other key). Step 37 imports both from Electron unchanged.
@@ -57,7 +46,7 @@ The Tauri renderer uses Rust bindings. The Electron renderer in `apps/desktop/sr
 - The web inspector exists in debug builds only: View > Toggle Developer Tools, F12, and Tauri's Cmd+Opt+I or Ctrl+Shift+I. Release builds compile none of it, so the `tauri` dependency carries no `devtools` feature (Rust CI fails when a crate turns it on) and inspector code sits behind `cfg(debug_assertions)`.
 - Cmd/Ctrl+R and F5 reload the page in debug builds only (`windows/scripts/dev-keys.js`). In a release build View > Reload is the only reload.
 - React DevTools, which the Electron app loaded as an extension, has no counterpart here. Read component state through the inspector.
-- `pnpm seed1k` (`cargo xtask seed bench [--vault <dir>] [--count 1000] [--seed 42]`, from `crates/`) wipes `~/MemryBenchVault` and writes the benchmark vault in Rust (`crates/xtask`). The same count and seed give the TypeScript generator's bytes; `crates/xtask/tests/bulk_notes_golden.rs` holds the hashes it recorded. The demo, rich and small seeds still run on Electron until Step 40f.
+- `pnpm seed1k` (`cargo xtask seed bench [--vault <dir>] [--count 1000] [--seed 42]`, from `crates/`) wipes `~/MemryBenchVault` and writes the benchmark vault in Rust (`crates/xtask`). `pnpm seed`, `pnpm seed:rich`, `pnpm seed:1`, and `pnpm seed:2` likewise run through `cargo xtask seed`.
 - `pnpm bench:memory -- --app <build> --vault <dir>` (`cargo xtask measure-memory`) measures the app and its web view processes on a temp profile under `MEMRY_DEVICE=memory-bench`; `pnpm bench:queries` runs `crates/memry-desktop/benches/vault_queries.rs`. Both are described in `apps/docs/src/contribute/testing.md`.
 
 ## Startup
@@ -73,7 +62,7 @@ WebdriverIO drives a built app. `pnpm build:e2e` builds it (cargo feature `e2e`,
 - The driver exists only in an `e2e` build and starts only with `MEMRY_E2E=1` (`E2eGate`). A release build links none of it, and `scripts/smoke-launch.mjs --expect-no-driver` proves that.
 - Specs import `test` and `expect` from `e2e/harness/test.ts`, a Playwright-shaped layer (`page`, `locator`, `expect`, fixtures) over mocha and WebDriver. A fresh app per test; `restart(app)` relaunches it on the same data.
 - Per-instance state travels in `<temp>/memry-e2e/control-<port>.json` (`harness/tauri-lifecycle.ts`, `memry_desktop::e2e::control`). The webview profile is isolated per instance, so two instances need macOS 14 or later.
-- No main-process eval, for specs and for `agent-app.mjs eval` (which runs in the renderer only). A spec calls a named `e2e_*` command through `invokeTest(app, name, args)`. A domain step adds its commands under `src-tauri/src/e2e/<domain>.rs` and one line in `e2e/commands.rs` and `src-tauri/permissions/e2e/e2e.json` (read only by an `e2e` build), and updates `e2e/HOOKS.md`. `pnpm check:test-hooks` fails while an Electron hook has no mapped command.
+- No main-process eval, for specs and for `agent-app.mjs eval` (which runs in the renderer only). A spec calls a named `e2e_*` command through `invokeTest(app, name, args)`. A domain step adds its commands under `src-tauri/src/e2e/<domain>.rs` and one line in `e2e/commands.rs` and `src-tauri/permissions/e2e/e2e.json` (read only by an `e2e` build), and updates `e2e/HOOKS.md`.
 - A native dialog is never opened by a spec. The dialog queue is in `e2e/HOOKS.md` (`e2e_dialog_queue_push`, `MEMRY_TEST_DIALOG_RESULT`). `fresh()` registers `testVaultPath` as the current vault of the app's `memry-config.json` (`harness/seed-registry.mjs`), and `invoke(page, 'vault_*')` in `harness/vault-commands.ts` calls the vault commands as the renderer does.
 - On Linux, give the run one Xvfb started with `-noreset` (`xvfb-run -a -s '-screen 0 1920x1080x24 -noreset'`, as CI does). Without it, Xvfb resets each time its last app is killed, and an app connecting at that moment exits 101 with `Failed to initialize gtk backend!` (#3947).
 - With `MEMRY_E2E_DISPLAY_PER_APP=1` (the Linux CI step), `spawnApp` starts an Xvfb for each app (`harness/x-display.ts`: its own `-noreset` server, pointer parked, and a small X client that gives each mapped window the input focus, as a window manager does). A bare Xvfb focuses no window, `document.hasFocus()` is false, and WebKitGTK collapses a `contenteditable` selection 0.25 to 1.5 s after it is set (#3967). Focus is per X server, so apps cannot share a display.

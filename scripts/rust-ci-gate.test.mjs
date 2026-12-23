@@ -610,14 +610,14 @@ describe('Rust CI gate', () => {
     try {
       const crates = join(dir, 'crates')
       const deps = join(crates, 'target/release/deps')
-      spawnSync('mkdir', ['-p', deps, join(dir, 'apps/desktop-tauri/src-tauri'), join(dir, 'tmp')])
+      spawnSync('mkdir', ['-p', deps, join(dir, 'apps/desktop/src-tauri'), join(dir, 'tmp')])
       const binary = join(deps, 'calendar-0123abcd')
       // A stand-in for the libtest binary: it runs the one test its arguments name exactly.
       const test = (name, outcome = 'ok') => {
         writeFileSync(
           binary,
           `#!/bin/sh\n[ "$1 $2" = "--exact ${name}" ] || { echo 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out'; exit 0; }\n` +
-            `[ "$(pwd -P)" = "${realpathSync(join(dir, 'apps/desktop-tauri/src-tauri'))}" ] || exit 3\n` +
+            `[ "$(pwd -P)" = "${realpathSync(join(dir, 'apps/desktop/src-tauri'))}" ] || exit 3\n` +
             `echo 'calendar_get_range, one month of 550 items: p50 9.9ms, p95 10.3ms (budget 50 ms x 3)'\n` +
             (outcome === 'ok'
               ? "echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out'\n"
@@ -721,8 +721,7 @@ describe('Rust CI gate', () => {
 // `noop`, and the last one is the noop run doing the mirroring.
 const mirrors = [
   ['rust-ci.yml', 'Rust CI gate', 'CI tier'],
-  ['desktop-tauri-ci.yml', 'Desktop Tauri CI gate', 'CI tier'],
-  ['desktop-ci.yml', 'Desktop CI gate', 'Changed paths']
+  ['desktop-ci.yml', 'Desktop CI gate', 'CI tier']
 ]
 
 function gateStep(text) {

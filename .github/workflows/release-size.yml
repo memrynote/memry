@@ -16,8 +16,8 @@ on:
       - 'crates/Cargo.toml'
       - '.cargo/config.toml'
       - 'crates/.cargo/config.toml'
-      - 'apps/desktop-tauri/src-tauri/tauri*.json'
-      - 'apps/desktop-tauri/scripts/build-sidecars.mjs'
+      - 'apps/desktop/src-tauri/tauri*.json'
+      - 'apps/desktop/scripts/build-sidecars.mjs'
       - 'scripts/release/payload-manifest.json'
       - 'scripts/release/vpk-args.mjs'
       - 'scripts/release/vpk-pack.mjs'
@@ -40,7 +40,7 @@ env:
   VPK_VERSION: 1.2.161
   MACOSX_DEPLOYMENT_TARGET: '13.0'
   # Not a production build: without this a release build requires the production sync and
-  # calendar values (`apps/desktop-tauri/src-tauri/build_env.rs`). They do not change the size.
+  # calendar values (`apps/desktop/src-tauri/build_env.rs`). They do not change the size.
   MEMRY_ENV: staging
   VERSION: 2099.1.1
 
@@ -80,7 +80,7 @@ jobs:
         shell: bash
         run: |
           node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
       - name: Size against the per-file cap
         shell: bash
         run: |
@@ -126,7 +126,7 @@ jobs:
         shell: bash
         run: |
           node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
       - name: Size against the per-file cap
         shell: bash
         run: |
@@ -181,12 +181,12 @@ jobs:
           save: 'false'
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 60
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
+        run: node apps/desktop/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
       - name: Build AppImage
         timeout-minutes: 90
         run: |
           node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
-          pnpm --filter @memry/desktop-tauri exec tauri build --bundles appimage --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop exec tauri build --bundles appimage --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/version.conf.json"
       - name: Extract AppDir
         run: |
           appimage="$(ls crates/target/release/bundle/appimage/*.AppImage)"
