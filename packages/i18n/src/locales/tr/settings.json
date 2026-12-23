@@ -1003,6 +1003,8 @@
         "offline": "Çevrimdışı",
         "connecting": "Bağlanıyor…",
         "localOnly": "Yalnızca yerel",
+        "setupRequired": "Kurulum gerekli",
+        "unlockRequired": "Kilit açma gerekli",
         "pushed": "{count, plural, one {# gönderildi} other {# gönderildi}}",
         "pulled": "{count, plural, one {# alındı} other {# alındı}}",
         "pushedPulled": "{parts}",
@@ -1261,6 +1263,54 @@
       "vaultPickerPrimaryHint": "Şimdi açılır",
       "vaultPickerDormantHint": "Eklendi, ona geçtiğinizde açılır",
       "vaultPickerConfirm": "Seçilenleri indir"
+    }
+  },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "{plan} etkin",
+      "titleDefault": "Kurtarma anahtarınızı ayarlayın",
+      "description": "Notlarınızı uçtan uca şifrelemek için 24 kelimelik bir kurtarma anahtarı oluşturun. Memry anahtarınızı asla görmez ve sıfırlayamaz.",
+      "detail": "Bunu güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz kasanızı yeni bir cihazda açmak için bunu kullanırsınız.",
+      "create": "Kurtarma anahtarı oluştur",
+      "creating": "Kurtarma anahtarı hazırlanıyor…",
+      "notNow": "Şimdi değil",
+      "beginFailed": "Kurtarma anahtarınız hazırlanamadı. Yeniden deneyin."
+    },
+    "confirm": {
+      "saving": "Kurulum tamamlanıyor…",
+      "failed": "Kurtarma anahtarı kurulumu tamamlanamadı. Kelimeleriniz değişmedi — yeniden deneyin.",
+      "retry": "Yeniden dene"
+    },
+    "done": {
+      "title": "Şifreli eşitleme hazır",
+      "description": "Notlarınız artık cihazlarınız arasında uçtan uca şifreli olarak eşitleniyor.",
+      "done": "Tamam",
+      "linkAnotherDevice": "Başka bir cihaz bağla (QR)"
+    },
+    "unlock": {
+      "title": "Şifreli eşitlemenin kilidini aç",
+      "description": "Bu hesabın zaten bir kurtarma anahtarı var. Bu cihazda eşitlemeyi açmak için başka bir cihaz bağlayın veya 24 kelimelik kurtarma ifadenizi girin.",
+      "conflictNotice": "Başka bir cihaz bu hesap için kurtarma anahtarını zaten oluşturdu. Bu cihazın kilidini mevcut anahtarınızla açın veya QR ile bağlayın.",
+      "notNow": "Şimdi değil",
+      "qrOption": "QR koduyla bağla",
+      "qrOptionDescription": "Kilidi açık başka bir cihazdan anahtarları aktarın",
+      "recoveryOption": "Kurtarma ifadesini gir",
+      "recoveryOptionDescription": "24 kelimelik kurtarma ifadenizi girin",
+      "failed": "Şifreli eşitlemenin kilidi açılamadı. Kurtarma ifadenizi kontrol edip yeniden deneyin."
+    },
+    "card": {
+      "setupTitle": "Şifreli eşitleme kurulumunu tamamlayın",
+      "setupDescription": "Planınız etkin, ancak 24 kelimelik kurtarma anahtarınızı oluşturana kadar eşitleme duraklatıldı.",
+      "setupAction": "Kurtarma anahtarı ayarla",
+      "unlockTitle": "Bu cihazda şifreli eşitlemenin kilidini açın",
+      "unlockDescription": "Bu hesabın zaten bir kurtarma anahtarı var. Burada eşitlemeye başlamak için başka bir cihaz bağlayın veya 24 kelimelik ifadenizi girin.",
+      "unlockAction": "Eşitlemenin kilidini aç"
+    },
+    "popover": {
+      "setupDescription": "Planınız etkin. Uçtan uca şifreli eşitlemeyi başlatmak için 24 kelimelik kurtarma anahtarınızı oluşturun.",
+      "setupAction": "Kurtarma anahtarı ayarla",
+      "unlockDescription": "Bu hesabın zaten bir kurtarma anahtarı var. Eşitlemeye başlamak için bu cihazın kilidini açın.",
+      "unlockAction": "Eşitlemenin kilidini aç"
     }
   },
   "devices": {
@@ -2485,6 +2535,7 @@
         "vault-binding": "Bu cihazın anahtarları geri yüklendi ama bu kasa henüz hesabınızla eşitlenecek şekilde ayarlanmadı. Eşitleme menüsünden nasıl eşitleneceğini seçin.",
         "vault-foreign": "Bu cihazın anahtarları geri yüklendi ama bu kasa başka bir hesaba ait. Bu cihazda yerel olarak kalır.",
         "entitlement": "Bu cihazın anahtarları geri yüklendi ama eşitleme için etkin bir Eşitleme planı gerekiyor.",
+        "encryption-setup-required": "Bu cihazın anahtarları geri yüklendi ama şifreli eşitlemenin başlaması için bir kurtarma anahtarı gerekiyor.",
         "unavailable": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Yeniden denenecek; denemezse Memry'yi yeniden başlatın.",
         "unavailable-restart": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Memry'yi yeniden başlatın; eşitleme yine başlamazsa çıkış yapıp tekrar giriş yapın."
       },

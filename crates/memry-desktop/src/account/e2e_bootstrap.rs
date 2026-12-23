@@ -5,6 +5,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use memry_core::crypto::keys;
+use memry_core::protocol::account_admin::EncryptionKeyState;
 use serde::Deserialize;
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -66,11 +67,12 @@ impl AccountService {
                 .complete_account_setup(device.kdf_salt, device.key_verifier)
                 .await?;
         }
-        self.keep_master_key(&master, &verifier, &device_id)?;
+        self.keep_master_key(&master, &verifier, &device_id, true)?;
         self.write_sync(|sync| {
             sync.insert("email".into(), Value::from(device.email));
             sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
         })?;
+        self.publish_encryption_key_state(EncryptionKeyState::Configured);
         Ok(device_id)
     }
 }

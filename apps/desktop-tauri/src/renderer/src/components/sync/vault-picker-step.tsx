@@ -53,11 +53,14 @@ export function VaultPickerStep({
   }, [])
 
   const chooseFolder = useCallback(async () => {
+    setError(null)
     try {
       const { path } = await linkingService.pickVaultFolder()
       if (path) setFolderPath(path)
     } catch (err) {
-      onError(extractErrorMessage(err, t('setup.linking.deviceFailed')))
+      const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
+      setError(message)
+      onError(message)
     }
   }, [onError, t])
 

@@ -27,7 +27,8 @@ fn held_public_key() -> String {
 
 fn registered_under(s: &Signed, signing_public_key: Option<String>) {
     let mut sync = json!({ "email": "a@b.c", "deviceId": "server-device",
-                           "recoveryPhraseConfirmed": true, "accountKeyVerifier": verifier(MASTER) });
+                           "recoveryPhraseConfirmed": true, "accountKeyConfirmed": true,
+                           "accountKeyVerifier": verifier(MASTER) });
     if let Some(key) = signing_public_key {
         sync["signingPublicKey"] = Value::from(key);
     }
@@ -149,7 +150,8 @@ async fn a_malformed_signing_key_skips_the_integrity_check_and_keeps_the_session
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([1; 32]), "signingPublicKey": held_public_key() }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([1; 32]),
+                "signingPublicKey": held_public_key() }),
     );
     s.keychain
         .set(SecureStoreKey::DeviceSigningKey, vec![7; 32])

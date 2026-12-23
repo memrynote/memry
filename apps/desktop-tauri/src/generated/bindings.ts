@@ -30,6 +30,19 @@ export const commands = {
 	authRetryOauth: (state: string) => __TAURI_INVOKE<AuthOAuthRetried>("auth_retry_oauth", { state }),
 	/**  `sync:auth-verify-otp`, then the known-device path. */
 	authVerifyOtp: (code: string) => __TAURI_INVOKE<AuthOtpVerified>("auth_verify_otp", { code }),
+	/**
+	 *  Step 1 of delayed paid-time encryption setup: generates a 24-word recovery phrase in memory
+	 *  only without touching the keychain or server.
+	 */
+	syncBeginEncryptionSetup: () => __TAURI_INVOKE<EncryptionSetupPhrase>("sync_begin_encryption_setup"),
+	/**  Cancels an in-progress delayed encryption setup and drops the unpersisted phrase from memory. */
+	syncCancelEncryptionSetup: () => __TAURI_INVOKE<null>("sync_cancel_encryption_setup"),
+	/**
+	 *  Step 2 of delayed paid-time encryption setup: publishes the account key to the server first,
+	 *  persists the master key locally on success, flips billing's key-setup gate to `Configured`,
+	 *  and attaches sync.
+	 */
+	syncCompleteEncryptionSetup: () => __TAURI_INVOKE<AccountDevice>("sync_complete_encryption_setup"),
 	/**  `sync:confirm-recovery-phrase`. */
 	syncConfirmRecoveryPhrase: (confirmed: boolean) => __TAURI_INVOKE<null>("sync_confirm_recovery_phrase", { confirmed }),
 	/**  `sync:get-recovery-phrase`: the phrase of the setup, until it is confirmed. */
@@ -1896,6 +1909,8 @@ export type AccountInfoView = {
 	email: string | null,
 	deviceId: string | null,
 	needsRecoveryConfirmation: boolean,
+	encryptionState: EncryptionState,
+	plan: string | null,
 };
 
 /**  `CalendarProviderAccountStatus`. */
@@ -2380,8 +2395,11 @@ export type AttachmentTransferStatus = "hashing" | "encrypting" | "uploading" | 
 export type AuthFirstDevice = {
 	needsRecoverySetup: boolean,
 	needsRecoveryInput: boolean,
-	/**  Set when this device is set up or signed back in without the phrase. */
+	/**  Set when this device is registered (free, paid awaiting setup, or known device). */
 	deviceId: string | null,
+	/**  Whether the account currently holds an active paid entitlement; `None` from older servers. */
+	isPaid: boolean | null,
+	encryptionState: EncryptionState,
 };
 
 /**  `CalendarProviderAuthFlow`. */
@@ -2429,8 +2447,14 @@ export type AuthOtpVerified = {
 	isNewUser: boolean,
 	needsSetup: boolean,
 	needsRecoveryInput: boolean,
-	/**  Set when the device signed back in as a known device, without the phrase. */
+	/**
+	 *  Set when the device signed back in as a known device, or registered without encryption
+	 *  setup (free account or paid account awaiting recovery key setup).
+	 */
 	deviceId: string | null,
+	/**  Whether the account currently holds an active paid entitlement; `None` from older servers. */
+	isPaid: boolean | null,
+	encryptionState: EncryptionState,
 };
 
 export type AuthRefreshResult = {
@@ -2553,6 +2577,8 @@ export type BillingStatusDto = {
 	/**  Epoch seconds. */
 	expiresAt: number | null,
 	canManageBilling: boolean,
+	/**  Whether the account's recovery key has been confirmed. Absent from older servers. */
+	encryptionKeyState?: EncryptionKeyStateDto | null,
 };
 
 /**  The status, or the signed-out envelope; the renderer tells them apart with `'plan' in r`. */
@@ -3846,6 +3872,16 @@ export type DuplicateMatchView = {
 	title: string,
 	createdAt: string,
 };
+
+/**  Whether the account's recovery key has been explicitly confirmed by the user. */
+export type EncryptionKeyStateDto = "unconfigured" | "configured";
+
+export type EncryptionSetupPhrase = {
+	phrase: string,
+};
+
+/**  The encryption lifecycle state of the signed-in account on this device. */
+export type EncryptionState = "not-required" | "setup-needed" | "unlock-needed" | "ready";
 
 /**  The types `notes:ensure-property-definition` creates. */
 export type EnsuredType = "status" | "select" | "multiselect";
@@ -7862,7 +7898,7 @@ export type SyncLinkingRequestedEvent = {
 };
 
 /**  `SyncNotStartedReason` in `ipc-sync-ops.ts`. */
-export type SyncNotStartedReason = "vault-binding" | "vault-foreign" | "entitlement" | "unavailable";
+export type SyncNotStartedReason = "vault-binding" | "vault-foreign" | "entitlement" | "encryption-setup-required" | "unavailable";
 
 /**
  *  Why Sync Now sent and received nothing. `busy` is in the contract and never produced here:

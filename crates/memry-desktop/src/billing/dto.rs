@@ -4,9 +4,27 @@
 //! rejects the command, as Electron's handlers throw.
 
 use memry_core::protocol::billing::{
-    BillingSnapshot, PlanChangeCadence, PlanChangeEffective, PlanChangePreview, PlanChangeTier,
+    BillingSnapshot, EncryptionKeyState, PlanChangeCadence, PlanChangeEffective, PlanChangePreview,
+    PlanChangeTier,
 };
 use serde::{Deserialize, Serialize};
+
+/// Whether the account's recovery key has been explicitly confirmed by the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum EncryptionKeyStateDto {
+    Unconfigured,
+    Configured,
+}
+
+impl From<EncryptionKeyState> for EncryptionKeyStateDto {
+    fn from(state: EncryptionKeyState) -> Self {
+        match state {
+            EncryptionKeyState::Unconfigured => Self::Unconfigured,
+            EncryptionKeyState::Configured => Self::Configured,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +56,10 @@ pub struct BillingStatusDto {
     /// Epoch seconds.
     pub expires_at: Option<i64>,
     pub can_manage_billing: bool,
+    /// Whether the account's recovery key has been confirmed. Absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub encryption_key_state: Option<EncryptionKeyStateDto>,
 }
 
 impl From<BillingSnapshot> for BillingStatusDto {
@@ -58,6 +80,7 @@ impl From<BillingSnapshot> for BillingStatusDto {
             },
             expires_at: s.expires_at,
             can_manage_billing: s.can_manage_billing,
+            encryption_key_state: s.encryption_key_state.map(Into::into),
         }
     }
 }
@@ -285,7 +308,21 @@ mod tests {
             storage_used: 12,
             expires_at: None,
             can_manage_billing: true,
+            encryption_key_state: None,
         }
+    }
+
+    #[test]
+    fn encryption_key_state_serializes_lowercase_when_present() {
+        let mut snap = believer();
+        snap.encryption_key_state = Some(EncryptionKeyState::Unconfigured);
+        let value = serde_json::to_value(BillingStatusDto::from(snap)).unwrap();
+        assert_eq!(value["encryptionKeyState"], json!("unconfigured"));
+
+        let mut snap = believer();
+        snap.encryption_key_state = Some(EncryptionKeyState::Configured);
+        let value = serde_json::to_value(BillingStatusDto::from(snap)).unwrap();
+        assert_eq!(value["encryptionKeyState"], json!("configured"));
     }
 
     /// The renderer's `BillingStatus`, with `maxVaults: null` for unlimited.

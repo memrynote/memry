@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Die Kasse ließ sich nicht öffnen. Prüfe deine Verbindung und versuche es erneut.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Dein Bereich ist bereit",
       "body": "Ein letzter Blick, bevor MemryNote sich öffnet.",
@@ -1751,5 +1759,11 @@
     "copy": "Link kopieren",
     "copied": "Link kopiert.",
     "copyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn im Feld oben und kopiere ihn von dort."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

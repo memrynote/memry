@@ -5,16 +5,20 @@ import {
   ArrowUpFromLine,
   CloudSavingDone,
   Loader2,
+  Lock,
   Pause,
   CloudOff,
   AlertCircle,
   Cloud,
   type AppIcon
 } from '@/lib/icons'
+import { useAuthOptional } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import { useSync } from '@/contexts/sync-context'
 import { notesService } from '@/services/notes-service'
 import { useNowMinute } from '@/hooks/use-now-minute'
 import { useT } from '@memry/i18n/renderer'
+import type { EncryptionState } from '@memry/contracts/ipc-auth'
 import type { SyncControlSurface } from '@memry/contracts/ipc-sync-ops'
 
 type SyncStatusType = 'idle' | 'syncing' | 'paused' | 'error' | 'offline' | 'local_only' | 'unknown'
@@ -47,6 +51,7 @@ interface SyncStatusResult extends SyncStatusDisplay {
   hasIssues: boolean
   /** See `isSyncStalled`. */
   stalled: boolean
+  encryptionState: EncryptionState
   triggerSync: () => Promise<void>
   pause: (surface: SyncControlSurface) => Promise<void>
   resume: (surface: SyncControlSurface) => Promise<void>
@@ -125,7 +130,13 @@ function isSyncStalled(
 
 export function useSyncStatus(): SyncStatusResult {
   const { t } = useT('settings')
+  const auth = useAuthOptional()
   const { state, triggerSync, pause, resume, clearError } = useSync()
+  const encryptionState: EncryptionState =
+    auth?.state.status === 'authenticated' ? auth.state.encryptionState : 'not-required'
+  const isFreeAccount =
+    auth?.state.status === 'authenticated' && auth.state.encryptionState === 'not-required'
+  const encryptionAction = pendingEncryptionAction(encryptionState)
   const {
     status,
     lastSyncAt,
@@ -150,6 +161,26 @@ export function useSyncStatus(): SyncStatusResult {
   const localOnlyCount = localOnlyData?.count ?? 0
 
   const display = useMemo((): SyncStatusDisplay => {
+    if (encryptionAction) {
+      return {
+        label: t(
+          encryptionAction === 'unlock-needed'
+            ? 'account.sync.statuses.unlockRequired'
+            : 'account.sync.statuses.setupRequired'
+        ),
+        dotColor: 'bg-amber-500',
+        IconComponent: Lock,
+        isAnimating: false
+      }
+    }
+
+    if (isFreeAccount) {
+      return {
+        ...STATUS_MAP.local_only,
+        label: t(STATUS_MAP.local_only.labelKey)
+      }
+    }
+
     if (status === 'syncing') {
       const { pushCount, pullCount } = syncActivity
       const hasActivity = pushCount > 0 || pullCount > 0
@@ -194,7 +225,7 @@ export function useSyncStatus(): SyncStatusResult {
       ...nextDisplay,
       label: t(nextDisplay.labelKey)
     }
-  }, [status, pendingCount, syncActivity, deviceKeysMissing, t])
+  }, [encryptionAction, isFreeAccount, status, pendingCount, syncActivity, deviceKeysMissing, t])
 
   const lastSyncLabel = useMemo(
     () =>
@@ -221,6 +252,7 @@ export function useSyncStatus(): SyncStatusResult {
     lastSyncLabel,
     hasIssues,
     stalled,
+    encryptionState,
     triggerSync,
     pause,
     resume,

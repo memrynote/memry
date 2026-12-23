@@ -127,4 +127,15 @@ describe('VaultPickerStep', () => {
     // so without this the failure is invisible and the button looks dead.
     expect(await screen.findByRole('alert')).toHaveTextContent('boom')
   })
+
+  it('surfaces folder picker failures in the step and via onError', async () => {
+    const onError = vi.fn()
+    linking.pickVaultFolder = vi.fn().mockRejectedValue(new Error('dialog unavailable'))
+    render(<VaultPickerStep sessionId="sess-1" vaults={vaults} onError={onError} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'setup.linking.vaultPickerChooseFolder' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('dialog unavailable')
+    expect(onError).toHaveBeenCalledWith('dialog unavailable')
+  })
 })

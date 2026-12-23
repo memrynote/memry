@@ -263,7 +263,7 @@ export function SecurityPage() {
             </h2>
             <p className="text-lg text-muted leading-relaxed">
               Your vault key is the only thing that can decrypt your notes, and our servers never
-              see it. When you create an account, memrynote creates a 24-word recovery phrase on
+              see it. When you set up encrypted sync, memrynote creates a 24-word recovery phrase on
               your device and derives a master key from it with Argon2id — the same memory-hard key
               derivation function recommended for password hashing — and your vault key from that.
               From there, per-item data keys, per-blob keys, and per-document keys are derived to

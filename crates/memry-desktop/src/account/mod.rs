@@ -15,6 +15,7 @@ mod devices;
 pub mod e2e_bootstrap;
 pub mod feedback;
 mod keys;
+mod keys_billing;
 mod linking;
 mod linking_issuer;
 mod linking_refusal;
@@ -24,6 +25,7 @@ mod recovery;
 mod repair;
 mod restored_identity;
 pub mod session_events;
+mod sign_in;
 mod storage;
 pub mod sync_attach;
 mod teardown;
@@ -37,10 +39,14 @@ pub use keys::{
     classify_vault_key_error, is_keychain_unreadable_error, record_imported_signing_key,
     vault_recovery_reason,
 };
+pub(crate) use keys_billing::LocalKeyVerification;
 pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_folder_name};
 pub use memry_core::protocol::auth::DeviceFormFactor;
 pub use oauth::{FirstDevice, OAUTH_ATTEMPT_TTL, OAuthEvent, OAuthStarted};
 pub use repair::KeyRepair;
+pub use sign_in::{
+    AccountInfo, EncryptionState, OnEncryptionKeyStateChanged, OtpVerified, RefreshOutcome,
+};
 pub use storage::{StorageBreakdown, StorageCategories};
 pub use teardown::SignedOut;
 
@@ -49,11 +55,12 @@ use std::sync::{Arc, Mutex};
 use memry_core::api::auth::{AuthSession, AuthState, DeviceDescriptor};
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::protocol::linking::LinkingError;
-use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::seams::transport::Transport;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use crate::billing::entitlement::EntitlementCache;
 use crate::error::{CoreError, FailureKind};
 use crate::registry::config::{AppConfig, ConfigError};
 use crate::session::at_rest_key::AtRestKeys;
@@ -174,33 +181,6 @@ impl CoreError for AccountError {
     }
 }
 
-/// What a verified email code leads to (Electron `ipc/auth-device-handlers.ts:333-339`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OtpVerified {
-    pub is_new_user: bool,
-    pub needs_setup: bool,
-    pub needs_recovery_input: bool,
-    /// Set when the device signed back in as a known device, without the phrase.
-    pub device_id: Option<String>,
-}
-
-/// The account as the renderer shows it at launch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccountInfo {
-    pub signed_in: bool,
-    pub email: Option<String>,
-    pub device_id: Option<String>,
-    pub needs_recovery_confirmation: bool,
-}
-
-/// A refresh the renderer asked for: `session_ended` only when the server refused the session,
-/// never for an offline or waiting refresh (main `9e045ee615`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RefreshOutcome {
-    pub success: bool,
-    pub session_ended: bool,
-}
-
 pub struct AccountService {
     session: Arc<AuthSession>,
     transport: Arc<dyn Transport>,
@@ -232,6 +212,8 @@ pub struct AccountService {
     downloads: Mutex<()>,
     /// Who hears that the user must recover the account's key (`sync:vault-recovery-needed`).
     recovery: keys::RecoveryListener,
+    /// Shared observer notified whenever `AccountService` updates `EncryptionKeyState`.
+    on_key_state_changed: sign_in::KeyStateListener,
     /// The last restore probe could not read the keychain (Linux with no Secret Service, a
     /// locked keyring): the session it may hold is unknown, not absent.
     restore_unreadable: std::sync::atomic::AtomicBool,
@@ -329,6 +311,13 @@ impl AccountService {
             let config = Arc::clone(&config);
             Arc::new(move || teardown::signed_out_by_integrity(&config))
         });
+        at_rest_keys.set_account_key_expected({
+            let config = Arc::clone(&config);
+            Arc::new(move || {
+                let cache = EntitlementCache::new(Arc::clone(&config));
+                sign_in::account_expects_master_key_with_cache(&config, &cache)
+            })
+        });
         let service = Self {
             linking: linking::Linking::new(session.device_approver()),
             session,
@@ -347,6 +336,7 @@ impl AccountService {
             epoch: AccountEpoch::default(),
             downloads: Mutex::new(()),
             recovery: keys::RecoveryListener::default(),
+            on_key_state_changed: sign_in::KeyStateListener::default(),
             restore_unreadable: std::sync::atomic::AtomicBool::new(false),
         };
         service.restore();
@@ -446,9 +436,9 @@ impl AccountService {
         Ok(self.session.resend_email_code_answer().await?)
     }
 
-    /// `POST /auth/otp/verify`, then the known-device path when the server still lists this
-    /// device's key (`auth-device-handlers.ts:311-341`). `sync.email` is the address the code was
-    /// sent to, which the session holds (`auth-device-handlers.ts:325`).
+    /// `POST /auth/otp/verify`, then routes free accounts, paid accounts awaiting encryption setup,
+    /// and configured accounts (known-device or recovery input). `sync.email` is the address the
+    /// code was sent to, which the session holds (`auth-device-handlers.ts:325`).
     pub async fn verify_otp(&self, code: String) -> Result<OtpVerified, AccountError> {
         // The session refuses the code outside `AwaitingOtp`, so `None` never reaches the write.
         let email = match self.session.state() {
@@ -461,17 +451,21 @@ impl AccountService {
                 sync.insert("email".into(), Value::from(email));
             })?;
         }
-        let needs_setup = answer.needs_setup.unwrap_or(false);
-        let device_id = if !needs_setup && answer.known_device == Some(true) {
-            self.sign_in_known_device().await?
-        } else {
-            None
-        };
+        let outcome = self
+            .finish_sign_in(sign_in::SignInAnswer {
+                needs_setup: answer.needs_setup.unwrap_or(false),
+                known_device: answer.known_device == Some(true),
+                is_paid: answer.is_paid,
+                encryption_key_state: answer.encryption_key_state,
+            })
+            .await?;
         Ok(OtpVerified {
             is_new_user: answer.is_new_user.unwrap_or(false),
-            needs_setup,
-            needs_recovery_input: !needs_setup && device_id.is_none(),
-            device_id,
+            needs_setup: outcome.needs_setup,
+            needs_recovery_input: outcome.needs_recovery_input,
+            device_id: outcome.device_id,
+            is_paid: outcome.is_paid,
+            encryption_state: outcome.encryption_state,
         })
     }
 
@@ -489,33 +483,6 @@ impl AccountService {
                     session_ended: self.session.state() == AuthState::SessionExpired,
                 }
             }
-        }
-    }
-
-    /// Signed in is a session **and** the account's master key: a device registered without one
-    /// (a setup another device finished first) is still waiting for its phrase. A locked keychain
-    /// is not an absent key, so it stays signed in; nor is it an absent session: a registered
-    /// device (`sync.deviceId`, which every sign-out empties) whose restore could not read the
-    /// keychain stays signed in, and sync holds on the keychain until it answers (#7112).
-    pub fn info(&self) -> AccountInfo {
-        self.restore();
-        let (email, device_id, confirmed) = self.sync_fields();
-        let session = match self.session.state() {
-            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired => true,
-            AuthState::SignedOut => {
-                device_id.is_some()
-                    && self
-                        .restore_unreadable
-                        .load(std::sync::atomic::Ordering::Acquire)
-            }
-            _ => false,
-        };
-        let signed_in = session && !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None));
-        AccountInfo {
-            signed_in,
-            email,
-            device_id,
-            needs_recovery_confirmation: signed_in && confirmed == Some(false),
         }
     }
 

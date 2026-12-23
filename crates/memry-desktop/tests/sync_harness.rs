@@ -69,7 +69,7 @@ use memry_core::crypto::keys;
 use memry_core::protocol::account::{
     AccountCipher, AccountSealer, DeviceSigner, KeyMaterial, device_directory,
 };
-use memry_core::protocol::auth::DevicePlatform;
+use memry_core::protocol::auth::{DevicePlatform, EncryptionKeyState};
 use memry_core::protocol::types::Declaration;
 use memry_core::seams::secure_store::SecureStoreKey;
 use memry_core::storage::Db;
@@ -579,6 +579,7 @@ async fn recovery_info_is_read_with_the_setup_token() {
         KeyMaterial {
             kdf_salt: recovery["kdfSalt"].as_str().unwrap().to_owned(),
             key_verifier: recovery["keyVerifier"].as_str().unwrap().to_owned(),
+            encryption_key_state: Some(EncryptionKeyState::Configured),
         }
     );
 

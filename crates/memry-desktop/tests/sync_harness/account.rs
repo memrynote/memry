@@ -9,8 +9,9 @@ use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, AuthError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{
-    AccountError, AccountService, FirstDevice, OAuthEvent, OtpVerified, device,
+    AccountError, AccountService, EncryptionState, FirstDevice, OAuthEvent, OtpVerified, device,
 };
+use memry_desktop::billing::entitlement::EntitlementCache;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::seams::transport::{NoRedirect, app_transport, app_transports};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -26,16 +27,40 @@ pub(super) fn install(
     server: &Server,
     store: Arc<dyn SecureStore>,
 ) -> (tempfile::TempDir, AccountService) {
+    let (dir, service, _config) = install_with_config(server, store);
+    (dir, service)
+}
+
+fn install_with_config(
+    server: &Server,
+    store: Arc<dyn SecureStore>,
+) -> (tempfile::TempDir, AccountService, Arc<AppConfig>) {
     let dir = tempfile::tempdir().unwrap();
+    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
     let service = AccountService::new(
         app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
         store,
         server.url.clone(),
         device::descriptor("1.0.0"),
-        Arc::new(AppConfig::load(dir.path().join("memry-config.json"))),
+        config.clone(),
     )
     .unwrap();
-    (dir, service)
+    (dir, service, config)
+}
+
+async fn refresh_billing(account: &AccountService, config: &Arc<AppConfig>) {
+    let snapshot = account
+        .session()
+        .billing_snapshot()
+        .await
+        .expect("billing snapshot");
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    EntitlementCache::new(config.clone())
+        .set_from_snapshot(&snapshot, now_ms)
+        .expect("cache billing snapshot");
 }
 
 pub(super) async fn sign_in(server: &mut Server, account: &AccountService) -> OtpVerified {
@@ -60,17 +85,31 @@ async fn an_email_sign_in_sets_up_signs_back_in_known_and_asks_for_the_phrase_af
     let mut server = Server::start();
     let store = device_key::with_device_key();
 
-    // A new account: the phrase is made, the device registered, the key published.
-    let (_first_dir, first) = install(&server, store.clone());
+    // A new free account registers without recovery setup, then configures keys once entitled.
+    let (_first_dir, first, first_config) = install_with_config(&server, store.clone());
     let verified = sign_in(&mut server, &first).await;
-    assert!(verified.needs_setup, "{verified:?}");
-    let device_id = first.setup_new_account().await.expect("setup");
-    let phrase = first.recovery_phrase().expect("the phrase until confirmed");
-    first.confirm_recovery_phrase(true).unwrap();
+    assert!(
+        !verified.needs_setup
+            && !verified.needs_recovery_input
+            && verified.encryption_state == EncryptionState::NotRequired,
+        "{verified:?}"
+    );
+    let device_id = verified.device_id.expect("free sign-in registers device");
+    server.entitle(EMAIL);
+    refresh_billing(&first, &first_config).await;
+    assert_eq!(first.info().encryption_state, EncryptionState::SetupNeeded);
+    let phrase = first.begin_encryption_setup().expect("begin setup");
+    assert_eq!(first.recovery_phrase().as_deref(), Some(&phrase));
+    assert_eq!(
+        first.complete_encryption_setup().await.expect("complete"),
+        device_id
+    );
     assert!(first.recovery_phrase().is_none());
     let info = first.info();
     assert!(
-        info.signed_in && !info.needs_recovery_confirmation,
+        info.signed_in
+            && !info.needs_recovery_confirmation
+            && info.encryption_state == EncryptionState::Ready,
         "{info:?}"
     );
     assert_eq!(info.device_id.as_deref(), Some(device_id.as_str()));
@@ -137,34 +176,57 @@ async fn a_wrong_code_keeps_the_attempt_and_the_right_code_sets_up() {
         .verify_otp(CODE.into())
         .await
         .expect("the right code");
-    assert!(verified.needs_setup, "{verified:?}");
-    account.setup_new_account().await.expect("setup");
+    assert!(
+        !verified.needs_setup && verified.device_id.is_some(),
+        "{verified:?}"
+    );
+    server.entitle(EMAIL);
+    let _phrase = account.begin_encryption_setup().expect("begin setup");
     assert!(account.recovery_phrase().is_some());
+    account
+        .complete_encryption_setup()
+        .await
+        .expect("complete setup");
+    assert!(account.recovery_phrase().is_none());
 }
 
-/// Two devices verify a code for a new account; the second to publish its keys gets the Worker's
-/// `409`, is not signed in, and the first device's phrase links it as the device it registered.
+/// Two devices sign in to a new account and race to confirm a recovery key after upgrading; the
+/// second to publish gets the Worker's `409`, transitions to `UnlockNeeded`, and unlocks with the
+/// first device's phrase as the device it registered.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_setup_another_device_finished_first_links_with_its_phrase() {
     let mut server = Server::start();
-    let (_first_dir, first) = install(&server, device_key::with_device_key());
-    let (_second_dir, second) = install(&server, device_key::without_device_key());
-    assert!(sign_in(&mut server, &first).await.needs_setup);
-    assert!(sign_in(&mut server, &second).await.needs_setup);
-    first.setup_new_account().await.expect("the first setup");
-    let phrase = first.recovery_phrase().expect("the first phrase");
+    let (_first_dir, first, first_config) =
+        install_with_config(&server, device_key::with_device_key());
+    let (_second_dir, second, second_config) =
+        install_with_config(&server, device_key::without_device_key());
+    assert!(sign_in(&mut server, &first).await.device_id.is_some());
+    assert!(sign_in(&mut server, &second).await.device_id.is_some());
+    server.entitle(EMAIL);
+    refresh_billing(&first, &first_config).await;
+    refresh_billing(&second, &second_config).await;
+    let phrase = first.begin_encryption_setup().expect("the first phrase");
+    first
+        .complete_encryption_setup()
+        .await
+        .expect("the first setup");
 
-    let error = second.setup_new_account().await.unwrap_err();
+    second.begin_encryption_setup().expect("the second phrase");
+    let error = second.complete_encryption_setup().await.unwrap_err();
 
     assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
     assert!(second.recovery_phrase().is_none());
-    assert!(!second.info().signed_in);
+    assert_eq!(
+        second.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
     let device_id = second
-        .link_via_recovery(phrase.to_string())
+        .link_via_recovery(phrase)
         .await
         .expect("the account's phrase links it");
     let info = second.info();
     assert!(info.signed_in, "{info:?}");
+    assert_eq!(info.encryption_state, EncryptionState::Ready);
     assert_eq!(info.device_id.as_deref(), Some(device_id.as_str()));
     assert_eq!(second.session().registered_device_id().unwrap(), device_id);
 }
@@ -207,21 +269,23 @@ async fn google_consent(authorization_url: &str, email: &str) -> u16 {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_google_sign_in_over_the_loopback_sets_up_then_signs_a_known_device_back_in() {
     const GOOGLE_EMAIL: &str = "harness-google@example.com";
-    let server = Server::start();
+    let mut server = Server::start();
+    let server_url = server.url.clone();
     let store = device_key::with_device_key();
 
     let google = |store: Arc<dyn SecureStore>| {
         let (transport, no_redirect) = app_transports(&["127.0.0.1".to_owned()], Arc::new(NoPins));
         let dir = tempfile::tempdir().unwrap();
+        let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
         let service = AccountService::new(
             transport,
             store,
-            server.url.clone(),
+            server_url.clone(),
             device::descriptor("1.0.0"),
-            Arc::new(AppConfig::load(dir.path().join("memry-config.json"))),
+            config.clone(),
         )
         .unwrap();
-        (dir, Arc::new(service), no_redirect)
+        (dir, Arc::new(service), no_redirect, config)
     };
     async fn sign_in(account: &Arc<AccountService>, no_redirect: &dyn NoRedirect) -> FirstDevice {
         let (sender, mut events) = mpsc::unbounded_channel();
@@ -254,28 +318,42 @@ async fn a_google_sign_in_over_the_loopback_sets_up_then_signs_a_known_device_ba
         first
     }
 
-    let (_first_dir, first, no_redirect) = google(store.clone());
+    let (_first_dir, first, no_redirect, first_config) = google(store.clone());
     let set_up = sign_in(&first, no_redirect.as_ref()).await;
     assert!(
-        set_up.needs_recovery_setup && !set_up.needs_recovery_input,
+        !set_up.needs_recovery_setup
+            && !set_up.needs_recovery_input
+            && set_up.is_paid == Some(false)
+            && set_up.encryption_state == EncryptionState::NotRequired,
         "{set_up:?}"
     );
     let device_id = set_up.device_id.expect("a registered device");
-    assert!(first.recovery_phrase().is_some());
-    first.confirm_recovery_phrase(true).unwrap();
+    assert!(first.recovery_phrase().is_none());
+    server.entitle(GOOGLE_EMAIL);
+    refresh_billing(&first, &first_config).await;
+    assert_eq!(first.info().encryption_state, EncryptionState::SetupNeeded);
+    let phrase = first.begin_encryption_setup().expect("phrase");
+    assert_eq!(phrase.split_whitespace().count(), 24);
+    assert_eq!(
+        first.complete_encryption_setup().await.expect("complete"),
+        device_id
+    );
     assert!(first.info().signed_in);
+    assert_eq!(first.info().encryption_state, EncryptionState::Ready);
 
     let kept = device_key::with_device_key();
     let master = store.get(SecureStoreKey::MasterKey).unwrap().unwrap();
     kept.set(SecureStoreKey::MasterKey, master).unwrap();
-    let (_second_dir, second, no_redirect) = google(kept);
+    let (_second_dir, second, no_redirect, _second_config) = google(kept);
     let known = sign_in(&second, no_redirect.as_ref()).await;
     assert_eq!(
         known,
         FirstDevice {
             needs_recovery_setup: false,
             needs_recovery_input: false,
-            device_id: Some(device_id.clone())
+            device_id: Some(device_id.clone()),
+            is_paid: Some(true),
+            encryption_state: EncryptionState::Ready,
         }
     );
     assert_eq!(second.info().device_id.as_deref(), Some(device_id.as_str()));

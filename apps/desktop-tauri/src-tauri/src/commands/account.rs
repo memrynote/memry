@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use memry_desktop::account::otp_clipboard::OtpClipboardWatch;
-use memry_desktop::account::{AccountError, AccountService, OAuthEvent};
+use memry_desktop::account::{AccountError, AccountService, EncryptionState, OAuthEvent};
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::seams::transport::NoRedirectTransport;
@@ -35,8 +35,12 @@ pub struct AuthOtpVerified {
     pub is_new_user: bool,
     pub needs_setup: bool,
     pub needs_recovery_input: bool,
-    /// Set when the device signed back in as a known device, without the phrase.
+    /// Set when the device signed back in as a known device, or registered without encryption
+    /// setup (free account or paid account awaiting recovery key setup).
     pub device_id: Option<String>,
+    /// Whether the account currently holds an active paid entitlement; `None` from older servers.
+    pub is_paid: Option<bool>,
+    pub encryption_state: EncryptionState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -67,8 +71,11 @@ pub struct AuthOAuthRetried {
 pub struct AuthFirstDevice {
     pub needs_recovery_setup: bool,
     pub needs_recovery_input: bool,
-    /// Set when this device is set up or signed back in without the phrase.
+    /// Set when this device is registered (free, paid awaiting setup, or known device).
     pub device_id: Option<String>,
+    /// Whether the account currently holds an active paid entitlement; `None` from older servers.
+    pub is_paid: Option<bool>,
+    pub encryption_state: EncryptionState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -79,11 +86,19 @@ pub struct AccountDevice {
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct EncryptionSetupPhrase {
+    pub phrase: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AccountInfoView {
     pub signed_in: bool,
     pub email: Option<String>,
     pub device_id: Option<String>,
     pub needs_recovery_confirmation: bool,
+    pub encryption_state: EncryptionState,
+    pub plan: Option<String>,
 }
 
 fn account(app: &AppHandle<Wry>) -> Arc<AccountService> {
@@ -194,6 +209,8 @@ pub async fn auth_verify_otp(
         needs_setup: verified.needs_setup,
         needs_recovery_input: verified.needs_recovery_input,
         device_id: verified.device_id,
+        is_paid: verified.is_paid,
+        encryption_state: verified.encryption_state,
     })
 }
 
@@ -209,6 +226,43 @@ pub async fn auth_refresh_token(app: AppHandle<Wry>) -> Result<AuthRefreshResult
         success: outcome.success,
         session_ended: outcome.session_ended,
     })
+}
+
+/// Step 1 of delayed paid-time encryption setup: generates a 24-word recovery phrase in memory
+/// only without touching the keychain or server.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_begin_encryption_setup(
+    app: AppHandle<Wry>,
+) -> Result<EncryptionSetupPhrase, CommandError> {
+    account(&app)
+        .begin_encryption_setup()
+        .map(|phrase| EncryptionSetupPhrase { phrase })
+        .map_err(|e| map_error(&app, "sync_begin_encryption_setup", &e))
+}
+
+/// Step 2 of delayed paid-time encryption setup: publishes the account key to the server first,
+/// persists the master key locally on success, flips billing's key-setup gate to `Configured`,
+/// and attaches sync.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_complete_encryption_setup(
+    app: AppHandle<Wry>,
+) -> Result<AccountDevice, CommandError> {
+    let device_id = account(&app)
+        .complete_encryption_setup()
+        .await
+        .map_err(|e| map_error(&app, "sync_complete_encryption_setup", &e))?;
+    after_sign_in(app);
+    Ok(AccountDevice { device_id })
+}
+
+/// Cancels an in-progress delayed encryption setup and drops the unpersisted phrase from memory.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_cancel_encryption_setup(app: AppHandle<Wry>) -> Result<(), CommandError> {
+    account(&app).cancel_encryption_setup();
+    Ok(())
 }
 
 /// `sync:setup-new-account`. The phrase waits for `sync_get_recovery_phrase`.
@@ -280,6 +334,8 @@ pub async fn account_get_info(app: AppHandle<Wry>) -> Result<AccountInfoView, Co
         email: info.email,
         device_id: info.device_id,
         needs_recovery_confirmation: info.needs_recovery_confirmation,
+        encryption_state: info.encryption_state,
+        plan: info.plan,
     })
 }
 
@@ -376,5 +432,7 @@ pub async fn sync_setup_first_device(
         needs_recovery_setup: first.needs_recovery_setup,
         needs_recovery_input: first.needs_recovery_input,
         device_id: first.device_id,
+        is_paid: first.is_paid,
+        encryption_state: first.encryption_state,
     })
 }

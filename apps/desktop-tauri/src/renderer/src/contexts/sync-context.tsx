@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from './auth-context'
+import { pendingEncryptionAction } from './auth-reducer'
 import { onVaultStatusChanged } from '@/services/vault-service'
 import {
   onDeviceRevoked,
@@ -321,7 +322,7 @@ interface SyncProviderProps {
 }
 
 export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element {
-  const { state: authState, logout } = useAuth()
+  const { state: authState, logout, openEncryptionPrompt } = useAuth()
   const { t } = useT('errors')
   const { t: tSettings } = useT('settings')
   const [state, dispatch] = useReducer(syncReducer, initialState)
@@ -616,12 +617,16 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
   const triggerSync = useCallback(async (): Promise<void> => {
     if (authState.status !== 'authenticated') return
+    if (pendingEncryptionAction(authState.encryptionState)) {
+      openEncryptionPrompt()
+      return
+    }
     try {
       announceSyncNowResult(await syncService.triggerSync(), t)
     } catch (err) {
       dispatch({ type: 'SET_ERROR', error: extractErrorMessage(err, t('sync.triggerFailed')) })
     }
-  }, [authState.status, t])
+  }, [authState.status, authState.encryptionState, openEncryptionPrompt, t])
 
   // Main reports the pause in every status it sends, so these only ask for it.
   const pause = useCallback(
@@ -757,7 +762,12 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       <SessionExpiredDialog open={reauthRequired} onSignIn={handleSessionEndedSignIn} />
       <VaultBindingDialog
         state={
-          vaultBinding.status === 'needs-decision' && !bindingPromptDismissed ? vaultBinding : null
+          authState.encryptionState === 'ready' &&
+          !authState.encryptionPromptOpen &&
+          vaultBinding.status === 'needs-decision' &&
+          !bindingPromptDismissed
+            ? vaultBinding
+            : null
         }
         onChoose={resolveVaultBinding}
         onDismiss={() => setBindingPromptDismissed(true)}

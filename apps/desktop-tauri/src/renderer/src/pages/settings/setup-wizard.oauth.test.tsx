@@ -45,7 +45,9 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
         signedIn: false,
         email: null,
         deviceId: null,
-        needsRecoveryConfirmation: false
+        needsRecoveryConfirmation: false,
+        encryptionState: 'not-required',
+        plan: null
       }),
       authRefreshToken: vi.fn().mockResolvedValue({ success: true, sessionEnded: false })
     },
@@ -53,7 +55,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
       ...actual.events,
       authOauthCallbackEvent: event('callback'),
       authOauthErrorEvent: event('error'),
-      authSessionRefreshedEvent: event('refreshed')
+      authSessionRefreshedEvent: event('refreshed'),
+      billingStatusChangedEvent: event('billing')
     }
   }
 })
@@ -89,7 +92,9 @@ describe('Google sign-in browser recovery', () => {
     setupFirstDevice.mockResolvedValue({
       deviceId: 'known-device',
       needsRecoverySetup: false,
-      needsRecoveryInput: false
+      needsRecoveryInput: false,
+      isPaid: false,
+      encryptionState: 'not-required'
     })
     Object.assign(window.api, {
       onSessionExpired: vi.fn(() => vi.fn()),

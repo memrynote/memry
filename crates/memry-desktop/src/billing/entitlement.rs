@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use memry_core::protocol::billing::BillingSnapshot;
+use memry_core::protocol::billing::{BillingSnapshot, EncryptionKeyState};
 use serde_json::{Map, Value, json};
 
 use crate::registry::config::{AppConfig, ConfigError};
@@ -37,6 +37,8 @@ pub struct CachedEntitlement {
     pub max_file_size: Option<i64>,
     /// Absent in a store written before the field existed: its age is unknown.
     pub cached_at: Option<i64>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 impl CachedEntitlement {
@@ -66,8 +68,34 @@ impl CachedEntitlement {
                 .get("limits")
                 .and_then(|limits| number(limits.get("maxFileSize"))),
             cached_at: number(value.get("cachedAt")),
+            encryption_key_state: parse_encryption_key_state(value),
         })
     }
+}
+
+/// `memry-config.json` `sync` key recording that this device's local `MasterKey` was verified
+/// against a confirmed server key (as opposed to a stale legacy free key).
+pub const ACCOUNT_KEY_CONFIRMED: &str = "accountKeyConfirmed";
+
+fn parse_encryption_key_state(value: &Value) -> Option<EncryptionKeyState> {
+    value
+        .get("encryptionKeyState")
+        .and_then(Value::as_str)
+        .and_then(EncryptionKeyState::parse)
+}
+
+fn encryption_key_state_str(state: EncryptionKeyState) -> &'static str {
+    match state {
+        EncryptionKeyState::Unconfigured => "unconfigured",
+        EncryptionKeyState::Configured => "configured",
+    }
+}
+
+/// Drops cached key verifier + confirmation whenever the account is observed `Unconfigured`, so
+/// a stale legacy free key verifier can never be trusted after another device replaces the key.
+fn clear_key_confirmation_in_sync(sync: &mut Map<String, Value>) {
+    sync.remove("accountKeyVerifier");
+    sync.remove(ACCOUNT_KEY_CONFIRMED);
 }
 
 /// `None` when `cached_at` is absent or ahead of `now_ms` (the clock moved).
@@ -107,30 +135,134 @@ impl EntitlementCache {
         })
     }
 
-    /// `setCachedEntitlementFromStatus`.
+    /// Reads `sync.entitlement.encryptionKeyState`, even when `isPaid` has not been cached yet.
+    pub fn encryption_key_state(&self) -> Option<EncryptionKeyState> {
+        self.config.read(|config| {
+            config
+                .get("sync")
+                .and_then(|sync| sync.get("entitlement"))
+                .and_then(parse_encryption_key_state)
+        })
+    }
+
+    /// Updates `sync.entitlement.encryptionKeyState` in place, keeping every other cached field.
+    /// Clears cached key verifier and confirmation when setting `Unconfigured`.
+    pub fn set_encryption_key_state(&self, state: EncryptionKeyState) -> Result<(), ConfigError> {
+        self.update_sync(|sync| {
+            let entry = sync
+                .entry("entitlement")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
+            }
+            if let Value::Object(entitlement) = entry {
+                entitlement.insert(
+                    "encryptionKeyState".into(),
+                    Value::from(encryption_key_state_str(state)),
+                );
+            }
+            if state == EncryptionKeyState::Unconfigured {
+                clear_key_confirmation_in_sync(sync);
+            }
+        })
+    }
+
+    /// Caches a free account sign-in verdict (`isPaid: false`, `plan: "free"`, `status: "inactive"`),
+    /// carrying `encryptionKeyState` when the server reported it.
+    pub fn set_free_sign_in(
+        &self,
+        encryption_key_state: Option<EncryptionKeyState>,
+        now_ms: i64,
+    ) -> Result<(), ConfigError> {
+        let mut object = Map::new();
+        object.insert("isPaid".into(), Value::Bool(false));
+        object.insert("plan".into(), Value::from("free"));
+        object.insert("status".into(), Value::from("inactive"));
+        object.insert("cachedAt".into(), Value::from(now_ms));
+        if let Some(state) = encryption_key_state {
+            object.insert(
+                "encryptionKeyState".into(),
+                Value::from(encryption_key_state_str(state)),
+            );
+        }
+        self.update_sync(|sync| {
+            sync.insert("entitlement".into(), Value::Object(object));
+            if encryption_key_state == Some(EncryptionKeyState::Unconfigured) {
+                clear_key_confirmation_in_sync(sync);
+            }
+        })
+    }
+
+    /// Caches `encryptionKeyState` (and `isPaid: true` when known) during sign-in without
+    /// clobbering any already cached plan details.
+    pub fn set_sign_in_key_state(
+        &self,
+        is_paid: Option<bool>,
+        state: EncryptionKeyState,
+    ) -> Result<(), ConfigError> {
+        self.update_sync(|sync| {
+            let entry = sync
+                .entry("entitlement")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
+            }
+            if let Value::Object(entitlement) = entry {
+                if let Some(paid) = is_paid {
+                    entitlement.insert("isPaid".into(), Value::Bool(paid));
+                }
+                entitlement.insert(
+                    "encryptionKeyState".into(),
+                    Value::from(encryption_key_state_str(state)),
+                );
+            }
+            if state == EncryptionKeyState::Unconfigured {
+                clear_key_confirmation_in_sync(sync);
+            }
+        })
+    }
+
+    /// `setCachedEntitlementFromStatus`. When an older server omits `encryptionKeyState` (`None`),
+    /// preserves an existing cached `Unconfigured` state so a fresh signup is never flipped into
+    /// `UnlockNeeded`. Observing `Unconfigured` clears cached `accountKeyVerifier` and
+    /// `accountKeyConfirmed`.
     pub fn set_from_snapshot(
         &self,
         snapshot: &BillingSnapshot,
         now_ms: i64,
     ) -> Result<CachedEntitlement, ConfigError> {
-        let cached = CachedEntitlement {
-            is_paid: is_paid(snapshot, now_ms.div_euclid(1000)),
+        let is_paid_verdict = is_paid(snapshot, now_ms.div_euclid(1000));
+        let mut effective_key_state = snapshot.encryption_key_state;
+        self.update_sync(|sync| {
+            if effective_key_state.is_none()
+                && sync.get("entitlement").and_then(parse_encryption_key_state)
+                    == Some(EncryptionKeyState::Unconfigured)
+            {
+                effective_key_state = Some(EncryptionKeyState::Unconfigured);
+            }
+            let mut value = json!({
+                "isPaid": is_paid_verdict,
+                "plan": snapshot.plan,
+                "status": snapshot.status,
+                "limits": { "maxFileSize": snapshot.max_file_size },
+                "cachedAt": now_ms,
+            });
+            if let Some(state) = effective_key_state {
+                value["encryptionKeyState"] = Value::from(encryption_key_state_str(state));
+            }
+            sync.insert("entitlement".into(), value);
+            if effective_key_state == Some(EncryptionKeyState::Unconfigured) {
+                clear_key_confirmation_in_sync(sync);
+            }
+        })?;
+        Ok(CachedEntitlement {
+            is_paid: is_paid_verdict,
             plan: snapshot.plan.clone(),
             status: snapshot.status.clone(),
             max_file_size: Some(snapshot.max_file_size),
             cached_at: Some(now_ms),
-        };
-        let value = json!({
-            "isPaid": cached.is_paid,
-            "plan": cached.plan,
-            "status": cached.status,
-            "limits": { "maxFileSize": snapshot.max_file_size },
-            "cachedAt": now_ms,
-        });
-        self.update_sync(|sync| {
-            sync.insert("entitlement".into(), value);
-        })?;
-        Ok(cached)
+            encryption_key_state: effective_key_state,
+        })
     }
 
     /// `invalidateCachedEntitlementLimits`: drops `limits` and `cachedAt` and keeps the verdict,

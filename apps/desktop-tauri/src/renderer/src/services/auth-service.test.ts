@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
     authResendOtp: vi.fn(),
     authVerifyOtp: vi.fn(),
     syncSetupNewAccount: vi.fn(),
+    syncBeginEncryptionSetup: vi.fn(),
+    syncCompleteEncryptionSetup: vi.fn(),
+    syncCancelEncryptionSetup: vi.fn(),
     syncConfirmRecoveryPhrase: vi.fn(),
     syncLinkViaRecovery: vi.fn()
   }
@@ -100,5 +103,33 @@ describe('auth-service', () => {
       success: true
     })
     expect(mocks.commands.syncConfirmRecoveryPhrase).toHaveBeenCalledWith(true)
+  })
+
+  it('wraps delayed encryption setup begin, complete (with 409 conflict), and cancel', async () => {
+    mocks.commands.syncBeginEncryptionSetup.mockResolvedValueOnce({
+      phrase: 'alpha beta gamma'
+    })
+    await expect(authService.beginEncryptionSetup()).resolves.toEqual({
+      success: true,
+      phrase: 'alpha beta gamma'
+    })
+
+    mocks.commands.syncCompleteEncryptionSetup.mockResolvedValueOnce({ deviceId: 'dev-paid' })
+    await expect(authService.completeEncryptionSetup()).resolves.toEqual({
+      success: true,
+      deviceId: 'dev-paid'
+    })
+
+    mocks.commands.syncCompleteEncryptionSetup.mockRejectedValueOnce(
+      rejected('account_setup_conflict', 'Another device already created the recovery key.')
+    )
+    await expect(authService.completeEncryptionSetup()).resolves.toEqual({
+      success: false,
+      error: 'Another device already created the recovery key.',
+      errorCode: SETUP_CONFLICT
+    })
+
+    mocks.commands.syncCancelEncryptionSetup.mockResolvedValueOnce(null)
+    await expect(authService.cancelEncryptionSetup()).resolves.toEqual({ success: true })
   })
 })

@@ -59,7 +59,15 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     // The e2e network switch (`e2e_set_network_online`) reaches it here.
     app.manage(reachability.clone());
     let power = app.state::<PowerMonitor>().sender();
-    forward_power(&runtime, power.subscribe(), reachability.clone());
+    let power_app = app.clone();
+    forward_power(
+        &runtime,
+        power.subscribe(),
+        Arc::new(PowerBridge {
+            reachability: reachability.clone(),
+            on_resume: Arc::new(move || billing::on_focus(&power_app)),
+        }),
+    );
     let recovery_app = app.clone();
     account.on_vault_recovery_needed(Arc::new(move |reason| {
         broadcast(&recovery_app, SyncVaultRecoveryNeededEvent { reason });
@@ -287,23 +295,30 @@ trait PowerSink {
     fn on_power_resume(&self);
 }
 
-impl PowerSink for DesktopReachability {
+struct PowerBridge {
+    reachability: Arc<DesktopReachability>,
+    on_resume: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl PowerSink for PowerBridge {
     fn on_power_suspend(&self) {
-        DesktopReachability::on_power_suspend(self);
+        self.reachability.on_power_suspend();
     }
 
     fn on_power_resume(&self) {
-        DesktopReachability::on_power_resume(self);
+        self.reachability.on_power_resume();
+        (self.on_resume)();
     }
 }
 
-/// Sleep takes the network offline at once and wake reads it again (`network.ts`).
+/// Sleep takes the network offline at once and wake reads it again (`network.ts`) plus triggers a
+/// throttled billing refresh for accounts awaiting upgrade or encryption setup.
 fn forward_power(
     runtime: &tokio::runtime::Handle,
     events: broadcast::Receiver<PowerEvent>,
-    reachability: Arc<DesktopReachability>,
+    sink: Arc<impl PowerSink + Send + Sync + 'static>,
 ) {
-    runtime.spawn(relay_power(events, reachability));
+    runtime.spawn(relay_power(events, sink));
 }
 
 async fn relay_power(mut events: broadcast::Receiver<PowerEvent>, sink: Arc<impl PowerSink>) {

@@ -71,10 +71,11 @@ for (let at = 0; at < count; at += 1) {
 
 const kdfSalt = to_base64(new Uint8Array(16).fill(7), base64_variants.ORIGINAL)
 const keyVerifier = to_base64(new Uint8Array(32).fill(5), base64_variants.ORIGINAL)
+const keyConfirmedAt = Math.floor(Date.now() / 1000)
 const accountDb = await server.getD1()
 await accountDb
-  .prepare('UPDATE users SET kdf_salt = ?, key_verifier = ? WHERE id = ?')
-  .bind(kdfSalt, keyVerifier, userId)
+  .prepare('UPDATE users SET kdf_salt = ?, key_verifier = ?, key_confirmed_at = ? WHERE id = ?')
+  .bind(kdfSalt, keyVerifier, keyConfirmedAt, userId)
   .run()
 const recovery = { kdfSalt, keyVerifier, setupToken: await server.createSetupToken(userId) }
 const keyless = await createTestDevice(server, { deviceName: 'harness-keyless' })

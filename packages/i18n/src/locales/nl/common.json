@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Afrekenen kon niet worden geopend. Controleer je verbinding en probeer het opnieuw.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Je ruimte is klaar",
       "body": "Een laatste blik voordat MemryNote opent.",
@@ -1751,5 +1759,11 @@
     "copy": "Link kopiëren",
     "copied": "Link gekopieerd.",
     "copyFailed": "Kan de link niet kopiëren. Selecteer en kopieer hem uit het veld hierboven."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

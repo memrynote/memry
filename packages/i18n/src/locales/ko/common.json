@@ -1569,6 +1569,14 @@
       "checkoutFailed": "결제 페이지를 열 수 없습니다. 연결을 확인하고 다시 시도하세요.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "공간이 준비되었습니다",
       "body": "MemryNote를 열기 전 마지막으로 확인하세요.",
@@ -1751,5 +1759,11 @@
     "copy": "링크 복사",
     "copied": "링크를 복사했습니다.",
     "copyFailed": "링크를 복사하지 못했습니다. 위 입력란에서 선택해 복사하세요."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

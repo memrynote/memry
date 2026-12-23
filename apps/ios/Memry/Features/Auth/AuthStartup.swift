@@ -94,6 +94,7 @@ final class AuthStartup {
     private let transportConfiguration: URLSessionConfiguration
     let keychainItems: any KeychainItemStore
     let vaultFiles: VaultFiles
+    let keyConfirmation: AccountKeyConfirmationStore
 
     /// - Parameters:
     ///   - emitter: the app root's hub emitter. **Required, with no default**:
@@ -117,11 +118,13 @@ final class AuthStartup {
         keyMaterial: (any AccountKeyMaterialSource)? = nil,
         transportConfiguration: URLSessionConfiguration = URLSessionTransport.defaultConfiguration(),
         keychainItems: any KeychainItemStore = SystemKeychainItemStore(),
-        vaultFiles: VaultFiles? = nil
+        vaultFiles: VaultFiles? = nil,
+        keyConfirmation: AccountKeyConfirmationStore = .shared
     ) {
         self.emitter = emitter
         let vaultFiles = vaultFiles ?? VaultFiles(emitter: emitter)
         self.vaultFiles = vaultFiles
+        self.keyConfirmation = keyConfirmation
         keyMaterialOverride = keyMaterial
         self.keyMaterial = keyMaterial
         self.transportConfiguration = transportConfiguration
@@ -151,7 +154,8 @@ final class AuthStartup {
         return RecoveryPhraseViewModel(
             executor: executor,
             source: keyMaterial,
-            secureStore: Keychain(emitter: emitter, items: keychainItems)
+            secureStore: Keychain(emitter: emitter, items: keychainItems),
+            keyConfirmation: keyConfirmation
         )
     }
 
@@ -161,12 +165,14 @@ final class AuthStartup {
     /// The model asks the server which of the two situations this is; this only
     /// builds it. `nil` before the session exists, which is the rule every
     /// other model here follows.
-    func accountSetupModel(for state: AuthState) -> AccountSetupViewModel? {
+    func accountSetupModel(for state: AuthState, planName: String? = nil) -> AccountSetupViewModel? {
         guard state == .registered, let session else { return nil }
         return AccountSetupViewModel(
             account: CoreAccountSetting(session: session),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
-            executor: executor
+            executor: executor,
+            planName: planName,
+            keyConfirmation: keyConfirmation
         )
     }
 
@@ -187,7 +193,8 @@ final class AuthStartup {
             link: deviceLink,
             capture: QRCodeScanner(emitter: emitter),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
-            executor: executor
+            executor: executor,
+            keyConfirmation: keyConfirmation
         )
     }
 
@@ -234,6 +241,7 @@ final class AuthStartup {
     private func sessionExpired() {
         guard let session, case let .ready(model) = phase, model.state == .registered else { return }
         Log.auth.notice("the session expired, sign-in is required")
+        keyConfirmation.clear()
         // The shell drops its vault model on leaving `registered`.
         vaultHandles.releaseAll()
         publish(session.state())
@@ -327,7 +335,8 @@ final class AuthStartup {
                         local.forget()
                         return nil
                     },
-                    executor: executor
+                    executor: executor,
+                    keyConfirmation: keyConfirmation
                 ),
                 // A sign-out or a revocation: no vault handle outlives the
                 // content the wipe just removed.

@@ -46,7 +46,11 @@ vi.mock('@/services/sync-account-service', () => ({
   syncAccountService: { repairDeviceKeys: vi.fn() }
 }))
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ resetAuthState: vi.fn() })
+  useAuth: () => ({
+    state: { status: 'authenticated', encryptionState: 'ready' },
+    resetAuthState: vi.fn(),
+    openEncryptionPrompt: vi.fn()
+  })
 }))
 vi.mock('@/contexts/sync-context', () => ({
   useSyncOptional: () => ({

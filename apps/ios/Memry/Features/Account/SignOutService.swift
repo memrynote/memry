@@ -100,19 +100,23 @@ struct SignOutService: Sendable {
     private let newNotes: @MainActor @Sendable () -> NotesLinks
     /// The widget snapshot, titles of this account's vault included.
     private let widgets: WidgetSnapshotStore
+    /// Local confirmation state for the signed-in account's master key.
+    private let keyConfirmation: AccountKeyConfirmationStore
 
     init(
         session: any AuthSessionProtocol,
         content: any VaultContentRemoval,
         executor: CoreExecutor = .shared,
         newNotes: @escaping @MainActor @Sendable () -> NotesLinks = { .shared },
-        widgets: WidgetSnapshotStore = .shared
+        widgets: WidgetSnapshotStore = .shared,
+        keyConfirmation: AccountKeyConfirmationStore = .shared
     ) {
         self.session = session
         self.content = content
         self.executor = executor
         self.newNotes = newNotes
         self.widgets = widgets
+        self.keyConfirmation = keyConfirmation
     }
 
     /// FR-025. The user signed out.
@@ -167,6 +171,9 @@ struct SignOutService: Sendable {
         // after it. All of it goes, even when the local vault survives: that
         // vault writes its own snapshot when it next opens.
         WidgetSnapshots.clear(widgets)
+        // Clear confirmed master-key marker so a subsequent sign-in or
+        // background task never trusts a prior account's key confirmation.
+        keyConfirmation.clear()
         // Where the user was names the account's vaults and notes by id.
         LaunchSnapshot.shared.clear()
         // Plaintext keys of this account's notes, and a ⌘N that would make a

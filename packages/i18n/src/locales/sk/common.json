@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Platbu sa nepodarilo otvoriť. Skontrolujte pripojenie a skúste to znova.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Váš priestor je pripravený",
       "body": "Posledný pohľad, kým sa MemryNote otvorí.",
@@ -1751,5 +1759,11 @@
     "copy": "Kopírovať odkaz",
     "copied": "Odkaz bol skopírovaný.",
     "copyFailed": "Odkaz sa nepodarilo skopírovať. Označte ho v poli vyššie a skopírujte."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

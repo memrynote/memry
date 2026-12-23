@@ -1569,6 +1569,14 @@
       "checkoutFailed": "تعذّر فتح صفحة الدفع. تحقق من اتصالك وحاول مرة أخرى.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "مساحتك جاهزة",
       "body": "نظرة أخيرة قبل أن يُفتح MemryNote.",
@@ -1751,5 +1759,11 @@
     "copy": "نسخ الرابط",
     "copied": "تم نسخ الرابط.",
     "copyFailed": "تعذّر نسخ الرابط. حدّده وانسخه من الحقل أعلاه."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

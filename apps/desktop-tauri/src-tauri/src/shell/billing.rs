@@ -1,7 +1,7 @@
 //! Billing's place in the app: the service over the account and the session, the browser it
-//! opens the checkout and the portal in, and the `memry://billing/start` and
-//! `memry://billing/complete` handlers (`apps/desktop/src/main/index.ts:1229-1238`). The router
-//! has already focused the window and opened Settings > Account.
+//! opens the checkout and the portal in, window-focus / power-resume checks, and the
+//! `memry://billing/start` and `memry://billing/complete` handlers
+//! (`apps/desktop/src/main/index.ts:1229-1238`).
 
 use std::sync::Arc;
 
@@ -32,7 +32,8 @@ impl<R: Runtime> UrlOpener for Browser<R> {
     }
 }
 
-/// Builds and manages the service, and registers its deep link handlers.
+/// Builds and manages the service, wires `BillingStatusChangedEvent`, and registers its deep link
+/// handlers.
 pub fn manage(
     app: &AppHandle<Wry>,
     runtime: tokio::runtime::Handle,
@@ -48,11 +49,28 @@ pub fn manage(
         runtime,
         CheckoutPage::resolve(&app.state::<LaunchEnv>(), app.state::<RuntimeConfig>().env),
     ));
+    let emitter = app.clone();
+    billing.set_on_status_changed(Arc::new(move |status| {
+        broadcast(&emitter, BillingStatusChangedEvent(status));
+    }));
     app.manage(billing.clone());
     let router = app.state::<DeepLinkRouter>();
     router.on("billing_start", Arc::new(start_checkout));
     router.on("billing_complete", Arc::new(reconcile));
     billing
+}
+
+/// Throttled billing refresh on main-window focus or system power resume.
+pub fn on_focus(app: &AppHandle<Wry>) {
+    let Some(billing) = app
+        .try_state::<Arc<BillingService>>()
+        .map(|state| state.inner().clone())
+    else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        billing.check_on_focus().await;
+    });
 }
 
 fn service(app: &AppHandle<Wry>) -> Arc<BillingService> {
@@ -82,11 +100,28 @@ fn reconcile(app: &AppHandle<Wry>, link: &DeepLink) {
         return;
     };
     let billing = service(app);
+    let account = app.state::<Arc<AccountService>>().inner().clone();
     let transaction_id = transaction_id.clone();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Some(status) = billing.reconcile_and_start(transaction_id).await {
-            broadcast(&app, BillingStatusChangedEvent(status));
+        match billing.reconcile_and_start(transaction_id).await {
+            Some(_) => {
+                // `remember()` inside `reconcile_and_start` already broadcast
+                // `BillingStatusChangedEvent(status)`. When the account still needs encryption
+                // setup or recovery unlock, leave Settings closed so the full-screen setup flow
+                // opens cleanly without cluttering Settings behind it.
+                let account = Arc::clone(&account);
+                let ready =
+                    tauri::async_runtime::spawn_blocking(move || account.is_encryption_ready())
+                        .await
+                        .unwrap_or(false);
+                if ready {
+                    app.state::<DeepLinkRouter>().open_settings(&app, "account");
+                }
+            }
+            None => {
+                app.state::<DeepLinkRouter>().open_settings(&app, "account");
+            }
         }
     });
 }

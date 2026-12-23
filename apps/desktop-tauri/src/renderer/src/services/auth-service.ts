@@ -89,6 +89,19 @@ export const authService = {
   setupNewAccount: () =>
     envelope(() => commands.syncSetupNewAccount(), { account_setup_conflict: SETUP_CONFLICT }),
 
+  beginEncryptionSetup: () => envelope(() => commands.syncBeginEncryptionSetup()),
+
+  completeEncryptionSetup: () =>
+    envelope(() => commands.syncCompleteEncryptionSetup(), {
+      account_setup_conflict: SETUP_CONFLICT
+    }),
+
+  cancelEncryptionSetup: () =>
+    envelope(async () => {
+      await commands.syncCancelEncryptionSetup()
+      return {}
+    }),
+
   confirmRecoveryPhrase: (input: { confirmed: boolean }) =>
     envelope(async () => {
       await commands.syncConfirmRecoveryPhrase(input.confirmed)

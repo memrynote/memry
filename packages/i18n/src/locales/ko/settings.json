@@ -1003,6 +1003,8 @@
         "offline": "오프라인",
         "connecting": "연결 중…",
         "localOnly": "로컬 전용",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {#개 보냄}}",
         "pulled": "{count, plural, other {#개 받음}}",
         "pushedPulled": "{parts}",
@@ -1261,6 +1263,54 @@
       "vaultPickerPrimaryHint": "지금 열림",
       "vaultPickerDormantHint": "추가됨, 전환하면 열림",
       "vaultPickerConfirm": "선택 항목 가져오기"
+    }
+  },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
     }
   },
   "devices": {
@@ -2485,6 +2535,7 @@
         "vault-binding": "이 기기의 키는 복원되었지만 이 볼트가 아직 계정과 동기화되도록 설정되지 않았습니다. 동기화 메뉴에서 동기화 방법을 선택하세요.",
         "vault-foreign": "이 기기의 키는 복원되었지만 이 볼트는 다른 계정에 속해 있습니다. 이 기기에서 로컬로만 유지됩니다.",
         "entitlement": "이 기기의 키는 복원되었지만 동기화에는 활성 Sync 요금제가 필요합니다.",
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
         "unavailable": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. 다시 시도하며, 그래도 안 되면 Memry를 다시 시작하세요.",
         "unavailable-restart": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. Memry를 다시 시작하세요. 그래도 동기화가 시작되지 않으면 로그아웃한 후 다시 로그인하세요."
       },

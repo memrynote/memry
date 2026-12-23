@@ -30,11 +30,17 @@ const toastMock = vi.hoisted(() => ({
 }))
 
 const logoutMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const openEncryptionPromptMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./auth-context', () => ({
   useAuth: vi.fn().mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
   })
 }))
 
@@ -206,9 +212,15 @@ beforeEach(async () => {
   certificatePinFailedListeners = []
   vaultStatusListeners = []
   logoutMock.mockClear()
+  openEncryptionPromptMock.mockClear()
   vi.mocked(useAuth).mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
   } as never)
 
   const api = (window as unknown as { api: Record<string, unknown> }).api
@@ -276,6 +288,25 @@ describe('SyncProvider', () => {
       await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
       expect(screen.getByText('Sync this vault to your account?')).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Merge into “Main”' })).toBeTruthy()
+    })
+
+    it('#then suppresses the vault binding prompt on free and unconfigured accounts', async () => {
+      mockAccount.getVaultBinding.mockResolvedValue(needsDecision)
+      for (const encryptionState of ['not-required', 'setup-needed', 'unlock-needed'] as const) {
+        vi.mocked(useAuth).mockReturnValue({
+          state: {
+            status: 'authenticated',
+            encryptionState,
+            encryptionPromptOpen: false
+          },
+          logout: logoutMock,
+          openEncryptionPrompt: openEncryptionPromptMock
+        } as never)
+        const { result, unmount } = renderHook(() => useSync(), { wrapper })
+        await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
+        expect(screen.queryByText('Sync this vault to your account?')).toBeNull()
+        unmount()
+      }
     })
 
     it('#then asks when main decided after the first read but before the listener went live', async () => {
@@ -410,6 +441,27 @@ describe('SyncProvider', () => {
 
       expect(toastMock.error).not.toHaveBeenCalled()
       expect(toastMock.info).not.toHaveBeenCalled()
+    })
+
+    it('#then redirects triggerSync to openEncryptionPrompt when encryption setup or unlock is needed', async () => {
+      vi.mocked(useAuth).mockReturnValue({
+        state: {
+          status: 'authenticated',
+          encryptionState: 'setup-needed',
+          encryptionPromptOpen: false
+        },
+        logout: logoutMock,
+        openEncryptionPrompt: openEncryptionPromptMock
+      } as never)
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      await act(async () => {
+        await result.current.triggerSync()
+      })
+
+      expect(openEncryptionPromptMock).toHaveBeenCalledTimes(1)
+      expect(mockSyncOps.triggerSync).not.toHaveBeenCalled()
     })
   })
 

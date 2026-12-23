@@ -75,7 +75,10 @@ struct SettingsRootScreen: View {
         .settingsList()
         .navigationTitle(SettingsCopy.title)
         .accessibilityIdentifier("settings.root")
-        .refreshable { await context.tasks.sync() }
+        .refreshable {
+            await context.account.load()
+            await context.tasks.sync()
+        }
         .task { await context.account.load() }
     }
 }
@@ -149,7 +152,8 @@ enum SettingsLabels {
 /// "last synced" (spec 006 ST15).
 @MainActor
 enum SyncStatusText {
-    static func status(_ context: SettingsContext) -> String {
+    static func status(_ context: SettingsContext, encryptionGate: EncryptionGateState? = nil) -> String {
+        if let pending = encryptionGate?.pendingAction { return pending.statusTitle }
         if context.tasks.isSyncing { return SettingsCopy.syncing }
         if context.account.isOffline { return SettingsCopy.offline }
         if context.account.pending > 0 { return SettingsCopy.pending(Int(context.account.pending)) }
@@ -157,13 +161,19 @@ enum SyncStatusText {
         return SettingsCopy.syncedAgo(SettingsLabels.relative(last))
     }
 
-    static func cardLine(_ context: SettingsContext) -> String {
-        let status = status(context)
+    static func cardLine(_ context: SettingsContext, encryptionGate: EncryptionGateState? = nil) -> String {
+        let status = status(context, encryptionGate: encryptionGate)
         guard let plan = context.account.billing?.plan else { return status }
         return "\(SettingsLabels.plan(plan)) · \(status)"
     }
 
-    static func dot(_ context: SettingsContext) -> SyncDot.State {
+    static func pendingCardLine(_ status: String, plan: String?) -> String {
+        guard let plan, !plan.isEmpty else { return status }
+        return "\(plan) · \(status)"
+    }
+
+    static func dot(_ context: SettingsContext, encryptionGate: EncryptionGateState? = nil) -> SyncDot.State {
+        if encryptionGate?.isPending == true { return .pending }
         if context.account.isOffline { return .offline }
         if context.tasks.isSyncing || context.account.pending > 0 { return .pending }
         return .synced

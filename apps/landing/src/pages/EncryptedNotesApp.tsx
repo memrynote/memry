@@ -51,7 +51,7 @@ const KEY_FACTS: readonly KeyFact[] = [
   {
     icon: KeyRound,
     title: 'A recovery phrase only you hold',
-    text: 'When you create an account, memrynote creates a 24-word recovery phrase on your device and asks you to confirm it. memrynote derives your keys from it with Argon2id. We never receive the phrase.'
+    text: 'When you set up encrypted sync, memrynote creates a 24-word recovery phrase on your device and asks you to confirm it. memrynote derives your keys from it with Argon2id. We never receive the phrase.'
   },
   {
     icon: Eye,

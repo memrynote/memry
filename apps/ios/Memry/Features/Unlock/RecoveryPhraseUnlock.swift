@@ -84,6 +84,7 @@ final class RecoveryPhraseViewModel {
     private let executor: CoreExecutor
     private let source: any AccountKeyMaterialSource
     private let secureStore: any SecureStore
+    private let keyConfirmation: AccountKeyConfirmationStore
     private let derive: @Sendable (String, Data) throws -> Data
 
     /// - Parameter derive: the Argon2id pass, injected for one reason only —
@@ -95,6 +96,7 @@ final class RecoveryPhraseViewModel {
         executor: CoreExecutor,
         source: any AccountKeyMaterialSource,
         secureStore: any SecureStore,
+        keyConfirmation: AccountKeyConfirmationStore = .shared,
         derive: @escaping @Sendable (String, Data) throws -> Data = {
             try deriveMasterKey(phrase: $0, kdfSalt: $1)
         }
@@ -102,6 +104,7 @@ final class RecoveryPhraseViewModel {
         self.executor = executor
         self.source = source
         self.secureStore = secureStore
+        self.keyConfirmation = keyConfirmation
         self.derive = derive
     }
 
@@ -184,6 +187,7 @@ final class RecoveryPhraseViewModel {
         // Not on the executor: a `SecItemAdd` is not a core call, and
         // `CoreExecutor` is the path into the core and nothing else.
         try secureStore.set(key: .masterKey, value: masterKey)
+        keyConfirmation.markConfirmed(keyVerifier: material.keyVerifier)
     }
 
     private func record(_ raised: any Error) {

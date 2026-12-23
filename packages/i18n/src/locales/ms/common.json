@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Tidak dapat membuka pembayaran. Semak sambungan anda dan cuba lagi.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ruang anda sudah sedia",
       "body": "Satu pandangan terakhir sebelum MemryNote dibuka.",
@@ -1751,5 +1759,11 @@
     "copy": "Salin pautan",
     "copied": "Pautan disalin.",
     "copyFailed": "Tidak dapat menyalin pautan. Pilih dan salin daripada medan di atas."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

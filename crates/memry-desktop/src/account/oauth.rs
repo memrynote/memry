@@ -20,7 +20,8 @@ use memry_core::api::errors::ApiError;
 use memry_core::seams::transport::HttpRequest;
 use url::Url;
 
-use super::{AccountError, AccountService};
+use super::sign_in::SignInAnswer;
+use super::{AccountError, AccountService, EncryptionState};
 use crate::oauth::loopback::{CallbackOutcome, OneShotCallback};
 use crate::seams::transport::NoRedirect;
 
@@ -67,6 +68,8 @@ pub struct FirstDevice {
     pub needs_recovery_setup: bool,
     pub needs_recovery_input: bool,
     pub device_id: Option<String>,
+    pub is_paid: Option<bool>,
+    pub encryption_state: EncryptionState,
 }
 
 /// The browser attempt in flight: its `state`, the URL a retry reopens (retired once a code
@@ -192,9 +195,9 @@ impl AccountService {
             .ok_or(AccountError::OAuthExpired)
     }
 
-    /// `SETUP_FIRST_DEVICE`: the code exchanged once, then setup for a new account or the
-    /// known-device path. A setup another device finished first sends the user to the phrase,
-    /// as an email sign-in does.
+    /// `SETUP_FIRST_DEVICE`: the code exchanged once, then routes free accounts, paid accounts
+    /// awaiting recovery key setup, and configured accounts (known-device or recovery input)
+    /// without calling `POST /auth/setup` or minting a master key up front.
     pub async fn setup_first_device(
         &self,
         code: String,
@@ -213,30 +216,20 @@ impl AccountService {
             .session
             .complete_provider_web_callback(code, state)
             .await?;
-        if outcome.needs_setup {
-            return match self.setup_new_account().await {
-                Ok(device_id) => Ok(FirstDevice {
-                    needs_recovery_setup: true,
-                    needs_recovery_input: false,
-                    device_id: Some(device_id),
-                }),
-                Err(AccountError::SetupConflict) => Ok(FirstDevice {
-                    needs_recovery_setup: true,
-                    needs_recovery_input: true,
-                    device_id: None,
-                }),
-                Err(error) => Err(error),
-            };
-        }
-        let device_id = if outcome.known_device {
-            self.sign_in_known_device().await?
-        } else {
-            None
-        };
+        let signed = self
+            .finish_sign_in(SignInAnswer {
+                needs_setup: outcome.needs_setup,
+                known_device: outcome.known_device,
+                is_paid: outcome.is_paid,
+                encryption_key_state: outcome.encryption_key_state,
+            })
+            .await?;
         Ok(FirstDevice {
-            needs_recovery_setup: device_id.is_none(),
-            needs_recovery_input: device_id.is_none(),
-            device_id,
+            needs_recovery_setup: signed.needs_setup || signed.needs_recovery_input,
+            needs_recovery_input: signed.needs_recovery_input,
+            device_id: signed.device_id,
+            is_paid: signed.is_paid,
+            encryption_state: signed.encryption_state,
         })
     }
 

@@ -24,6 +24,7 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use tokio::time::Instant;
 
 use crate::api::errors::{ApiError, AuthError};
+use crate::protocol::account_admin::EncryptionKeyState;
 use crate::protocol::auth::{
     AuthRoutes, NativeOAuthRequest, OAuthCallbackRequest, OAuthSignInResponse, random_nonce,
 };
@@ -70,6 +71,14 @@ pub struct ProviderSignInOutcome {
     pub state: AuthState,
     pub is_new_user: bool,
     pub needs_setup: bool,
+    /// Whether the account currently holds an active paid entitlement. Absent
+    /// from older servers.
+    #[uniffi(default = None)]
+    pub is_paid: Option<bool>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent or unknown wire values read as `None`.
+    #[uniffi(default = None)]
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -178,6 +187,8 @@ impl AuthSession {
             state,
             is_new_user: response.is_new_user.unwrap_or(false),
             needs_setup: response.needs_setup.unwrap_or(false),
+            is_paid: response.is_paid,
+            encryption_key_state: response.encryption_key_state,
         })
     }
 }
@@ -220,6 +231,8 @@ pub struct WebSignInOutcome {
     pub is_new_user: bool,
     pub needs_setup: bool,
     pub known_device: bool,
+    pub is_paid: Option<bool>,
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 impl AuthSession {
@@ -350,6 +363,8 @@ impl AuthSession {
             is_new_user: response.is_new_user.unwrap_or(false),
             needs_setup: response.needs_setup.unwrap_or(false),
             known_device: response.known_device.unwrap_or(false),
+            is_paid: response.is_paid,
+            encryption_key_state: response.encryption_key_state,
         })
     }
 

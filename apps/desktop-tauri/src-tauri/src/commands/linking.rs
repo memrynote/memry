@@ -98,10 +98,12 @@ fn map_error(app: &AppHandle<Wry>, command: &str, error: &AccountError) -> Comma
 }
 
 /// `sync:linking-finalized`. The error is the finalize's message, as Electron sends it.
+/// `AccountService::finalize_link` has already updated billing/gate state to `Configured` via the
+/// shared observer before returning `Ok(device_id)`.
 fn report_finalized(app: &AppHandle<Wry>, outcome: Result<String, AccountError>) {
     let event = match outcome {
         Ok(device_id) => {
-            crate::shell::account_sync::attach_if_signed_in(app.clone());
+            crate::shell::account_sync::after_sign_in(app.clone());
             SyncLinkingFinalizedEvent {
                 device_id: Some(device_id),
                 error: None,

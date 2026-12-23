@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Nu s-a putut deschide plata. Verificați conexiunea și încercați din nou.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Spațiul dvs. este gata",
       "body": "O ultimă privire înainte să se deschidă MemryNote.",
@@ -1751,5 +1759,11 @@
     "copy": "Copiază linkul",
     "copied": "Linkul a fost copiat.",
     "copyFailed": "Nu s-a putut copia linkul. Selectați-l și copiați-l din câmpul de mai sus."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

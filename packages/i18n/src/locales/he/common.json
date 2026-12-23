@@ -1569,6 +1569,14 @@
       "checkoutFailed": "לא ניתן היה לפתוח את התשלום. בדקו את החיבור ונסו שוב.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "המרחב שלכם מוכן",
       "body": "מבט אחרון לפני ש-MemryNote נפתח.",
@@ -1751,5 +1759,11 @@
     "copy": "העתקת הקישור",
     "copied": "הקישור הועתק.",
     "copyFailed": "לא ניתן היה להעתיק את הקישור. אפשר לסמן אותו בשדה שמעל ולהעתיק."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

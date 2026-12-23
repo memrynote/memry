@@ -23,6 +23,7 @@ struct VaultSettingsScope<Content: View>: View {
     @State private var readyVaultId: String?
     @Environment(\.inboxStore) private var inboxStore
     @Environment(\.semanticSearch) private var semanticSearch
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var billingRouter = BillingRouter.shared
 
     private var isReady: Bool {
@@ -47,6 +48,15 @@ struct VaultSettingsScope<Content: View>: View {
                 guard phase == .active, let context else { return }
                 Task { await context.store.refreshIfChanged() }
             }
+            .onChange(of: encryptionGate?.storeKitRevision) { _, _ in
+                guard let gate = encryptionGate, let status = gate.lastBilling else { return }
+                context?.account.applied(status)
+                // Only attach and sync once the encryption gate allows sync; if
+                // key setup is needed, `AuthRootView` presents setup first.
+                if gate.allowsSync, LocalVaultStore().isUnattached(vault.id()) {
+                    Task { await model.load() }
+                }
+            }
     }
 
     private func make() async {
@@ -59,15 +69,13 @@ struct VaultSettingsScope<Content: View>: View {
             store.notificationSettingsChanged = { ReminderScheduler.shared.scheduleRefill() }
             ReminderScheduler.shared.attach(tasks: tasks, settings: store)
             let account = AccountModel(session: model.session, filler: model.filler)
-            let billing = StoreKitBilling.shared
-            billing.account = model.session.map { SessionBillingAccount(session: $0) }
-            billing.entitlementChanged = { [model] status in
-                account.applied(status)
-                // A vault the account could not take may fit now: reading the
-                // registry again attaches it and reopens it with sync.
-                if LocalVaultStore().isUnattached(vault.id()) { Task { await model.load() } }
+            let gate = encryptionGate
+            if let lastBilling = gate?.lastBilling {
+                account.applied(lastBilling)
             }
-            billing.start()
+            account.onBillingUpdated = { [weak gate] status in
+                await gate?.applyBilling(status)
+            }
             let made = SettingsContext(
                 store: store,
                 tasks: tasks,

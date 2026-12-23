@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Не удалось открыть оплату. Проверьте подключение и повторите попытку.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ваше пространство готово",
       "body": "Последний взгляд перед запуском MemryNote.",
@@ -1751,5 +1759,11 @@
     "copy": "Скопировать ссылку",
     "copied": "Ссылка скопирована.",
     "copyFailed": "Не удалось скопировать ссылку. Выделите её в поле выше и скопируйте."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

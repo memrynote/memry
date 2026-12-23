@@ -24,6 +24,8 @@ use crate::crypto::vault_name::SealedText;
 use crate::protocol::account::{self, KeyMaterial, VaultDirectoryRow, VaultSummary};
 use crate::protocol::account_admin::{self, AccountDevice, BillingStatus, StorageUsage};
 
+pub use crate::protocol::account_admin::EncryptionKeyState;
+
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthSession {
     /// `GET /auth/key-verifier`, chapter 02 §2.1.1: `{ kdfSalt, keyVerifier }`.
@@ -59,7 +61,9 @@ impl AuthSession {
         account::key_material_if_configured(&self.http()).await
     }
 
-    /// `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`.
+    /// `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`
+    /// with `confirmed: true`, marking the key as user-confirmed and permitting
+    /// replacement of an unused legacy free key with zero cloud data.
     ///
     /// The caller derives both from a phrase it generated and has already shown
     /// and had confirmed. **Nothing here stores the master key**: the key
@@ -67,9 +71,10 @@ impl AuthSession {
     /// core writing to a store it does not own is the one thing chapter 02's
     /// split forbids.
     ///
-    /// A `409` means another device completed setup first. It crosses rather
-    /// than being swallowed: the phrase this device just showed is then not the
-    /// account's, and the user has to be told before they write it down.
+    /// A `409` means another device completed setup first (or cloud data
+    /// already exists). It crosses rather than being swallowed: the phrase this
+    /// device just showed is then not the account's, and the user has to be
+    /// told before they write it down.
     pub async fn complete_account_setup(
         &self,
         kdf_salt_base64: String,

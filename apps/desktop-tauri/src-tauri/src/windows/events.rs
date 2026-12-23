@@ -61,6 +61,7 @@ pub fn dispatch(window: &Window<Wry>, event: &WindowEvent) {
             services::on_focus(app, *focused);
             if *focused {
                 crate::commands::calendar_google::on_focus(app);
+                crate::shell::billing::on_focus(app);
             } else {
                 crate::menu::hide_bar(app);
             }

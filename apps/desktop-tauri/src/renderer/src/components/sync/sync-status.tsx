@@ -13,6 +13,7 @@ import { DockButton, type DockBadgeTone } from '@/components/sidebar/footer-dock
 import { useT } from '@memry/i18n/renderer'
 import { useSyncOptional } from '@/contexts/sync-context'
 import { useAuth } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import type { VaultBindingState } from '@memry/contracts/ipc-sync-ops'
 import { syncAccountService } from '@/services/sync-account-service'
 
@@ -90,21 +91,56 @@ function VaultBindingPanel({ status }: { status: HeldBindingStatus }): React.JSX
   )
 }
 
+function EncryptionSetupPanel({
+  mode,
+  onAction
+}: {
+  mode: 'setup-needed' | 'unlock-needed'
+  onAction: () => void
+}): React.JSX.Element {
+  const { t } = useT('settings')
+  const isUnlock = mode === 'unlock-needed'
+
+  return (
+    <div className="space-y-2 px-3 py-2.5" data-testid="sync-popover-encryption-setup">
+      <p className="text-muted-foreground text-xs">
+        {t(
+          isUnlock
+            ? 'encryptionSetup.popover.unlockDescription'
+            : 'encryptionSetup.popover.setupDescription'
+        )}
+      </p>
+      <Button size="sm" onClick={onAction} className="h-7 w-full text-xs">
+        {t(
+          isUnlock ? 'encryptionSetup.popover.unlockAction' : 'encryptionSetup.popover.setupAction'
+        )}
+      </Button>
+    </div>
+  )
+}
+
 /**
- * Popover footer: the sync actions, unless sync is off. The vault's binding
- * wins over the plan, which is account-wide.
+ * Popover footer: the sync actions, unless sync is off. Encryption setup/unlock
+ * gates sync first, then the vault's binding, then the plan.
  */
 function SyncPopoverFooter({
+  encryptionAction,
   binding,
   unpaid,
+  onOpenEncryptionSetup,
   onOpenSettings,
   children
 }: {
+  encryptionAction: 'setup-needed' | 'unlock-needed' | null
   binding: HeldBindingStatus | null
   unpaid: boolean
+  onOpenEncryptionSetup: () => void
   onOpenSettings: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  if (encryptionAction) {
+    return <EncryptionSetupPanel mode={encryptionAction} onAction={onOpenEncryptionSetup} />
+  }
   if (binding) return <VaultBindingPanel status={binding} />
   if (unpaid) return <UnpaidSyncPanel onOpenSettings={onOpenSettings} />
   return <>{children}</>
@@ -120,8 +156,10 @@ function dockGlyph(
   status: string,
   hasIssues: boolean,
   bindingHeld: boolean,
-  stalled: boolean
+  stalled: boolean,
+  needsEncryptionAction: boolean
 ): { Icon: AppIcon; badge: DockBadgeTone | null; spin: boolean } {
+  if (needsEncryptionAction) return { Icon: Cloud, badge: 'warning', spin: false }
   if (bindingHeld) return { Icon: CloudOff, badge: null, spin: false }
   if (hasIssues || status === 'error') return { Icon: Cloud, badge: 'destructive', spin: false }
   switch (status) {
@@ -169,15 +207,29 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
     resume,
     clearError
   } = useSyncStatus()
-  const { resetAuthState } = useAuth()
+  const { state: authState, resetAuthState, openEncryptionPrompt } = useAuth()
+  const [popoverOpen, setPopoverOpen] = useState(false)
 
+  const encryptionAction = pendingEncryptionAction(authState.encryptionState)
   const isSyncing = status === 'syncing'
   const isOffline = status === 'offline'
   // No plan, no sync runtime — nothing here is retryable and nothing failed.
   // The popover sells the upgrade instead of showing a dead Retry (#2201).
-  const isLocalOnly = status === 'local_only'
-  const heldBinding = useHeldVaultBinding()
-  const glyph = dockGlyph(status, hasIssues, heldBinding !== null, stalled)
+  const isLocalOnly = status === 'local_only' || authState.encryptionState === 'not-required'
+  const rawHeldBinding = useHeldVaultBinding()
+  const heldBinding = authState.encryptionState === 'ready' ? rawHeldBinding : null
+  const glyph = dockGlyph(
+    isLocalOnly ? 'local_only' : status,
+    hasIssues,
+    heldBinding !== null,
+    stalled,
+    encryptionAction !== null
+  )
+
+  const handleOpenEncryptionSetup = (): void => {
+    setPopoverOpen(false)
+    openEncryptionPrompt()
+  }
 
   const handleSync = async (): Promise<void> => {
     try {
@@ -198,6 +250,15 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
       const result = await syncAccountService.repairDeviceKeys()
       if (result.status === 'repaired') return
       if (result.status === 'sync-not-started') {
+        if (result.reason === 'encryption-setup-required') {
+          setPopoverOpen(false)
+          openEncryptionPrompt()
+          toast.info(
+            tPhaseF('phaseF.componentsSyncSyncStatus.syncNotStarted.encryption-setup-required'),
+            { duration: 10000 }
+          )
+          return
+        }
         // Tauri raises device-keys-missing when the master key cannot be read, which nothing
         // retries: the shared `unavailable` copy ("It will retry") is Electron's.
         const reason = result.reason === 'unavailable' ? 'unavailable-restart' : result.reason
@@ -230,7 +291,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
   }
 
   return (
-    <Popover>
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <PopoverTrigger asChild>
         {iconOnly ? (
           <DockButton
@@ -344,11 +405,13 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
           </>
         )}
 
-        {/* Actions, or the upgrade path when there is no plan to act on */}
+        {/* Actions, or the upgrade/encryption setup path when sync cannot run yet */}
         <Separator />
         <SyncPopoverFooter
+          encryptionAction={encryptionAction}
           binding={heldBinding}
           unpaid={isLocalOnly}
+          onOpenEncryptionSetup={handleOpenEncryptionSetup}
           onOpenSettings={onOpenSettings}
         >
           <div className="flex items-center gap-1 px-2 py-1.5">

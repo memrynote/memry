@@ -31,41 +31,92 @@ struct AuthRouteTests {
     static var readable: Bool { source != nil }
 
     @Test(
-        "the vault list is only built when no setup or unlock screen is pending",
+        "the vault list is only built when the encryption gate resolves to vaults",
         .enabled(if: readable, "the checkout is not present on a device")
     )
     func vaultsWaitForTheScreensAboveThem() throws {
         let source = try #require(Self.source)
         #expect(
-            source.contains("if setup == nil, unlock == nil, vaults == nil {"),
-            "a vault model built beside a pending setup is the screen a new account saw instead of its phrase"
+            source.contains("case let .vaults(allowsSync):"),
+            "vaults must only be constructed from the encryption gate's .vaults presentation"
         )
-    }
-
-    @Test(
-        "the setup question stops the routing pass until it is answered",
-        .enabled(if: readable, "the checkout is not present on a device")
-    )
-    func setupShortCircuitsTheRoute() throws {
-        let source = try #require(Self.source)
-        // The `return` is load-bearing: without it the pass falls through to
-        // the unlock and vault branches while the server is still being asked
-        // whether this account has any key material at all.
-        #expect(source.contains(
-            "if setup == nil { setup = startup.accountSetupModel(for: state) }\n            return"
-        ))
-    }
-
-    @Test(
-        "a device that already holds the master key never asks the setup question",
-        .enabled(if: readable, "the checkout is not present on a device")
-    )
-    func anUnlockedDeviceSettlesSetup() throws {
-        let source = try #require(Self.source)
+        let checkingBranch = [
+            "case .checking:",
+            "            setup = nil",
+            "            unlock = nil",
+            "            link = nil",
+            "            vaults = nil"
+        ].joined(separator: "\n")
         #expect(
-            source.contains("setupSettled = true"),
-            "an unlocked device must not spend a round trip asking whether its account is set up"
+            source.contains(checkingBranch),
+            "the checking phase must hold no vault or modal models until billing and key state resolve"
         )
+    }
+
+    @Test(
+        "setup and unlock presentations tear down any active vault model",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func setupAndUnlockClearVaults() throws {
+        let source = try #require(Self.source)
+        let setupBranch = [
+            "case let .setup(planName):",
+            "            unlock = nil",
+            "            link = nil",
+            "            vaults = nil"
+        ].joined(separator: "\n")
+        #expect(source.contains(setupBranch))
+        #expect(source.contains("case .unlock:\n            setup = nil\n            vaults = nil"))
+    }
+
+    @Test(
+        "local-only and synced vault models are chosen strictly by allowsSync",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func vaultModelFollowsAllowsSync() throws {
+        let source = try #require(Self.source)
+        let syncSwitch = [
+            "allowsSync",
+            "                    ? startup.vaultModel(for: state)",
+            "                    : startup.signedInLocalVaultModel(for: state)"
+        ].joined(separator: "\n")
+        #expect(
+            source.contains(syncSwitch),
+            "sync must remain disabled unless the encryption gate resolved to allowsSync == true"
+        )
+    }
+
+    @Test(
+        "H3: UnlockRouteView offers Not now whenever the gate is in .unlockNeeded",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func unlockRouteOffersDismissWhenUnlockNeeded() throws {
+        let source = try #require(Self.source)
+        #expect(source.contains("onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil"))
+        #expect(!source.contains("gate?.setupDismissedForSession == true"))
+    }
+
+    @Test(
+        "L1 & Quality 1.3: VaultListView reloads on model swap and VaultSettingsScope does not double-subscribe StoreKit",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func vaultListTaskIdAndSingleStoreKitSubscriber() throws {
+        let memryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Memry/Features")
+        let vaultListSource = try String(
+            contentsOf: memryRoot.appendingPathComponent("Vaults/VaultListView.swift"),
+            encoding: .utf8
+        )
+        #expect(vaultListSource.contains(".task(id: ObjectIdentifier(model)) { await model.load() }"))
+
+        let scopeSource = try String(
+            contentsOf: memryRoot.appendingPathComponent("Settings/VaultSettingsScope.swift"),
+            encoding: .utf8
+        )
+        #expect(!scopeSource.contains("StoreKitBilling"))
+        #expect(scopeSource.contains("encryptionGate?.storeKitRevision"))
     }
 
     /// A registry and opener that are never called: the list is only shown,

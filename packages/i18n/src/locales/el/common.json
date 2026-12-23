@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Δεν ήταν δυνατό το άνοιγμα της πληρωμής. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ο χώρος σας είναι έτοιμος",
       "body": "Μια τελευταία ματιά πριν ανοίξει το MemryNote.",
@@ -1751,5 +1759,11 @@
     "copy": "Αντιγραφή συνδέσμου",
     "copied": "Ο σύνδεσμος αντιγράφηκε.",
     "copyFailed": "Δεν ήταν δυνατή η αντιγραφή του συνδέσμου. Επιλέξτε τον και αντιγράψτε τον από το πεδίο παραπάνω."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

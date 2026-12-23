@@ -541,6 +541,8 @@ mod onenote_auth;
 mod onenote_graph;
 #[path = "owed_take.rs"]
 mod owed_take;
+#[path = "paid_recovery_key_setup.rs"]
+mod paid_recovery_key_setup;
 #[path = "path_collision.rs"]
 mod path_collision;
 #[path = "paths.rs"]

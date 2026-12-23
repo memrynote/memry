@@ -1569,6 +1569,14 @@
       "checkoutFailed": "無法開啟結帳頁面。請檢查網路連線後再試一次。",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "你的空間已就緒",
       "body": "MemryNote 開啟前，最後確認一下。",
@@ -1751,5 +1759,11 @@
     "copy": "複製連結",
     "copied": "已複製連結。",
     "copyFailed": "無法複製連結。請從上方欄位選取並複製。"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

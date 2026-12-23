@@ -16,6 +16,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use memry_core::api::auth::EncryptionKeyState;
 use memry_core::api::errors::AuthError;
 use memry_core::crypto::keys;
 use memry_core::seams::secure_store::SecureStoreKey;
@@ -25,6 +26,7 @@ use zeroize::Zeroizing;
 
 use super::teardown::Reason;
 use super::{AccountError, AccountService};
+use crate::billing::entitlement::{ACCOUNT_KEY_CONFIRMED, EntitlementCache};
 use crate::registry::config::{AppConfig, ConfigError};
 use crate::session::Session;
 
@@ -227,17 +229,20 @@ impl AccountService {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         });
+        let expect_master = self.expects_master_key();
         let store = Arc::clone(&self.store);
         // Off the async workers: the keychain can block on an access prompt.
         let unreadable = "the keychain did not answer";
         let lost = tokio::task::spawn_blocking(move || {
-            let master = store
-                .get(SecureStoreKey::MasterKey)
-                .map_err(|_| unreadable)?;
-            if master.map(Zeroizing::new).is_none() {
-                return Ok(Some(
-                    "the master key is missing from the keychain but the device is registered",
-                ));
+            if expect_master {
+                let master = store
+                    .get(SecureStoreKey::MasterKey)
+                    .map_err(|_| unreadable)?;
+                if master.map(Zeroizing::new).is_none() {
+                    return Ok(Some(
+                        "the master key is missing from the keychain but the device is registered",
+                    ));
+                }
             }
             let Some(signing) = store
                 .get(SecureStoreKey::DeviceSigningKey)
@@ -343,67 +348,146 @@ impl AccountService {
 
     /// The local key's account verifier against the account's.
     async fn compare_with_account(&self, local: &str) -> AccountKeyCheck {
-        let account = match self.account_key_verifier().await {
-            Verifier::Known(account) => account,
-            Verifier::None => return AccountKeyCheck::Unknown,
-            Verifier::Unreachable => return AccountKeyCheck::VerifierUnreachable,
-        };
-        if keys::account_key_verifier_matches(local, &account) {
-            AccountKeyCheck::Match
-        } else {
-            AccountKeyCheck::Mismatch
+        // Stand down while encryption key setup is unconfigured: a legacy free user still holds an
+        // old forgotten master key, and `SyncStartGate` holds sync closed via
+        // `KeySetupState::Unconfigured` until setup finishes.
+        if EntitlementCache::new(self.config.clone()).encryption_key_state()
+            == Some(EncryptionKeyState::Unconfigured)
+        {
+            return AccountKeyCheck::Unknown;
+        }
+        match self.account_key_verifier().await {
+            Verifier::Cached(account) => {
+                if keys::account_key_verifier_matches(local, &account) {
+                    AccountKeyCheck::Match
+                } else {
+                    AccountKeyCheck::Mismatch
+                }
+            }
+            Verifier::Live { term, verifier } => {
+                if keys::account_key_verifier_matches(local, &verifier) {
+                    if let Some(Err(error)) = self.write_in_term(term, || {
+                        self.write_sync(|sync| {
+                            sync.insert(
+                                "accountKeyVerifier".into(),
+                                Value::from(verifier.as_str()),
+                            );
+                            sync.insert(ACCOUNT_KEY_CONFIRMED.into(), Value::Bool(true));
+                        })
+                    }) {
+                        tracing::warn!(
+                            scope = "Sync",
+                            "the account key confirmation could not be cached: {error}"
+                        );
+                    }
+                    AccountKeyCheck::Match
+                } else {
+                    AccountKeyCheck::Mismatch
+                }
+            }
+            Verifier::None => AccountKeyCheck::Unknown,
+            Verifier::Unreachable => AccountKeyCheck::VerifierUnreachable,
         }
     }
 
-    /// `resolveAccountKeyVerifier`: `sync.accountKeyVerifier`, else `GET /auth/key-verifier`
-    /// cached there for offline checks.
+    /// `resolveAccountKeyVerifier`: trusts cached `sync.accountKeyVerifier` ONLY when
+    /// `sync.accountKeyConfirmed == Some(true)`; otherwise queries live `GET /auth/key-verifier`
+    /// via `key_material_if_configured()`.
     async fn account_key_verifier(&self) -> Verifier {
         let cached = self.config.read(|config| {
-            config
-                .get("sync")
-                .and_then(|sync| sync.get("accountKeyVerifier"))
+            let sync = config.get("sync")?;
+            let confirmed = sync.get(ACCOUNT_KEY_CONFIRMED).and_then(Value::as_bool) == Some(true);
+            if !confirmed {
+                return None;
+            }
+            sync.get("accountKeyVerifier")
                 .and_then(Value::as_str)
                 .filter(|verifier| !verifier.is_empty())
                 .map(str::to_owned)
         });
         if let Some(cached) = cached {
-            return Verifier::Known(cached);
+            return Verifier::Cached(cached);
         }
         let Some(term) = self.term() else {
             return Verifier::None;
         };
+        match self.fetch_live_key_verifier(term, true).await {
+            LiveVerifier::Known(verifier) => Verifier::Live { term, verifier },
+            LiveVerifier::Unconfigured | LiveVerifier::NoSession => Verifier::None,
+            LiveVerifier::Unreachable => Verifier::Unreachable,
+        }
+    }
+
+    /// Queries live `GET /auth/key-verifier` via `key_material_if_configured()`:
+    /// - HTTP 400 (`Ok(None)`) or `encryptionKeyState == "unconfigured"` clears cached
+    ///   verifier/confirmation and returns `LiveVerifier::Unconfigured`.
+    /// - Confirmed verifier optionally caches `accountKeyVerifier` in `term` (never stamps
+    ///   `accountKeyConfirmed` until compared against the local key).
+    pub(super) async fn fetch_live_key_verifier(
+        &self,
+        term: u64,
+        cache_verifier: bool,
+    ) -> LiveVerifier {
         match self.session.valid_access_token().await {
             Ok(Some(_)) => {}
-            Ok(None) | Err(AuthError::SessionExpired) => return Verifier::None,
+            Ok(None) | Err(AuthError::SessionExpired) => return LiveVerifier::NoSession,
             Err(error) => {
                 tracing::debug!(scope = "Sync", "no token for the key verifier: {error}");
-                return Verifier::Unreachable;
+                return LiveVerifier::Unreachable;
             }
         }
-        let verifier = match self.session.key_material().await {
-            Ok(material) if !material.key_verifier.is_empty() => material.key_verifier,
-            Ok(_) => return Verifier::None,
+        let material = match self.session.key_material_if_configured().await {
+            Ok(Some(material)) => material,
+            Ok(None) => {
+                self.clear_key_confirmation_in_term(term);
+                return LiveVerifier::Unconfigured;
+            }
             Err(error) => {
                 tracing::debug!(scope = "Sync", "account key verifier unavailable: {error}");
-                return Verifier::Unreachable;
+                return LiveVerifier::Unreachable;
             }
         };
-        let cache = self.write_in_term(term, || {
-            self.write_sync(|sync| {
-                sync.insert("accountKeyVerifier".into(), Value::from(verifier.as_str()));
-            })
-        });
-        match cache {
-            // Signed out meanwhile: the verifier belongs to an account this install left, and
-            // nothing may attach on it.
-            None => return Verifier::Unreachable,
-            Some(Err(error)) => tracing::warn!(
-                scope = "Sync",
-                "the account key verifier could not be cached: {error}"
-            ),
-            Some(Ok(())) => {}
+        if material.encryption_key_state == Some(EncryptionKeyState::Unconfigured)
+            || material.key_verifier.is_empty()
+        {
+            self.clear_key_confirmation_in_term(term);
+            return LiveVerifier::Unconfigured;
         }
-        Verifier::Known(verifier)
+        if cache_verifier {
+            let cache = self.write_in_term(term, || {
+                self.write_sync(|sync| {
+                    sync.insert(
+                        "accountKeyVerifier".into(),
+                        Value::from(material.key_verifier.as_str()),
+                    );
+                })
+            });
+            match cache {
+                // Signed out meanwhile: the verifier belongs to an account this install left, and
+                // nothing may attach on it.
+                None => return LiveVerifier::Unreachable,
+                Some(Err(error)) => tracing::warn!(
+                    scope = "Sync",
+                    "the account key verifier could not be cached: {error}"
+                ),
+                Some(Ok(())) => {}
+            }
+        }
+        LiveVerifier::Known(material.key_verifier)
+    }
+
+    fn clear_key_confirmation_in_term(&self, term: u64) {
+        if let Some(Err(error)) = self.write_in_term(term, || {
+            self.write_sync(|sync| {
+                sync.remove("accountKeyVerifier");
+                sync.remove(ACCOUNT_KEY_CONFIRMED);
+            })
+        }) {
+            tracing::warn!(
+                scope = "Sync",
+                "could not clear stale key verifier cache: {error}"
+            );
+        }
     }
 }
 
@@ -441,69 +525,23 @@ fn signing_public_key(secret: &[u8]) -> Option<String> {
 
 /// The account's verifier, or why it is not known.
 enum Verifier {
-    Known(String),
-    /// The account has none to read (no session, an empty answer).
+    /// Trusted from local cache (`sync.accountKeyConfirmed == Some(true)`).
+    Cached(String),
+    /// Read live from `GET /auth/key-verifier` with a confirmed server key.
+    Live { term: u64, verifier: String },
+    /// The account has none to read (no session, HTTP 400, `unconfigured`, empty verifier).
     None,
     /// It exists or may, and cannot be read now.
     Unreachable,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MISMATCH: &str = "Current master key does not match this vault";
-    const MISSING: &str = "Vault key verifier exists but master key is missing";
-
-    /// `vault-key-error.test.ts`, message for message.
-    #[test]
-    fn classifies_every_message_as_electron_does() {
-        use VaultKeyErrorKind::*;
-        assert_eq!(classify_vault_key_error(MISMATCH), RecoveryNeeded);
-        assert_eq!(classify_vault_key_error(MISSING), RecoveryNeeded);
-        assert_eq!(
-            classify_vault_key_error(
-                "Secret com.memry.sync/master-key exists in the secret store but could not be read this run; refusing to report it as absent"
-            ),
-            Transient
-        );
-        for unreadable in [
-            "Failed to retrieve key from keychain (master-key): OS keychain did not answer within 5000ms for com.memry.sync/master-key",
-            "Failed to retrieve key from keychain (refresh-token): OS keychain is unavailable until it answers an earlier request (com.memry.sync/refresh-token)",
-            "Failed to retrieve key from keychain (refresh-token): OS keychain is unavailable for the rest of this run (com.memry.sync/refresh-token)",
-        ] {
-            assert!(is_keychain_unreadable_error(unreadable));
-            assert_eq!(classify_vault_key_error(unreadable), Transient);
-        }
-        for readable in [MISMATCH, MISSING, "network down"] {
-            assert!(!is_keychain_unreadable_error(readable));
-        }
-        assert_eq!(classify_vault_key_error("network down"), Other);
-        assert_eq!(classify_vault_key_error("not an error object"), Other);
-    }
-
-    #[test]
-    fn maps_the_reason_for_the_renderer_event() {
-        assert_eq!(
-            vault_recovery_reason(MISMATCH),
-            VaultRecoveryReason::VaultKeyMismatch
-        );
-        assert_eq!(
-            vault_recovery_reason(MISSING),
-            VaultRecoveryReason::MasterKeyMissing
-        );
-        let restorable = "Master key not found in keychain \u{2014} cannot create a local vault key while sync credentials exist";
-        assert_eq!(
-            classify_vault_key_error(restorable),
-            VaultKeyErrorKind::RecoveryNeeded
-        );
-        assert_eq!(
-            vault_recovery_reason(restorable),
-            VaultRecoveryReason::MasterKeyMissing
-        );
-        assert_eq!(
-            serde_json::to_value(VaultRecoveryReason::MasterKeyMissing).unwrap(),
-            "master-key-missing"
-        );
-    }
+pub(super) enum LiveVerifier {
+    Known(String),
+    Unconfigured,
+    NoSession,
+    Unreachable,
 }
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;
