@@ -65,7 +65,7 @@ overrides:
   nanoid@>=3.0.0 <3.3.8: 3.3.18
   nanoid@>=4.0.0 <5.0.9: 5.1.16
   uuid@>=8.0.0 <9.0.0: 11.1.1
-  react-router@>=7.0.0 <7.18.0: 7.18.0
+  react-router@>=7.0.0 <7.18.0: 8.5.1
 
 patchedDependencies:
   '@blocknote/core@0.54.2': d07397e4afc4f17d56951e893d9ef8d78f297730e5189900e9cfa879fd984e34
