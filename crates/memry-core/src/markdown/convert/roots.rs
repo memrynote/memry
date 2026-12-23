@@ -193,6 +193,27 @@ pub fn read_critic_marks<T: ReadTxn>(txn: &T) -> Vec<CriticMarkupMark> {
     live_marks(txn).map(|(_, mark)| mark).collect()
 }
 
+/// Replacement can retain entries that projection hides, including later
+/// generations of the same id and records this build cannot normalize.
+pub(super) fn retains_anchors<T: ReadTxn>(
+    txn: &T,
+    replacement: Option<&[CriticMarkupMark]>,
+) -> bool {
+    let Some(array) = txn.get_array(CRITIC_MARKUP_MARKS_ARRAY) else {
+        return false;
+    };
+    array.iter(txn).any(|value| {
+        if !crate::crdt::comments::anchors::has_endpoint(&value, txn) {
+            return false;
+        }
+        let Some(mark) = normalize_mark(&out_json(value, txn)) else {
+            return true;
+        };
+        mark.kind != CriticMarkupKind::Comment
+            && replacement.is_none_or(|next| next.iter().any(|new| new.id == mark.id))
+    })
+}
+
 pub(super) fn live_marks<T: ReadTxn>(
     txn: &T,
 ) -> impl Iterator<Item = (Option<u32>, CriticMarkupMark)> + '_ {

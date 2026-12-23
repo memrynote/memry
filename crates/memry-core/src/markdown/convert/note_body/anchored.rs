@@ -251,6 +251,63 @@ fn external_edits_at_both_edges_stay_outside_the_inline_suggestion() {
 }
 
 #[test]
+fn replacement_cannot_detach_an_anchored_duplicate_hidden_by_a_legacy_winner() {
+    let doc = open(&[&STANDARD.decode(BASE).unwrap()]);
+    doc.write(|txn| {
+        let array = txn.get_array(CRITIC_MARKUP_MARKS_ARRAY).unwrap();
+        array.insert(
+            txn,
+            0,
+            json_to_any(&json!({
+                "id":"s", "kind":"substitution", "visibleText":"Alpha",
+                "originalText":"Legacy", "start":3, "end":8
+            })),
+        );
+    })
+    .unwrap();
+    // Decoding rebuilds unordered Any maps. Compare bytes across the attempted
+    // replacement on each instance, not across independent map encodings.
+    let refuse = |doc: &Document| {
+        assert!(
+            project(doc, &SerializeOptions::default())
+                .unwrap()
+                .contains("{~~Legacy~>Alpha~~}")
+        );
+        let before = doc.encode_state().unwrap();
+        let outcome = Converter::new(CalloutTypes::new([])).replace_body(
+            doc,
+            "Different.",
+            ReplaceOptions {
+                critic_marks: CriticMarks::Kept,
+                ..Default::default()
+            },
+        );
+        assert_eq!(outcome, ReplaceOutcome::Failed);
+        let after = doc.encode_state().unwrap();
+        assert_eq!(after, before);
+        after
+    };
+    let reopened = open(&[&refuse(&doc)]);
+    assert_eq!(
+        reopened.state_vector().unwrap(),
+        doc.state_vector().unwrap()
+    );
+    refuse(&reopened);
+    reopened
+        .write(|txn| {
+            txn.get_array(CRITIC_MARKUP_MARKS_ARRAY)
+                .unwrap()
+                .remove(txn, 0);
+        })
+        .unwrap();
+    assert!(
+        project(&reopened, &SerializeOptions::default())
+            .unwrap()
+            .contains("{~~Old~>Alpha~~}")
+    );
+}
+
+#[test]
 fn replacing_an_editor_owned_fragment_refuses_before_detaching_live_anchors() {
     let doc = open(&[&STANDARD.decode(BASE).unwrap()]);
     let before = doc.encode_state().unwrap();
