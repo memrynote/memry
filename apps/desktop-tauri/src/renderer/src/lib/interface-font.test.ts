@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
+  BUILT_IN_FONT_FAMILIES,
+  FONT_FAMILY_MAP,
   fontChoiceFromSettings,
   fontChoiceKey,
   fontChoiceToSettings,
@@ -8,6 +13,24 @@ import {
   sanitizeFontFamilyName,
   type FontChoice
 } from './interface-font'
+
+const GENERIC_FAMILIES = new Set(['sans-serif', 'serif', 'monospace'])
+
+function parseFontStack(stack: string): string[] {
+  return stack
+    .split(',')
+    .map((entry) => entry.trim().replace(/^['"]|['"]$/g, ''))
+    .filter(Boolean)
+}
+
+function expectNotoColorEmojiAfterGeneric(stack: string): void {
+  const families = parseFontStack(stack)
+  const genericIndex = families.findIndex((family) => GENERIC_FAMILIES.has(family))
+  const notoIndex = families.indexOf('Noto Color Emoji')
+
+  expect(genericIndex).toBeGreaterThanOrEqual(0)
+  expect(notoIndex).toBeGreaterThan(genericIndex)
+}
 
 describe('sanitizeFontFamilyName', () => {
   it('#given a real font name #when sanitized #then it survives unchanged', () => {
@@ -136,6 +159,34 @@ describe('fontChoiceToSettings', () => {
     for (const choice of choices) {
       const saved = { fontFamily: 'serif', ...fontChoiceToSettings(choice) }
       expect(fontChoiceFromSettings(saved.fontFamily, saved.customFontFamily)).toEqual(choice)
+    }
+  })
+})
+
+describe('Linux color emoji fallback ordering', () => {
+  it('#given any non-empty preset #when inspecting FONT_FAMILY_MAP #then Noto Color Emoji follows the generic family', () => {
+    for (const family of BUILT_IN_FONT_FAMILIES) {
+      const stack = FONT_FAMILY_MAP[family]
+      if (!stack) continue
+      expectNotoColorEmojiAfterGeneric(stack)
+    }
+  })
+
+  it('#given base.css root font variables #when parsed #then Noto Color Emoji follows the generic family', () => {
+    const baseCssPath = join(dirname(fileURLToPath(import.meta.url)), '../assets/base.css')
+    const css = readFileSync(baseCssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rootBlock = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? ''
+
+    for (const variable of [
+      '--font-sans',
+      '--font-serif',
+      '--font-display',
+      '--font-heading',
+      '--font-mono'
+    ]) {
+      const match = rootBlock.match(new RegExp(`${variable}:\\s*([^;]+);`))
+      expect(match?.[1], `${variable} declaration in base.css :root`).toBeTruthy()
+      expectNotoColorEmojiAfterGeneric(match![1])
     }
   })
 })

@@ -169,6 +169,9 @@ describe('useThemeSync', () => {
     const stack = document.documentElement.style.getPropertyValue('--font-sans')
     expect(stack.startsWith("'Iosevka Term',")).toBe(true)
     expect(stack).toContain('Crimson Pro Variable')
+    const genericIndex = stack.indexOf(', serif,')
+    expect(genericIndex).toBeGreaterThanOrEqual(0)
+    expect(stack.indexOf('Noto Color Emoji')).toBeGreaterThan(genericIndex)
   })
 
   it('#given a custom font over the system family #when synced #then the system stack is the fallback', () => {
@@ -184,5 +187,8 @@ describe('useThemeSync', () => {
     const stack = document.documentElement.style.getPropertyValue('--font-sans')
     expect(stack.startsWith("'Comic Sans MS color red',")).toBe(true)
     expect(stack).toContain('ui-sans-serif')
+    const genericIndex = stack.indexOf(', sans-serif,')
+    expect(genericIndex).toBeGreaterThanOrEqual(0)
+    expect(stack.indexOf('Noto Color Emoji')).toBeGreaterThan(genericIndex)
   })
 })
