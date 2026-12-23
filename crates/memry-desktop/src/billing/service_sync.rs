@@ -1,26 +1,69 @@
 //! Sync-gate integration, reconcile loop, cold-launch check, window-focus / power-resume check,
 //! and post-setup key-state updates for [`BillingService`].
 
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
 
 use memry_core::api::errors::ApiError;
 use memry_core::protocol::billing::EncryptionKeyState;
 
 use super::{
-    BillingService, CHECKOUT_FOCUS_THROTTLE, CHECKOUT_FOCUS_WINDOW, FOCUS_CHECK_THROTTLE,
-    RECONCILE_ATTEMPTS, RECONCILE_SPACING, failure, now_ms, verdict,
+    BillingService, BillingShared, CHECKOUT_FOCUS_THROTTLE, CHECKOUT_FOCUS_WINDOW,
+    FOCUS_CHECK_THROTTLE, RECONCILE_ATTEMPTS, RECONCILE_SPACING, failure, key_setup_state, now_ms,
+    verdict,
 };
-use crate::billing::dto::{BillingStatusDto, EncryptionKeyStateDto};
+use crate::account::AccountService;
+use crate::billing::dto::BillingStatusDto;
+use crate::billing::entitlement::EntitlementCache;
 use crate::session::lock;
 use crate::sync::gate::{Entitlement, KeySetupState, SyncStartGate};
 use crate::telemetry::main_warning::Level;
 
-fn key_setup_from_cache(state: Option<EncryptionKeyState>) -> KeySetupState {
-    match state {
-        Some(EncryptionKeyState::Unconfigured) => KeySetupState::Unconfigured,
-        Some(EncryptionKeyState::Configured) => KeySetupState::Configured,
-        None => KeySetupState::Unknown,
+/// Observer handler wired from `AccountService` to `BillingService`: atomically advances the
+/// billing watermark, writes `EntitlementCache`, updates `SyncStartGate`, updates `last_status`,
+/// and emits `BillingStatusChangedEvent`.
+pub(super) fn apply_account_key_state_change(
+    shared: &Weak<BillingShared>,
+    account: &Weak<AccountService>,
+    cache: &EntitlementCache,
+    state: EncryptionKeyState,
+) {
+    let Some(shared) = shared.upgrade() else {
+        if let Err(error) = cache.set_encryption_key_state(state) {
+            tracing::warn!(
+                scope = "Billing",
+                "could not cache encryption key state: {error}"
+            );
+        }
+        return;
+    };
+    let current_term = account.upgrade().and_then(|account| account.term());
+    let updated = {
+        let mut order = lock(&shared.asked);
+        order.issued += 1;
+        order.applied = order.issued;
+        if let Err(error) = cache.set_encryption_key_state(state) {
+            tracing::warn!(
+                scope = "Billing",
+                "could not cache encryption key state: {error}"
+            );
+        }
+        if let Some(gate) = lock(&shared.gate).upgrade() {
+            gate.set_key_setup_state(key_setup_state(Some(state)));
+        }
+        let mut slot = lock(&shared.last_status);
+        match slot.as_mut() {
+            Some((term, status)) if Some(*term) == current_term => {
+                status.encryption_key_state = Some(state.into());
+                Some(status.clone())
+            }
+            _ => None,
+        }
+    };
+    if let Some(status) = updated {
+        let listener = lock(&shared.on_status_changed).clone();
+        if let Some(listener) = listener {
+            listener(status);
+        }
     }
 }
 
@@ -54,13 +97,13 @@ impl BillingService {
             {
                 Ok(snapshot) => {
                     not_completed = None;
-                    if self.remember(asked, &snapshot) == Some(true) {
+                    if let Some((true, dto)) = self.remember(asked, &snapshot).await {
                         if self.session.current().is_some()
                             && let Some(supervisor) = self.session.sync_supervisor()
                         {
                             supervisor.foreground();
                         }
-                        return Some(snapshot.into());
+                        return Some(dto);
                     }
                 }
                 Err(error @ ApiError::Status { status: 409, .. }) => not_completed = Some(error),
@@ -98,9 +141,15 @@ impl BillingService {
     /// starts (the server answers `402` to an unpaid account).
     pub async fn resolve_for_sync_start(&self) -> Entitlement {
         let cached = self.cache.get();
-        let signed_in_term = self.account.term();
-        let is_cold_check =
-            signed_in_term.is_some() && !self.cold_checked.swap(true, Ordering::AcqRel);
+        let is_cold_check = self.account.term().is_some_and(|term| {
+            let mut checked = lock(&self.cold_checked_term);
+            if *checked == Some(term) {
+                false
+            } else {
+                *checked = Some(term);
+                true
+            }
+        });
         if !is_cold_check
             && cached
                 .as_ref()
@@ -124,12 +173,12 @@ impl BillingService {
                     None,
                 );
             }
-            return verdict(cached.as_ref());
+            return self.fallback_gate_from_cache().await;
         };
         match self.account.session().billing_snapshot().await {
-            Ok(snapshot) => match self.remember(asked, &snapshot) {
-                Some(true) => Entitlement::Entitled,
-                Some(false) => Entitlement::Unentitled,
+            Ok(snapshot) => match self.remember(asked, &snapshot).await {
+                Some((true, _)) => Entitlement::Entitled,
+                Some((false, _)) => Entitlement::Unentitled,
                 // A newer answer was applied while this one was in flight.
                 None => verdict(self.cache.get().as_ref()),
             },
@@ -142,22 +191,57 @@ impl BillingService {
                     telemetry.track_main_error("billing", "entitlement_resolve", &failure(&error));
                 }
                 // A newer answer may have landed while this request failed.
-                verdict(self.cache.get().as_ref())
+                self.fallback_gate_from_cache().await
             }
         }
     }
 
-    /// A new vault supervisor's gate: the cached entitlement and key setup state at once, then the
-    /// server's, which [`Self::remember`] tells it in order with every later answer until the next
-    /// gate replaces it.
+    async fn fallback_gate_from_cache(&self) -> Entitlement {
+        let hold_pending = if !self.account.is_account_key_confirmed() {
+            self.account.has_local_master_key().await.unwrap_or(true)
+        } else {
+            false
+        };
+        let _order = lock(&self.shared.asked);
+        let cached = self.cache.get();
+        let cached_key_state = self.cache.encryption_key_state();
+        let ent = verdict(cached.as_ref());
+        if let Some(gate) = lock(&self.shared.gate).upgrade()
+            && gate.key_setup_state() == KeySetupState::Pending
+        {
+            let next_key_setup = if hold_pending {
+                match cached_key_state {
+                    Some(EncryptionKeyState::Unconfigured) => KeySetupState::Unconfigured,
+                    _ => KeySetupState::Pending,
+                }
+            } else {
+                key_setup_state(cached_key_state)
+            };
+            gate.set_billing(ent, next_key_setup);
+        }
+        ent
+    }
+
+    /// A new vault supervisor's gate: atomically seeds the cached entitlement and key setup state,
+    /// holding cold unconfirmed caches in `KeySetupState::Pending` until `resolve_for_sync_start`
+    /// finishes, then feeds every subsequent answer in order until the next gate replaces it.
     pub fn attach_gate(self: &Arc<Self>, gate: &Arc<SyncStartGate>) {
         {
             // Under the ordering lock, as in `remember`: an answer applied between the cache read
             // and the gate write would otherwise be overwritten by the older verdict.
-            let _order = lock(&self.asked);
-            *lock(&self.gate) = Arc::downgrade(gate);
-            gate.set_entitlement(verdict(self.cache.get().as_ref()));
-            gate.set_key_setup_state(key_setup_from_cache(self.cache.encryption_key_state()));
+            let _order = lock(&self.shared.asked);
+            *lock(&self.shared.gate) = Arc::downgrade(gate);
+            let cached = self.cache.get();
+            let cached_key_state = self.cache.encryption_key_state();
+            let key_setup = if cached.is_none() && !self.account.is_account_key_confirmed() {
+                match cached_key_state {
+                    Some(EncryptionKeyState::Unconfigured) => KeySetupState::Unconfigured,
+                    _ => KeySetupState::Pending,
+                }
+            } else {
+                key_setup_state(cached_key_state)
+            };
+            gate.set_billing(verdict(cached.as_ref()), key_setup);
         }
         let service = Arc::clone(self);
         self.runtime.spawn(async move {
@@ -165,58 +249,31 @@ impl BillingService {
         });
     }
 
-    /// Called immediately after this device completes encryption setup or links via recovery
-    /// phrase: flips cached `encryptionKeyState` and `SyncStartGate` to `Configured` and emits
-    /// `BillingStatusChangedEvent` when a status for this account term has been seen.
-    pub fn mark_encryption_configured(&self) {
-        if let Err(error) = self
-            .cache
-            .set_encryption_key_state(EncryptionKeyState::Configured)
-        {
-            tracing::warn!(
-                scope = "Billing",
-                "could not cache configured encryption key state: {error}"
-            );
-        }
-        let current_term = self.account.term();
-        let updated = {
-            let _order = lock(&self.asked);
-            if let Some(gate) = lock(&self.gate).upgrade() {
-                gate.set_key_setup_state(KeySetupState::Configured);
-            }
-            let mut slot = lock(&self.last_status);
-            match slot.as_mut() {
-                Some((term, status)) if Some(*term) == current_term => {
-                    status.encryption_key_state = Some(EncryptionKeyStateDto::Configured);
-                    Some(status.clone())
-                }
-                _ => None,
-            }
-        };
-        if let Some(status) = updated {
-            self.notify_status_changed(status);
-        }
-    }
-
     /// Throttled billing check on window focus or power resume: catches web purchases and
     /// cross-device encryption setup completion without waiting for a deep link.
     ///
-    /// Runs only while signed in and either unpaid or not yet confirmed configured. Throttled to
-    /// [`CHECKOUT_FOCUS_THROTTLE`] (5 s) within [`CHECKOUT_FOCUS_WINDOW`] (10 min) of
-    /// `start_checkout`, otherwise [`FOCUS_CHECK_THROTTLE`] (30 s).
+    /// Runs only while signed in and either unpaid, not yet confirmed configured, or holding a
+    /// `Pending` sync gate. Throttled to [`CHECKOUT_FOCUS_THROTTLE`] (5 s) within
+    /// [`CHECKOUT_FOCUS_WINDOW`] (10 min) of `start_checkout`, otherwise [`FOCUS_CHECK_THROTTLE`]
+    /// (30 s).
     pub async fn check_on_focus(&self) -> Option<BillingStatusDto> {
-        self.account.term()?;
+        let term = self.account.term()?;
+        let pending_gate = lock(&self.shared.gate)
+            .upgrade()
+            .is_some_and(|gate| gate.key_setup_state() == KeySetupState::Pending);
         let cached = self.cache.get();
-        let needs_check = cached.as_ref().is_none_or(|entitlement| {
-            !entitlement.is_paid
-                || entitlement.encryption_key_state != Some(EncryptionKeyState::Configured)
-        });
+        let needs_check = pending_gate
+            || cached.as_ref().is_none_or(|entitlement| {
+                !entitlement.is_paid
+                    || entitlement.encryption_key_state != Some(EncryptionKeyState::Configured)
+            });
         if !needs_check {
             return None;
         }
         let now = tokio::time::Instant::now();
         {
             let mut clock = lock(&self.focus_clock);
+            let clock = clock.for_term(term);
             let throttle = match clock.last_checkout_started_at {
                 Some(started)
                     if now.saturating_duration_since(started) <= CHECKOUT_FOCUS_WINDOW =>
@@ -238,10 +295,7 @@ impl BillingService {
             return None;
         };
         match self.account.session().billing_snapshot().await {
-            Ok(snapshot) => {
-                self.remember(asked, &snapshot)?;
-                Some(snapshot.into())
-            }
+            Ok(snapshot) => self.remember(asked, &snapshot).await.map(|(_, dto)| dto),
             Err(error) => {
                 tracing::debug!(scope = "Billing", "focus billing check failed: {error}");
                 None

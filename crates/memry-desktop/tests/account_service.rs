@@ -126,6 +126,16 @@ impl Script {
             .filter(|p| p.starts_with(path))
             .count()
     }
+
+    pub(crate) fn last_bearer(&self, path: &str) -> Option<String> {
+        self.bearers
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(p, _)| p == path)
+            .and_then(|(_, auth)| auth.clone())
+    }
 }
 
 /// The keychain, with an optional locked master key and entries it refuses to delete.
@@ -567,20 +577,21 @@ async fn a_verifier_cache_the_config_refuses_keeps_the_master_key() {
     assert!(f.keychain.has(SecureStoreKey::MasterKey));
 }
 
-/// A signed-in device never scans a linking code: it has no setup token to register with, and a
-/// scan would run beside a sign-out or a phrase link.
+/// A signed-out device never scans a linking code: it has neither a setup token nor an active
+/// session. (Already-registered devices unlocking a recovery key are supported; see
+/// `paid_recovery_key_setup::registered_device_qr_linking_succeeds_without_setup_token`.)
 #[tokio::test]
-async fn a_signed_in_device_refuses_to_scan_a_linking_code() {
-    let s = crate::account_teardown::signed_in();
-    let before = s.script.requests().len();
+async fn a_signed_out_device_refuses_to_scan_a_linking_code() {
+    let f = fixture(Keychain::default());
+    let before = f.script.requests().len();
 
-    let error = s.account.link_via_qr("{}".into()).await.unwrap_err();
+    let error = f.service.link_via_qr("{}".into()).await.unwrap_err();
 
     assert!(
         matches!(error, AccountError::SetupSessionExpired),
         "{error:?}"
     );
-    assert_eq!(s.script.requests().len(), before);
+    assert_eq!(f.script.requests().len(), before);
 }
 
 /// #6319: each refusal of a scan reaches the renderer as its own code, so the screen names the

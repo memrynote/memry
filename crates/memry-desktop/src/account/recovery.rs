@@ -11,7 +11,7 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::{AccountError, AccountService};
-use crate::billing::entitlement::EntitlementCache;
+use crate::billing::entitlement::{ACCOUNT_KEY_CONFIRMED, EntitlementCache};
 
 impl AccountService {
     /// Step 1 of delayed paid-time encryption setup: generates a fresh 24-word recovery phrase,
@@ -60,25 +60,32 @@ impl AccountService {
                 if !was_configured {
                     match self.store.delete(SecureStoreKey::MasterKey) {
                         Ok(()) => self.forget_unpublished_setup(),
-                        Err(error) => tracing::error!(
-                            scope = "Account",
-                            "the stale master key could not be deleted after 409: {error}"
-                        ),
+                        Err(error) => {
+                            tracing::error!(
+                                scope = "Account",
+                                "the stale master key could not be deleted after 409: {error}"
+                            );
+                            if let Err(cfg_err) = self.write_sync(|sync| {
+                                sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(false));
+                                sync.remove("accountKeyVerifier");
+                                sync.remove(ACCOUNT_KEY_CONFIRMED);
+                            }) {
+                                tracing::warn!(
+                                    scope = "Account",
+                                    "could not hold sync closed after failed stale key delete: {cfg_err}"
+                                );
+                            }
+                        }
                     }
                     self.at_rest_keys.clear();
                 }
-                if let Err(error) = cache.set_encryption_key_state(EncryptionKeyState::Configured) {
-                    tracing::warn!(
-                        scope = "Account",
-                        "could not cache configured encryption key state after 409: {error}"
-                    );
-                }
+                self.publish_encryption_key_state(EncryptionKeyState::Configured);
                 return Err(AccountError::SetupConflict);
             }
             Err(error) => return Err(error.into()),
         }
         let device_id = self.session.registered_device_id()?;
-        self.keep_master_key(&master, &verifier, &device_id)?;
+        self.keep_master_key(&master, &verifier, &device_id, true)?;
         if let Err(error) = self.write_sync(|sync| {
             sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
         }) {
@@ -87,14 +94,9 @@ impl AccountService {
                 "could not record recoveryPhraseConfirmed after setup: {error}"
             );
         }
-        if let Err(error) = cache.set_encryption_key_state(EncryptionKeyState::Configured) {
-            tracing::warn!(
-                scope = "Account",
-                "could not cache configured encryption key state after setup: {error}"
-            );
-        }
         *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.at_rest_keys.clear();
+        self.publish_encryption_key_state(EncryptionKeyState::Configured);
         Ok(device_id)
     }
 
@@ -128,13 +130,10 @@ impl AccountService {
         }
         let awaiting_setup = EntitlementCache::new(self.config.clone()).encryption_key_state()
             == Some(EncryptionKeyState::Unconfigured);
-        let device_id = match self.session.state() {
-            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired
-                if awaiting_setup =>
-            {
-                self.session.registered_device_id()?
-            }
-            _ => self.register().await?,
+        let device_id = if self.is_registered_session() && awaiting_setup {
+            self.session.registered_device_id()?
+        } else {
+            self.register().await?
         };
         // Held before any local write: a failed write must not take the only copy of the phrase.
         *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = Some(phrase);
@@ -156,7 +155,7 @@ impl AccountService {
             );
             return Err(error.into());
         }
-        if let Err(error) = self.keep_master_key(&master, &verifier, &device_id) {
+        if let Err(error) = self.keep_master_key(&master, &verifier, &device_id, false) {
             self.forget_unpublished_setup();
             return Err(error);
         }
@@ -180,14 +179,7 @@ impl AccountService {
                         "the refused setup's master key could not be deleted: {error}"
                     ),
                 }
-                if let Err(error) = EntitlementCache::new(self.config.clone())
-                    .set_encryption_key_state(EncryptionKeyState::Configured)
-                {
-                    tracing::warn!(
-                        scope = "Account",
-                        "could not cache configured encryption key state after 409: {error}"
-                    );
-                }
+                self.publish_encryption_key_state(EncryptionKeyState::Configured);
                 return Err(AccountError::SetupConflict);
             }
             Err(error) => {
@@ -208,6 +200,7 @@ impl AccountService {
         if let Err(error) = self.write_sync(|sync| {
             sync.remove("recoveryPhraseConfirmed");
             sync.remove("accountKeyVerifier");
+            sync.remove(ACCOUNT_KEY_CONFIRMED);
         }) {
             tracing::warn!(
                 scope = "Account",
@@ -229,16 +222,10 @@ impl AccountService {
         if confirmed {
             self.write_sync(|sync| {
                 sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
+                sync.insert(ACCOUNT_KEY_CONFIRMED.into(), Value::Bool(true));
             })?;
-            if let Err(error) = EntitlementCache::new(self.config.clone())
-                .set_encryption_key_state(EncryptionKeyState::Configured)
-            {
-                tracing::warn!(
-                    scope = "Account",
-                    "could not cache configured encryption key state on confirmation: {error}"
-                );
-            }
             *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            self.publish_encryption_key_state(EncryptionKeyState::Configured);
         }
         Ok(())
     }
@@ -253,11 +240,10 @@ impl AccountService {
         let canonical = Zeroizing::new(
             recovery::validate_phrase(&phrase).map_err(|_| AccountError::InvalidPhrase)?,
         );
-        let registered = match self.session.state() {
-            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired => {
-                Some(self.session.registered_device_id()?)
-            }
-            _ => None,
+        let registered = if self.is_registered_session() {
+            Some(self.session.registered_device_id()?)
+        } else {
+            None
         };
         let material = if registered.is_some() {
             self.session.key_material().await?
@@ -277,7 +263,7 @@ impl AccountService {
             Some(device_id) => device_id,
             None => self.register().await?,
         };
-        self.keep_master_key(&master, &verifier, &device_id)?;
+        self.keep_master_key(&master, &verifier, &device_id, true)?;
         // The user typed the account's phrase, so an unconfirmed-phrase flag left by a setup
         // that crashed before `/auth/setup` reached the server is stale. Electron never meets
         // one: it records the flag only after `/auth/setup` answers
@@ -290,15 +276,8 @@ impl AccountService {
                 "the stale phrase flag could not be removed: {error}"
             );
         }
-        if let Err(error) = EntitlementCache::new(self.config.clone())
-            .set_encryption_key_state(EncryptionKeyState::Configured)
-        {
-            tracing::warn!(
-                scope = "Account",
-                "could not cache configured encryption key state after link: {error}"
-            );
-        }
         self.at_rest_keys.clear();
+        self.publish_encryption_key_state(EncryptionKeyState::Configured);
         Ok(device_id)
     }
 
@@ -347,7 +326,7 @@ impl AccountService {
         }
         match self.register().await {
             Ok(device_id) => {
-                self.keep_master_key(&master, &verifier, &device_id)?;
+                self.keep_master_key(&master, &verifier, &device_id, true)?;
                 tracing::info!(scope = "Account", "signed a known device back in");
                 Ok(Some(device_id))
             }
@@ -400,7 +379,8 @@ impl AccountService {
         Ok(())
     }
 
-    /// The master key and what names it: `sync.accountKeyVerifier` (offline key checks) and
+    /// The master key and what names it: `sync.accountKeyVerifier` (offline key checks),
+    /// `sync.accountKeyConfirmed` (when verified against a confirmed server key), and
     /// `sync.deviceId`, the server's id (`device-registration.ts:174-205`). The config write is a
     /// cache Electron writes best-effort (`device-registration.ts:178-187`): a failure is logged
     /// and the key stays.
@@ -409,11 +389,17 @@ impl AccountService {
         master: &[u8],
         verifier: &str,
         device_id: &str,
+        confirmed: bool,
     ) -> Result<(), AccountError> {
         self.store.set(SecureStoreKey::MasterKey, master.to_vec())?;
         if let Err(error) = self.write_sync(|sync| {
             sync.insert("accountKeyVerifier".into(), Value::from(verifier));
             sync.insert("deviceId".into(), Value::from(device_id));
+            if confirmed {
+                sync.insert(ACCOUNT_KEY_CONFIRMED.into(), Value::Bool(true));
+            } else {
+                sync.remove(ACCOUNT_KEY_CONFIRMED);
+            }
         }) {
             tracing::warn!(
                 scope = "Account",

@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use memry_core::api::auth::AuthState;
+use memry_core::api::auth::{AuthState, EncryptionKeyState};
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
@@ -21,6 +21,7 @@ use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
 use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::linking_issuer::Issuer;
@@ -226,14 +227,17 @@ pub(super) fn now_s() -> i64 {
 }
 
 impl AccountService {
-    /// `LINK_VIA_QR` (`linking-service.ts:214-303`): needs the setup token of this sign-in, which
-    /// registers the device once the approver sends the key. Only a device waiting for setup
-    /// scans: a signed-in one has no setup token, so a scan could not register it and would run
-    /// beside a sign-out or a phrase link.
+    /// `LINK_VIA_QR` (`linking-service.ts:214-303`): accepts both a device waiting on setup
+    /// (`SetupPending`, carrying its setup token) and an already-registered device unlocking its
+    /// recovery key (`Registered | Refreshing | SessionExpired`, authenticating with its session
+    /// token). Signed-out or mid-OTP states are refused with `SetupSessionExpired`.
     pub async fn link_via_qr(&self, qr_data: String) -> Result<LinkScanned, AccountError> {
-        self.ensure_live_setup_token().await?;
-        if self.session.state() != AuthState::SetupPending {
-            return Err(AccountError::SetupSessionExpired);
+        let registered = self.is_registered_session();
+        if !registered {
+            self.ensure_live_setup_token().await?;
+            if self.session.state() != AuthState::SetupPending {
+                return Err(AccountError::SetupSessionExpired);
+            }
         }
         let mut pending = self.linking.new_device.lock().await;
         *pending = None;
@@ -251,11 +255,11 @@ impl AccountService {
         )?;
         link.accept_provider_auth();
         let scan = link.scan(qr_data).await.map_err(|error| match error {
-            // #6319: the scan now carries the setup token, so a token that lapsed
-            // inside the safety margin is refused there, as on the recovery path.
+            // #6319: on `SetupPending`, a setup token that lapsed inside the safety margin is
+            // refused with 401, mapped to `SetupSessionExpired` as on the recovery path.
             LinkingError::Api {
                 source: ApiError::Unauthorized { .. },
-            } => AccountError::SetupSessionExpired,
+            } if !registered => AccountError::SetupSessionExpired,
             other => other.into(),
         })?;
         tracing::info!(scope = "DeviceLinking", "code scanned, awaiting approval");
@@ -467,8 +471,22 @@ impl AccountService {
             if let Some((vault, server_id)) = adopt {
                 bind(vault, server_id).await;
             }
-            let device_id = self.register().await?;
-            self.keep_master_key(&master, &verifier, &device_id)?;
+            let device_id = if self.is_registered_session() {
+                self.session.registered_device_id()?
+            } else {
+                self.register().await?
+            };
+            self.keep_master_key(&master, &verifier, &device_id, true)?;
+            if let Err(error) = self.write_sync(|sync| {
+                sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
+            }) {
+                tracing::warn!(
+                    scope = "DeviceLinking",
+                    "could not record recoveryPhraseConfirmed after link: {error}"
+                );
+            }
+            self.at_rest_keys.clear();
+            self.publish_encryption_key_state(EncryptionKeyState::Configured);
             match (provider_auth, google) {
                 (Some(plaintext), Some(google)) => {
                     google.import_linked(&plaintext).await;
@@ -492,11 +510,16 @@ impl AccountService {
         result
     }
 
-    /// The linked key against the account's verifier (`/auth/recovery-info`); returns the key's
-    /// verifier. Electron trusts the SAS alone, which proves the channel, not the key.
+    /// The linked key against the account's verifier (`/auth/key-verifier` when already
+    /// registered, `/auth/recovery-info` during setup); returns the key's verifier. Electron
+    /// trusts the SAS alone, which proves the channel, not the key.
     async fn check_linked_key(&self, master: &[u8]) -> Result<String, AccountError> {
-        self.ensure_live_setup_token().await?;
-        let material = self.session.recovery_info().await.map_err(setup_expired)?;
+        let material = if self.is_registered_session() {
+            self.session.key_material().await?
+        } else {
+            self.ensure_live_setup_token().await?;
+            self.session.recovery_info().await.map_err(setup_expired)?
+        };
         let verifier = keys::account_key_verifier(master).map_err(|_| AccountError::Derive)?;
         if !keys::account_key_verifier_matches(&verifier, &material.key_verifier) {
             return Err(AccountError::LinkedKeyMismatch);

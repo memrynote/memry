@@ -15,6 +15,7 @@ mod devices;
 pub mod e2e_bootstrap;
 pub mod feedback;
 mod keys;
+mod keys_billing;
 mod linking;
 mod linking_issuer;
 mod linking_refusal;
@@ -38,11 +39,14 @@ pub use keys::{
     classify_vault_key_error, is_keychain_unreadable_error, record_imported_signing_key,
     vault_recovery_reason,
 };
+pub(crate) use keys_billing::LocalKeyVerification;
 pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_folder_name};
 pub use memry_core::protocol::auth::DeviceFormFactor;
 pub use oauth::{FirstDevice, OAUTH_ATTEMPT_TTL, OAuthEvent, OAuthStarted};
 pub use repair::KeyRepair;
-pub use sign_in::{AccountInfo, EncryptionState, OtpVerified, RefreshOutcome};
+pub use sign_in::{
+    AccountInfo, EncryptionState, OnEncryptionKeyStateChanged, OtpVerified, RefreshOutcome,
+};
 pub use storage::{StorageBreakdown, StorageCategories};
 pub use teardown::SignedOut;
 
@@ -208,6 +212,8 @@ pub struct AccountService {
     downloads: Mutex<()>,
     /// Who hears that the user must recover the account's key (`sync:vault-recovery-needed`).
     recovery: keys::RecoveryListener,
+    /// Shared observer notified whenever `AccountService` updates `EncryptionKeyState`.
+    on_key_state_changed: sign_in::KeyStateListener,
     /// The last restore probe could not read the keychain (Linux with no Secret Service, a
     /// locked keyring): the session it may hold is unknown, not absent.
     restore_unreadable: std::sync::atomic::AtomicBool,
@@ -330,6 +336,7 @@ impl AccountService {
             epoch: AccountEpoch::default(),
             downloads: Mutex::new(()),
             recovery: keys::RecoveryListener::default(),
+            on_key_state_changed: sign_in::KeyStateListener::default(),
             restore_unreadable: std::sync::atomic::AtomicBool::new(false),
         };
         service.restore();

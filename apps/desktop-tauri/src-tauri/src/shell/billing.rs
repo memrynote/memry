@@ -5,8 +5,7 @@
 
 use std::sync::Arc;
 
-use memry_desktop::account::{AccountService, EncryptionState};
-use memry_desktop::billing::dto::EncryptionKeyStateDto;
+use memry_desktop::account::AccountService;
 use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
@@ -106,20 +105,16 @@ fn reconcile(app: &AppHandle<Wry>, link: &DeepLink) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         match billing.reconcile_and_start(transaction_id).await {
-            Some(status) => {
+            Some(_) => {
                 // `remember()` inside `reconcile_and_start` already broadcast
                 // `BillingStatusChangedEvent(status)`. When the account still needs encryption
                 // setup or recovery unlock, leave Settings closed so the full-screen setup flow
                 // opens cleanly without cluttering Settings behind it.
+                let account = Arc::clone(&account);
                 let ready =
-                    status.encryption_key_state != Some(EncryptionKeyStateDto::Unconfigured) && {
-                        let account = Arc::clone(&account);
-                        tauri::async_runtime::spawn_blocking(move || {
-                            account.info().encryption_state == EncryptionState::Ready
-                        })
+                    tauri::async_runtime::spawn_blocking(move || account.is_encryption_ready())
                         .await
-                        .unwrap_or(false)
-                    };
+                        .unwrap_or(false);
                 if ready {
                     app.state::<DeepLinkRouter>().open_settings(&app, "account");
                 }

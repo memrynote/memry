@@ -5,21 +5,29 @@
 //! - `AgentStore` staying in memory without raising `VAULT_RECOVERY_NEEDED` for free / `SetupNeeded` devices
 
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use memry_core::api::auth::AuthState;
 use memry_core::crypto::{keys, sodium};
+use memry_core::protocol::linking;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{
-    AccountError, AccountKeyCheck, AccountService, DeviceKeyCheck, EncryptionState,
+    AccountError, AccountKeyCheck, AccountService, DeviceKeyCheck, EncryptionState, LinkPoll,
     VaultRecoveryReason, device,
 };
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
+use memry_desktop::billing::dto::{BillingStatusDto, BillingStatusResult, EncryptionKeyStateDto};
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::registry::config::AppConfig;
+use memry_desktop::sync::gate::{
+    AuthFacts, Entitlement, GateDecision, KeySetupState, SyncNotStartedReason, SyncStartGate,
+    VaultBinding, evaluate,
+};
 use serde_json::{Value, json};
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::account_key_check::{listen, set_sync, verifier};
 use crate::account_service::{Keychain, MASTER, Script, access_token, setup_token};
@@ -499,13 +507,45 @@ async fn agent_store_stays_silent_for_free_and_setup_needed_accounts_without_mas
     assert!(!open_agent_store_asking(&s_setup).await);
     assert!(heard_setup.lock().unwrap().is_empty());
 
-    // Paid + Configured account with missing MasterKey -> DOES raise MasterKeyMissing.
+    // Paid + Configured + UnlockNeeded (this device never unlocked a key) -> stays silent in
+    // memory, NO spurious VAULT_RECOVERY_NEEDED dialog.
+    let s_unlock = signed_in();
+    set_sync(
+        &s_unlock,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "encryptionKeyState": "configured",
+            },
+        }),
+    );
+    s_unlock.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    assert_eq!(
+        s_unlock.account.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
+    let heard_unlock = listen(&s_unlock);
+    assert!(!open_agent_store_asking(&s_unlock).await);
+    assert!(
+        heard_unlock.lock().unwrap().is_empty(),
+        "UnlockNeeded must not trigger a spurious VAULT_RECOVERY_NEEDED prompt"
+    );
+
+    // Paid + Configured account that previously held a confirmed MasterKey on this device, now
+    // missing from the keychain -> DOES raise MasterKeyMissing.
     let s_configured = signed_in();
     set_sync(
         &s_configured,
         json!({
             "email": "a@b.c",
             "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+            "accountKeyConfirmed": true,
+            "accountKeyVerifier": verifier(MASTER),
             "entitlement": {
                 "isPaid": true,
                 "plan": "plus",
@@ -524,4 +564,709 @@ async fn agent_store_stays_silent_for_free_and_setup_needed_accounts_without_mas
         *heard_configured.lock().unwrap(),
         vec![VaultRecoveryReason::MasterKeyMissing]
     );
+}
+
+struct NoOpBrowser;
+
+impl UrlOpener for NoOpBrowser {
+    fn open(&self, _url: &str) -> Result<(), OpenFailed> {
+        Ok(())
+    }
+}
+
+fn billing_for(s: &Signed) -> Arc<BillingService> {
+    Arc::new(BillingService::new(
+        s.account.clone(),
+        s.config.clone(),
+        Arc::new(NoOpBrowser),
+        s.session.clone(),
+        None,
+        tokio::runtime::Handle::current(),
+        CheckoutPage::default(),
+    ))
+}
+
+fn billing_payload(plan: &str, status: &str, key_state: Option<&str>) -> Value {
+    let mut body = json!({
+        "plan": plan,
+        "cadence": "monthly",
+        "status": status,
+        "source": "paddle",
+        "email": "a@b.c",
+        "limits": {
+            "storageLimit": 1_073_741_824,
+            "maxFileSize": 5_242_880,
+            "maxVaults": 3,
+            "versionHistoryDays": 30,
+        },
+        "usage": { "storageUsed": 0 },
+        "expiresAt": null,
+        "canManageBilling": true,
+    });
+    if let Some(state) = key_state {
+        body["encryptionKeyState"] = json!(state);
+    }
+    body
+}
+
+fn now_ms() -> i64 {
+    i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+}
+
+fn watch_billing(billing: &BillingService) -> mpsc::UnboundedReceiver<BillingStatusDto> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    billing.set_on_status_changed(Arc::new(move |dto| {
+        let _ = tx.send(dto);
+    }));
+    rx
+}
+
+/// C1 (negative): legacy free install holding stale `MasterKey` + cached `accountKeyVerifier`
+/// (without `accountKeyConfirmed: true`) whose key was replaced by Device B runs a live
+/// `GET /auth/key-verifier` check when billing sees `Configured`, purges the stale `MasterKey`,
+/// keeps `SyncStartGate` closed (`Pending`), emits `BillingStatusChangedEvent`, and reports
+/// `EncryptionState::UnlockNeeded` — never syncing under the replaced key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c1_legacy_free_stale_key_replaced_by_device_b_purges_and_never_syncs() {
+    let s = signed_in();
+    let stale_key = [1u8; 32];
+    let device_b_key = [2u8; 32];
+    s.keychain
+        .set(SecureStoreKey::MasterKey, stale_key.to_vec())
+        .unwrap();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+            "accountKeyVerifier": verifier(stale_key),
+            "entitlement": {
+                "isPaid": false,
+                "plan": "free",
+                "status": "inactive",
+                "cachedAt": now_ms(),
+            },
+        }),
+    );
+
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+
+    // Cold-launch check sees Device B upgraded and configured a replacement key.
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("configured")));
+    s.script.answer(
+        200,
+        json!({
+            "kdfSalt": BASE64.encode([9u8; 16]),
+            "keyVerifier": verifier(device_b_key),
+            "encryptionKeyState": "configured",
+        }),
+    );
+
+    billing.attach_gate(&gate);
+    let emitted = events.recv().await.expect("BillingStatusChangedEvent");
+    assert_eq!(
+        emitted.encryption_key_state,
+        Some(EncryptionKeyStateDto::Configured)
+    );
+
+    assert!(s.script.called("/auth/key-verifier"));
+    assert!(
+        !s.keychain.has(SecureStoreKey::MasterKey),
+        "stale legacy MasterKey must be purged from keychain"
+    );
+    assert_eq!(
+        s.config.read(|c| c
+            .get("sync")
+            .and_then(|s| s.get("accountKeyVerifier"))
+            .cloned()),
+        None
+    );
+    assert!(!s.account.is_account_key_confirmed());
+    assert_eq!(
+        s.config.read(|c| {
+            c.get("sync")
+                .and_then(|s| s.get("entitlement"))
+                .and_then(|e| e.get("encryptionKeyState"))
+                .cloned()
+        }),
+        Some(json!("configured"))
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Pending);
+    let legacy_auth = AuthFacts {
+        signed_in: true,
+        key_verified: true,
+        recovery_confirmed: true,
+        keychain_unavailable: false,
+    };
+    assert_eq!(
+        evaluate(&gate.inputs(legacy_auth)),
+        GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired),
+        "gate must stay closed even if a stale key remained"
+    );
+    assert_eq!(
+        s.account.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
+    assert!(!s.account.is_encryption_ready());
+
+    // Offline/unreachable verifier on an unconfirmed local key also holds the gate in Pending.
+    let s2 = signed_in();
+    s2.keychain
+        .set(SecureStoreKey::MasterKey, stale_key.to_vec())
+        .unwrap();
+    set_sync(
+        &s2,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+            "accountKeyVerifier": verifier(stale_key),
+        }),
+    );
+    let billing2 = billing_for(&s2);
+    let mut events2 = watch_billing(&billing2);
+    let gate2 = Arc::new(SyncStartGate::default());
+    gate2.set_binding(VaultBinding::Bound);
+    s2.script
+        .answer(200, billing_payload("plus", "active", Some("configured")));
+    for _ in 0..4 {
+        s2.script.answer(500, json!({ "error": "INTERNAL" }));
+    }
+    billing2.attach_gate(&gate2);
+    let _ = events2.recv().await.expect("BillingStatusChangedEvent");
+    assert_eq!(gate2.key_setup_state(), KeySetupState::Pending);
+    assert!(s2.keychain.has(SecureStoreKey::MasterKey));
+    assert_eq!(
+        evaluate(&gate2.inputs(legacy_auth)),
+        GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+    );
+}
+
+/// C1 (positive): pre-upgrade paid user without `accountKeyConfirmed` whose local `MasterKey`
+/// matches live `GET /auth/key-verifier` stamps `accountKeyConfirmed = true`, opens the gate
+/// (`Ready`), and needs zero further live verifier checks on subsequent billing refreshes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c1_pre_upgrade_paid_matching_key_stamps_confirmed_and_opens_gate() {
+    let s = signed_in();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+            "accountKeyVerifier": verifier(MASTER),
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "cachedAt": now_ms(),
+            },
+        }),
+    );
+    assert!(!s.account.is_account_key_confirmed());
+
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("configured")));
+    s.script.answer(
+        200,
+        json!({
+            "kdfSalt": BASE64.encode([7u8; 16]),
+            "keyVerifier": verifier(MASTER),
+            "encryptionKeyState": "configured",
+        }),
+    );
+    billing.attach_gate(&gate);
+    let _ = events.recv().await.expect("BillingStatusChangedEvent");
+
+    assert_eq!(s.script.count("/auth/key-verifier"), 1);
+    assert!(s.account.is_account_key_confirmed());
+    assert_eq!(gate.entitlement(), Entitlement::Entitled);
+    assert_eq!(gate.key_setup_state(), KeySetupState::Configured);
+    assert_eq!(s.account.info().encryption_state, EncryptionState::Ready);
+    assert!(s.account.is_encryption_ready());
+    let auth = AuthFacts {
+        signed_in: true,
+        key_verified: true,
+        recovery_confirmed: true,
+        keychain_unavailable: false,
+    };
+    assert_eq!(evaluate(&gate.inputs(auth)), GateDecision::Start);
+
+    // Subsequent billing status reuses the confirmed flag with zero extra `/auth/key-verifier` calls.
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("configured")));
+    assert!(matches!(
+        billing.status().await.unwrap(),
+        BillingStatusResult::Status(_)
+    ));
+    assert_eq!(s.script.count("/auth/key-verifier"), 1);
+}
+
+/// C3: `SyncStartGate::set_billing` updates entitlement and key setup atomically in one
+/// notification (never leaking `(Entitled, Unknown)`), and `attach_gate` on a cold unconfirmed
+/// cache holds `KeySetupState::Pending` until `resolve_for_sync_start` resolves it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c3_atomic_set_billing_and_cold_cache_attach_gate_hold_pending() {
+    // 1. Atomic set_billing emits a single watch notification and never leaks `Start`.
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+    let mut rx = gate.subscribe();
+    let v0 = *rx.borrow_and_update();
+    let auth = AuthFacts {
+        signed_in: true,
+        key_verified: true,
+        recovery_confirmed: true,
+        keychain_unavailable: false,
+    };
+    gate.set_billing(Entitlement::Entitled, KeySetupState::Unconfigured);
+    assert_eq!(*rx.borrow_and_update(), v0 + 1);
+    assert_eq!(
+        evaluate(&gate.inputs(auth)),
+        GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+    );
+
+    // 2. Cold cache (`sync.entitlement` absent, `accountKeyConfirmed` absent) holds Pending.
+    let s = signed_in();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+        }),
+    );
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let cold_gate = Arc::new(SyncStartGate::default());
+    cold_gate.set_binding(VaultBinding::Bound);
+    let release = s
+        .script
+        .held_answer(200, billing_payload("plus", "active", Some("unconfigured")));
+
+    billing.attach_gate(&cold_gate);
+    assert_eq!(cold_gate.entitlement(), Entitlement::Unknown);
+    assert_eq!(cold_gate.key_setup_state(), KeySetupState::Pending);
+    assert_eq!(
+        evaluate(&cold_gate.inputs(auth)),
+        GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+    );
+
+    while !s.script.called("/auth/billing") {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(cold_gate.key_setup_state(), KeySetupState::Pending);
+    release.notify_one();
+    let _ = events.recv().await.expect("BillingStatusChangedEvent");
+    assert_eq!(cold_gate.entitlement(), Entitlement::Entitled);
+    assert_eq!(cold_gate.key_setup_state(), KeySetupState::Unconfigured);
+    assert_eq!(
+        evaluate(&cold_gate.inputs(auth)),
+        GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+    );
+}
+
+/// H1: an already-registered (`AuthState::Registered`) device in `UnlockNeeded` with NO setup
+/// token can scan a linking QR code, verify the transferred master key via `GET /auth/key-verifier`
+/// (never `/auth/recovery-info` or `POST /auth/devices`), store `MasterKey`, clear `AtRestKeys`,
+/// and flip `SyncStartGate` + `BillingStatusChangedEvent` to `Configured`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h1_registered_device_qr_linking_succeeds_without_setup_token() {
+    let s = signed_in();
+    // Simulate a registered paid device awaiting unlock: no MasterKey, no SetupToken.
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    s.keychain.delete(SecureStoreKey::SetupToken).unwrap();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "encryptionKeyState": "configured",
+            },
+        }),
+    );
+    assert_eq!(s.account.session().state(), AuthState::Registered);
+    assert_eq!(
+        s.account.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
+
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+    // Attach gate and populate `last_status` under this term so the observer updates both `gate`
+    // and emits `BillingStatusChangedEvent` when QR linking finalizes.
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("unconfigured")));
+    billing.attach_gate(&gate);
+    let initial = events.recv().await.expect("initial billing status");
+    assert_eq!(
+        initial.encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
+
+    // Build an approver's ephemeral keypair + QR payload.
+    let (approver_pub, approver_sec) = linking::ephemeral_keypair().unwrap();
+    let session_id = "2b2ad7c7-c177-4c89-bae7-8d01ec853224";
+    let expires_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 300;
+    let qr = json!({
+        "sessionId": session_id,
+        "ephemeralPublicKey": BASE64.encode(&approver_pub),
+        "linkingSecret": BASE64.encode([5u8; 32]),
+        "expiresAt": expires_at,
+    })
+    .to_string();
+
+    // 1. Scan uses the registered session's bearer access token, not a setup token.
+    s.script.answer(200, json!({ "success": true }));
+    let scanned = s.account.link_via_qr(qr).await.unwrap();
+    assert_eq!(scanned.session_id, session_id);
+    assert_eq!(
+        s.script.last_bearer("/auth/linking/scan"),
+        Some(format!("Bearer {}", access_token("server-device")))
+    );
+
+    // 2. Approver seals `MASTER` under the derived linking subkeys.
+    let scan_body = s
+        .script
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|(_, path, _)| path == "/auth/linking/scan")
+        .map(|(_, _, body)| body)
+        .expect("scan request");
+    let new_pub = BASE64
+        .decode(scan_body["newDevicePublicKey"].as_str().unwrap())
+        .unwrap();
+    let shared = linking::shared_secret(&approver_sec, &new_pub).unwrap();
+    let subkeys = linking::derive_subkeys(&shared).unwrap();
+    let nonce = sodium::random_bytes(24);
+    let (block, key_confirm) =
+        linking::send_master_key(session_id, &MASTER, &subkeys, &nonce).unwrap();
+
+    // Script `POST /auth/linking/complete`, then two `GET /auth/key-verifier` reads (once in
+    // `complete_linking_qr` before vault choice, once inside `finalize_link`).
+    let key_material = json!({
+        "kdfSalt": BASE64.encode([7u8; 16]),
+        "keyVerifier": verifier(MASTER),
+        "encryptionKeyState": "configured",
+    });
+    s.script.answer(
+        200,
+        json!({
+            "encryptedMasterKey": block.encrypted_master_key_b64,
+            "encryptedKeyNonce": block.encrypted_key_nonce_b64,
+            "keyConfirm": BASE64.encode(key_confirm),
+        }),
+    );
+    s.script.answer(200, key_material.clone());
+    s.script.answer(200, key_material);
+
+    let (tx, rx) = oneshot::channel();
+    let poll = s
+        .account
+        .complete_linking_qr(&s.session, session_id, None, move |outcome| {
+            let _ = tx.send(outcome);
+        })
+        .await
+        .unwrap();
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+
+    let device_id = rx.await.unwrap().unwrap();
+    assert_eq!(device_id, "server-device");
+    assert!(!s.script.called("/auth/recovery-info"));
+    assert!(!s.script.called("/auth/devices"));
+    assert!(s.script.called("/auth/key-verifier"));
+    assert_eq!(
+        s.keychain.get(SecureStoreKey::MasterKey).unwrap(),
+        Some(MASTER.to_vec())
+    );
+    assert!(s.account.is_account_key_confirmed());
+    assert_eq!(
+        s.config.read(|c| c
+            .get("sync")
+            .and_then(|s| s.get("recoveryPhraseConfirmed"))
+            .cloned()),
+        Some(json!(true))
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Configured);
+    assert_eq!(s.account.info().encryption_state, EncryptionState::Ready);
+    let finalized_event = events.recv().await.expect("finalized billing event");
+    assert_eq!(
+        finalized_event.encryption_key_state,
+        Some(EncryptionKeyStateDto::Configured)
+    );
+}
+
+/// H2: an older server omitting `encryptionKeyState` (`None`) preserves an existing cached
+/// `Unconfigured` state instead of wiping it and flipping a fresh signup into `UnlockNeeded`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h2_older_server_omitting_encryption_key_state_preserves_cached_unconfigured() {
+    let s = signed_in();
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "encryptionKeyState": "unconfigured",
+            },
+        }),
+    );
+
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+
+    // Older server omits `encryptionKeyState` completely.
+    s.script
+        .answer(200, billing_payload("plus", "active", None));
+    billing.attach_gate(&gate);
+    let emitted = events.recv().await.expect("BillingStatusChangedEvent");
+    assert_eq!(
+        emitted.encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+
+    assert_eq!(
+        s.config.read(|c| {
+            c.get("sync")
+                .and_then(|s| s.get("entitlement"))
+                .and_then(|e| e.get("encryptionKeyState"))
+                .cloned()
+        }),
+        Some(json!("unconfigured")),
+        "cached unconfigured must survive an older server omitting the field"
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
+    assert_eq!(
+        s.account.info().encryption_state,
+        EncryptionState::SetupNeeded
+    );
+}
+
+/// M3: `GET /auth/key-verifier` returning HTTP 400 (account has no keys configured yet) maps to
+/// `Verifier::None` -> `AccountKeyCheck::Unknown` and clears stale verifier cache, never
+/// `AccountKeyCheck::VerifierUnreachable`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn m3_key_verifier_http_400_maps_to_unknown_not_unreachable() {
+    let s = signed_in();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "recoveryPhraseConfirmed": true,
+            "accountKeyVerifier": verifier([1; 32]),
+        }),
+    );
+    s.script.answer(400, json!({ "error": "KEY_NOT_SET_UP" }));
+    let heard = listen(&s);
+
+    let check = s.account.check_sync_integrity(&s.session).await.unwrap();
+
+    assert_eq!(check, AccountKeyCheck::Unknown);
+    assert!(s.script.called("/auth/key-verifier"));
+    assert_eq!(s.account.session().state(), AuthState::Registered);
+    assert!(heard.lock().unwrap().is_empty());
+    assert_eq!(
+        s.config.read(|c| c
+            .get("sync")
+            .and_then(|s| s.get("accountKeyVerifier"))
+            .cloned()),
+        None
+    );
+    assert!(!s.account.is_account_key_confirmed());
+}
+
+/// Quality 1.1 & 2.2:
+/// - 409 conflict on `complete_encryption_setup` syncs `BillingService` gate, `last_status`, and
+///   `BillingStatusChangedEvent` to `Configured` via the shared observer, leaving `UnlockNeeded`
+///   without triggering a spurious `VAULT_RECOVERY_NEEDED`.
+/// - `cold_checked` and `focus_clock` reset automatically when `account.term()` advances across
+///   sign-out / sign-in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn quality_409_syncs_billing_observer_and_clocks_reset_across_account_term() {
+    // 1. 409 conflict syncs BillingService gate + last_status + BillingStatusChangedEvent.
+    let s = signed_in();
+    s.keychain
+        .set(SecureStoreKey::MasterKey, [1u8; 32].to_vec())
+        .unwrap();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "encryptionKeyState": "unconfigured",
+            },
+        }),
+    );
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("unconfigured")));
+    billing.attach_gate(&gate);
+    let first = events.recv().await.expect("initial billing status");
+    assert_eq!(
+        first.encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
+
+    let _phrase = s.account.begin_encryption_setup().unwrap();
+    s.script.answer(409, json!({ "error": "ALREADY_SET_UP" }));
+    let err = s.account.complete_encryption_setup().await.unwrap_err();
+    assert!(matches!(err, AccountError::SetupConflict), "{err:?}");
+
+    assert_eq!(gate.key_setup_state(), KeySetupState::Configured);
+    let conflict_event = events.recv().await.expect("409 observer billing event");
+    assert_eq!(
+        conflict_event.encryption_key_state,
+        Some(EncryptionKeyStateDto::Configured)
+    );
+    assert_eq!(
+        s.account.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
+    assert!(!s.account.is_encryption_ready());
+
+    // Opening AgentStore in UnlockNeeded after 409 emits NO spurious VAULT_RECOVERY_NEEDED.
+    let heard = listen(&s);
+    assert!(!open_agent_store_asking(&s).await);
+    assert!(heard.lock().unwrap().is_empty());
+
+    // 2. `cold_checked` and `focus_clock` reset automatically across `account.term()`.
+    let s2 = signed_in();
+    let billing2 = billing_for(&s2);
+    set_sync(
+        &s2,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": false,
+                "plan": "free",
+                "status": "inactive",
+                "encryptionKeyState": "unconfigured",
+                "cachedAt": now_ms(),
+            },
+        }),
+    );
+
+    // Term 0: cold check runs once, second resolve skips; focus check runs once, second throttles.
+    s2.script.answer(
+        200,
+        billing_payload("free", "inactive", Some("unconfigured")),
+    );
+    assert_eq!(
+        billing2.resolve_for_sync_start().await,
+        Entitlement::Unentitled
+    );
+    assert_eq!(s2.script.count("/auth/billing"), 1);
+    assert_eq!(
+        billing2.resolve_for_sync_start().await,
+        Entitlement::Unentitled
+    );
+    assert_eq!(s2.script.count("/auth/billing"), 1);
+
+    s2.script.answer(
+        200,
+        billing_payload("free", "inactive", Some("unconfigured")),
+    );
+    assert!(billing2.check_on_focus().await.is_some());
+    assert_eq!(s2.script.count("/auth/billing"), 2);
+    assert!(
+        billing2.check_on_focus().await.is_none(),
+        "throttled within same term"
+    );
+
+    // Sign out (bumps account.term()) and sign into a new free account under the new term.
+    s2.script.answer(200, json!({}));
+    s2.account.sign_out(&s2.session).await.unwrap();
+    s2.script
+        .answer(200, json!({ "success": true, "expiresIn": 600 }));
+    s2.script.answer(
+        200,
+        json!({
+            "success": true,
+            "setupToken": setup_token(),
+            "isNewUser": true,
+            "needsSetup": true,
+            "isPaid": false,
+            "encryptionKeyState": "unconfigured",
+        }),
+    );
+    s2.script.answer(
+        200,
+        json!({
+            "success": true,
+            "deviceId": "server-device-2",
+            "accessToken": access_token("server-device-2"),
+            "refreshToken": "refresh-2",
+        }),
+    );
+    s2.account.request_otp("b@c.d".into()).await.unwrap();
+    s2.account.verify_otp("123456".into()).await.unwrap();
+
+    // New term: BOTH cold check and focus check run immediately without being blocked by term 0.
+    s2.script.answer(
+        200,
+        billing_payload("free", "inactive", Some("unconfigured")),
+    );
+    assert_eq!(
+        billing2.resolve_for_sync_start().await,
+        Entitlement::Unentitled
+    );
+    assert_eq!(
+        s2.script.count("/auth/billing"),
+        3,
+        "cold check must reset on new account.term()"
+    );
+
+    s2.script.answer(
+        200,
+        billing_payload("free", "inactive", Some("unconfigured")),
+    );
+    assert!(
+        billing2.check_on_focus().await.is_some(),
+        "focus clock must reset on new account.term()"
+    );
+    assert_eq!(s2.script.count("/auth/billing"), 4);
 }

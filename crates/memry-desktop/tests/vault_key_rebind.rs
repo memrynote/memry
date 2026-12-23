@@ -182,7 +182,7 @@ async fn a_stale_verifier_is_rebound_once_the_account_confirms_the_key() {
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(MASTER) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier(MASTER) }),
     );
     let heard = listen(&s);
     wire(&s);
@@ -236,7 +236,7 @@ async fn an_unconfirmed_key_is_still_refused_and_asks_for_recovery() {
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([2; 32]) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([2; 32]) }),
     );
     let heard = listen(&s);
     wire(&s);
@@ -303,7 +303,7 @@ async fn a_key_saved_between_the_install_read_and_the_check_rebinds_nothing() {
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(MASTER) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier(MASTER) }),
     );
     let heard = listen(&s);
     wire(&s);
@@ -327,7 +327,7 @@ async fn an_unreadable_keychain_rebinds_nothing() {
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(MASTER) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier(MASTER) }),
     );
     let heard = listen(&s);
     wire(&s);
@@ -381,7 +381,7 @@ async fn holding_a_key_not_the_accounts(
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(account) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier(account) }),
     );
     let heard = listen(&s);
     (s, heard)

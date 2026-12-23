@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use memry_desktop::account::otp_clipboard::OtpClipboardWatch;
 use memry_desktop::account::{AccountError, AccountService, EncryptionState, OAuthEvent};
-use memry_desktop::billing::BillingService;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::seams::transport::NoRedirectTransport;
@@ -254,9 +253,6 @@ pub async fn sync_complete_encryption_setup(
         .complete_encryption_setup()
         .await
         .map_err(|e| map_error(&app, "sync_complete_encryption_setup", &e))?;
-    if let Some(billing) = app.try_state::<Arc<BillingService>>() {
-        billing.mark_encryption_configured();
-    }
     after_sign_in(app);
     Ok(AccountDevice { device_id })
 }
@@ -314,9 +310,6 @@ pub async fn sync_link_via_recovery(
         .link_via_recovery(recovery_phrase)
         .await
         .map_err(|e| map_error(&app, "sync_link_via_recovery", &e))?;
-    if let Some(billing) = app.try_state::<Arc<BillingService>>() {
-        billing.mark_encryption_configured();
-    }
     after_sign_in(app);
     Ok(AccountDevice { device_id })
 }

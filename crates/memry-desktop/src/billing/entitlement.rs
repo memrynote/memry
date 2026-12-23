@@ -73,12 +73,15 @@ impl CachedEntitlement {
     }
 }
 
+/// `memry-config.json` `sync` key recording that this device's local `MasterKey` was verified
+/// against a confirmed server key (as opposed to a stale legacy free key).
+pub const ACCOUNT_KEY_CONFIRMED: &str = "accountKeyConfirmed";
+
 fn parse_encryption_key_state(value: &Value) -> Option<EncryptionKeyState> {
-    match value.get("encryptionKeyState").and_then(Value::as_str) {
-        Some("unconfigured") => Some(EncryptionKeyState::Unconfigured),
-        Some("configured") => Some(EncryptionKeyState::Configured),
-        _ => None,
-    }
+    value
+        .get("encryptionKeyState")
+        .and_then(Value::as_str)
+        .and_then(EncryptionKeyState::parse)
 }
 
 fn encryption_key_state_str(state: EncryptionKeyState) -> &'static str {
@@ -86,6 +89,13 @@ fn encryption_key_state_str(state: EncryptionKeyState) -> &'static str {
         EncryptionKeyState::Unconfigured => "unconfigured",
         EncryptionKeyState::Configured => "configured",
     }
+}
+
+/// Drops cached key verifier + confirmation whenever the account is observed `Unconfigured`, so
+/// a stale legacy free key verifier can never be trusted after another device replaces the key.
+fn clear_key_confirmation_in_sync(sync: &mut Map<String, Value>) {
+    sync.remove("accountKeyVerifier");
+    sync.remove(ACCOUNT_KEY_CONFIRMED);
 }
 
 /// `None` when `cached_at` is absent or ahead of `now_ms` (the clock moved).
@@ -136,12 +146,24 @@ impl EntitlementCache {
     }
 
     /// Updates `sync.entitlement.encryptionKeyState` in place, keeping every other cached field.
+    /// Clears cached key verifier and confirmation when setting `Unconfigured`.
     pub fn set_encryption_key_state(&self, state: EncryptionKeyState) -> Result<(), ConfigError> {
-        self.update_entitlement(|entitlement| {
-            entitlement.insert(
-                "encryptionKeyState".into(),
-                Value::from(encryption_key_state_str(state)),
-            );
+        self.update_sync(|sync| {
+            let entry = sync
+                .entry("entitlement")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
+            }
+            if let Value::Object(entitlement) = entry {
+                entitlement.insert(
+                    "encryptionKeyState".into(),
+                    Value::from(encryption_key_state_str(state)),
+                );
+            }
+            if state == EncryptionKeyState::Unconfigured {
+                clear_key_confirmation_in_sync(sync);
+            }
         })
     }
 
@@ -165,6 +187,9 @@ impl EntitlementCache {
         }
         self.update_sync(|sync| {
             sync.insert("entitlement".into(), Value::Object(object));
+            if encryption_key_state == Some(EncryptionKeyState::Unconfigured) {
+                clear_key_confirmation_in_sync(sync);
+            }
         })
     }
 
@@ -175,45 +200,69 @@ impl EntitlementCache {
         is_paid: Option<bool>,
         state: EncryptionKeyState,
     ) -> Result<(), ConfigError> {
-        self.update_entitlement(|entitlement| {
-            if let Some(paid) = is_paid {
-                entitlement.insert("isPaid".into(), Value::Bool(paid));
+        self.update_sync(|sync| {
+            let entry = sync
+                .entry("entitlement")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
             }
-            entitlement.insert(
-                "encryptionKeyState".into(),
-                Value::from(encryption_key_state_str(state)),
-            );
+            if let Value::Object(entitlement) = entry {
+                if let Some(paid) = is_paid {
+                    entitlement.insert("isPaid".into(), Value::Bool(paid));
+                }
+                entitlement.insert(
+                    "encryptionKeyState".into(),
+                    Value::from(encryption_key_state_str(state)),
+                );
+            }
+            if state == EncryptionKeyState::Unconfigured {
+                clear_key_confirmation_in_sync(sync);
+            }
         })
     }
 
-    /// `setCachedEntitlementFromStatus`.
+    /// `setCachedEntitlementFromStatus`. When an older server omits `encryptionKeyState` (`None`),
+    /// preserves an existing cached `Unconfigured` state so a fresh signup is never flipped into
+    /// `UnlockNeeded`. Observing `Unconfigured` clears cached `accountKeyVerifier` and
+    /// `accountKeyConfirmed`.
     pub fn set_from_snapshot(
         &self,
         snapshot: &BillingSnapshot,
         now_ms: i64,
     ) -> Result<CachedEntitlement, ConfigError> {
-        let cached = CachedEntitlement {
-            is_paid: is_paid(snapshot, now_ms.div_euclid(1000)),
+        let is_paid_verdict = is_paid(snapshot, now_ms.div_euclid(1000));
+        let mut effective_key_state = snapshot.encryption_key_state;
+        self.update_sync(|sync| {
+            if effective_key_state.is_none()
+                && sync.get("entitlement").and_then(parse_encryption_key_state)
+                    == Some(EncryptionKeyState::Unconfigured)
+            {
+                effective_key_state = Some(EncryptionKeyState::Unconfigured);
+            }
+            let mut value = json!({
+                "isPaid": is_paid_verdict,
+                "plan": snapshot.plan,
+                "status": snapshot.status,
+                "limits": { "maxFileSize": snapshot.max_file_size },
+                "cachedAt": now_ms,
+            });
+            if let Some(state) = effective_key_state {
+                value["encryptionKeyState"] = Value::from(encryption_key_state_str(state));
+            }
+            sync.insert("entitlement".into(), value);
+            if effective_key_state == Some(EncryptionKeyState::Unconfigured) {
+                clear_key_confirmation_in_sync(sync);
+            }
+        })?;
+        Ok(CachedEntitlement {
+            is_paid: is_paid_verdict,
             plan: snapshot.plan.clone(),
             status: snapshot.status.clone(),
             max_file_size: Some(snapshot.max_file_size),
             cached_at: Some(now_ms),
-            encryption_key_state: snapshot.encryption_key_state,
-        };
-        let mut value = json!({
-            "isPaid": cached.is_paid,
-            "plan": cached.plan,
-            "status": cached.status,
-            "limits": { "maxFileSize": snapshot.max_file_size },
-            "cachedAt": now_ms,
-        });
-        if let Some(state) = snapshot.encryption_key_state {
-            value["encryptionKeyState"] = Value::from(encryption_key_state_str(state));
-        }
-        self.update_sync(|sync| {
-            sync.insert("entitlement".into(), value);
-        })?;
-        Ok(cached)
+            encryption_key_state: effective_key_state,
+        })
     }
 
     /// `invalidateCachedEntitlementLimits`: drops `limits` and `cachedAt` and keeps the verdict,
@@ -244,23 +293,6 @@ impl EntitlementCache {
     /// The upload preflight's limit; `None` fails open.
     pub fn max_file_size(&self, now_ms: i64) -> Option<i64> {
         self.get()?.max_file_size(now_ms)
-    }
-
-    fn update_entitlement(
-        &self,
-        f: impl FnOnce(&mut Map<String, Value>),
-    ) -> Result<(), ConfigError> {
-        self.update_sync(|sync| {
-            let entry = sync
-                .entry("entitlement")
-                .or_insert_with(|| Value::Object(Map::new()));
-            if !entry.is_object() {
-                *entry = Value::Object(Map::new());
-            }
-            if let Value::Object(map) = entry {
-                f(map);
-            }
-        })
     }
 
     fn update_sync(&self, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), ConfigError> {

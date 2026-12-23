@@ -6,6 +6,7 @@
 //! `complete_encryption_setup`).
 
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use memry_core::api::auth::{AuthState, EncryptionKeyState};
@@ -14,8 +15,46 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{AccountError, AccountService};
-use crate::billing::entitlement::EntitlementCache;
+use crate::billing::entitlement::{ACCOUNT_KEY_CONFIRMED, EntitlementCache};
 use crate::registry::config::AppConfig;
+
+/// Observer invoked whenever `AccountService` updates the account's `EncryptionKeyState`
+/// (setup completion, 409 conflict, recovery link, QR link, or phrase confirmation).
+pub type OnEncryptionKeyStateChanged = Arc<dyn Fn(EncryptionKeyState) + Send + Sync>;
+
+#[derive(Default)]
+pub(super) struct KeyStateListener(Mutex<Option<OnEncryptionKeyStateChanged>>);
+
+/// Pure inputs to [`derive_encryption_state`], the single source of truth for the device's
+/// encryption lifecycle state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct EncryptionStateFacts {
+    pub signed_in: bool,
+    pub is_paid: Option<bool>,
+    pub key_state: Option<EncryptionKeyState>,
+    pub recovery_confirmed: Option<bool>,
+    pub has_master_key: bool,
+}
+
+/// Derives the device's encryption lifecycle state from account, billing, and key facts.
+pub(super) fn derive_encryption_state(facts: EncryptionStateFacts) -> EncryptionState {
+    if !facts.signed_in || facts.is_paid == Some(false) {
+        return EncryptionState::NotRequired;
+    }
+    if facts.key_state == Some(EncryptionKeyState::Unconfigured)
+        || facts.recovery_confirmed == Some(false)
+    {
+        return EncryptionState::SetupNeeded;
+    }
+    if facts.has_master_key {
+        return EncryptionState::Ready;
+    }
+    if facts.is_paid == Some(true) || facts.key_state == Some(EncryptionKeyState::Configured) {
+        EncryptionState::UnlockNeeded
+    } else {
+        EncryptionState::NotRequired
+    }
+}
 
 /// The encryption lifecycle state of the signed-in account on this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -81,28 +120,96 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// Whether the open vault's agent store should treat an absent master key as a recoverable key
-/// loss (`VAULT_RECOVERY_NEEDED`). Free accounts and paid accounts awaiting initial encryption
-/// setup legitimately hold no master key and stay in memory silently.
+/// Reads persisted `sync` facts describing whether this device previously held a confirmed key:
+/// `(has_device_id, recovery_phrase_confirmed, had_local_key)`.
+fn persisted_key_facts(config: &AppConfig) -> (bool, Option<bool>, bool) {
+    config.read(|cfg| {
+        let sync = cfg.get("sync");
+        let has_device_id = sync
+            .and_then(|s| s.get("deviceId"))
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.is_empty());
+        let recovery_confirmed = sync
+            .and_then(|s| s.get("recoveryPhraseConfirmed"))
+            .and_then(Value::as_bool);
+        let has_verifier = sync
+            .and_then(|s| s.get("accountKeyVerifier"))
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty());
+        let key_confirmed = sync
+            .and_then(|s| s.get(ACCOUNT_KEY_CONFIRMED))
+            .and_then(Value::as_bool)
+            == Some(true);
+        let had_local_key = has_verifier || key_confirmed || recovery_confirmed == Some(true);
+        (has_device_id, recovery_confirmed, had_local_key)
+    })
+}
+
+/// Whether the open vault's agent store (and launch device-key check) should treat an absent
+/// master key as a recoverable key loss (`VAULT_RECOVERY_NEEDED`). Returns `true` ONLY when
+/// [`derive_encryption_state`] evaluates to `EncryptionState::Ready`, so free, `SetupNeeded`, and
+/// `UnlockNeeded` devices stay silent without a spurious recovery prompt.
 pub(super) fn account_expects_master_key_with_cache(
     config: &AppConfig,
     cache: &EntitlementCache,
 ) -> bool {
-    if cache.get().is_some_and(|entitlement| !entitlement.is_paid) {
-        return false;
-    }
-    if cache.encryption_key_state() == Some(EncryptionKeyState::Unconfigured) {
-        return false;
-    }
-    let confirmed = config.read(|cfg| {
-        cfg.get("sync")
-            .and_then(|sync| sync.get("recoveryPhraseConfirmed"))
-            .and_then(Value::as_bool)
-    });
-    confirmed != Some(false)
+    let (signed_in, recovery_confirmed, had_local_key) = persisted_key_facts(config);
+    let facts = EncryptionStateFacts {
+        signed_in,
+        is_paid: cache.get().map(|c| c.is_paid),
+        key_state: cache.encryption_key_state(),
+        recovery_confirmed,
+        has_master_key: had_local_key,
+    };
+    derive_encryption_state(facts) == EncryptionState::Ready
 }
 
 impl AccountService {
+    /// Registers the observer notified whenever `AccountService` updates `EncryptionKeyState`.
+    pub fn set_on_encryption_key_state_changed(&self, listener: OnEncryptionKeyStateChanged) {
+        *crate::session::lock(&self.on_key_state_changed.0) = Some(listener);
+    }
+
+    /// Publishes an `EncryptionKeyState` transition through the registered observer (which updates
+    /// `EntitlementCache`, `SyncStartGate`, `last_status`, and emits `BillingStatusChangedEvent`),
+    /// falling back to a direct `EntitlementCache` write when no `BillingService` is attached.
+    pub(super) fn publish_encryption_key_state(&self, state: EncryptionKeyState) {
+        let observer = crate::session::lock(&self.on_key_state_changed.0).clone();
+        if let Some(observer) = observer {
+            observer(state);
+        } else if let Err(error) =
+            EntitlementCache::new(self.config.clone()).set_encryption_key_state(state)
+        {
+            tracing::warn!(
+                scope = "Account",
+                "could not cache encryption key state: {error}"
+            );
+        }
+    }
+
+    /// Whether this device's local `MasterKey` has been verified against a confirmed server key.
+    pub fn is_account_key_confirmed(&self) -> bool {
+        self.config.read(|cfg| {
+            cfg.get("sync")
+                .and_then(|sync| sync.get(ACCOUNT_KEY_CONFIRMED))
+                .and_then(Value::as_bool)
+                == Some(true)
+        })
+    }
+
+    /// Whether this device is signed in and holds a ready encryption key.
+    pub fn is_encryption_ready(&self) -> bool {
+        self.info().encryption_state == EncryptionState::Ready
+    }
+
+    /// Whether the auth session is already registered on the server.
+    pub(super) fn is_registered_session(&self) -> bool {
+        matches!(
+            self.session.state(),
+            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired
+        )
+    }
+
     /// Shared post-auth routing for email OTP and Google OAuth sign-in.
     pub(super) async fn finish_sign_in(
         &self,
@@ -117,6 +224,7 @@ impl AccountService {
                 answer.encryption_key_state == Some(EncryptionKeyState::Unconfigured);
             self.write_sync(|sync| {
                 sync.remove("recoveryPhraseConfirmed");
+                sync.remove(ACCOUNT_KEY_CONFIRMED);
                 if drop_verifier {
                     sync.remove("accountKeyVerifier");
                 }
@@ -144,6 +252,7 @@ impl AccountService {
             self.write_sync(|sync| {
                 sync.remove("recoveryPhraseConfirmed");
                 sync.remove("accountKeyVerifier");
+                sync.remove(ACCOUNT_KEY_CONFIRMED);
             })?;
             return Ok(SignInOutcome {
                 needs_setup: true,
@@ -208,26 +317,14 @@ impl AccountService {
         let plan = cached
             .as_ref()
             .and_then(|c| (!c.plan.is_empty()).then(|| c.plan.clone()));
-        let encryption_state = if !signed_in || cached.as_ref().is_some_and(|c| !c.is_paid) {
-            EncryptionState::NotRequired
-        } else if cached_key_state == Some(EncryptionKeyState::Unconfigured)
-            || confirmed == Some(false)
-        {
-            EncryptionState::SetupNeeded
-        } else {
-            match self.store.get(SecureStoreKey::MasterKey) {
-                Ok(None) => {
-                    if cached.as_ref().is_some_and(|c| c.is_paid)
-                        || cached_key_state == Some(EncryptionKeyState::Configured)
-                    {
-                        EncryptionState::UnlockNeeded
-                    } else {
-                        EncryptionState::NotRequired
-                    }
-                }
-                Ok(Some(_)) | Err(_) => EncryptionState::Ready,
-            }
-        };
+        let has_master_key = !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None));
+        let encryption_state = derive_encryption_state(EncryptionStateFacts {
+            signed_in,
+            is_paid: cached.as_ref().map(|c| c.is_paid),
+            key_state: cached_key_state,
+            recovery_confirmed: confirmed,
+            has_master_key,
+        });
         AccountInfo {
             signed_in,
             email,
@@ -242,20 +339,7 @@ impl AccountService {
     /// the keychain. Free, `SetupNeeded`, and `UnlockNeeded` devices legitimately hold no master
     /// key and must not be signed out at launch by `check_device_keys`.
     pub(super) fn expects_master_key(&self) -> bool {
-        let has_verifier = self.config.read(|config| {
-            config
-                .get("sync")
-                .and_then(|sync| sync.get("accountKeyVerifier"))
-                .and_then(Value::as_str)
-                .is_some_and(|verifier| !verifier.is_empty())
-        });
-        if !has_verifier {
-            return false;
-        }
         let cache = EntitlementCache::new(self.config.clone());
-        if cache.get().is_some_and(|c| !c.is_paid) {
-            return false;
-        }
-        cache.encryption_key_state() != Some(EncryptionKeyState::Unconfigured)
+        account_expects_master_key_with_cache(&self.config, &cache)
     }
 }

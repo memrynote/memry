@@ -35,13 +35,15 @@ pub enum Entitlement {
 
 /// Whether the account's recovery key has been explicitly confirmed by the user.
 ///
-/// `Unconfigured` holds sync closed even when a legacy free install still holds an old forgotten
-/// master key and `recoveryPhraseConfirmed: true` in config. `Unknown` (before billing answers,
-/// or from an older server without `encryptionKeyState`) behaves like `Configured` so older
-/// servers and tests without billing state are never falsely blocked.
+/// `Unconfigured` and `Pending` hold sync closed even when a legacy free install still holds an
+/// old forgotten master key and `recoveryPhraseConfirmed: true` in config. `Pending` represents a
+/// cold cache or an unverified local key awaiting online confirmation. `Unknown` (from an older
+/// server without `encryptionKeyState` after confirmation, or tests without billing state) behaves
+/// like `Configured` so older servers are never falsely blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeySetupState {
     Unknown,
+    Pending,
     Unconfigured,
     Configured,
 }
@@ -104,7 +106,10 @@ pub fn evaluate(inputs: &GateInputs) -> GateDecision {
     if inputs.entitlement == Entitlement::Unentitled {
         return GateDecision::NotStarted(R::Entitlement);
     }
-    if inputs.key_setup == KeySetupState::Unconfigured {
+    if matches!(
+        inputs.key_setup,
+        KeySetupState::Unconfigured | KeySetupState::Pending
+    ) {
         return GateDecision::NotStarted(R::EncryptionSetupRequired);
     }
     GateDecision::Start
@@ -156,6 +161,25 @@ impl SyncStartGate {
             std::mem::replace(&mut facts.entitlement, entitlement) != entitlement
         };
         if changed || entitlement == Entitlement::Entitled {
+            self.changed.send_modify(|n| *n += 1);
+        }
+    }
+
+    /// Updates both entitlement and key setup state under one lock so a subscriber never observes
+    /// an intermediate combination (for example `(Entitled, Unknown)` before `Unconfigured` lands).
+    /// A repeated start-eligible `Entitled` or `Configured` still signals so the supervisor
+    /// re-evaluates after a `402` (§11.7.1) or a newly stored master key.
+    pub fn set_billing(&self, entitlement: Entitlement, key_setup: KeySetupState) {
+        let changed = {
+            let mut facts = lock(&self.facts);
+            let ent_changed = std::mem::replace(&mut facts.entitlement, entitlement) != entitlement;
+            let key_changed = std::mem::replace(&mut facts.key_setup, key_setup) != key_setup;
+            ent_changed || key_changed
+        };
+        let wakes_on_repeat = (entitlement != Entitlement::Unentitled
+            && key_setup == KeySetupState::Configured)
+            || (entitlement == Entitlement::Entitled && key_setup == KeySetupState::Unknown);
+        if changed || wakes_on_repeat {
             self.changed.send_modify(|n| *n += 1);
         }
     }
@@ -216,8 +240,9 @@ mod tests {
         Entitlement::Unentitled,
         Entitlement::Unknown,
     ];
-    const KEY_SETUPS: [KeySetupState; 3] = [
+    const KEY_SETUPS: [KeySetupState; 4] = [
         KeySetupState::Unknown,
+        KeySetupState::Pending,
         KeySetupState::Unconfigured,
         KeySetupState::Configured,
     ];
@@ -246,7 +271,7 @@ mod tests {
                 true,
                 VaultBinding::Bound,
                 Entitlement::Entitled | Entitlement::Unknown,
-                KeySetupState::Unconfigured,
+                KeySetupState::Unconfigured | KeySetupState::Pending,
             ) => GateDecision::NotStarted(R::EncryptionSetupRequired),
             (
                 true,
@@ -278,11 +303,14 @@ mod tests {
                         };
                         let decision = evaluate(&inputs);
                         assert_eq!(decision, expected(&inputs), "{inputs:?}");
-                        if key_setup == KeySetupState::Unconfigured {
+                        if matches!(
+                            key_setup,
+                            KeySetupState::Unconfigured | KeySetupState::Pending
+                        ) {
                             assert_ne!(
                                 decision,
                                 GateDecision::Start,
-                                "unconfigured key setup must never start sync: {inputs:?}"
+                                "unconfigured/pending key setup must never start sync: {inputs:?}"
                             );
                         }
                         starts += usize::from(decision == GateDecision::Start);
@@ -293,6 +321,52 @@ mod tests {
         assert_eq!(
             starts, 4,
             "only a ready account on a bound vault with entitled/unknown plan and configured/unknown key setup"
+        );
+    }
+
+    #[test]
+    fn set_billing_updates_entitlement_and_key_setup_atomically_in_one_signal() {
+        let gate = SyncStartGate::default();
+        gate.set_binding(VaultBinding::Bound);
+        let mut changes = gate.subscribe();
+        let auth = AuthFacts {
+            signed_in: true,
+            key_verified: true,
+            recovery_confirmed: true,
+            keychain_unavailable: false,
+        };
+        let before = *changes.borrow_and_update();
+
+        gate.set_billing(Entitlement::Entitled, KeySetupState::Unconfigured);
+        assert_eq!(*changes.borrow_and_update(), before + 1);
+        assert_eq!(
+            evaluate(&gate.inputs(auth)),
+            GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+        );
+
+        gate.set_billing(Entitlement::Entitled, KeySetupState::Unconfigured);
+        assert!(
+            !changes.has_changed().unwrap(),
+            "repeating the same blocked billing state wakes no one"
+        );
+
+        gate.set_billing(Entitlement::Entitled, KeySetupState::Pending);
+        assert!(changes.has_changed().unwrap());
+        changes.mark_unchanged();
+        assert_eq!(
+            evaluate(&gate.inputs(auth)),
+            GateDecision::NotStarted(SyncNotStartedReason::EncryptionSetupRequired)
+        );
+
+        gate.set_billing(Entitlement::Entitled, KeySetupState::Configured);
+        assert!(changes.has_changed().unwrap());
+        changes.mark_unchanged();
+        assert_eq!(evaluate(&gate.inputs(auth)), GateDecision::Start);
+
+        gate.set_billing(Entitlement::Entitled, KeySetupState::Configured);
+        assert!(
+            changes.has_changed().unwrap(),
+            "repeated start-eligible Entitled/Configured still signals for 402 recovery"
         );
     }
 

@@ -69,7 +69,7 @@ async fn a_cached_verifier_of_another_key_asks_for_recovery_and_signs_out_keepin
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([1; 32]) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([1; 32]) }),
     );
     let heard = listen(&s);
 
@@ -105,6 +105,7 @@ async fn the_servers_verifier_matching_caches_it_and_changes_nothing() {
     assert_eq!(check, AccountKeyCheck::Match);
     assert!(s.script.called("/auth/key-verifier"));
     assert_eq!(cached_verifier(&s), Some(json!(verifier(MASTER))));
+    assert!(s.account.is_account_key_confirmed());
     assert!(heard.lock().unwrap().is_empty());
     assert_untouched(&s);
 }
@@ -167,7 +168,8 @@ async fn no_registered_device_still_checks_the_key_and_signs_nothing_out() {
     let s = signed_in();
     set_sync(
         &s,
-        json!({ "email": "a@b.c", "accountKeyVerifier": verifier([1; 32]) }),
+        json!({ "email": "a@b.c", "accountKeyConfirmed": true,
+                "accountKeyVerifier": verifier([1; 32]) }),
     );
     let heard = listen(&s);
 
@@ -186,7 +188,7 @@ async fn a_flow_in_flight_is_a_transition_and_the_integrity_check_waits_for_it()
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(MASTER) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier(MASTER) }),
     );
     let (public, _) = memry_core::crypto::sodium::sign_seed_keypair(&[7; 32]).unwrap();
     let release = s.script.held_answer(
@@ -350,7 +352,7 @@ async fn a_mismatch_at_launch_never_attaches_sync() {
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([1; 32]) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([1; 32]) }),
     );
     let attach = Attach::new(&s);
 
@@ -368,7 +370,7 @@ async fn a_mismatch_after_a_flow_asks_for_recovery_keeps_the_session_and_never_a
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([1; 32]) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([1; 32]) }),
     );
     let heard = listen(&s);
     let attach = Attach::new(&s);
@@ -389,7 +391,8 @@ async fn a_match_attaches_sync() {
     let s = signed_in();
     set_sync(
         &s,
-        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
     );
     let attach = Attach::new(&s);
 
@@ -407,7 +410,7 @@ async fn an_unreadable_keychain_holds_sync_until_it_answers_then_a_wrong_key_nev
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier([1; 32]) }),
+                "accountKeyConfirmed": true, "accountKeyVerifier": verifier([1; 32]) }),
     );
     let heard = listen(&s);
     s.keychain.master_unreadable.store(true, Ordering::SeqCst);
@@ -433,7 +436,8 @@ async fn an_unreadable_keychain_with_the_right_key_attaches_once_it_answers() {
     let s = signed_in();
     set_sync(
         &s,
-        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
     );
     s.keychain.master_unreadable.store(true, Ordering::SeqCst);
     let attach = Attach::new(&s);
@@ -492,7 +496,8 @@ async fn a_held_keychain_is_retried_on_its_own_timer_and_shows_the_status() {
     let s = signed_in();
     set_sync(
         &s,
-        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
     );
     s.keychain.master_unreadable.store(true, Ordering::SeqCst);
     let attach = Attach::new(&s);
@@ -524,7 +529,8 @@ async fn no_keychain_at_launch_keeps_the_account_shows_the_status_and_attaches_o
     let mut s = signed_in();
     set_sync(
         &s,
-        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
     );
     s.keychain.all_unreadable.store(true, Ordering::SeqCst);
     s.account = Arc::new(relaunch(&s.script, &s.keychain, &s.config));

@@ -65,6 +65,12 @@ fn fixture_with(signed_in: bool, browser: Browser) -> Fixture {
     let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
     let keychain = Arc::new(Keychain::holding_keys(Some(MASTER)));
     if signed_in {
+        config
+            .update(|c| {
+                c.insert("sync".into(), json!({ "accountKeyConfirmed": true }));
+                Ok::<_, memry_desktop::registry::config::ConfigError>(())
+            })
+            .unwrap();
         keychain
             .set(
                 SecureStoreKey::AccessToken,
@@ -142,7 +148,12 @@ impl Fixture {
     fn cache(&self, entitlement: Value) {
         self.config
             .update(|c| {
-                c.insert("sync".into(), json!({ "entitlement": entitlement }));
+                let sync = c
+                    .entry("sync")
+                    .or_insert_with(|| Value::Object(serde_json::Map::new()));
+                if let Value::Object(map) = sync {
+                    map.insert("entitlement".into(), entitlement);
+                }
                 Ok::<_, memry_desktop::registry::config::ConfigError>(())
             })
             .unwrap();
@@ -457,7 +468,9 @@ async fn cold_launch_detects_paid_unconfigured_upgrade_and_mark_encryption_confi
         Some(EncryptionKeyStateDto::Unconfigured)
     );
 
-    f.billing.mark_encryption_configured();
+    let _phrase = f.account.begin_encryption_setup().unwrap();
+    f.script.answer(200, json!({ "success": true }));
+    f.account.complete_encryption_setup().await.unwrap();
     assert_eq!(gate.key_setup_state(), KeySetupState::Configured);
     assert_eq!(f.entitlement()["encryptionKeyState"], json!("configured"));
     assert_eq!(seen.lock().unwrap().len(), 2);
@@ -518,11 +531,20 @@ async fn check_on_focus_throttles_emits_events_and_skips_when_paid_and_configure
     );
     assert_eq!(f.script.count(STATUS), 3);
 
-    // After checkout window expires, throttle returns to 30 s; once paid + configured, focus skips.
+    // After checkout window expires, throttle returns to 30 s; once paid + configured (and the
+    // live verifier confirms the local MasterKey), focus skips.
     tokio::time::advance(CHECKOUT_FOCUS_WINDOW + Duration::from_secs(1)).await;
     let mut paid_configured = status("plus", "active");
     paid_configured["encryptionKeyState"] = json!("configured");
     f.script.answer(200, paid_configured);
+    f.script.answer(
+        200,
+        json!({
+            "kdfSalt": "c2FsdA==",
+            "keyVerifier": memry_core::crypto::keys::account_key_verifier(&MASTER).unwrap(),
+            "encryptionKeyState": "configured",
+        }),
+    );
     assert!(f.billing.check_on_focus().await.is_some());
     assert_eq!(f.script.count(STATUS), 4);
 
