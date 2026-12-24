@@ -23,7 +23,7 @@ const outDir = path.join(repoRoot, 'apps/extension/.output')
 const outZip = path.join(outDir, 'firefox-review-sources.zip')
 
 // Everything needed to build apps/extension in isolation.
-const ROOT_FILES = ['package.json', 'pnpm-lock.yaml', '.npmrc', '.nvmrc']
+const ROOT_FILES = ['package.json', 'pnpm-lock.yaml', '.nvmrc']
 const PACKAGE_DIRS = ['apps/extension', 'packages/article-extract', 'packages/typescript-config']
 
 const TRIMMED_WORKSPACE_PACKAGES = `packages:\n${PACKAGE_DIRS.map((p) => `  - ${p}`).join('\n')}\n`

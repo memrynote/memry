@@ -20,7 +20,9 @@ allowBuilds:
   msw: false
   onnxruntime-node: false
   protobufjs: false
+  re2: false
   workerd: false
+  spawn-sync: false
   unrs-resolver: true
   # wdio's external driver downloads; the Tauri harness uses the embedded driver only.
   edgedriver: false
@@ -95,6 +97,7 @@ overrides:
   axios: '>=1.18.0 <2'
   lodash-es: '>=4.18.0 <5'
   postcss: '>=8.5.18 <9'
+  re2: '>=1.25.2 <2'
   # @huggingface/transformers and miniflare otherwise pin the vulnerable 0.34.5.
   sharp: '>=0.35.0 <0.36'
   # Scoped: only bump the vulnerable major line, leave other majors untouched

@@ -1,7 +1,7 @@
 // Search reads PDFs and screenshots: "monitor" is in neither file's name, only in the warranty
 // PDF (read from its text layer) and the receipt screenshot (read by OCR, on the device). Search
 // finds both; the PDF opens from the results, the screenshot from the sidebar.
-import { closeOtherTabs, expandFolder, expandSection, settle } from '../../engine/kit.mjs'
+import { closeOtherTabs, expandFolder, expandSection, invoke, settle } from '../../engine/kit.mjs'
 
 const QUERY = 'monitor'
 const PDF = 'document (3)'
@@ -21,10 +21,7 @@ export async function setup({ page }) {
   // The app reads the files' text in the background after it opens; wait until search has both.
   let found = 0
   for (let i = 0; i < 90 && found < 2; i++) {
-    found = await page.evaluate(
-      async (text) => (await window.api.search.query({ text })).totalCount,
-      QUERY
-    )
+    found = (await invoke(page, 'search_query', { input: { text: QUERY } })).totalCount
     if (found < 2) await page.waitForTimeout(1000)
   }
   if (found < 2)

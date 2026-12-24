@@ -17,7 +17,7 @@
  * caption and length in seconds), scenes.mjs (what happens on screen, with the tutorial engine's
  * ctx) and optionally vault.mjs (data the clip needs on top of the base vault). The recorder, the
  * app driver and the compositor are the tutorial engine's (marketing/tutorials/engine/), in its
- * silent mode: the app is the Tauri test-mode build (pnpm --filter @memry/desktop-tauri build:e2e),
+ * silent mode: the app is the Tauri test-mode build (pnpm --filter @memry/desktop build:e2e),
  * filmed from the macOS screen at 1440x810. Writes clips/<slug>/out/: <slug>.mp4 (1920x1080, 60 fps, no audio), <slug>.gif,
  * <slug>.png and qa/ stills to look at. See marketing/social/README.md.
  */

@@ -1,5 +1,5 @@
 // The page the film scenes drive: the e2e harness's Playwright adapter (pw-compat) over the
-// WebDriver server of a running test-mode app (`apps/desktop-tauri/scripts/agent-app.mjs start`),
+// WebDriver server of a running test-mode app (`apps/desktop/scripts/agent-app.mjs start`),
 // limited to the calls the scenes use. Any other call throws `NotInSubset: <call>`, so a scene
 // fails at the call it makes instead of driving the app wrong.
 import { readFileSync } from 'node:fs'
@@ -8,14 +8,11 @@ import { basename, extname, join } from 'node:path'
 
 import { tsImport } from 'tsx/esm/api'
 
-import { createClient } from '../../apps/desktop-tauri/scripts/lib/webdriver-client.mjs'
+import { createClient } from '../../apps/desktop/scripts/lib/webdriver-client.mjs'
 
 // pw-compat is TypeScript with parameter properties and extensionless imports, which Node's type
 // stripping cannot load. tsx loads it as it is, with no build step and no `--import` flag.
-const { Page } = await tsImport(
-  '../../apps/desktop-tauri/e2e/harness/pw-compat/page.ts',
-  import.meta.url
-)
+const { Page } = await tsImport('../../apps/desktop/e2e/harness/pw-compat/page.ts', import.meta.url)
 
 export const DEFAULT_PORT = 9222
 const NAVIGATION_TIMEOUT_MS = 20_000

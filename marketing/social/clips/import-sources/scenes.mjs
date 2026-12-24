@@ -7,7 +7,7 @@
 // everything after it is the real app. OneNote is in the list only when the build has
 // ONENOTE_CLIENT_ID compiled in (the release build does; build_env.rs reads it at build time), so
 // film a test-mode build made with it:
-//   ONENOTE_CLIENT_ID=social-clip-placeholder pnpm --filter @memry/desktop-tauri build:e2e
+//   ONENOTE_CLIENT_ID=social-clip-placeholder pnpm --filter @memry/desktop build:e2e
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { answerNextDialog, closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'

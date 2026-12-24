@@ -8,7 +8,7 @@ on a seeded demo vault, with a fake cursor, auto-zoom and burned-in captions.
 
 - This checkout (`memry-social`, branch `feat/social-q4-clips`) holds the clips and the engine.
 - The app being filmed is a checkout of the release in `../memry-social-app`, with its test-mode
-  build (`pnpm --filter @memry/desktop-tauri build:e2e`) and its CLI
+  build (`pnpm --filter @memry/desktop build:e2e`) and its CLI
   (`cargo build --manifest-path crates/Cargo.toml -p memrynote-cli`) built. The seeds write through
   that CLI. Only what shipped in that build may appear on screen. Point the engine at it:
   `export MEMRY_SOCIAL_APP=/Users/h4yfans/workspace/personal/memry-social-app`

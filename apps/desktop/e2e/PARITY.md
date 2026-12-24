@@ -4,13 +4,9 @@ One row per Electron spec in `apps/desktop/tests/e2e`, named by its stem (the fi
 `.e2e.ts`). The Tauri spec column holds the port's path under `apps/desktop/e2e`, `pending`,
 or `dropped`.
 
-`node scripts/cutover/check-e2e-parity.mjs` checks this file against both suites, and
-`--write` regenerates it: a port with the same stem fills in, a new Electron spec gets a
-`pending` row, and a removed one loses its row. Edit the Tauri spec and Reason cells by hand
-for a pending note, a port under another stem (its path plus what it covers), or a drop.
-`--write` keeps those cells. Without a flag, a `pending` row whose port exists is reported
-and passes, so a port PR need not edit this file. `--strict` (Step 43) also fails on every
-`pending` row.
+Historical parity record from the Electron-to-Tauri cutover (see tag `electron-final`).
+During cutover, `check-e2e-parity.mjs --strict` verified every former Electron spec against
+its Tauri port or explicit drop reason below.
 
 A `dropped` row names one of these reasons first:
 
