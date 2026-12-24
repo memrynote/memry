@@ -124,6 +124,14 @@ describe('planAction', () => {
 })
 
 describe('filterIgnored', () => {
+  it('keeps legacy desktop environment files out of git after a worktree switches to Tauri', () => {
+    const root = tmp()
+    execFileSync('git', ['init', '-q', root])
+    copyFileSync(path.resolve(import.meta.dirname, '../.gitignore'), path.join(root, '.gitignore'))
+    const file = 'apps/desktop/electron-builder.env'
+    assert.deepEqual(filterIgnored(root, [file, `${file}.example`]), [file])
+  })
+
   it('keeps only the paths git reports as ignored', () => {
     const run = () => 'apps/desktop/.env\n'
     assert.deepEqual(filterIgnored('/repo', ['apps/desktop/.env', 'apps/docs/.env'], { run }), [
