@@ -105,14 +105,15 @@ struct NotesWidgetExporterTests {
         let file = try #require(await write(seeded, to: group))
 
         let list = try seeded.vault.notes().list()
-        let screen = BrowseSort.modifiedNewest.sorted(list)
-        #expect(file.recent.ids == screen.prefix(12).map(\.id))
+        let expected = BrowseSort.modifiedNewest.sorted(list).prefix(12)
+        #expect(file.recent.ids == expected.map(\.id))
         #expect(file.recent.ids == list.prefix(12).map(\.id))
         #expect(file.recent.count == 14)
         let shown = try #require(page(file, .recent))
-        #expect(shown.rows.map(NotesWidgetRow.title) == screen.prefix(12).map(\.title))
-        let inA = try #require(shown.rows.first { $0.title == "Widget secret note 3" })
-        #expect(inA.folder == folderA)
+        #expect(shown.rows.map(NotesWidgetRow.title) == expected.map(\.title))
+        let shownFolders = shown.rows.map(\.folder)
+        #expect(shownFolders == expected.map(\.folderPath))
+        #expect(shownFolders.contains(folderA))
     }
 
     @Test("Bookmarks keep the user's order, and a journal day opens its day")

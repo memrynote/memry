@@ -18,6 +18,7 @@ test-index.db
 
 # Environment & secrets
 .env*
+*.env
 !.env.example
 !**/.env.example
 .dev.vars
