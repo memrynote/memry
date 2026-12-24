@@ -12,8 +12,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { runInNewContext } from 'node:vm'
 
-// Main's ruleset requires `Rust CI gate` (#5221), and so does feat/tauri-v2's (#3517, #7681). A
+// `Rust CI gate` is a stable required check regardless of PR base (#5221, #3517, #7681). A
 // required check that never reports blocks the PR forever, and a skipped one counts as passed, so the
 // gate must report on every PR, fail when a needed job failed, and on a PR that changes a Rust CI
 // path pass only when the Rust legs ran and passed.
@@ -31,8 +32,7 @@ const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
 const gateStart = jobs.indexOf('\n  gate:\n')
 const gateEnd = jobs.slice(gateStart + 1).search(/\n {2}[a-z0-9-]+:\n/)
 const gate = jobs.slice(gateStart, gateEnd === -1 ? undefined : gateStart + 1 + gateEnd)
-// A `labeled` or `opened` event that only feat/tauri-v2's `full-ci` tiering acts on runs no job (the
-// concurrency group names it); every other run is a real one.
+// Noop `labeled` and `opened` events mirror the latest real check regardless of the base.
 const noop = workflow.match(/^ {2}group: rust-ci-.*?\$\{\{ (\(\(.*?\)\)\)) && format\('-noop-/m)[1]
 // Not gate dependencies, each for the reason rust-ci.yml gives: the iOS unit plan (intermittent tests
 // on the shared macOS pool), the flaky-test report (logging a flake never ejects a PR) and the
@@ -160,8 +160,14 @@ describe('Rust CI gate', () => {
     // The tier skips the legs a diff cannot break.
     const tiered = 'success success success skipped skipped success'
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustPassed, RESULTS: tiered }), 0)
-    // A push to feat/tauri-v2 tests nothing (#7681): it skips the Rust legs.
-    const covered = { ...pr, EVENT: 'push', RUST_RESULTS: rustSkipped, RESULTS: skipped }
+    // A main push that holds the clock skips tests unless it needs cache writers.
+    const covered = {
+      ...pr,
+      EVENT: 'push',
+      POST_MERGE: 'covered',
+      RUST_RESULTS: rustSkipped,
+      RESULTS: skipped
+    }
     assert.equal(runGate(covered), 0)
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
     // The Linux test matrix skipped (the plan emitted no leg) on a PR that changes a Rust CI path: no pass.
@@ -176,7 +182,8 @@ describe('Rust CI gate', () => {
       POST_MERGE: 'true',
       CHANGED: 'true',
       WINDOWS_RESULTS: 'success success',
-      ARCHIVE_PAIRS: 'success:success skipped:skipped skipped:skipped'
+      WINDOWS_ARM_RESULTS: 'success success',
+      ARCHIVE_PAIRS: 'success:success success:success skipped:skipped'
     }
     assert.equal(
       runGate({
@@ -209,10 +216,19 @@ describe('Rust CI gate', () => {
       1
     )
     assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
-    // A promoted push run (the push's full matrix, #7739) is held to the same rule.
-    const promoted = { ...scheduled, EVENT: 'push' }
-    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
-    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
+    // A promoted main push is held to the same rule, including native Windows ARM.
+    const push = { ...scheduled, EVENT: 'push' }
+    assert.equal(runGate({ ...push, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    assert.equal(
+      runGate({
+        ...push,
+        RUST_RESULTS: rustPassed,
+        WINDOWS_ARM_RESULTS: 'skipped skipped',
+        RESULTS: passed
+      }),
+      1
+    )
+    assert.equal(runGate({ ...push, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
     // An OS whose archive succeeded but whose partitions were skipped fails the gate.
     assert.equal(
       runGate({
@@ -249,7 +265,7 @@ describe('Rust CI gate', () => {
             win: 'none',
             mac: 'none',
             event: 'pull_request',
-            base: 'feat/tauri-v2'
+            base: 'main'
           }).flatMap(([k, v]) => ['--arg', k, v]),
           '-f',
           join(repo, '.github/actions/ci-tier/rust-legs.jq')
@@ -315,7 +331,7 @@ describe('Rust CI gate', () => {
       win: 'none',
       mac: 'none',
       event: 'pull_request',
-      base: 'feat/tauri-v2'
+      base: 'main'
     })
     const linuxTests = (legs) => legs.filter((l) => l.os === 'ubuntu-22.04' && l.partition)
     const macSuite = lintAndTest.match(
@@ -486,14 +502,14 @@ describe('Rust CI gate', () => {
       })
       assert.equal(legsFilter[2], 'all')
       assert.equal(partitionsFilter[2], 'all')
-      for (const [full, postMerge, event, win, mac, base] of [
-        ['false', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
-        ['false', 'false', 'pull_request', 'tests', 'tests', 'feat/tauri-v2'],
-        ['true', 'false', 'push', 'none', 'none', ''],
-        ['true', 'false', 'pull_request', 'none', 'none', 'main'],
-        ['true', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
-        ['true', 'true', 'push', 'none', 'none', ''],
-        ['true', 'true', 'schedule', 'none', 'none', '']
+      for (const [full, postMerge, event, win, mac, base, splitMac] of [
+        ['false', 'false', 'pull_request', 'none', 'none', 'main', false],
+        ['false', 'false', 'pull_request', 'tests', 'tests', 'main', true],
+        ['true', 'false', 'push', 'none', 'none', '', false],
+        ['true', 'false', 'pull_request', 'none', 'none', 'main', true],
+        ['true', 'false', 'pull_request', 'none', 'none', 'stacked/parent', true],
+        ['true', 'true', 'push', 'none', 'none', '', true],
+        ['true', 'true', 'schedule', 'none', 'none', '', true]
       ]) {
         const all = rustLegs(
           Object.entries({
@@ -531,9 +547,6 @@ describe('Rust CI gate', () => {
             where
           )
         const oses = [...new Set(parts.map((p) => p.os))].filter((os) => os !== 'ubuntu-22.04')
-        const splitMac =
-          postMerge === 'true' ||
-          (event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests'))
         assert.equal(oses.includes('macos-15'), splitMac, where)
         assert.ok(!legs.some((l) => l.os === 'macos-15' && l.tests) || !splitMac, where)
         for (const os of oses) {
@@ -564,12 +577,20 @@ describe('Rust CI gate', () => {
         assert.ok(['os', 'partition', 'writer', ...groups].includes(field), cond)
       assert.doesNotMatch(cond, /matrix\.part/, cond)
     }
-    // The live seams and the release read-pool test skip a PR into feat/tauri-v2 only, and never on
-    // macOS.
-    assert.match(
-      lintAndTest,
-      /^ {6}LIVE_SEAMS: \$\{\{ !\(github\.event_name == 'pull_request' && github\.base_ref == 'feat\/tauri-v2'\) \|\| startsWith\(matrix\.os, 'macos'\) \}\}$/m
-    )
+    const liveSeams = lintAndTest.match(/^ {6}LIVE_SEAMS: \$\{\{ (.*) \}\}$/m)[1]
+    const enabled = (event_name, full, os) =>
+      runInNewContext(liveSeams, {
+        github: { event_name },
+        needs: { plan: { outputs: { full } } },
+        matrix: { os },
+        startsWith: (text, prefix) => text.startsWith(prefix)
+      })
+    for (const os of ['ubuntu-22.04', 'windows-2022']) {
+      assert.equal(enabled('pull_request', 'false', os), false)
+      assert.equal(enabled('pull_request', 'true', os), true)
+      assert.equal(enabled('push', 'true', os), true)
+    }
+    assert.equal(enabled('pull_request', 'false', 'macos-15'), true)
     for (const name of [
       'Keychain seam, live OS secrets (Linux)',
       'Test (memry-core, read pool contention, release)'
@@ -655,20 +676,20 @@ describe('Rust CI gate', () => {
     }
   })
 
-  it('saves the cargo caches only on feat/tauri-v2', () => {
+  it('saves the cargo caches only on main', () => {
     const saves = [
       ...workflow.matchAll(/uses: Swatinem\/rust-cache@v2\n(?: {8}.*\n)*? {10}save-if: (.*)\n/g)
     ].map((m) => m[1])
     assert.equal(saves.length, [...workflow.matchAll(/uses: Swatinem\/rust-cache@v2/g)].length)
     // test-archive restores lint-and-test's entry and saves none.
     for (const save of saves)
-      if (save !== 'false') assert.match(save, /github\.ref == 'refs\/heads\/feat\/tauri-v2'/, save)
+      if (save !== 'false') assert.match(save, /github\.ref == 'refs\/heads\/main'/, save)
   })
 
-  // Every per-ref save of a large entry fills the repo's 10 GB cache cap and evicts feat/tauri-v2's
+  // Every per-ref save of a large entry fills the repo's 10 GB cache cap and evicts main's
   // cargo entries, which PRs restore. Each cache step of every workflow and local
-  // action saves only on feat/tauri-v2 (main too where a step serves main's runs) and restores elsewhere.
-  it('saves every workflow cache only on feat/tauri-v2', () => {
+  // action saves only on main and restores elsewhere.
+  it('saves every workflow cache only on main', () => {
     const dirs = [
       '.github/workflows',
       ...readdirSync(join(repo, '.github/actions')).map((a) => `.github/actions/${a}`)
@@ -678,7 +699,7 @@ describe('Rust CI gate', () => {
         .filter((f) => /\.ya?ml$/.test(f))
         .map((f) => join(dir, f))
     )
-    const feat = /github\.ref == 'refs\/heads\/feat\/tauri-v2'/
+    const feat = /github\.ref == 'refs\/heads\/main'/
     let checked = 0
     for (const file of files) {
       const lines = readFileSync(join(repo, file), 'utf8').split('\n')

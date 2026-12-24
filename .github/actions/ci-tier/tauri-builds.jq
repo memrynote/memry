@@ -1,8 +1,8 @@
 # Desktop Tauri CI's build matrix, from the plan job's tier outputs ($full, $macos, $intel,
 # $post_merge, $e2e_only, and $win and $mac, the tauri_windows and tauri_macos legs) and the optional
 # --arg event, the run's event name. scripts/ci-tier.test.mjs runs it for each event. The scheduled run
-# of feat/tauri-v2 is a full run (#7681); `covered` (a SHA a scheduled run already passed) builds
-# nothing, except on a push to feat/tauri-v2: there it builds linux-x64 debug, one of the two writers
+# of main is a full run (#7681); `covered` (a SHA a scheduled run already passed) builds
+# nothing, except on a push to main: there it builds linux-x64 debug, one of the two writers
 # of the sccache objects PRs read (with Static checks), so they refill after each merge (#7682).
 #
 # Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` adds
@@ -11,7 +11,7 @@
 # runs them on the branch HEAD, not on each merged SHA on its own (#3517, #7681). macos-arm64 keeps its e2e legs under `tests`, so code
 # that can break macOS runs its macOS e2e before the merge (#7001). A spec mixed with app code waits
 # for the schedule unless the PR adds `full-ci`, which runs them all. Full: every platform, minus
-# Intel unless intel is true (main, dispatch). macos-x64 has no e2e leg: nothing downloads it.
+# Intel unless intel is true (dispatch). macos-x64 has no e2e leg: nothing downloads it.
 # windows-arm64 (debug took ~23-26 min and e2e ~29 min, mostly in pnpm disk I/O and cold Rust build
 # on the runner's single drive) runs on the full tier only: the schedule and `full-ci`.
 # Every platform splits its single-device e2e specs into 8 LPT-balanced shards (`MEMRY_E2E_SHARD`),

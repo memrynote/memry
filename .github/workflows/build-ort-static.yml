@@ -13,7 +13,7 @@
 # and the action pins each archive's sha256.
 #
 # Dispatch only, and `publish` runs in the `ort-static` environment, whose deployment branch
-# policy admits main and feat/tauri-v2: a branch nobody reviewed builds but publishes nothing.
+# policy must admit the selected branch; a branch the environment does not allow publishes nothing.
 name: Build ONNX Runtime static libraries
 
 on:

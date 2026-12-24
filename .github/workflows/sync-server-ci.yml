@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - feat/tauri-v2
     paths:
       - 'apps/sync-server/**'
       - 'packages/contracts/**'
@@ -37,10 +36,10 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). It is the only
+  # The one check name a ruleset requires for this workflow (#3517). It is the only
   # job: it detects changed paths, then runs the work or skips it. A job with no work steps run
   # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
-  # PRs into main and pushes also see this name; main requires no checks.
+  # both PRs and pushes see the same check name.
   gate:
     name: Sync Server CI gate
     runs-on: ubuntu-latest

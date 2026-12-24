@@ -6,11 +6,11 @@ import { it } from 'node:test'
 import { runInNewContext } from 'node:vm'
 
 // The repo's Actions cache has a shared storage cap. Every per-ref save (a PR's merge ref, a branch push,
-// a tag) adds an entry and evicts the oldest ones, which were feat/tauri-v2's cargo caches the PRs
+// a tag) adds an entry and evicts the oldest ones, which were main's cargo caches the PRs
 // restore (#5221). So every cache step of every workflow and local action saves only on
-// feat/tauri-v2 (main names its own ref in its copy of these files) and restores everywhere else.
+// main and restores everywhere else.
 const repo = new URL('..', import.meta.url).pathname
-const saver = /github\.ref == 'refs\/heads\/feat\/tauri-v2'/
+const saver = /github\.ref == 'refs\/heads\/main'/
 
 const dirs = [
   '.github/workflows',
@@ -22,7 +22,6 @@ const dirs = [
 const exempt = new Set([
   '.github/workflows/sync-server-deploy-staging.yml',
   '.github/workflows/sync-server-deploy-production.yml',
-  '.github/workflows/publish-release.yml',
   '.github/workflows/publish-extension.yml'
 ])
 const files = dirs
@@ -43,7 +42,7 @@ function step(lines, i) {
   return lines.slice(start, end).join('\n')
 }
 
-it('saves every workflow cache only on feat/tauri-v2', () => {
+it('saves every workflow cache only on main', () => {
   let checked = 0
   for (const file of files) {
     const lines = readFileSync(join(repo, file), 'utf8').split('\n')
@@ -70,7 +69,7 @@ it('saves every workflow cache only on feat/tauri-v2', () => {
 
 // On 15 Dec the cargo writers saved about twice the 10 GB cap, most of it for Windows legs, and LRU
 // evicted the Linux entries PRs restore: 26 of 56 Linux archive jobs compiled cold (#7682). So each
-// cargo entry has one writer, a leg rust-legs.jq marks `writer` on a warm run of feat/tauri-v2 only;
+// cargo entry has one writer, a leg rust-legs.jq marks `writer` on a warm run of main only;
 // the legs of a PR restore the entry it saves, and the plan job looks every entry up (`warm-keys`)
 // so a push re-warms one that was evicted.
 const rust = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
@@ -137,10 +136,10 @@ const jobLegs = (job, legs) =>
       : ['windows-2022', 'windows-11-arm', 'macos-15']
           .filter((os) => legs.some((l) => l.partition && l.os === os))
           .map((os) => ({ os }))
-const feat = 'refs/heads/feat/tauri-v2'
+const main = 'refs/heads/main'
 
 it('saves each cargo entry from one warm writer, restored by its PR legs and looked up by the plan job', () => {
-  // A warm run of feat/tauri-v2 that also runs the full matrix (the daily warm run when its SHA is
+  // A warm run of main that also runs the full matrix (the daily warm run when its SHA is
   // untested): each entry still gets one writer, the leg marked `writer`.
   const warm = rustLegs({
     full: 'true',
@@ -155,7 +154,7 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
   for (const cache of cacheSteps) {
     if (cache.save === 'false') continue
     for (const leg of jobLegs(cache.job, warm))
-      if (evaluate(cache.save, leg, { ref: feat, warm: 'true' })) writers.push(entry(cache, leg))
+      if (evaluate(cache.save, leg, { ref: main, warm: 'true' })) writers.push(entry(cache, leg))
   }
   // One writer per entry.
   assert.deepEqual(writers, [...new Set(writers)])
@@ -169,17 +168,17 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
     'v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-'
   ])
   // The legs of a PR restore the entries the writers save and save nothing: a fast-tier PR with every
-  // optional leg, a `full-ci` PR and a PR into main (Intel). A leg writes only when marked `writer`,
-  // so the same legs of a warm full run of feat/tauri-v2 save nothing either; an archive job writes
-  // on any warm run of feat/tauri-v2, where it runs once per OS.
-  const pr = { event: 'pull_request', base: 'feat/tauri-v2', budget: 'true' }
+  // optional leg, a `full-ci` PR and a full dispatch on another branch (Intel). A leg writes only when marked `writer`,
+  // so the same legs of a warm full run of main save nothing either; an archive job writes
+  // on any warm run of main, where it runs once per OS.
+  const pr = { event: 'pull_request', budget: 'true' }
   const shapes = [
     rustLegs({ ...pr, win: 'tests', mac: 'tests' }),
     rustLegs({ ...pr, win: 'checks', mac: 'checks' }),
     rustLegs({ ...pr, full: 'true', macos: 'true', win: 'none', mac: 'none' }),
     rustLegs({
-      ...pr,
-      base: 'main',
+      event: 'workflow_dispatch',
+      ref: 'refs/heads/topic/dispatch',
       full: 'true',
       macos: 'true',
       intel: 'true',
@@ -198,9 +197,10 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
             String(evaluate(cache.save, leg, { ref, warm: isWarm }) ?? '')
           assert.equal(saveInput('refs/pull/1/merge', 'false'), 'false', at)
           assert.equal(saveInput('refs/pull/1/merge', 'true'), 'false', at)
-          assert.equal(saveInput(feat, 'false'), 'false', at)
+          assert.equal(saveInput('refs/heads/feat/tauri-v2', 'true'), 'false', at)
+          assert.equal(saveInput(main, 'false'), 'false', at)
           if (cache.save.includes('matrix.writer'))
-            assert.equal(saveInput(feat, 'true'), 'false', at)
+            assert.equal(saveInput(main, 'true'), 'false', at)
         }
         read.add(entry(cache, leg))
       }

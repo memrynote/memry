@@ -3,7 +3,7 @@ description: >-
   Compiles the job's Rust crates, and the C the cc crate builds, through sccache, with its cache in
   the GitHub Actions cache. That cache is capped at 10 GB per repo (least recently used goes first)
   and Swatinem/rust-cache entries already hold most of it, so only jobs that save no cargo cache use
-  this: desktop-ci.yml's Linux x64 legs. Runs on refs/heads/feat/tauri-v2 (the default branch,
+  this: desktop-ci.yml's Linux x64 legs. Runs on refs/heads/main (the default branch,
   whose entries every pull request can read) write when `write` is true; every other run only reads,
   since its entries are scoped to its own ref and would only evict the default branch's. Off, and the job compiles as before, when sccache does not
   install or its server does not start. No release workflow uses it, so a cache entry never reaches a
@@ -12,7 +12,7 @@ description: >-
 inputs:
   write:
     description: >-
-      'false' only reads, on feat/tauri-v2 too. The jobs whose objects few pull requests read pass
+      'false' only reads, on main too. The jobs whose objects few pull requests read pass
       it, so their writes do not evict the entries every pull request restores (#7682).
     default: 'true'
 runs:
@@ -36,7 +36,7 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         SCCACHE_GHA_VERSION: memry-sccache-1
-        SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/feat/tauri-v2' && inputs.write == 'true' && 'READ_WRITE' || 'READ_ONLY' }}
+        SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && inputs.write == 'true' && 'READ_WRITE' || 'READ_ONLY' }}
         SCCACHE_IDLE_TIMEOUT: '0'
       with:
         script: |

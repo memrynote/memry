@@ -25,10 +25,10 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). Besides CodeQL it
+  # The one check name a ruleset requires for this workflow (#3517). Besides CodeQL it
   # is the only job: it detects changed paths, then runs the work or skips it. A job with no work steps run
   # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
-  # PRs into main and pushes also see this name; main requires no checks.
+  # both PRs and pushes see the same check name.
   gate:
     name: Security CI gate
     runs-on: ubuntu-latest
@@ -137,10 +137,8 @@ jobs:
           # the Tauri e2e harness never makes (#3520). Remove these when extract-zip is fixed.
           allow-ghsas: GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3
 
-  # Not on a PR into any base but main (feat/tauri-v2 and PRs stacked on it, #3517): no ruleset requires CodeQL,
-  # the epic ignores its result, and the weekly schedule and a dispatch analyse feat/tauri-v2, the
-  # default branch. It is a separate job: it is slow, and the gate must not wait for it. It detects
-  # changed paths itself for the same reason.
+  # Keep CodeQL on main PRs, pushes, dispatch and the weekly schedule, separate from the
+  # required gate so it does not delay that check.
   codeql:
     name: CodeQL
     if: ${{ !(github.event_name == 'pull_request' && github.base_ref != 'main') }}

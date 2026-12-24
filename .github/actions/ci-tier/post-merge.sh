@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The post-merge lookups (#5035, #7681) for a push to, or a scheduled run of, feat/tauri-v2 in a workflow
+# The post-merge lookups (#5035, #7681) for a push to, or a scheduled run of, main in a workflow
 # that opts in (POST_MERGE=true).
 #
 # For a push this prints `from=<sha>`, the SHA of the newest earlier push run of the calling workflow
 # that passed: a superseded run, or a failed one whose plan or warm legs did not finish, may not have
 # saved its caches, so the push's range starts there for the cache-key check in tier.sh. No such run, or a failed lookup, prints `from=`, and the
-# range starts at the push's `before`. It also prints `cache_missing=true` when feat/tauri-v2 holds no
+# range starts at the push's `before`. It also prints `cache_missing=true` when main holds no
 # entry for one of the key prefixes in WARM_KEYS (one per line), or the lookup fails: an evicted entry
 # is then saved again by this push's warm legs, not 6-24 h later by a schedule (#7682).
 #
@@ -20,7 +20,7 @@
 # push fires on time. A full-matrix run (a promoted push run, or a scheduled run that tests its SHA,
 # `post_merge=true`) records itself as the artifact MARKER, which the workflow uploads from the plan job,
 # so a later run can read it while the full run is still going. For a push this prints
-# `full_due=true`, and the push runs the full matrix, unless a marker of feat/tauri-v2 from the last 6
+# `full_due=true`, and the push runs the full matrix, unless a marker of main from the last 6
 # hours belongs to a run that is still open or that ended in success or failure. A failed one counts:
 # its report job opens the post-merge-ci issue (#5173), and re-promoting every push while the branch
 # is red would run the full matrix 20-60 times a day. A cancelled one ran no full matrix, so it does
@@ -44,12 +44,12 @@ workflow_path=${workflow_path%%@*}
 # A matching artifact name alone is not evidence: another workflow can upload it too.
 markers() {
   timeout 20 gh api "repos/$REPO/actions/artifacts?name=$MARKER&per_page=100" --jq "[.artifacts[]
-    | select(.name == \"$MARKER\" and .expired == false and .workflow_run.head_branch == \"feat/tauri-v2\"
+    | select(.name == \"$MARKER\" and .expired == false and .workflow_run.head_branch == \"main\"
       and .workflow_run.head_repository_id == .workflow_run.repository_id and ($1))]
     | sort_by(.created_at) | reverse | .[:5][] | [.workflow_run.id, .workflow_run.head_sha] | @tsv"
 }
 
-origin=".path == \"$workflow_path\" and .head_branch == \"feat/tauri-v2\"
+origin=".path == \"$workflow_path\" and .head_branch == \"main\"
   and .repository.full_name == \"$REPO\" and .head_repository.full_name == \"$REPO\""
 
 # The attempt's jobs include the successful plan reused by Re-run failed jobs. Re-run all
@@ -65,8 +65,8 @@ full_plan() {
   [ "$result" = true ]
 }
 
-if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
-  if ! from=$(timeout 15 gh api "repos/$REPO/actions/workflows/${workflow_path##*/}/runs?branch=feat/tauri-v2&event=push&per_page=50" \
+if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/heads/main" ]; then
+  if ! from=$(timeout 15 gh api "repos/$REPO/actions/workflows/${workflow_path##*/}/runs?branch=main&event=push&per_page=50" \
     --jq "first(.workflow_runs[] | select(.id < $RUN_ID and .conclusion == \"success\") | .head_sha) // empty"); then
     from=""
   fi
@@ -75,10 +75,10 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/
   # a hung lookup would otherwise run the plan job into its timeout.
   while read -r key; do
     [ -n "$key" ] || continue
-    if ! count=$(timeout 30 gh api "repos/$REPO/actions/caches?ref=refs/heads/feat/tauri-v2&key=$key" --jq '.total_count') \
+    if ! count=$(timeout 30 gh api "repos/$REPO/actions/caches?ref=refs/heads/main&key=$key" --jq '.total_count') \
       || ! [ "$count" -gt 0 ] 2>/dev/null; then
       cache_missing=true
-      echo "::warning::post-merge: no cache entry $key* on feat/tauri-v2, or the lookup failed: the warm legs run" >&2
+      echo "::warning::post-merge: no cache entry $key* on main, or the lookup failed: the warm legs run" >&2
     fi
   done <<<"${WARM_KEYS:-}"
   full_due=true
@@ -113,7 +113,7 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/
   fi
   echo "post-merge: full matrix due: $full_due" >&2
 fi
-if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = schedule ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
+if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = schedule ] && [ "$REF" = "refs/heads/main" ]; then
   if [ "${RUN_ATTEMPT:-1}" = 1 ]; then
     if ! passed=$(timeout 20 gh api "repos/$REPO/actions/runs?head_sha=$SHA&status=completed&per_page=100" \
       --jq ".workflow_runs[] | select($origin and .head_sha == \"$SHA\" and .id < $RUN_ID

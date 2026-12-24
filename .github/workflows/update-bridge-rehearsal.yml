@@ -23,7 +23,7 @@ on:
       source_ref:
         description: Branch, tag or commit of memrynote/memry to build. rehearse.mjs build passes the commit it checked and reads its default from here
         required: false
-        default: feat/tauri-v2
+        default: main
       electron_tag:
         description: Production Electron tag to build rehearsal baselines from (empty to skip)
         required: false
@@ -119,7 +119,7 @@ jobs:
           repository: memrynote/memry
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/whisper-windows-arm64
         if: matrix.target == 'win-arm64'
       - name: Build the sidecars and fetch pdfium
@@ -196,7 +196,7 @@ jobs:
           repository: memrynote/memry
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 110
         run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
@@ -347,7 +347,7 @@ jobs:
           repository: memrynote/memry
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 40
         run: node apps/desktop/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu

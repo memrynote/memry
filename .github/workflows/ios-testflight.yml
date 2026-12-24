@@ -81,7 +81,7 @@ jobs:
         run: crates/memry-core/build-xcframework.sh --release
 
       - name: Save the ONNX Runtime archive
-        if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: ~/Library/Caches/memry/onnxruntime

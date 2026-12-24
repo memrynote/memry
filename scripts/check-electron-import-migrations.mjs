@@ -1,22 +1,10 @@
 #!/usr/bin/env node
 /**
- * Fails when main ships an Electron drizzle migration the Electron vault import does not read.
+ * Checks the Tauri importer against the frozen Electron source, not the Tauri tree on main.
+ * For both Drizzle journals, every timestamp and SQL migration must match the importer fixture.
+ * The final journal entries must also be accepted ledger ends (#7484).
  *
- * Electron releases ship from main. The Tauri import (crates/memry-desktop/src/electron_import)
- * reads a source database only when its `__drizzle_migrations` ledger ends at one of
- * `ELECTRON_{DATA,INDEX}_LEDGER_ENDS`, entries of the frozen journal in
- * crates/memry-desktop/tests/fixtures/electron-schema. A migration that reaches main but not that
- * fixture makes every Electron release built after it fail the first Tauri launch with
- * `electron-schema` (#7484: index migration 0040). The crate's
- * `electron_schema_fixture_matches_live_migrations` test compares the fixture with
- * apps/desktop on the same commit, which on feat/tauri-v2 lags main until a merge; this script
- * compares it with main itself.
- *
- * For each of drizzle-data and drizzle-index it checks that every migration in `<ref>`'s journal
- * is in the fixture with the same `when` and the same SQL, and that the last one is an accepted
- * ledger end.
- *
- *   node scripts/check-electron-import-migrations.mjs [ref]   (default origin/main)
+ *   node scripts/check-electron-import-migrations.mjs [ref]   (default refs/tags/electron-final)
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -24,7 +12,19 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ref = process.argv[2] ?? 'origin/main'
+const ELECTRON_FINAL = 'refs/tags/electron-final'
+const ref = process.argv[2] ?? ELECTRON_FINAL
+const commit = execFileSync(
+  'git',
+  ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
+  {
+    cwd: repoRoot,
+    encoding: 'utf8'
+  }
+).trim()
+if (ref === ELECTRON_FINAL && commit !== 'b997fbd47f5a69965f2ac9baaef3abb1f67426cd') {
+  throw new Error(`${ELECTRON_FINAL} resolved to unexpected commit ${commit}`)
+}
 const LIVE = 'apps/desktop/src/main/database'
 const FIXTURE = 'crates/memry-desktop/tests/fixtures/electron-schema'
 const TABLES = 'crates/memry-desktop/src/electron_import/vault_db/tables/mod.rs'
@@ -34,7 +34,7 @@ const DIRS = [
 ]
 
 function atRef(path) {
-  return execFileSync('git', ['show', `${ref}:${path}`], { cwd: repoRoot, encoding: 'utf8' })
+  return execFileSync('git', ['show', `${commit}:${path}`], { cwd: repoRoot, encoding: 'utf8' })
 }
 
 function entries(json) {
@@ -55,6 +55,7 @@ const tables = readFileSync(join(repoRoot, TABLES), 'utf8')
 const problems = []
 for (const [dir, endsName] of DIRS) {
   const shipped = entries(atRef(`${LIVE}/${dir}/meta/_journal.json`))
+  if (shipped.length === 0) throw new Error(`${ref}: ${dir} has an empty migration journal`)
   const fixtureDir = join(repoRoot, FIXTURE, dir)
   const known = new Map(
     entries(readFileSync(join(fixtureDir, 'meta/_journal.json'), 'utf8')).map((e) => [e.tag, e])
@@ -72,7 +73,7 @@ for (const [dir, endsName] of DIRS) {
     }
   }
   const last = shipped.at(-1)
-  if (last && !ledgerEnds(tables, endsName).includes(last.when)) {
+  if (!ledgerEnds(tables, endsName).includes(last.when)) {
     problems.push(
       `${dir}: ${ref}'s last migration ${last.tag} (${last.when}) is not in ${endsName}`
     )
@@ -83,7 +84,7 @@ if (problems.length > 0) {
   console.error(`The Electron vault import does not read every migration on ${ref}:`)
   for (const problem of problems) console.error(`  - ${problem}`)
   console.error(
-    `Copy the migration and the journal into ${FIXTURE} and ${LIVE}, add its \`when\` to the ` +
+    `Reconcile the migration and journal in ${FIXTURE}, add its \`when\` to the ` +
       `ledger ends in ${TABLES}, and map any table or column it adds (#7484).`
   )
   process.exit(1)

@@ -139,14 +139,12 @@ jobs:
           SYNC_SERVER_URL: ${{ secrets.SYNC_SERVER_URL }}
         run: node scripts/release/assert-production-config.mjs pre
 
-      # Fails before any build: Electron releases ship from main, and a Tauri build whose import
-      # lacks a migration main shipped refuses every current Electron profile at first launch
-      # with `electron-schema` (#7484).
-      - name: The Electron import reads every migration on main
+      # Fail before any build if the Tauri importer cannot read the final Electron schema (#7484).
+      - name: Validate the final Electron migration ledger
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          node scripts/check-electron-import-migrations.mjs origin/main
+          git fetch --no-tags --depth=1 origin refs/tags/electron-final:refs/tags/electron-final
+          node scripts/check-electron-import-migrations.mjs refs/tags/electron-final
 
       # The inputs every build job reads: the version overlay for `tauri build --config`, the
       # humanized notes of the draft for `vpk --releaseNotes`, and each pack target's `--delta`
@@ -255,7 +253,7 @@ jobs:
 
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -510,7 +508,7 @@ jobs:
 
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -636,7 +634,7 @@ jobs:
 
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: actions/download-artifact@v4
         with:

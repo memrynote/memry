@@ -1,6 +1,6 @@
 name: Cache the pnpm store
 description: >-
-  Restore the pnpm store on every ref and save it only on feat/tauri-v2.
+  Restore the pnpm store on every ref and save it only on main.
 
   Replaces setup-node's `cache: pnpm`, which saves a ~950 MB entry for every
   ref it runs on, PR merge refs included, and has no switch to turn saving off.
@@ -15,17 +15,17 @@ runs:
       shell: bash
       run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-    # Only feat/tauri-v2 saves (actions/cache, in its post step); every other ref restores its entry and
+    # Only main saves (actions/cache, in its post step); every other ref restores its entry and
     # writes nothing. The two steps are exclusive.
     - name: Restore and save the pnpm store
-      if: github.ref == 'refs/heads/feat/tauri-v2'
+      if: github.ref == 'refs/heads/main'
       uses: actions/cache@v4
       with:
         path: ${{ steps.store.outputs.path }}
         key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
     - name: Restore the pnpm store
-      if: github.ref != 'refs/heads/feat/tauri-v2'
+      if: github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v4
       with:
         path: ${{ steps.store.outputs.path }}

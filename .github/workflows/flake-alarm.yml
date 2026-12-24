@@ -1,7 +1,7 @@
 # The scheduled run's flake alarm and the quarantine list's online check (#5221, #4893, #7681).
 #
 # A test that fails every retry on its runner, on and off whatever the SHA, turns scheduled runs of
-# feat/tauri-v2 red. After each failed scheduled run of Rust CI, `report-flaky-tests.mjs --alarm` reads
+# main red. After each failed scheduled run of Rust CI, `report-flaky-tests.mjs --alarm` reads
 # the nextest JUnit of the finished scheduled runs of the last 24 hours and opens (or comments on) an
 # issue labelled `flaky`, with a quarantine entry ready to paste, for a test that failed every retry on
 # two different SHAs and passed in a run between them. A steady failure is left to `post-merge-ci`.
