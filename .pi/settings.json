@@ -5,13 +5,15 @@
   "enabledModels": [
     "anthropic/claude-opus-5-6",
     "anthropic/claude-sonnet-5-6",
+    "anthropic-3/claude-opus-5-6",
+    "anthropic-3/claude-sonnet-5-6",
     "openai-codex-2/gpt-6.3-astra"
   ],
   "subagents": {
     "modelScope": {
       "enforce": true,
       "strict": true,
-      "allow": ["anthropic/*", "openai-codex-2/*"]
+      "allow": ["anthropic/*", "anthropic-3/*", "openai-codex-2/*"]
     }
   }
 }
