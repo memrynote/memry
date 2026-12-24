@@ -351,12 +351,16 @@ describe('collect', () => {
 describe('command line', () => {
   const now = Date.parse('2026-12-16T00:00:00Z')
 
-  it('defaults to feat/tauri-v2 over the last 24 hours', () => {
+  it('defaults to main over the last 24 hours', () => {
     const opts = parseArgs([], now)
-    assert.equal(opts.branch, 'feat/tauri-v2')
+    assert.equal(opts.branch, 'main')
     assert.equal(opts.since, '2026-12-15T00:00:00Z')
     assert.equal(opts.until, '2026-12-16T00:00:00Z')
     assert.equal(opts.withLogs, true)
+  })
+
+  it('still accepts an explicit historical base branch', () => {
+    assert.equal(parseArgs(['--branch', 'feat/tauri-v2'], now).branch, 'feat/tauri-v2')
   })
 
   it('counts a relative --since back from --until', () => {
@@ -379,5 +383,6 @@ describe('command line', () => {
     assert.match(bad.stderr, /usage: node scripts\/ci-timing\.mjs/)
     const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' })
     assert.equal(help.status, 0)
+    assert.match(help.stdout, /base branch of the PRs \(default main\)/)
   })
 })

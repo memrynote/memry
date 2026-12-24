@@ -5,10 +5,8 @@
 # each night. A failure opens (or comments on) one issue that carries the seed and the shrunk input,
 # which is enough to replay it locally with the same PROPTEST_RNG_SEED.
 #
-# Schedules fire only from the default branch, so the jobs check out feat/tauri-v2 explicitly.
-# The Intel Mac leg lives here too: on feat/tauri-v2 Rust CI never runs it (tier.sh turns `intel` off
-# for a push, a schedule and a tiered PR, and rust-legs.jq drops it from a dispatch),
-# so this is its only run. A failure or a timeout of that leg opens (or comments on) an issue of its own.
+# Schedules test main, the default branch. Nightly also runs the Intel suite: Rust CI omits
+# it on PRs, main pushes and schedules, and on a dispatch of main.
 name: Nightly proptest
 
 on:
@@ -21,7 +19,7 @@ on:
         default: '50000'
       ref:
         description: Branch or sha to test
-        default: feat/tauri-v2
+        default: main
 
 permissions:
   contents: read
@@ -47,7 +45,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || 'feat/tauri-v2' }}
+          ref: ${{ inputs.ref || 'main' }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -105,7 +103,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || 'feat/tauri-v2' }}
+          ref: ${{ inputs.ref || 'main' }}
 
       - name: Setup Rust
         id: rust
@@ -239,7 +237,7 @@ jobs:
       RUN_ID: ${{ github.run_id }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       RESULT: ${{ needs.intel.result }}
-      TESTED_REF: ${{ inputs.ref || 'feat/tauri-v2' }}
+      TESTED_REF: ${{ inputs.ref || 'main' }}
     steps:
       - name: Open or update the issue
         run: |

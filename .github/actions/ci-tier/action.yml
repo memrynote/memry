@@ -1,24 +1,13 @@
 name: CI tier
 description: >-
-  Decide which CI tier a run needs. A pull request whose base is not main is tiered: one into
-  feat/tauri-v2, or one stacked on another PR's branch. Every other event (push, workflow_dispatch,
-  a PR into main) gets every output true and every OS leg, so those runs behave as they did before
-  tiering.
+  Every PR uses the fast tier unless labeled `full-ci` or its file list cannot be read.
+  The Windows and Apple Silicon legs depend on the diff; missing patches or sources fail
+  open. On the fast tier, Linux and Windows e2e need an e2e-only diff; Apple Silicon e2e
+  stays on when `tauri_macos` is `tests` (#7001).
 
-  A tiered PR runs the fast tier unless it carries the `full-ci` label. The PR run is the only gate
-  before a merge (#7681); the 6-hourly scheduled run of feat/tauri-v2 runs the full matrix on HEAD,
-  every leg a fast-tier PR skips. The fast tier runs no Linux or Windows Desktop e2e leg unless
-  the diff is e2e-only (`e2e_only`): the schedule runs them. Apple Silicon e2e still runs when
-  `tauri_macos` is `tests` (#7001). The path outputs say
-  whether the diff can change what a gate protects, and the `rust_*` and `tauri_*` outputs add the
-  Windows and Apple Silicon legs the diff can break (see tier.sh). If the file list cannot be read
-  the run is full (so is a list of 3000 files, where the API stops); if the patches or the Rust
-  sources cannot be read the OS legs fail open (`tests`).
-
-  `intel` says whether Intel macOS legs run: false on tiered PRs and on a push or scheduled run
-  of feat/tauri-v2; true everywhere else (main, workflow_dispatch), so main keeps them and a dispatch
-  is the way to run them for feat/tauri-v2. `macos` says whether the Apple Silicon macOS jobs run:
-  false only on a `covered` run, which runs no leg.
+  The main schedule tests HEAD unless that SHA already passed a full run. A main push
+  runs the full scheduled matrix when due, and warms caches when inputs change or a key
+  is missing. Intel is covered by Nightly proptest and Desktop dispatches.
 inputs:
   token:
     description: Token that can read the pull request's files
@@ -30,10 +19,10 @@ inputs:
     default: ''
   post-merge:
     description: >-
-      'true' makes a push to feat/tauri-v2 run no test leg (`post_merge=covered`), only the
+      'true' makes a push to main run no test leg (`post_merge=covered`), only the
       cache-warm legs when its range changes a cache-key input (`warm`), unless no full-matrix run
       started in the last 6 hours: then the push runs the full matrix (`post_merge=true`, #7739).
-      A scheduled run of feat/tauri-v2 runs the full matrix unless a scheduled or promoted push run
+      A scheduled run of main runs the full matrix unless a scheduled or promoted push run
       already passed that SHA (post-merge.sh). A full-matrix run records itself as the artifact
       `full-matrix-<workflow file>`. Needs `actions: read`.
     default: 'false'
@@ -42,8 +31,8 @@ inputs:
     default: ''
   warm-keys:
     description: >-
-      Cache key prefixes, one per line. With post-merge, a push to feat/tauri-v2 sets `warm` when
-      feat/tauri-v2 holds no entry for one of them, or the lookup fails (post-merge.sh). Needs
+      Cache key prefixes, one per line. With post-merge, a push to main sets `warm` when
+      main holds no entry for one of them, or the lookup fails (post-merge.sh). Needs
       `actions: read`.
     default: ''
 outputs:
@@ -54,7 +43,7 @@ outputs:
     description: Whether a push matches this workflow's paths or is due the full matrix
     value: ${{ steps.tier.outputs.push_paths }}
   full:
-    description: The full matrix runs (push, dispatch, schedule, `full-ci` label, a PR into main, or an unreadable file list)
+    description: The full matrix runs (push, dispatch, schedule, `full-ci` label, or an unreadable file list)
     value: ${{ steps.tier.outputs.full }}
   tauri:
     description: The diff can change Tauri app behavior, so the Tauri build and E2E run
@@ -63,7 +52,7 @@ outputs:
     description: The diff can change the UniFFI surface or the iOS app, so the Swift bindings check runs
     value: ${{ steps.tier.outputs.swift }}
   intel:
-    description: Intel macOS legs run (false on tiered PRs and on a push or scheduled run of feat/tauri-v2)
+    description: Intel macOS legs run (false on PRs and on a main push or schedule)
     value: ${{ steps.tier.outputs.intel }}
   macos:
     description: Apple Silicon macOS jobs run (false on a `covered` run only)
@@ -103,15 +92,15 @@ outputs:
     value: ${{ steps.tier.outputs.e2e_models }}
   post_merge:
     description: >-
-      `covered` for a push to feat/tauri-v2 (no test leg runs), for a first-attempt scheduled run on a
+      `covered` for a push to main (no test leg runs), for a first-attempt scheduled run on a
       SHA a scheduled or promoted push run already passed, and for a scheduled run of any other ref;
-      `true` for another scheduled run of feat/tauri-v2 and for a push to it that finds no
+      `true` for another scheduled run of main and for a push to it that finds no
       full-matrix run started in the last 6 hours (the full matrix, with retries and the quarantine
       filter); `false` otherwise
     value: ${{ steps.tier.outputs.post_merge }}
   warm:
     description: >-
-      A push to feat/tauri-v2 whose range changes a cache-key input, or could not be listed, or that
+      A push to main whose range changes a cache-key input, or could not be listed, or that
       finds an entry of `warm-keys` missing: Rust CI runs its cache-warm legs. False everywhere else
     value: ${{ steps.tier.outputs.warm }}
 runs:
@@ -123,7 +112,6 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         EVENT: ${{ github.event_name }}
         REF: ${{ github.ref }}
-        BASE_REF: ${{ github.base_ref }}
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
@@ -142,12 +130,11 @@ runs:
         workflow_file=${WORKFLOW_REF%%@*}
         export MARKER="full-matrix-${workflow_file##*/}"
 
-        # Changed files, for the path outputs, and a PR's patches, for its OS legs. Other events (main,
-        # dispatch, PRs into main, schedules) are not path-gated. A push to feat/tauri-v2 lists its
-        # range for the cache-key check; no range warms the caches.
+        # PR files select fast-tier legs. Main pushes compare the range since the last green
+        # push for cache keys and writer eligibility; an unreadable range warms the caches.
         kind=none
-        if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then kind=pr; fi
-        if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
+        if [ "$EVENT" = "pull_request" ]; then kind=pr; fi
+        if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
 
         # Post-merge (#5035, #7681): where the cache-key range of a push starts, and whether a scheduled
         # run already passed this SHA, whether a warm-keys entry is missing, and whether a push is due

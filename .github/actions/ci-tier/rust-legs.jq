@@ -1,10 +1,8 @@
 # Rust CI's OS matrix, from the plan job's tier outputs ($full, $macos, $intel, $post_merge, and $win
-# and $mac, the rust_windows and rust_macos legs), $event, the run's event name, and the optional
-# --arg base, the pull request's base branch, --arg ref, the run's ref, and --arg budget, the
-# rust_budget output.
-# scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run,
-# a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input or finds an entry
-# missing) adds the legs that save a cargo entry PRs restore (#7682), each marked `writer`:
+# and $mac, the rust_windows and rust_macos legs), $event and optional --arg ref and
+# --arg budget. scripts/ci-tier.test.mjs runs it for each event.
+# The optional --arg warm (daily cache-warm run, warm dispatch, or main push after a cache-key
+# change or eviction) adds the legs that save a cargo entry PRs restore (#7682), marked `writer`:
 # - ubuntu-22.04 `seams` (the Linux checks entry), marked `harness` too so the entry also holds the
 #   `harness` leg's build;
 # - ubuntu-22.04 `budget` (the budget entry: its release build shares nothing with the checks entry's
@@ -16,17 +14,11 @@
 # windows-11-arm and macos-15-intel have no writer: they run only on the full tier, cold.
 # No other leg saves one.
 #
-# `covered` (a push to feat/tauri-v2, or a SHA a scheduled run already passed): no leg but the warm
-# ones. The scheduled run of feat/tauri-v2 that tests its SHA is a full run (#7681).
+# `covered`: ordinary main pushes and covered schedules run no legs except requested warm writers.
 #
-# Fast tier: Linux, plus Windows x64 and Apple Silicon when the diff can break them (`checks` adds
-# that OS's lint and seams, `tests` its whole leg); the rest of Windows x64 runs on the 6-hourly
-# schedule after the merge. Full adds Windows x64, Apple Silicon (macos is false only on a covered
-# run), windows-11-arm, the Linux `perf` leg (the release perf budgets), and Intel only where intel
-# is true (main, dispatch), except a dispatch of feat/tauri-v2: Nightly proptest runs the Intel suite
-# there every night, and the Intel `all` leg (75 minutes, run 47541696952) set the length of that
-# run with Apple Silicon. A PR reaches the full tier only into main (no schedule covers main), with
-# `full-ci`, or with an unreadable file list.
+# Fast tier: Linux, plus Windows x64 and Apple Silicon when the diff can break them. Full adds
+# Windows x64, Windows ARM, Apple Silicon and the Linux perf budgets.
+# Nightly proptest runs the Intel suite; Rust dispatches on main leave Intel to it.
 #
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the
@@ -38,14 +30,14 @@
 # the calendar range budget's release build and run: inside `seams` it took 18 to 22 of the leg's 32
 # to 48 minutes and set the length of every Rust CI run after #5904 (runs 46058633973, 46066546747,
 # 46070972308). A fast-tier PR runs `budget` only when its diff touches what it times (tier.sh
-# rust_budget); every full run keeps it. The Apple Silicon leg of a PR into any base but main splits the same way, with the
+# rust_budget); every full run keeps it. A PR's Apple Silicon leg splits the same way, with the
 # suite in four partitions: as one `all` job it took about 100 minutes (run 45986308547: clippy 17,
 # the suite 57, the seams 20), and every round let other PRs land first. Four, because the suite
 # runs 31 minutes on one runner, so a partition runs about 8, and the macOS pool ran up to 20 jobs
 # with no queue wait over a minute (27 Nov, 02:14 to 13:40 UTC). A dispatch splits it the same way:
 # as one `all` job it ran 77 minutes (run 47541696952: clippy 14, clippy e2e 7.7, the suite 54.6)
 # while every other leg ended by 37. Scheduled and promoted runs also split Apple Silicon: the
-# serial job exceeded two hours (#7791). Main pushes, PRs into main and Intel keep one `all` job.
+# serial job exceeded two hours (#7791). Intel keeps one `all` job.
 # rust-ci.yml's plan job moves the partitions (the legs with a `partition`) out of lint-and-test: the
 # Linux ones to rust-tests-linux, the others to the test-partitions job of their OS, which runs them
 # from the nextest archive that test-archive builds once per OS.
@@ -73,7 +65,7 @@ def seams($os): {os: $os, part: "seams", seams: true};
 def harness($os): {os: $os, part: "harness", harness: true};
 def models($os): {os: $os, part: "models", models: true};
 def budget($os): if $os == "ubuntu-22.04" then {os: $os, part: "budget", budget: true} else empty end;
-def split_mac: $post_merge == "true" or ($event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main")) or $event == "workflow_dispatch";
+def split_mac: $post_merge == "true" or $event == "pull_request" or $event == "workflow_dispatch";
 def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: "\(.)/\($n)", tests: true};
 def mac_partitions: partitions("macos-15"; 4);
 def linux_groups: [
@@ -92,7 +84,7 @@ def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), ma
   else (lint($os), seams($os), budget($os), partitions($os; if $os == "windows-2022" then 10 else 6 end)) end;
 def with_models: ($ARGS.named.models // "true") == "true";
 def with_budget: ($ARGS.named.budget // "true") == "true";
-def with_intel: $intel == "true" and ($event != "workflow_dispatch" or ($ARGS.named.ref // "") != "refs/heads/feat/tauri-v2");
+def with_intel: $intel == "true" and ($event != "workflow_dispatch" or ($ARGS.named.ref // "") != "refs/heads/main");
 def full_leg($os): if ($os | startswith("macos")) then
     leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end
   elif $os == "windows-11-arm" or with_models then (leg($os), models($os))

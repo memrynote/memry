@@ -2,14 +2,14 @@
 # Decides the CI tier (see action.yml for what each output means). Reads the changed files, one per
 # line, on stdin, and prints `key=value` lines for $GITHUB_OUTPUT on stdout.
 #
-# Env: EVENT, REF, BASE_REF, LABELS (comma-joined), LISTED (true when stdin holds the real file
+# Env: EVENT, REF, LABELS (comma-joined), LISTED (true when stdin holds the real file
 # list; false when there is no list or it could not be read, which fails open), PATCHES (a pull
 # request's files as JSON lines `{"filename", "previous_filename", "patch", "changes"}`, as the
 # GitHub API returns them; unset or missing when they could not be read, which fails the OS legs
 # open), SOURCE_ROOT (a checkout holding the PR's Rust sources, read by os-modules.sh; unset fails
 # the OS legs open), POST_MERGE (true when the caller opts in to the post-merge schedule and push
 # rules), SCHEDULE_TESTED (true when a scheduled run of the calling workflow already passed this SHA),
-# CACHE_MISSING (true when feat/tauri-v2 lacks a cache entry the caller's PRs restore, post-merge.sh),
+# CACHE_MISSING (true when main lacks a cache entry the caller's PRs restore, post-merge.sh),
 # FULL_DUE (true when no full-matrix run of the calling workflow started in the last 6 hours, post-merge.sh).
 # scripts/ci-tier.test.mjs runs this file with the diffs it protects.
 set -euo pipefail
@@ -28,41 +28,39 @@ emit() {
   echo "tier: full=$1 tauri=$2 swift=$3 intel=$4 macos=$5 rust_windows=$6 rust_macos=$7 tauri_windows=$8 tauri_macos=$9 rust_linux_arm64=${10} rust_models=${11} e2e_only=${12} post_merge=${13} e2e_models=${14} rust_budget=${15} warm=${16:-false}" >&2
 }
 
-# A tiered PR is any PR whose base is not main: one into feat/tauri-v2, or one stacked on another PR's
-# branch, which reaches feat/tauri-v2 through a PR of its own.
+# All PRs use the same tier policy, including stacked PRs and PRs into the integration branch.
 tiered=false
-if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then tiered=true; fi
+if [ "$EVENT" = "pull_request" ]; then tiered=true; fi
 
-# Intel Macs run on main and on workflow_dispatch only. A tiered PR and a push or scheduled run of
-# feat/tauri-v2 skip them (Nightly proptest runs the Intel leg). A dispatch of feat/tauri-v2 keeps
-# the Tauri macos-x64 build but not the Rust Intel leg (rust-legs.jq).
+# Nightly proptest covers Intel. A dispatch keeps the Tauri macos-x64 build but Rust
+# dispatches on main leave Intel to the nightly (rust-legs.jq).
 intel=true
 if [ "$tiered" = true ] \
-  || { { [ "$EVENT" = "push" ] || [ "$EVENT" = "schedule" ]; } && [ "$REF" = "refs/heads/feat/tauri-v2" ]; }; then
+  || { { [ "$EVENT" = "push" ] || [ "$EVENT" = "schedule" ]; } && [ "$REF" = "refs/heads/main" ]; }; then
   intel=false
 fi
 
 # The pull request files API stops at 3000 files, so a list that long may be cut short.
 if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -ge 3000 ]; then LISTED=false; fi
 
-# Post-merge (#5035, #7681). The PR run is the only gate before a merge, so a push to feat/tauri-v2
+# Post-merge (#5035, #7681). The PR run is the only gate before a merge, so a push to main
 # tests nothing (`covered`, which also turns off the macOS-only jobs: macos=false). It runs the Rust
 # CI cache-warm legs (`warm=true`) when the range changes a cache-key input or cannot be listed, or
 # when an entry PRs restore is missing (CACHE_MISSING: evicted, #7682; else no run saves it again
 # until a schedule fires, 6-24 h later):
-# pushes to feat/tauri-v2 save the caches PRs restore, and rust-cache and tesseract-sources save only
+# pushes to main save the caches PRs restore, and rust-cache and tesseract-sources save only
 # under a new key (`pnpm-lock.yaml` is still listed from when setup-node cached the pnpm store). The
 # range starts at the last push run that passed (post-merge.sh), so a superseded or failed run's
 # cache-key change counts too. The ml-worker's build.rs is in the Tesseract sources key
 # (tesseract-sources/action.yml).
-# The 6-hourly schedule of feat/tauri-v2 runs the full matrix on HEAD (`post_merge=true`): every leg a
+# The 6-hourly schedule of main runs the full matrix on HEAD (`post_merge=true`): every leg a
 # fast-tier PR skips. It is `covered` when a scheduled run already passed this SHA (post-merge.sh), and
-# on any other ref: schedules fire from the default branch, which is feat/tauri-v2 today.
+# on any other ref: schedules fire from the default branch, which is main today.
 # The push is the clock (#7739): GitHub fires the schedule 12-24 h late and drops most, so a push that
 # finds no full-matrix run started in the last 6 hours (FULL_DUE, post-merge.sh) runs the schedule's
 # full matrix itself, `post_merge=true` (retries, quarantine filter, JUnit, flaky and failure
 # reports), plus its own warm legs.
-if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
+if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
   warm=true
   if [ "$LISTED" = true ] && [ "${CACHE_MISSING:-false}" != true ] \
     && ! printf '%s\n' "$files" | grep -E '(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/|^pnpm-lock\.yaml$|^scripts/fetch-(pdfium|tesseract-sources)\.mjs$|^crates/memry-ml-worker/build\.rs$|^\.github/(actions/|workflows/rust-ci\.yml$)' >/dev/null; then
@@ -74,7 +72,7 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "ref
   emit true true false "$intel" false none none none none false false false covered false true "$warm"; exit 0
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "schedule" ]; then
-  if [ "$REF" != "refs/heads/feat/tauri-v2" ] || [ "${SCHEDULE_TESTED:-false}" = true ]; then
+  if [ "$REF" != "refs/heads/main" ] || [ "${SCHEDULE_TESTED:-false}" = true ]; then
     emit true true false "$intel" false none none none none false false false covered false true; exit 0
   fi
   emit true true true "$intel" true tests tests tests tests true true false true true true; exit 0
@@ -104,7 +102,7 @@ fi
 # fast-tier PR runs its Linux and Windows e2e legs only for such a diff (tauri-builds.jq), so a
 # new spec runs on its PR before the merge; a spec mixed with app code needs `full-ci` for that,
 # or waits for the schedule.
-# Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
+# Off on pushes, schedules, dispatch, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
   non_empty=$(printf '%s\n' "$files" | grep -c . || true)

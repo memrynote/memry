@@ -7,30 +7,19 @@
 name: Rust CI
 
 on:
-  # No `paths` filter on pull requests: a filtered workflow never runs, so `Rust CI gate`, which
-  # main's ruleset requires, would never report and the PR could never merge. The plan job's
-  # `Detect changed paths` step decides whether the Rust jobs run; its include regex lists the same
-  # files as the push filter.
   pull_request:
-    # `labeled` starts the full matrix for a tiered PR (base not main) once `full-ci` is added; every
-    # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
   push:
-    branches:
-      - main
-      - feat/tauri-v2
+    branches: [main]
   workflow_dispatch:
     inputs:
-      # Seeds the caches after a cache-key change without waiting for the 03:27 run: dispatch on
-      # feat/tauri-v2 with warm=true runs the warm legs only, as on a SHA a scheduled run passed.
+      # Seed main's caches without waiting for the daily cache-warm schedule.
       warm:
         description: Run only the cache-warm legs
         type: boolean
         default: false
-  # Every 6 hours: the full matrix (every leg a fast-tier PR skips: every OS leg, models, the budgets,
-  # the Swift and iOS checks) on the head of feat/tauri-v2, the default branch, where schedules fire
-  # (#5035, #7681). A SHA a scheduled or promoted push run already passed is skipped. A push tests
-  # nothing, unless no full-matrix run started in the last 6 hours: then it is the full run (#7739).
+  # Every six hours, test the main SHA unless it already passed a full run. Main pushes
+  # promote to the full matrix when no full run started in the last six hours (#7739).
   schedule:
     - cron: '41 */6 * * *'
     # Daily cache warm: runs the warm legs (rust-legs.jq) and saves their cargo caches, so PRs restore
@@ -43,18 +32,10 @@ permissions:
   contents: read
 
 concurrency:
-  # One group per workflow and ref; a PR with `full-ci` and the noop runs keep their own groups. A
-  # workflow_dispatch on feat/tauri-v2 gets its own group so a manual Intel run is neither cancelled
-  # by a push nor cancels one. Main push paths are known only after planning, so each main push
-  # needs its own group: even a no-op could otherwise cancel or displace a real check.
-  group: rust-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-main-{0}', github.run_id)) || (github.event_name == 'schedule' && (github.event.schedule == '27 3 * * *' && '-schedule-warm' || '-schedule')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
-  # A push run of feat/tauri-v2 finishes (#5035, #7681): it runs only plan and gate, plus the warm legs
-  # after a cache-key change, which save the caches PRs restore, or the full matrix when it is the
-  # 6-hourly full run (#7739), which the next push must not cancel. A cancelled one saved none, and the
-  # next push's range starts at the last run that passed (post-merge.sh). A burst stays bounded: a
-  # newer push waits as the one pending run and replaces an older pending one. Every other event and
-  # ref still cancels within its group.
-  cancel-in-progress: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
+  # Main pushes finish in one group so the next push sees the completed cache or full-matrix
+  # marker. A newer pending push can replace the pending run, not the one already running.
+  group: rust-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && (github.event.schedule == '27 3 * * *' && '-schedule-warm' || '-schedule')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && format('-dispatch-{0}', github.run_id) || (contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -68,13 +49,11 @@ env:
   CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
-  # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
-  # tier, plus the Windows and Apple Silicon legs its diff can break; `full-ci`, the 6-hourly schedule
-  # of feat/tauri-v2 and workflow_dispatch run everything, a push to feat/tauri-v2 only the warm legs
-  # after a cache-key change. Every other trigger gets full = tauri = swift = true.
+  # Fast by default on every PR. `full-ci`, dispatches, untested scheduled SHAs and
+  # promoted main pushes run the full matrix.
   plan:
     name: CI tier
-    if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')
+    if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -118,7 +97,7 @@ jobs:
           token: ${{ github.token }}
           source: ${{ github.workspace }}
           post-merge: 'true'
-          # Filter ordinary pushes here, after the six-hour clock has had a chance to promote.
+          # Filter ordinary pushes after the six-hour clock has had a chance to promote.
           push-paths: |
             .cargo/**
             crates/**
@@ -149,8 +128,7 @@ jobs:
             .github/actions/setup-pnpm/**
             .github/actions/tesseract-sources/**
             .github/actions/whisper-windows-arm64/**
-          # The entries PRs restore. A push to feat/tauri-v2 runs the warm legs when one is missing
-          # (evicted), so PRs are not cold until the next schedule (#7682).
+          # Warm a missing entry on the next matching main push, without waiting for the schedule.
           warm-keys: |
             v0-rust-ubuntu-22.04-tests-groups-Linux-x64-
             v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-
@@ -170,12 +148,8 @@ jobs:
           retention-days: 31
           overwrite: true
 
-      # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
-      # schedule and promoted pushes run the full matrix. The daily cache-warm run, a
-      # warm dispatch and a push that changes a cache-key input (WARM) add the warm legs to either. The nextest partitions (the legs with a
-      # `partition`) leave lint-and-test: the Linux ones go to rust-tests-linux, which builds and runs a
-      # package group per leg, the others to test-partitions, and each of their OSes to test-archive,
-      # which builds the suite once for them.
+      # The OS matrix selects tests and cache writers (rust-legs.jq). Linux runs its
+      # partitions directly; Windows and macOS build one archive per OS.
       - name: Build the OS matrix
         id: matrix
         env:
@@ -187,12 +161,11 @@ jobs:
           MODELS: ${{ steps.tier.outputs.rust_models }}
           POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.base_ref }}
           REF: ${{ github.ref }}
           BUDGET: ${{ steps.tier.outputs.rust_budget }}
           WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) || steps.tier.outputs.warm == 'true' }}
         run: |
-          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
@@ -250,7 +223,7 @@ jobs:
     # macOS gets 120: the job needs about 95 minutes.
     # The 59-to-62-minute `checks` jobs above are now two parallel jobs, `lint` and `seams`. `seams` keeps
     # 90 (the cold sync harness and live seam builds, and the model steps on the full tier); `lint` and
-    # `perf` get 65. The macOS `lint` and `seams` legs of a PR into feat/tauri-v2 take the same limits:
+    # `perf` get 65. The macOS `lint` and `seams` legs of a PR into main take the same limits:
     # their steps took 24 and 20 minutes of the 100-minute `all` job (run 45986308547).
     # The warm Linux `seams` leg also runs lint's cargo commands (up to 30 minutes, see "Fill the
     # checks entry with lint's builds"), so it gets 120 as well. The Linux `harness` leg, the sync
@@ -261,8 +234,8 @@ jobs:
       matrix:
         # Built by the plan job (see "Build the OS matrix"). The fallback is the fast tier, for a plan
         # job that failed. macOS is the scarcest runner pool: Apple Silicon on a PR whose diff can
-        # break macOS, from `full-ci` up and on the schedule of feat/tauri-v2, Intel only on main and
-        # on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
+        # break macOS, from `full-ci` up and on the schedule of main, Intel on dispatches away
+        # from main (Nightly proptest covers Intel on main).
         include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true},{"os":"ubuntu-22.04","part":"harness","harness":true}]') }}
     defaults:
       run:
@@ -274,11 +247,9 @@ jobs:
       # the post-merge-ci issue for no regression. PR runs keep the default profile, with no retries, so
       # a flake still fails review. A step that names `--profile live` overrides this.
       NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
-      # The live OS seams and the release read-pool test run everywhere but a PR into feat/tauri-v2's
-      # Linux and Windows legs: the 6-hourly schedule runs those on the branch HEAD, which covers the
-      # SHAs merged since its last run together, not one by one (RCA #5221 item 11, #7681). A PR's macOS
-      # leg keeps them.
-      LIVE_SEAMS: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'feat/tauri-v2') || startsWith(matrix.os, 'macos') }}
+      # Fast Linux and Windows PR legs leave the live seams and release read-pool test to main.
+      # Full runs and PR Apple Silicon legs keep them (RCA #5221 item 11).
+      LIVE_SEAMS: ${{ github.event_name != 'pull_request' || needs.plan.outputs.full == 'true' || startsWith(matrix.os, 'macos') }}
       # Use clang + mold on Linux x64 (clang is preinstalled on ubuntu-22.04; mold is installed below).
       # Target-scoped rustflags replace RUSTFLAGS on this triple, so `-D warnings` is carried here too.
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
@@ -378,7 +349,7 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The cap rose from 10 to 50 GB on 16 Dec. Keep one warm writer per key on feat/tauri-v2.
+      # The cap rose from 10 to 50 GB on 16 Dec. Keep one warm writer per key on main.
       # Warm seams fills lint's builds too, plus the sync harness on Linux. Budget needs its own
       # release entry: it compiled 638 crates from checks and 20 from its own (#7745). Windows
       # and macOS checks are separate from archives (#7734); ARM Windows and Intel Mac stay cold.
@@ -400,7 +371,7 @@ jobs:
           # restore of the old entry would skip the save (rust-cache saves only after a partial or no
           # match).
           key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || 'checks-lint' }}
-          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
           # The warm run exists to save: a flaky step must not lose its entry.
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
@@ -431,7 +402,7 @@ jobs:
         if: matrix.lint || matrix.seams || matrix.harness || matrix.models || matrix.perf || matrix.budget
         uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: ./.github/actions/whisper-windows-arm64
         if: runner.os == 'Windows' && runner.arch == 'ARM64'
@@ -909,7 +880,7 @@ jobs:
           EOF
 
       - name: Save the text model (memry-ml smoke)
-        if: matrix.models && runner.os == 'Linux' && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/models
@@ -966,7 +937,7 @@ jobs:
           EOF
 
       - name: Save the vision encoder (memry-ml golden image)
-        if: matrix.models && runner.os == 'Linux' && steps.vision-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.vision-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1017,7 +988,7 @@ jobs:
           EOF
 
       - name: Save the audio encoder (memry-ml golden audio)
-        if: matrix.models && runner.os == 'Linux' && steps.audio-model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.audio-model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1237,7 +1208,7 @@ jobs:
           toolchain: '1.98.1'
 
       # One entry for the ten legs, and one writer: the warm `app` leg (`matrix.writer`, rust-legs.jq
-      # warm_legs) on refs/heads/feat/tauri-v2, after it built all three groups. rust-cache keeps only
+      # warm_legs) on refs/heads/main, after it built all three groups. rust-cache keeps only
       # the dependencies, so the entry holds each group's at its own feature set and no leg compiles a
       # third-party crate on a hit. Every other leg and every PR run only restores (#7682). A new key,
       # not the archive's: the unified build's entry would be a full match for the writer, which saves
@@ -1254,7 +1225,7 @@ jobs:
           workspaces: crates
           key: ubuntu-22.04-tests-groups
           add-job-id-key: false
-          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
       - name: Drop a partial cargo cache
@@ -1381,7 +1352,7 @@ jobs:
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
       # Each OS's archive has an entry of its own: the `seams` entry did not serve it (its environment
-      # hash differs, 29 Nov). The Windows and macOS archives save it on a warm run of feat/tauri-v2
+      # hash differs, 29 Nov). The Windows and macOS archives save it on a warm run of main
       # only (#7734): one archive job per OS runs there, brought in by the warm partition 1 of
       # rust-legs.jq. PR runs restore. windows-11-arm restores its `seams` key, which nothing saves.
       # rust-cache puts the job id in its key, so this job names its key itself.
@@ -1396,7 +1367,7 @@ jobs:
           workspaces: crates
           key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
-          save-if: ${{ matrix.os != 'windows-11-arm' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.os != 'windows-11-arm' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
 
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
@@ -1645,7 +1616,7 @@ jobs:
       - name: Tesseract sources
         uses: ./.github/actions/tesseract-sources
         with:
-          save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
@@ -1712,7 +1683,7 @@ jobs:
     name: Article-extraction vectors are current
     needs: plan
     # On the schedule too: the PR ran it on its head, not on the merged SHA.
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
 
@@ -1750,7 +1721,7 @@ jobs:
     # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
     # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
     # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
-    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
     # macOS: the XCFramework needs the iOS SDK. Bindgen first reads the UniFFI metadata out of the
     # iOS device library built without `semantic` (#5536): no UniFFI export sits behind it, so an
     # ONNX Runtime download outage (#5531) cannot hide drift. The XCFramework is then built with
@@ -1818,7 +1789,7 @@ jobs:
             exit 1
           fi
 
-      # Saved only on refs/heads/feat/tauri-v2, like the cargo cache; every other ref restores.
+      # Saved only on refs/heads/main, like the cargo cache; every other ref restores.
       - name: Restore the ONNX Runtime archive
         id: onnxruntime-cache
         uses: actions/cache/restore@v4
@@ -1830,7 +1801,7 @@ jobs:
         run: crates/memry-core/build-xcframework.sh
 
       - name: Save the ONNX Runtime archive
-        if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: ~/Library/Caches/memry/onnxruntime
@@ -1848,7 +1819,7 @@ jobs:
   # intermittent tests (InboxSyncTests redrive, GlobalSearchSheetTests reindex, the WebView render
   # tests in BlockSourceSheetTests). Add it to the gate once those are root-cause fixed. It runs where
   # the bindings job runs, on the XCFramework that job uploaded, so there is no second Rust build. A
-  # push to feat/tauri-v2 starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
+  # push to main starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
   # change is covered on its PR, not after the merge.
   # This job builds the app and MemryTests once, and ios-unit-tests runs them in shards. A build in
   # each shard took 8 to 17 minutes with four building at once, longer than this build plus the
@@ -1856,7 +1827,7 @@ jobs:
   ios-unit-build:
     name: iOS unit tests build
     needs: [plan, swift-bindings-fresh]
-    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
     runs-on: macos-26
     timeout-minutes: 30
 
@@ -2109,10 +2080,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: node scripts/report-flaky-tests.mjs "$RUNNER_TEMP/junit"
 
-  # The one check name a ruleset requires for this workflow: feat/tauri-v2's PRs (#3517, #7681) and
-  # main (#5221, #5613). Matrix legs and fast/full tiers change which jobs exist; this name does not.
-  # A skipped job counts as passed for a required check, so the gate runs on every event: pull
-  # requests into any base, pushes, dispatch and schedules. A noop run mirrors the latest real one.
+  # Stable check name on every base. Noop PR runs mirror the latest real gate.
   gate:
     name: Rust CI gate
     needs:
@@ -2150,7 +2118,7 @@ jobs:
 
       - name: Fail when a needed job failed or was cancelled
         env:
-          MIRROR: ${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+          MIRROR: ${{ ((github.event.action == 'labeled' && !(github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
@@ -2168,6 +2136,7 @@ jobs:
           # `cancelled` when any was cancelled.
           RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.rust-tests-linux.result }}
           WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
+          WINDOWS_ARM_RESULTS: ${{ needs.test-archive-windows-arm.result }} ${{ needs.test-partitions-windows-arm.result }}
           ARCHIVE_PAIRS: ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
         run: |
           if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
@@ -2183,22 +2152,17 @@ jobs:
               exit 1
             fi
           done
-          # Tiers skip legs on purpose, and a push skips every test leg. A pull request that changes a
-          # Rust CI path always runs the Linux legs, and a full-matrix run of feat/tauri-v2 (scheduled
-          # or a promoted push, post_merge=true) runs the Linux and Windows ones, so there a skip is no
-          # pass (#5613, #7681, #7739).
+          # A matching PR needs Linux. A full post-merge run also needs both Windows suites.
           if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success' ]; then
             echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
             exit 1
           fi
-          if [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS" != 'success success success success' ]; then
-            echo "::error::A full-matrix run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS)."
+          if [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS" != 'success success success success success success' ]; then
+            echo "::error::A full-matrix run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS)."
             exit 1
           fi
 
-  # A failed scheduled run, or a failed promoted push run (the push's full matrix, #7739), opens (or
-  # comments on) one issue: nothing else reads its result. Write access to issues only, and no
-  # checkout, so nothing from the repo runs with it.
+  # Report failed promoted main pushes and schedules. No checkout with the issue-write token.
   report:
     name: Report a scheduled failure
     # The gate does not need the iOS unit tests, so they are listed here.
@@ -2216,11 +2180,11 @@ jobs:
       - name: Open or update the issue
         run: |
           set -euo pipefail
-          body="Rust CI failed on the ${{ github.event_name == 'push' && 'promoted push' || 'scheduled' }} post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. That run is the full matrix on the merged SHA, and its first run of every leg a fast-tier PR skips (#7681, #7739)."
-          gh label create post-merge-ci --description "Scheduled post-merge CI failure on feat/tauri-v2" --color D93F0B 2>/dev/null || true
+          body="Rust CI failed on the ${{ github.event_name == 'push' && 'promoted push' || 'scheduled' }} post-merge run of main at ${{ github.sha }}: $RUN_URL. That run is the full matrix on the merged SHA, and its first run of every leg a fast-tier PR skips (#7681, #7739)."
+          gh label create post-merge-ci --description "Scheduled post-merge CI failure on main" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else
-            gh issue create --label post-merge-ci --title "Scheduled post-merge CI failure on feat/tauri-v2" --body "$body"
+            gh issue create --label post-merge-ci --title "Scheduled post-merge CI failure on main" --body "$body"
           fi

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-// `Desktop CI gate` is the one check the feat/tauri-v2 ruleset requires for this workflow, so a
+// `Desktop CI gate` is the stable check for this workflow, so a
 // job it does not need can fail unseen. The IPC bindings drift check (cargo builds memry-tauri-bindings
 // and diffs src/generated/bindings.ts) runs in its own `IPC bindings` job, beside Static checks (#7701):
 // a stale generated binding must still fail the PR there, through the gate.
@@ -34,6 +34,12 @@ describe('Desktop CI gate', () => {
     .map((id) => id.trim())
     .filter(Boolean)
 
+  it('reports on PRs into any base without a trigger-level filter', () => {
+    const trigger = workflow.match(/^ {2}pull_request:\n((?: {4}.*\n)*)/m)[1]
+    assert.doesNotMatch(trigger, /(?:paths|branches)(?:-ignore)?:/)
+    assert.equal(ifLine(gate), '${{ always() }}')
+  })
+
   it('needs every job that runs for the PR, the report job excepted', () => {
     assert.deepEqual(
       needs.toSorted(byName),
@@ -58,8 +64,8 @@ describe('Desktop CI gate', () => {
         E2E_LINUX_RESULT: 'skipped',
         E2E_BUILD_WINDOWS_RESULT: 'skipped',
         E2E_WINDOWS_RESULT: 'skipped',
-        E2E_BUILD_WINDOWS_ARM64_RESULT: 'skipped',
-        E2E_WINDOWS_ARM64_RESULT: 'skipped',
+        E2E_BUILD_WINDOWS_ARM64_RESULT: results['e2e-build-windows-arm64'] ?? 'skipped',
+        E2E_WINDOWS_ARM64_RESULT: results['e2e-windows-arm64'] ?? 'skipped',
         E2E_BUILD_MACOS_RESULT: 'skipped',
         E2E_MACOS_RESULT: 'skipped'
       },
@@ -88,6 +94,14 @@ describe('Desktop CI gate', () => {
     assert.equal(run({ 'ipc-bindings': 'skipped' }, { postMerge: 'covered' }), 0)
   })
 
+  it('requires Windows ARM e2e on a full post-merge run even if its build was skipped', () => {
+    const results = { 'e2e-build-windows-arm64': 'success', 'e2e-windows-arm64': 'success' }
+    assert.equal(run(results, { postMerge: 'true' }), 0)
+    for (const id of Object.keys(results))
+      assert.equal(run({ ...results, [id]: 'skipped' }, { postMerge: 'true' }), 1)
+    assert.equal(run({}, { postMerge: 'true' }), 1)
+  })
+
   it('fails when the detection job did not succeed', () => {
     assert.equal(run({}, { detect: 'skipped' }), 1)
   })
@@ -114,7 +128,7 @@ describe('IPC bindings job', () => {
     assert.doesNotMatch(step, /^ {8}(if|continue-on-error):/m)
   })
 
-  it('starts for every run that starts Static checks, and on the push that writes sccache', () => {
+  it('starts for every run that starts Static checks and for a covered push that writes sccache', () => {
     const condition = ifLine(ipc)
     assert.ok(condition)
     const covered = "needs.plan.outputs.post_merge != 'covered'"

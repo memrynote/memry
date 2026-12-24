@@ -3,7 +3,15 @@
 // what fails, not a string match on it.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
@@ -55,6 +63,119 @@ function bash(script, { env = {}, stubs = {} } = {}) {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+describe('final Electron migration ledger gate', { skip }, () => {
+  const comparator = 'scripts/check-electron-import-migrations.mjs'
+  const historicalDb = path.join('apps', 'desktop', 'src', 'main', 'database')
+  const fixture = 'crates/memry-desktop/tests/fixtures/electron-schema'
+  const tables = 'crates/memry-desktop/src/electron_import/vault_db/tables/mod.rs'
+  const tag = 'refs/tags/electron-final'
+  const migration = '0000_initial'
+  const sql = 'CREATE TABLE example (id INTEGER);\n'
+  const journal = (when) => JSON.stringify({ entries: [{ tag: migration, when }] })
+
+  function withHistory(verify) {
+    const root = mkdtempSync(path.join(tmpdir(), 'migration-ledger-'))
+    const source = path.join(root, 'source')
+    mkdirSync(source)
+    const git = (...args) => {
+      const result = spawnSync('git', args, { cwd: source, encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+      return result.stdout.trim()
+    }
+    const put = (file, content) => {
+      const dest = path.join(source, file)
+      mkdirSync(path.dirname(dest), { recursive: true })
+      writeFileSync(dest, content)
+    }
+    try {
+      git('init', '-q', '-b', 'main')
+      git('config', 'user.name', 'CI fixture')
+      git('config', 'user.email', 'fixture@example.test')
+      git('config', 'commit.gpgsign', 'false')
+      git('config', 'core.hooksPath', '/dev/null')
+      for (const dir of ['drizzle-data', 'drizzle-index']) {
+        for (const base of [historicalDb, fixture]) {
+          put(path.join(base, dir, 'meta/_journal.json'), journal(123))
+          put(path.join(base, dir, `${migration}.sql`), sql)
+        }
+      }
+      put(
+        tables,
+        'const ELECTRON_DATA_LEDGER_ENDS: &[i64] = &[123];\nconst ELECTRON_INDEX_LEDGER_ENDS: &[i64] = &[123];\n'
+      )
+      mkdirSync(path.join(source, 'scripts'))
+      copyFileSync(path.join(repo, comparator), path.join(source, comparator))
+      git('add', '--', 'apps', 'crates', 'scripts')
+      git('commit', '-qm', 'Electron source fixture')
+      const legacy = git('rev-parse', 'HEAD')
+      git('rm', '-qr', '--', historicalDb)
+      git('commit', '-qm', 'Tauri source fixture')
+      verify({ root, source, legacy, put, git })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it('requires the historical journals, matching SQL and timestamps, and accepted ledger ends', () => {
+    withHistory(({ source, legacy, put }) => {
+      const run = (...args) =>
+        spawnSync(process.execPath, [comparator, ...args], { cwd: source, encoding: 'utf8' })
+      const checkFailure = (message, ...args) => {
+        const result = run(...args)
+        assert.notEqual(result.status, 0)
+        assert.match(result.stderr, message)
+      }
+      const compatible = run(legacy)
+      assert.equal(compatible.status, 0, compatible.stderr)
+      assert.match(compatible.stdout, /reads every migration/)
+      checkFailure(/drizzle-data\/meta\/_journal\.json.*does not exist/, 'HEAD')
+      checkFailure(/refs\/tags\/electron-final\^\{commit\}/)
+      const sqlPath = `${fixture}/drizzle-index/${migration}.sql`
+      put(sqlPath, 'CREATE TABLE different (id INTEGER);\n')
+      checkFailure(/drizzle-index\/0000_initial\.sql differs/, legacy)
+      put(sqlPath, sql)
+      put(`${fixture}/drizzle-index/meta/_journal.json`, journal(124))
+      checkFailure(/when 123.*124 in the fixture/, legacy)
+      put(`${fixture}/drizzle-index/meta/_journal.json`, journal(123))
+      put(
+        tables,
+        'const ELECTRON_DATA_LEDGER_ENDS: &[i64] = &[123];\nconst ELECTRON_INDEX_LEDGER_ENDS: &[i64] = &[999];\n'
+      )
+      checkFailure(
+        /last migration 0000_initial \(123\) is not in ELECTRON_INDEX_LEDGER_ENDS/,
+        legacy
+      )
+    })
+  })
+
+  for (const [file, steps] of [
+    ['publish-release.yml', ['Validate the final Electron migration ledger']],
+    ['electron-import-migrations.yml', ['Fetch the final Electron source', 'Compare']]
+  ]) {
+    it(`${file} fetches the oracle explicitly and rejects a moved tag`, () => {
+      withHistory(({ root, source, legacy, git }) => {
+        git('tag', 'electron-final', legacy)
+        const checkout = path.join(root, 'checkout')
+        git('clone', '--quiet', '--no-tags', '--depth=1', `file://${source}`, checkout)
+        const step = steps.map((name) => stepRun(workflow(file), name)).join('\n')
+        const result = spawnSync('bash', ['-e', '-c', step], {
+          cwd: checkout,
+          encoding: 'utf8',
+          env: { ...process.env, RUNNER_TEMP: root, GITHUB_OUTPUT: path.join(root, 'outputs') }
+        })
+        assert.notEqual(result.status, 0)
+        assert.match(
+          result.stdout + result.stderr,
+          /refs\/tags\/electron-final resolved to unexpected commit/
+        )
+        const fetched = spawnSync('git', ['rev-parse', tag], { cwd: checkout, encoding: 'utf8' })
+        assert.equal(fetched.status, 0, fetched.stderr)
+        assert.equal(fetched.stdout.trim(), legacy)
+      })
+    })
+  }
+})
 
 // The sidecars sign-macos-bundle.sh signs with an entitlements file that grants nothing.
 const noGrantSidecars = (() => {

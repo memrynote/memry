@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only CI timing report for the PR-event runs that target a branch (epic #7679).
 //
-//   node scripts/ci-timing.mjs [--branch feat/tauri-v2] [--since 24h|ISO] [--until ISO] [--json]
+//   node scripts/ci-timing.mjs [--branch main] [--since 24h|ISO] [--until ISO] [--json]
 //
 // "Of a branch" means PRs whose base is that branch: the runs API filters by head branch, so the
 // base comes from each run's pull_requests, or from commits/<sha>/pulls when GitHub left it empty.
@@ -15,7 +15,7 @@ import { promisify } from 'node:util'
 const execFileAsync = promisify(execFile)
 
 const DEFAULT_REPO = 'memrynote/memry'
-const DEFAULT_BRANCH = 'feat/tauri-v2'
+const DEFAULT_BRANCH = 'main'
 // Jobs whose logs carry the rust-cache result, the crates compiled or the sccache stats: the Rust CI
 // cargo legs (the Linux test legs build their group, #7683), and desktop-ci.yml's jobs that
 // run ./.github/actions/sccache.

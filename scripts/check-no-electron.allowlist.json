@@ -142,12 +142,12 @@
   {
     "path": "scripts/check-electron-import-migrations.mjs",
     "pattern": "electron",
-    "reason": "Verifies Electron importer schema fixture covers all migrations shipped on origin/main"
+    "reason": "Verifies the Electron importer schema fixture covers the electron-final migrations"
   },
   {
     "path": "scripts/check-electron-import-migrations.mjs",
     "pattern": "apps/desktop/src/main",
-    "reason": "Reads historical Electron migration paths from origin/main via git show"
+    "reason": "Reads historical migration paths from electron-final via git show"
   },
   {
     "path": "scripts/perf/run-ui-probe.mjs",

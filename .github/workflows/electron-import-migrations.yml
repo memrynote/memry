@@ -1,13 +1,5 @@
-# Electron releases ship from main, and the Tauri import reads only the Electron migrations in its
-# frozen fixture (crates/memry-desktop/tests/fixtures/electron-schema). This compares the two and
-# fails when main has a migration the import does not read (#7484: index 0040 refused every
-# v2026-12-07+ profile at first launch).
-#
-# Schedule and dispatch only, outside Rust CI and its gate: main moves without a feat diff, so a
-# PR check would turn every feat lane red at the same SHA. A red run opens (or
-# updates) one issue under its own label, and a green run closes it. The same script is a hard
-# step of publish-release.yml's setup-release job, so no Tauri release builds while it is red.
-# Schedules fire only from the default branch (feat/tauri-v2).
+# Verify that the Tauri import reads the frozen electron-final migrations (#7484).
+# Runs on the main schedule and on dispatch. publish-release.yml also runs this gate before building.
 name: Electron import migrations
 
 on:
@@ -24,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    name: Electron import reads main's migrations
+    name: Electron import reads the final Electron schema
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
@@ -40,15 +32,16 @@ jobs:
             crates/memry-desktop/src/electron_import/vault_db/tables
             crates/memry-desktop/tests/fixtures/electron-schema
 
-      - name: Fetch main
-        run: git fetch --no-tags --depth=1 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
+      - name: Fetch the final Electron source
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin refs/tags/electron-final:refs/tags/electron-final
 
       - name: Compare
         id: compare
         run: |
-          set -uo pipefail
-          node scripts/check-electron-import-migrations.mjs origin/main 2>&1 | tee "$RUNNER_TEMP/report.txt"
-          status=${PIPESTATUS[0]}
+          set -euo pipefail
+          status=0
+          node scripts/check-electron-import-migrations.mjs refs/tags/electron-final 2>&1 | tee "$RUNNER_TEMP/report.txt" || status=$?
           {
             echo 'report<<REPORT_EOF'
             cat "$RUNNER_TEMP/report.txt"
@@ -80,22 +73,22 @@ jobs:
           existing=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
           if [ "$RESULT" = success ]; then
             if [ -n "$existing" ]; then
-              gh issue close "$existing" --comment "The Electron import reads every migration on main again: $RUN_URL"
+              gh issue close "$existing" --comment "The Electron import reads every migration in electron-final again: $RUN_URL"
             fi
             exit 0
           fi
           {
-            echo "The scheduled \`Electron import reads main's migrations\` job (electron-import-migrations.yml) failed at feat/tauri-v2 \`$SHA\`: $RUN_URL"
+            echo "The Electron import migration check against \`electron-final\` failed at \`$SHA\`: $RUN_URL"
             echo
-            echo "main ships an Electron drizzle migration the Tauri import does not read. Until the import reads it, a Tauri build refuses every Electron profile at that migration with \`electron-schema\` (#7484), and publish-release.yml's setup-release refuses to build a release."
+            echo "The final Electron migration ledger could not be verified against the Tauri importer. Publish Release also requires this check to pass (#7484)."
             echo
             echo '```'
             echo "$REPORT"
             echo '```'
           } > body.md
-          gh label create "$LABEL" --description "main ships an Electron migration the Tauri import does not read" --color D93F0B 2>/dev/null || true
+          gh label create "$LABEL" --description "Could not verify the final Electron migration ledger" --color D93F0B 2>/dev/null || true
           if [ -n "$existing" ]; then
             gh issue edit "$existing" --body-file body.md
           else
-            gh issue create --label "$LABEL" --title "The Electron import does not read a migration main shipped" --body-file body.md
+            gh issue create --label "$LABEL" --title "The Electron import could not verify the final migration ledger" --body-file body.md
           fi
