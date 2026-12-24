@@ -3,6 +3,7 @@
 //
 //   node scripts/generate-ios-emoji-data.mjs
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -25,4 +26,5 @@ const categories = data.categories.map((category) => ({
 
 const out = path.join(root, 'apps/ios/Memry/Resources/emoji.json')
 writeFileSync(out, JSON.stringify(categories))
+execFileSync('pnpm', ['exec', 'oxfmt', out], { cwd: root, stdio: 'inherit' })
 console.log(`wrote ${categories.reduce((n, c) => n + c.emojis.length, 0)} emoji to ${out}`)

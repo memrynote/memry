@@ -267,6 +267,17 @@ jobs:
       - name: Check native string vectors are current
         run: pnpm --filter @memry/i18n vectors:check
 
+      - name: Check iOS resources built from desktop dependencies
+        run: |
+          node apps/ios/scripts/generate-whiteboard.mjs
+          node apps/ios/scripts/generate-block-render.mjs
+          node scripts/generate-ios-emoji-data.mjs
+          changes=$(git status --porcelain -- apps/ios/Memry/Resources)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            exit 1
+          fi
+
       - name: Format
         run: pnpm format:check
 
