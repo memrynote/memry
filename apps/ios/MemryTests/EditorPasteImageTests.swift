@@ -20,7 +20,9 @@ private final class PasteUploader: VaultFilling, @unchecked Sendable {
     var uploaded: [String] { uploads.withLock { $0 } }
 
     func isFirstSyncComplete() async throws -> Bool { true }
-    func firstSync(progress: @escaping @MainActor @Sendable (SyncProgress) -> Void) async throws -> FirstSyncSummary { .none }
+    func firstSync(
+        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
+    ) async throws -> FirstSyncSummary { .none }
     func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
         BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
     }
@@ -43,6 +45,7 @@ extension EditorPasteMarkdownTests {
             let reader: CoreNotesReader
             let model: NoteEditorViewModel
             let field: BlockField
+            let attachmentTask: () -> Task<Void, Never>?
         }
 
         /// A note of one block, `see`, drawn with the caret at its end. With
@@ -53,24 +56,31 @@ extension EditorPasteMarkdownTests {
             let noteId = try writer.create(title: "Paste Picture", folderPath: nil)
             _ = try writer.editBlock(
                 noteId: noteId,
-                edit: .insertBlock(kind: "paragraph", afterBlockId: nil, text: "see", newBlockId: UUID().uuidString.lowercased())
+                edit: .insertBlock(
+                    kind: "paragraph", afterBlockId: nil, text: "see", newBlockId: UUID().uuidString.lowercased()
+                )
             )
             let editor = CoreBlockEditor(vault: vault.vault, store: TaskTestKeychain(), executor: .shared)
             let model = NoteEditorViewModel(noteId: noteId, editor: editor)
             model.session.model = model
             let reader = CoreNotesReader(vault: vault.vault, executor: .shared)
             let block = try #require(try await reader.blocks(id: noteId)?.first)
+            var attachmentTask: Task<Void, Never>?
             if let uploads {
                 let composer = NoteAttachmentComposer(noteId: noteId, filler: uploads)
-                model.session.attachDropped = { [session = model.session] providers, after in
-                    Task { await composer.attachDropped(providers, in: session, after: after) }
+                model.session.attachDropped = { [weak session = model.session] providers, after in
+                    guard let session else { return }
+                    attachmentTask = Task { await composer.attachDropped(providers, in: session, after: after) }
                 }
             }
             let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
             let field = BlockField(block: block, session: model.session, style: style, alignment: .natural)
             field.render()
             field.textView.selectedRange = NSRange(location: 3, length: 0)
-            return Fixture(vault: vault, noteId: noteId, reader: reader, model: model, field: field)
+            return Fixture(
+                vault: vault, noteId: noteId, reader: reader, model: model, field: field,
+                attachmentTask: { attachmentTask }
+            )
         }
 
         private static func png(_ color: UIColor) -> Data {
@@ -85,63 +95,67 @@ extension EditorPasteMarkdownTests {
             UIPasteboard.general.items = pictures.map { [UTType.png.identifier: $0] }
         }
 
-        /// Once `count` blocks are stored, every picture's with its url.
-        private func blocks(_ f: Fixture, count: Int) async throws -> [Block] {
-            let deadline = ContinuousClock.now + .seconds(10)
-            while ContinuousClock.now < deadline {
-                let blocks = try #require(try await f.reader.blocks(id: f.noteId))
-                let stored = blocks.dropFirst().allSatisfy { block in block.props.contains { $0.name == "url" } }
-                if blocks.count >= count, stored { return blocks }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            return try #require(try await f.reader.blocks(id: f.noteId))
+        private func blocksAfterPaste(_ sample: Fixture) async throws -> [Block] {
+            let attachment = try #require(sample.attachmentTask(), "Paste started the attachment upload")
+            await attachment.value
+            await sample.model.session.tail?.value
+            return try #require(try await sample.reader.blocks(id: sample.noteId))
         }
 
-        @Test(.timeLimit(.minutes(1))) func a_copied_screenshot_pastes_as_an_image_block_after_the_caret() async throws {
+        @Test(.timeLimit(.minutes(1)))
+        func a_copied_screenshot_pastes_as_an_image_block_after_the_caret() async throws {
             let uploads = PasteUploader()
-            let f = try await fixture(uploads: uploads)
+            let sample = try await fixture(uploads: uploads)
             Self.copy([Self.png(.red)])
 
-            #expect(f.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil), "Paste is offered")
-            f.field.textView.paste(nil)
+            #expect(
+                sample.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil),
+                "Paste is offered"
+            )
+            sample.field.textView.paste(nil)
 
-            let blocks = try await blocks(f, count: 2)
+            let blocks = try await blocksAfterPaste(sample)
             #expect(blocks.map(\.kind) == ["paragraph", "image"])
             #expect(BlockText.shown(blocks[0].inline) == "see", "the text is left as it was")
             let uploaded = try #require(uploads.uploaded.first)
             let filename = String(uploaded.split(separator: "|")[0])
-            #expect(filename.contains("photo-") && uploaded.hasSuffix(".png|image/png"), "named as the photo picker names it")
+            #expect(
+                filename.contains("photo-") && uploaded.hasSuffix(".png|image/png"),
+                "named as the photo picker names it"
+            )
             let url = blocks[1].props.first { $0.name == "url" }?.value
-            #expect(url == AttachmentBlock.url(noteId: f.noteId, filename: filename))
+            #expect(url == AttachmentBlock.url(noteId: sample.noteId, filename: filename))
         }
 
         @Test(.timeLimit(.minutes(1))) func several_pictures_paste_as_several_blocks_in_order() async throws {
             let uploads = PasteUploader()
-            let f = try await fixture(uploads: uploads)
+            let sample = try await fixture(uploads: uploads)
             Self.copy([Self.png(.red), Self.png(.blue), Self.png(.green)])
 
-            f.field.textView.paste(nil)
+            sample.field.textView.paste(nil)
 
-            let blocks = try await blocks(f, count: 4)
+            let blocks = try await blocksAfterPaste(sample)
             #expect(blocks.map(\.kind) == ["paragraph", "image", "image", "image"])
             let urls = blocks.dropFirst().compactMap { block in block.props.first { $0.name == "url" }?.value }
             #expect(uploads.uploaded.count == 3)
-            let stored = uploads.uploaded.map { AttachmentBlock.url(noteId: f.noteId, filename: String($0.split(separator: "|")[0])) }
+            let stored = uploads.uploaded.map {
+                AttachmentBlock.url(noteId: sample.noteId, filename: String($0.split(separator: "|")[0]))
+            }
             #expect(urls == stored, "in the pasteboard's order")
         }
 
         /// No sync session: no upload to send a picture to, so the text view's
         /// own paste stands, as before.
         @Test(.timeLimit(.minutes(1))) func a_vault_without_uploads_keeps_the_text_views_paste() async throws {
-            let f = try await fixture(uploads: nil)
+            let sample = try await fixture(uploads: nil)
             Self.copy([Self.png(.red)])
 
-            #expect(!f.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil))
-            f.field.textView.paste(nil)
-            f.model.session.enqueue {}
-            await f.model.session.tail?.value
+            #expect(!sample.field.textView.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil))
+            sample.field.textView.paste(nil)
+            sample.model.session.enqueue {}
+            await sample.model.session.tail?.value
 
-            #expect(try await f.reader.blocks(id: f.noteId)?.map(\.kind) == ["paragraph"])
+            #expect(try await sample.reader.blocks(id: sample.noteId)?.map(\.kind) == ["paragraph"])
         }
     }
 }
