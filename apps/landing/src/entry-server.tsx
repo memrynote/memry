@@ -5,7 +5,10 @@ import { MotionConfig } from 'motion/react'
 import { HelmetProvider, HelmetData, type HelmetServerState } from 'react-helmet-async'
 import { AuthProvider } from '@/contexts/auth-context'
 import { SiteShell } from '@/components/layout/SiteShell'
+import { isStandaloneRoute } from '@/lib/standalone-route'
 import { Home } from '@/pages/Home'
+import { LandingV2Page } from '@/pages/LandingV2'
+import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -83,6 +86,8 @@ const accountShell = () => (
 
 const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
+  '/v2': () => <LandingV2Page />,
+  '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
@@ -157,13 +162,10 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/404': () => <NotFound />
 }
 
-// Standalone surfaces render without site chrome — mirrors AppContent's escape in App.tsx.
-const STANDALONE_ROUTES = new Set(['/login', '/auth'])
-
 export function render(url: string): { html: string; helmet: HelmetServerState | null } {
   const helmetData = new HelmetData({})
   const Page = ROUTE_MAP[url]
-  const standalone = STANDALONE_ROUTES.has(url)
+  const standalone = isStandaloneRoute(url)
 
   const html = renderToString(
     <HelmetProvider context={helmetData.context}>

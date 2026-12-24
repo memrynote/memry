@@ -15,6 +15,7 @@ import {
 import { RequireAuth } from '@/components/account/RequireAuth'
 import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { trackLandingEvent, trackLandingPageView, type LandingEventName } from '@/lib/analytics'
+import { isStandaloneRoute } from '@/lib/standalone-route'
 import { AuthProvider } from '@/contexts/auth-context'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
@@ -108,8 +109,7 @@ function LegacyAuthRedirect() {
 }
 
 function AppContent() {
-  // /login is a standalone surface: full-screen card, no site chrome.
-  const standalone = useLocation().pathname === '/login'
+  const standalone = isStandaloneRoute(useLocation().pathname)
   return (
     <>
       {/* All four render null — they only install effects — so they contribute no

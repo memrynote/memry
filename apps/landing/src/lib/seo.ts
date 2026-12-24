@@ -41,10 +41,16 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A local-first PKM that replaces your note app, task manager, and journal. Open source, end-to-end encrypted, yours forever.',
     path: '/'
   },
-  features: {
-    title: 'Features: Notes, Tasks, Journal & Calendar in One App',
+  testimonials: {
+    title: 'User Testimonials | memrynote',
     description:
-      'Inbox, notes, tasks & journal — four pillars of thought in one app. Wiki-links, Kanban, daily journal, optional AI clustering, all local-first.',
+      'Read what people say about using memrynote for their notes, tasks, and daily journals.',
+    path: '/testimonials'
+  },
+  features: {
+    title: 'All Features A–Z — Notes, Tasks, Journal, Calendar & Local AI | memrynote',
+    description:
+      'Every shipped memrynote feature listed alphabetically: 61 local-first capabilities across notes, inbox, tasks, journal, calendar, canvas and optional AI.',
     path: '/features'
   },
   notes: {

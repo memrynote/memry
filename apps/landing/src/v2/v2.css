@@ -1,0 +1,950 @@
+/* Landing v2 design system — scoped exclusively to `.v2-root` so v1 landing styles
+   and `index-css.test.mjs` invariants remain completely untouched. */
+
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fonts/switzer-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+.v2-root {
+  --v2-paper: #f5f4f1;
+  --v2-paper-sunk: #ecebe7;
+  --v2-ground: #f5f4f1;
+  --v2-sheet: #ffffff;
+  --v2-surface: #ffffff;
+  --v2-surface-subtle: #fbfaf8;
+  --v2-surface-muted: #ecebe7;
+  --v2-tile: #ecebe7;
+  --v2-obj: #ffffff;
+  --v2-obj-shadow:
+    0 0 0 1px rgb(27 27 25 / 0.06), 0 1px 2px rgb(27 27 25 / 0.05),
+    0 16px 32px -16px rgb(27 27 25 / 0.22);
+  --v2-obj-shadow-lift:
+    0 0 0 1px rgb(27 27 25 / 0.07), 0 2px 6px rgb(27 27 25 / 0.06),
+    0 28px 56px -20px rgb(27 27 25 / 0.32);
+
+  --v2-ink: #1b1b19;
+  --v2-ui-ink: #1b1b19;
+  --v2-ink-soft: #6d6c67;
+  --v2-ink-faint: #a09f99;
+  --v2-muted: #6d6c67;
+  --v2-body: #6d6c67;
+  --v2-nav-link: #6d6c67;
+  --v2-copy-soft: #6d6c67;
+  --v2-copy-body: #6d6c67;
+  --v2-two: color-mix(in oklab, var(--v2-ink) 44%, var(--v2-paper));
+  --v2-rule: rgb(27 27 25 / 0.1);
+  --v2-rule-strong: rgb(27 27 25 / 0.18);
+  --v2-card-border: rgb(27 27 25 / 0.08);
+  --v2-crosshair: rgb(27 27 25 / 0.35);
+
+  --v2-accent: #ff671a;
+  --v2-accent-deep: #b33c00;
+  --v2-accent-warm: #c2410c;
+  --v2-green: #009a42;
+  --v2-word-violet: #5a4fd0;
+  --v2-word-blue: #2f78f0;
+  --v2-word-orange: #e8861c;
+  --v2-word-green: #3a9a4a;
+  --v2-word-red: #dc4a41;
+
+  --v2-color-1: 0 100% 63%;
+  --v2-color-2: 270 100% 63%;
+  --v2-color-3: 210 100% 63%;
+  --v2-color-4: 195 100% 63%;
+  --v2-color-5: 90 100% 63%;
+  --v2-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --v2-dark: #141210;
+  --v2-dark-desk: #1a1714;
+  --v2-sky: #dfeaf2;
+  --v2-sage: #e2ebe0;
+  --v2-peach: #fce4d6;
+  --v2-rose: #f7dfe1;
+  --v2-lilac: #e7e1f2;
+  --v2-mint: #d9ede4;
+
+  --v2-badge-warm-bg: #fff6f0;
+  --v2-badge-warm-border: #ffccb3;
+  --v2-badge-warm-fg: #802b00;
+  --v2-badge-warm-accent: #b33c00;
+
+  --v2-badge-sage-bg: #e2ebe0;
+  --v2-badge-sage-fg: #2c5234;
+  --v2-badge-peach-bg: #fce4d6;
+  --v2-badge-peach-fg: #9a3b12;
+  --v2-badge-sky-bg: #dfeaf2;
+  --v2-badge-sky-fg: #234e70;
+  --v2-badge-lilac-bg: #e7e1f2;
+  --v2-badge-lilac-fg: #4e3b7b;
+  --v2-badge-rose-bg: #f7dfe1;
+  --v2-badge-rose-fg: #842c36;
+  --v2-badge-mint-bg: #d9ede4;
+  --v2-badge-mint-fg: #1d5a40;
+  --v2-badge-stone-bg: #e7e5df;
+  --v2-badge-stone-fg: #52504b;
+
+  --v2-font-brand:
+    'Switzer', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --v2-font-ui: 'Inter', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --v2-font-serif: 'Crimson Pro', Georgia, serif;
+  --v2-font-heading: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
+  --v2-font-hand: 'Caveat', cursive, sans-serif;
+  --v2-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --v2-card-shadow: var(--v2-obj-shadow);
+  --v2-cta-glow: 0 10px 28px -6px rgb(255 103 26 / 0.55);
+  --v2-cta-glow-lg: 0 14px 34px -8px rgb(255 103 26 / 0.6);
+
+  /* Hero checkered grid + subtle MemryNote orange whisper behind hero copy only */
+  --v2-hero-grid: rgb(27 27 25 / 0.045);
+  --v2-hero-glow-top: radial-gradient(
+    closest-side,
+    rgb(255 103 26 / 0.06) 0%,
+    rgb(255 103 26 / 0.04) 36%,
+    rgb(255 103 26 / 0.018) 62%,
+    rgb(255 103 26 / 0.005) 82%,
+    transparent 100%
+  );
+
+  background-color: var(--v2-paper);
+  background-image: none;
+  color: var(--v2-ink);
+  color-scheme: light;
+  font-family: var(--v2-font-brand);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  overflow-x: clip;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.v2-root[data-v2-theme='dark'] {
+  color-scheme: dark;
+  --v2-paper: #0f0f0e;
+  --v2-paper-sunk: #1c1c1a;
+  --v2-ground: #0f0f0e;
+  --v2-sheet: #181817;
+  --v2-surface: #272726;
+  --v2-surface-subtle: #181817;
+  --v2-surface-muted: #1c1c1a;
+  --v2-tile: #191918;
+  --v2-obj: #272726;
+  --v2-obj-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4),
+    0 16px 32px -16px rgb(0 0 0 / 0.7);
+  --v2-obj-shadow-lift:
+    0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 6px rgb(0 0 0 / 0.4),
+    0 28px 56px -20px rgb(0 0 0 / 0.75);
+
+  --v2-ink: #f1f0ec;
+  --v2-ui-ink: #f1f0ec;
+  --v2-ink-soft: #a3a29b;
+  --v2-ink-faint: #6e6d67;
+  --v2-muted: #a3a29b;
+  --v2-body: #a3a29b;
+  --v2-nav-link: #a3a29b;
+  --v2-copy-soft: #a3a29b;
+  --v2-copy-body: #a3a29b;
+  --v2-two: color-mix(in oklab, var(--v2-ink) 44%, var(--v2-paper));
+  --v2-rule: rgb(255 255 255 / 0.1);
+  --v2-rule-strong: rgb(255 255 255 / 0.2);
+  --v2-card-border: rgb(255 255 255 / 0.08);
+  --v2-crosshair: rgb(241 240 236 / 0.35);
+
+  --v2-green: #44c166;
+  --v2-word-violet: #9d95ff;
+  --v2-word-blue: #6aa5ff;
+  --v2-word-orange: #f5a54a;
+  --v2-word-green: #62c773;
+  --v2-word-red: #ff7d74;
+  --v2-card-shadow: var(--v2-obj-shadow);
+
+  --v2-badge-warm-bg: color-mix(in oklab, #ff671a 16%, transparent);
+  --v2-badge-warm-border: color-mix(in oklab, #ff671a 36%, transparent);
+  --v2-badge-warm-fg: #ffad7a;
+  --v2-badge-warm-accent: #ff9152;
+
+  --v2-badge-sage-bg: color-mix(in oklab, #62c773 16%, transparent);
+  --v2-badge-sage-fg: #82dc91;
+  --v2-badge-peach-bg: color-mix(in oklab, #f5a54a 17%, transparent);
+  --v2-badge-peach-fg: #f8b76c;
+  --v2-badge-sky-bg: color-mix(in oklab, #6aa5ff 17%, transparent);
+  --v2-badge-sky-fg: #8cbaff;
+  --v2-badge-lilac-bg: color-mix(in oklab, #9d95ff 18%, transparent);
+  --v2-badge-lilac-fg: #bab4ff;
+  --v2-badge-rose-bg: color-mix(in oklab, #ff7d74 17%, transparent);
+  --v2-badge-rose-fg: #ff9c94;
+  --v2-badge-mint-bg: color-mix(in oklab, #44c166 17%, transparent);
+  --v2-badge-mint-fg: #6cd688;
+  --v2-badge-stone-bg: rgb(255 255 255 / 0.08);
+  --v2-badge-stone-fg: #b8b7b0;
+
+  --v2-hero-grid: rgb(255 255 255 / 0.035);
+  --v2-hero-glow-top: radial-gradient(
+    closest-side,
+    rgb(255 103 26 / 0.075) 0%,
+    rgb(255 103 26 / 0.055) 36%,
+    rgb(255 103 26 / 0.025) 62%,
+    rgb(255 103 26 / 0.008) 82%,
+    transparent 100%
+  );
+}
+
+.v2-root h1,
+.v2-root h2,
+.v2-root h3,
+.v2-root h4 {
+  font-family: var(--v2-font-brand);
+}
+
+.v2-font-ui {
+  font-family: var(--v2-font-ui);
+}
+
+.v2-font-serif {
+  font-family: var(--v2-font-serif);
+}
+
+.v2-font-heading {
+  font-family: var(--v2-font-heading);
+}
+
+.v2-font-hand {
+  font-family: var(--v2-font-hand);
+}
+
+.v2-font-mono {
+  font-family: var(--v2-font-mono);
+}
+
+/* Tone mapping (matching slideshow.sh data-tone semantics) */
+.v2-root [data-tone='violet'] {
+  --v2-word: var(--v2-word-violet);
+}
+
+.v2-root [data-tone='blue'] {
+  --v2-word: var(--v2-word-blue);
+}
+
+.v2-root [data-tone='orange'] {
+  --v2-word: var(--v2-word-orange);
+}
+
+.v2-root [data-tone='green'] {
+  --v2-word: var(--v2-word-green);
+}
+
+.v2-root [data-tone='red'] {
+  --v2-word: var(--v2-word-red);
+}
+
+.v2-root [data-tone='ink'] {
+  --v2-word: var(--v2-ink);
+}
+
+/* Typography utilities matching slideshow.sh */
+.v2-h2 {
+  font-size: clamp(1.75rem, 3.5vw, 3rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.v2-two {
+  color: var(--v2-two);
+}
+
+.v2-statement {
+  font-size: clamp(1.5rem, 3.4vw, 3rem);
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.035em;
+  text-wrap: pretty;
+}
+
+@layer components {
+  /* Inline colored word badges (used in Manifesto and Pricing vertical ticker) */
+  .v2-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22em;
+    padding: 0 0.42em 0.03em 0.34em;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1.16;
+    white-space: nowrap;
+    color: var(--v2-word, var(--v2-ink));
+    background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 15%, var(--v2-paper));
+  }
+
+  .v2-obj {
+    background: var(--v2-obj);
+    box-shadow: var(--v2-obj-shadow);
+    border-radius: 18px;
+  }
+}
+
+/* Vertical rail borders & intersection crosshairs matching slideshow.sh (.mc-lines / .mc-cross) */
+.v2-lines {
+  position: relative;
+}
+
+@media (min-width: 40rem) {
+  .v2-lines::before,
+  .v2-lines::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent 4rem, var(--v2-rule) 26rem);
+  }
+
+  .v2-lines::before {
+    inset-inline-start: 0;
+  }
+
+  .v2-lines::after {
+    inset-inline-end: 0;
+  }
+}
+
+.v2-cross {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  opacity: 0.35;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--v2-ink), var(--v2-ink)) center / 100% 1px no-repeat,
+    linear-gradient(var(--v2-ink), var(--v2-ink)) center / 1px 100% no-repeat;
+}
+
+@layer components {
+  .v2-pill {
+    display: inline-flex;
+    height: 1.625rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    color: color-mix(in oklab, var(--v2-word, var(--v2-ink-soft)) 88%, var(--v2-ink));
+    background: color-mix(in oklab, var(--v2-word, var(--v2-ink)) 13%, var(--v2-obj));
+  }
+
+  .v2-pill-solid {
+    color: #ffffff;
+    background: var(--v2-word, var(--v2-green));
+  }
+
+  .v2-strike {
+    background: linear-gradient(currentColor, currentColor) 0 56% / 100% 1.5px no-repeat;
+  }
+
+  /* Colored V2 feature pillar badges (light pastels + dark translucent tints) */
+  .v2-feature-badge {
+    display: inline-flex;
+    height: 22px;
+    flex-shrink: 0;
+    align-items: center;
+    border-radius: 6px;
+    padding-inline: 8px;
+    font-family: var(--v2-font-ui);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    white-space: nowrap;
+    background: var(--v2-badge-stone-bg);
+    color: var(--v2-badge-stone-fg);
+  }
+}
+
+.v2-feature-badge[data-badge-tone='sage'] {
+  background: var(--v2-badge-sage-bg);
+  color: var(--v2-badge-sage-fg);
+}
+
+.v2-feature-badge[data-badge-tone='peach'] {
+  background: var(--v2-badge-peach-bg);
+  color: var(--v2-badge-peach-fg);
+}
+
+.v2-feature-badge[data-badge-tone='sky'] {
+  background: var(--v2-badge-sky-bg);
+  color: var(--v2-badge-sky-fg);
+}
+
+.v2-feature-badge[data-badge-tone='lilac'] {
+  background: var(--v2-badge-lilac-bg);
+  color: var(--v2-badge-lilac-fg);
+}
+
+.v2-feature-badge[data-badge-tone='rose'] {
+  background: var(--v2-badge-rose-bg);
+  color: var(--v2-badge-rose-fg);
+}
+
+.v2-feature-badge[data-badge-tone='mint'] {
+  background: var(--v2-badge-mint-bg);
+  color: var(--v2-badge-mint-fg);
+}
+
+.v2-feature-badge[data-badge-tone='stone'] {
+  background: var(--v2-badge-stone-bg);
+  color: var(--v2-badge-stone-fg);
+}
+
+/* Minimal button scale matching slideshow.sh (.mc-btn) — layered in components so Tailwind utilities (e.g. lg:hidden) always win */
+@layer components {
+  .v2-btn {
+    display: inline-flex;
+    height: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    padding-inline: 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      transform 0.16s var(--v2-ease-spring),
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  .v2-btn:active {
+    transform: scale(0.97);
+    transition-duration: 70ms;
+  }
+
+  .v2-btn:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  .v2-btn:focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--v2-green) 70%, transparent);
+    outline-offset: 2px;
+  }
+
+  .v2-btn-sm {
+    height: 2rem;
+    border-radius: 0.5rem;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .v2-btn-lg {
+    height: 3.5rem;
+    border-radius: 0.875rem;
+    padding-inline: 2rem;
+    font-size: 1.0625rem;
+  }
+
+  .v2-btn-primary {
+    background: var(--v2-ink);
+    color: var(--v2-paper);
+  }
+
+  .v2-btn-primary:hover {
+    background: color-mix(in oklab, var(--v2-ink) 84%, var(--v2-paper));
+  }
+
+  .v2-btn-ghost {
+    background: color-mix(in oklab, var(--v2-sheet) 60%, transparent);
+    color: var(--v2-ink);
+    box-shadow: inset 0 0 0 1px var(--v2-rule-strong);
+  }
+
+  .v2-btn-ghost:hover {
+    background: var(--v2-sheet);
+  }
+}
+
+/* Item 1: Holographic foil badge (slideshow.sh .mc-holo) */
+@keyframes v2-holo-sway {
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@layer components {
+  .v2-holo {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    height: 1.875rem;
+    align-items: center;
+    gap: 0.375rem;
+    overflow: hidden;
+    border-radius: 7px;
+    background: #ddd;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: #666;
+    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.5s var(--v2-ease-spring);
+  }
+}
+
+.v2-holo[data-live='true'] {
+  transition: transform 0.11s linear;
+}
+
+.v2-holo::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 3px;
+  border: 1px solid #bbb;
+  border-radius: 4.5px;
+}
+
+.v2-holo-foil {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 108%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  scale: 1 0.5;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.v2-holo-foil > span {
+  position: absolute;
+  inset: 0;
+  rotate: var(--foil, 0deg);
+  transition: rotate 0.2s ease-out;
+}
+
+.v2-holo-foil > span::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  filter: blur(3px);
+  background: repeating-conic-gradient(
+    from 90deg,
+    #ff3d4442 0deg,
+    #ff800042 10deg,
+    #ffff0042 20deg,
+    #66ff0042 30deg,
+    #122ade42 40deg,
+    #7b12de42 50deg,
+    #6b476b33 60deg,
+    transparent 74deg,
+    #ffffff4d 90deg,
+    transparent 106deg 166deg,
+    #ff3d4442 180deg
+  );
+  animation: 5s infinite v2-holo-sway;
+}
+
+.v2-holo[data-live='true'] .v2-holo-foil > span::before {
+  animation-play-state: paused;
+}
+
+/* Item 8: Rainbow-glow primary button (slideshow.sh animate-rainbow CTA) */
+@keyframes v2-rainbow {
+  0% {
+    background-position: 0%;
+  }
+  100% {
+    background-position: 200%;
+  }
+}
+
+.v2-btn-rainbow {
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-weight: 500;
+  border: calc(0.08 * 1rem) solid transparent;
+  background-size: 200%;
+  background-clip: padding-box, border-box, border-box;
+  background-origin: border-box;
+  color: #ffffff;
+  background-image:
+    linear-gradient(#121213, #121213),
+    linear-gradient(#121213 50%, rgb(18 18 19 / 0.6) 80%, rgb(18 18 19 / 0)),
+    linear-gradient(
+      90deg,
+      hsl(var(--v2-color-1)),
+      hsl(var(--v2-color-5)),
+      hsl(var(--v2-color-3)),
+      hsl(var(--v2-color-4)),
+      hsl(var(--v2-color-2))
+    );
+  animation: v2-rainbow 2.4s infinite linear;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.v2-btn-rainbow::before {
+  content: '';
+  position: absolute;
+  bottom: -20%;
+  left: 50%;
+  z-index: -1;
+  height: 22%;
+  width: 62%;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    hsl(var(--v2-color-1)),
+    hsl(var(--v2-color-5)),
+    hsl(var(--v2-color-3)),
+    hsl(var(--v2-color-4)),
+    hsl(var(--v2-color-2))
+  );
+  background-size: 200%;
+  filter: blur(0.8rem);
+  animation: v2-rainbow 2.4s infinite linear;
+  pointer-events: none;
+}
+
+.v2-btn-rainbow:active {
+  transform: scale(0.97);
+}
+
+.v2-root[data-v2-theme='dark'] .v2-btn-rainbow {
+  color: #121213;
+  background-image:
+    linear-gradient(#ffffff, #ffffff),
+    linear-gradient(#ffffff 50%, rgb(255 255 255 / 0.6) 80%, rgb(0 0 0 / 0)),
+    linear-gradient(
+      90deg,
+      hsl(var(--v2-color-1)),
+      hsl(var(--v2-color-5)),
+      hsl(var(--v2-color-3)),
+      hsl(var(--v2-color-4)),
+      hsl(var(--v2-color-2))
+    );
+}
+
+/* Item 3: Manifesto scroll-driven dim -> full color reveal (slideshow.sh .mc-dim) */
+@keyframes v2-dim {
+  0%,
+  24% {
+    opacity: 0.3;
+    filter: grayscale(1);
+  }
+  38%,
+  66% {
+    opacity: 1;
+    filter: grayscale(0);
+  }
+  80%,
+  100% {
+    opacity: 0.3;
+    filter: grayscale(1);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .v2-dim {
+    animation: linear both v2-dim;
+    animation-timeline: view();
+  }
+}
+
+/* Item 4: Section scroll-driven reveal (dimmed -> crisp on scroll enter) */
+@keyframes v2-reveal {
+  0% {
+    opacity: 0.32;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .v2-reveal {
+    animation: linear both v2-reveal;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+
+/* Item 2: Hero active tab media-player timeline progress bar */
+@keyframes v2-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.v2-tab-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--v2-ink);
+  transform-origin: 0 50%;
+  animation: v2-progress var(--v2-tab-duration, 4000ms) linear forwards;
+}
+
+.v2-hero-grid-top {
+  background-image:
+    linear-gradient(to right, var(--v2-hero-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--v2-hero-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(58% 62% at 50% 0px, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(58% 62% at 50% 0px, #000 35%, transparent 100%);
+}
+
+/* Capture marquee — ~40px/s horizontal scroll, pauses on hover or keyboard focus */
+@keyframes v2-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.v2-marquee-track {
+  display: flex;
+  gap: 22px;
+  width: max-content;
+  animation: v2-marquee-scroll 38s linear infinite;
+  will-change: transform;
+}
+
+.v2-marquee-viewport:hover .v2-marquee-track,
+.v2-marquee-viewport:focus-within .v2-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Item 8: Pricing vertical bottom-to-top ticker (slideshow.sh .mc-vmarquee) */
+@keyframes v2-vmarquee {
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+.v2-vmarquee {
+  display: flex;
+  flex-direction: column;
+  animation: v2-vmarquee var(--v2-vmarquee-speed, 38s) linear infinite;
+  will-change: transform;
+}
+
+.v2-vmarquee-viewport:hover .v2-vmarquee,
+.v2-vmarquee-viewport:focus-within .v2-vmarquee {
+  animation-play-state: paused;
+}
+
+/* Item 8: Brushed-steel interactive 3D-tilt pricing card (slideshow.sh .mc-steel / .mc-sheen / .mc-tilt) */
+@keyframes v2-sheen {
+  0%,
+  55% {
+    transform: translateX(-100%);
+  }
+  85%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.v2-steel {
+  color: #26282b;
+  background:
+    repeating-linear-gradient(90deg, #ffffff80 0 1px, #00000005 1px 2px, transparent 2px 3px),
+    linear-gradient(
+      112deg,
+      #fbfbfc 0%,
+      #e4e5e8 18%,
+      #fdfdfd 34%,
+      #d6d8dc 52%,
+      #f6f6f7 68%,
+      #dfe0e3 84%,
+      #f4f4f5 100%
+    );
+  box-shadow:
+    inset 0 0 0 1px #ffffffe6,
+    inset 0 1.5px #fff,
+    inset 0 -1.5px 1px #0000001a,
+    0 0 0 1px #0000001a,
+    0 2px 6px #0000001a,
+    0 40px 70px -30px #00000073;
+}
+
+.v2-engraved {
+  text-shadow: 0 1px #ffffffd9;
+}
+
+.v2-tilt {
+  --rx: 7deg;
+  --ry: -16deg;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.9s var(--v2-ease-spring);
+  will-change: transform;
+}
+
+.v2-tilt[data-live='true'] {
+  transition: transform 0.11s linear;
+}
+
+.v2-tilt-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background: radial-gradient(65% 85% at var(--gx, 22%) var(--gy, 0%), #ffffffd9, transparent 60%);
+}
+
+.v2-sheen::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    #ffffff8c 48%,
+    #ffffff26 54%,
+    transparent 62%
+  );
+  transform: translateX(-100%);
+  animation: 6s ease-in-out infinite v2-sheen;
+}
+
+/* Caret blink for editor / capture demos */
+@keyframes v2-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.v2-caret {
+  animation: v2-caret-blink 1.05s steps(1) infinite;
+}
+
+/* On this day cards — fan out gently on hover/focus */
+.v2-otd-stack .v2-otd-card {
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.v2-otd-stack:hover .v2-otd-card-0,
+.v2-otd-stack:focus-within .v2-otd-card-0 {
+  transform: translateY(-4px) rotate(-1.2deg);
+}
+
+.v2-otd-stack:hover .v2-otd-card-1,
+.v2-otd-stack:focus-within .v2-otd-card-1 {
+  transform: translateX(6px) rotate(0.8deg);
+  opacity: 1;
+}
+
+.v2-otd-stack:hover .v2-otd-card-2,
+.v2-otd-stack:focus-within .v2-otd-card-2 {
+  transform: translateY(4px) rotate(-0.8deg);
+  opacity: 0.96;
+}
+
+/* Chart bar grow on scroll enter */
+.v2-chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Reduced motion: every continuous/scroll animation settles cleanly to final state */
+@media (prefers-reduced-motion: reduce) {
+  .v2-btn-rainbow,
+  .v2-btn-rainbow::before {
+    animation: none !important;
+  }
+
+  .v2-marquee-track,
+  .v2-vmarquee,
+  .v2-holo-foil > span::before,
+  .v2-sheen::after,
+  .v2-tab-progress,
+  .v2-caret,
+  .v2-dim,
+  .v2-dim-out,
+  .v2-reveal {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+
+  .v2-marquee-viewport {
+    overflow-x: auto;
+  }
+
+  .v2-vmarquee-viewport {
+    overflow-y: auto;
+  }
+
+  .v2-otd-stack .v2-otd-card,
+  .v2-chart-bar,
+  .v2-tilt,
+  .v2-holo {
+    transition: none;
+  }
+}
