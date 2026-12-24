@@ -1,0 +1,118 @@
+name: SignPath Windows test signing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signpath-test
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'memrynote/memry' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win-x64, os: windows-2022, triple: x86_64-pc-windows-msvc }
+          - { target: win-arm64, os: windows-11-arm, triple: aarch64-pc-windows-msvc }
+    env:
+      MEMRY_ENV: staging
+      HUSKY: 0
+      NODE_OPTIONS: --max-old-space-size=4096
+      pnpm_config_package_import_method: copy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+      - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+        if: runner.arch == 'X64'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+          repository: memrynote/memry
+      - uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: matrix.target == 'win-arm64'
+      - run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
+      - name: Build and check the staging payload
+        run: |
+          pnpm --filter @memry/desktop exec tauri build --no-bundle --target ${{ matrix.triple }} --config src-tauri/tauri.release.conf.json
+          node scripts/release/stage-payload.mjs win ${{ matrix.triple }} pack
+          node scripts/release/assert-payload.mjs pack windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            pack/Memrynote.exe
+            pack/memry-ml-worker.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: signpath-test
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: win-*
+          path: unsigned
+      - name: Package both architectures in one GitHub artifact ZIP
+        id: zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: signpath-test-unsigned
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Prepare the self-signed test certificate
+        env:
+          TEST_CERTIFICATE: ${{ vars.SIGNPATH_TEST_CERTIFICATE_PEM }}
+        run: |
+          printf '%s\n' "$TEST_CERTIFICATE" > test.pem
+          openssl x509 -in test.pem -noout -checkend 0
+          sudo apt-get update
+          sudo apt-get install -y osslsigncode
+      - name: Submit one test request and wait for the signed ZIP
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: memry
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: windows-test-zip
+          github-artifact-id: ${{ steps.zip.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Verify all four Authenticode signatures against the test certificate
+        shell: bash
+        run: |
+          fingerprint=$(openssl x509 -in test.pem -outform DER | sha256sum | cut -d' ' -f1)
+          for file in signed/{win-x64,win-arm64}/{Memrynote,memry-ml-worker}.exe; do
+            echo "Verifying $file"
+            osslsigncode verify -CAfile test.pem -require-leaf-hash "sha256:$fingerprint" -in "$file"
+          done

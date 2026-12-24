@@ -13,6 +13,7 @@ const files = [
   '.github/workflows/publish-extension.yml',
   '.github/workflows/publish-release.yml',
   '.github/workflows/release-drafter.yml',
+  '.github/workflows/signpath-test.yml',
   '.github/workflows/sync-server-deploy-production.yml',
   '.github/workflows/sync-server-deploy-staging.yml',
   '.github/workflows/ios-testflight.yml'
