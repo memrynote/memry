@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_icon"><img src="apps/desktop/build/icon.png" alt="MemryNote app icon" width="128" height="128"></a><br>
+  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_icon"><img src="apps/desktop/src-tauri/icons/icon.png" alt="MemryNote app icon" width="128" height="128"></a><br>
   MemryNote
 </h1>
 

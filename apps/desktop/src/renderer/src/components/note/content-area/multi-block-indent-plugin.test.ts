@@ -217,6 +217,20 @@ describe('Tab over a multi-block selection', () => {
     expect(topOutline(editor)).toEqual(['A(B C)', 'D'])
   })
 
+  it('outdents on the Shift+Tab WebKitGTK reports as an unidentified key (#7379)', () => {
+    const editor = mountEditor(paragraphs(['A', 'B', 'C', 'D']))
+    registerPlugin(editor)
+    selectAcross(editor, 'B', 'C')
+    pressTab(editor)
+    expect(topOutline(editor)).toEqual(['A(B C)', 'D'])
+
+    const shiftTab = tabEvent({ key: 'Unidentified', code: 'Tab', shiftKey: true })
+    tiptap(editor).view.dom.dispatchEvent(shiftTab)
+
+    expect(topOutline(editor)).toEqual(['A', 'B', 'C', 'D'])
+    expect(shiftTab.defaultPrevented).toBe(true)
+  })
+
   it('skips a block that cannot nest and keeps going', () => {
     const editor = mountEditor(paragraphs(['A', 'B', 'C']))
     registerPlugin(editor)

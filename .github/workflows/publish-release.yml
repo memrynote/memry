@@ -1,6 +1,6 @@
 name: Publish Desktop Release
 
-# Build-only, for the Tauri app (apps/desktop-tauri). macOS and Linux are built, signed, packed and
+# Build-only, for the Tauri app (apps/desktop). macOS and Linux are built, signed, packed and
 # checked here; Windows is built and checked as unsigned payload zips. Nothing reaches the release:
 # the Windows Velopack packages are Authenticode-signed with a hardware-backed Certum key that only
 # exists on the maintainer's Mac, so the local `pnpm release` downloads these artifacts, packs and
@@ -263,7 +263,7 @@ jobs:
           path: ${{ runner.temp }}/release-inputs
 
       - name: Build the sidecars and fetch pdfium
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
+        run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
 
       - name: Build bundle (unsigned)
         env:
@@ -276,7 +276,7 @@ jobs:
         # lists the EventKit helper again (build.rs builds it; payload-manifest.json requires it).
         run: |
           set -o pipefail
-          pnpm --filter @memry/desktop-tauri exec tauri build --target ${{ matrix.triple }} --bundles app \
+          pnpm --filter @memry/desktop exec tauri build --target ${{ matrix.triple }} --bundles app \
             --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.macos.conf.json \
             --config "$RUNNER_TEMP/release-inputs/version.conf.json" 2>&1 | node scripts/release/macos-build-timings.mjs
 
@@ -312,7 +312,7 @@ jobs:
           set -euo pipefail
           app="$(ls -d crates/target/${{ matrix.triple }}/release/bundle/macos/*.app)"
           scripts/release/stage-squirrel-relaunch-shim.sh "$app" "${{ matrix.triple }}"
-          scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop-tauri/src-tauri/entitlements.mac.plist "$KEYCHAIN"
+          scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop/src-tauri/entitlements.mac.plist "$KEYCHAIN"
           mkdir -p pack && rm -rf pack/MemryNote.app && cp -R "$app" pack/MemryNote.app
 
       - name: Check the payload
@@ -371,7 +371,7 @@ jobs:
         run: |
           mkdir -p out
           # vpk only accepts a .entitlements extension.
-          cp apps/desktop-tauri/src-tauri/entitlements.mac.plist "$RUNNER_TEMP/MemryNote.entitlements"
+          cp apps/desktop/src-tauri/entitlements.mac.plist "$RUNNER_TEMP/MemryNote.entitlements"
           # Notarization is Accepted before `stapler staple` runs. Staple fetches the ticket from
           # api.apple-cloudkit.com, and a dropped connection there (Error 68, NSURLErrorDomain
           # -1005) fails the whole pack although the build is fine. vpk does not retry, so pack
@@ -521,7 +521,7 @@ jobs:
         if: matrix.target == 'win-arm64'
 
       - name: Build the sidecars and fetch pdfium
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
+        run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
 
       - name: Build
         env:
@@ -531,7 +531,7 @@ jobs:
           ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.MEMRY_UNSPLASH_ACCESS_KEY }}
         run: |
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} \
+          pnpm --filter @memry/desktop exec tauri build --no-bundle --target ${{ matrix.triple }} \
             --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/release-inputs/version.conf.json"
 
       - name: Stage pack dir
@@ -644,7 +644,7 @@ jobs:
           path: ${{ runner.temp }}/release-inputs
 
       - name: Build the sidecars and fetch pdfium
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
+        run: node apps/desktop/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
 
       - name: Build AppImage and deb
         env:
@@ -654,7 +654,7 @@ jobs:
           ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.MEMRY_UNSPLASH_ACCESS_KEY }}
         run: |
-          pnpm --filter @memry/desktop-tauri exec tauri build --bundles appimage,deb \
+          pnpm --filter @memry/desktop exec tauri build --bundles appimage,deb \
             --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/release-inputs/version.conf.json"
 
       - name: Extract AppDir

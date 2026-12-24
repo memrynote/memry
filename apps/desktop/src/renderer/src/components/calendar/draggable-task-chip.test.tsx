@@ -147,10 +147,10 @@ describe('DraggableTaskChip', () => {
       sourceType: 'event',
       sourceId: 'event-1',
       visualType: 'event',
-      recurrence: {
+      eventOccurrence: {
         seriesId: 'event-1',
         originalStartTime: '2026-07-15T09:00:00.000Z',
-        rrule: 'FREQ=WEEKLY;BYDAY=WE'
+        writesToProvider: false
       }
     })
     const second = makeItem({
@@ -158,10 +158,10 @@ describe('DraggableTaskChip', () => {
       sourceType: 'event',
       sourceId: 'event-1',
       visualType: 'event',
-      recurrence: {
+      eventOccurrence: {
         seriesId: 'event-1',
         originalStartTime: '2026-07-22T09:00:00.000Z',
-        rrule: 'FREQ=WEEKLY;BYDAY=WE'
+        writesToProvider: false
       }
     })
 

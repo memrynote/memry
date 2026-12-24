@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { tasksService, onProjectUpdated, type ProjectWithStats } from '@/services/tasks-service'
+import { tasksService, onProjectChange, type ProjectWithStats } from '@/services/tasks-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 
@@ -37,7 +37,7 @@ export function useProjectsList(): UseProjectsListReturn {
     void load()
   }, [load])
 
-  useEffect(() => onProjectUpdated(() => void load()), [load])
+  useEffect(() => onProjectChange(['updated'], () => void load()), [load])
 
   return { projects, isLoading }
 }

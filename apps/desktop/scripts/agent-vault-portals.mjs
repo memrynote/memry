@@ -1,5 +1,6 @@
 /**
- * Portal examples for the agent sandbox vault (`agent-app.mjs start`).
+ * Portal examples for the agent sandbox vault (`agent-app.mjs start`), the port of
+ * `apps/desktop/scripts/agent-vault-portals.mjs`.
  *
  *   Lecture 1       the source: DNA and its children carry `^anchors`
  *   Lecture 2       a folded DNA portal that shows one child, and a two-root portal
@@ -8,34 +9,33 @@
  *   Cardiac arrest  a deeper source, for the toolbar's path crumbs
  *   ACLS drills     a portal of a nested child with its sibling left out
  *
- * `pnpm seed` writes the same examples into the demo vault (scripts/seed-data/portals.ts).
- * A portal names its source by note id and ids are assigned by the app, so this runs in
- * the renderer after the vault opens and builds the fences from the ids it gets back.
+ * `pnpm seed` writes the same examples into the demo vault (apps/desktop/scripts/seed-data/
+ * portals.ts). A portal names its source by note id and ids are assigned by the app, so this
+ * runs in the page after the vault opens and builds the fences from the ids it gets back. It
+ * calls the generated bindings' commands (`notes_list`, `notes_create`) with their argument
+ * names, through `window.__TAURI__` of the e2e build.
  */
 
-/* oxlint-disable no-undef -- `window` exists in the renderer this function is sent to. */
-async function seedPortalExamples() {
-  const deadline = Date.now() + 30000
-  while (!(window.api?.notes && document.querySelector('[data-testid], #root'))) {
-    if (Date.now() > deadline) throw new Error('The app did not expose its notes API in time')
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  // The vault finishes opening a moment after the window does.
-  for (let i = 0; i < 40; i++) {
-    const list = await window.api.notes.list({}).catch(() => null)
-    if (list && (list.notes ?? list).length > 0) break
+/* oxlint-disable no-undef -- `window` exists in the page this function is sent to. */
+export async function seedPortalExamples() {
+  const { invoke } = window.__TAURI__.core
+  // The vault opens a moment after the page loads: `notes_list` refuses until it is open, and
+  // lists the vault's notes once its walk added them. Inside WebDriver's 30 s script timeout.
+  const deadline = Date.now() + 20000
+  for (;;) {
+    const page = await invoke('notes_list', { options: { limit: 1 } }).catch(() => null)
+    if (page && page.total > 0) break
+    if (Date.now() > deadline) throw new Error('The vault did not list its notes in time')
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
 
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- seedPortalExamples is serialized into the renderer, so its helpers must stay inside it
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- seedPortalExamples is serialized into the page, so its helpers must stay inside it
   const fence = (target) => '```memry-portal\n' + JSON.stringify(target, null, 2) + '\n```'
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- seedPortalExamples is serialized into the renderer, so its helpers must stay inside it
   const create = async (title, content) => {
-    const result = await window.api.notes.create({ title, content })
-    if (!result.success) throw new Error(`Could not create ${title}: ${result.error}`)
-    return result.note.id
+    const note = await invoke('notes_create', { input: { title, content } })
+    return note.id
   }
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- seedPortalExamples is serialized into the renderer, so its helpers must stay inside it
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- seedPortalExamples is serialized into the page, so its helpers must stay inside it
   const blocks = (note, roots, open) => ({ v: 1, note, blocks: roots, ...(open ? { open } : {}) })
 
   const lecture1 = await create(
@@ -120,9 +120,5 @@ async function seedPortalExamples() {
   return 'Created 6 portal example notes'
 }
 
-/** Runs in the main process: hands the function to the first window's renderer. */
-export const PORTAL_EXAMPLES_EXPRESSION = `(async () => {
-  const { BrowserWindow } = process.mainModule.require('electron')
-  const win = BrowserWindow.getAllWindows()[0]
-  return win.webContents.executeJavaScript(${JSON.stringify(`(${seedPortalExamples.toString()})()`)})
-})()`
+/** The expression `evaluateInPage` runs in the page. */
+export const PORTAL_EXAMPLES_EXPRESSION = `(${seedPortalExamples.toString()})()`

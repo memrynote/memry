@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Najprije nešto napišite.",
-      "taskFailed": "Nije moguće stvoriti zadatak.",
       "tasksOff": "Zadaci su isključeni u Postavkama.",
       "journalOff": "Dnevnik je isključen u Postavkama.",
       "sendFailed": "Nije moguće poslati sticky.",

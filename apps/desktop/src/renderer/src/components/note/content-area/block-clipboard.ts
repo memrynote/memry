@@ -27,7 +27,7 @@
 import { getNodeById, type Block } from '@blocknote/core'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { stripTaskBlockSuffixes } from '@memry/shared/task-block'
-import type { PastedAttachmentSource } from '@memry/contracts/notes-api'
+import type { PastedAttachmentSource } from '../../../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
 import { serializeBlocksPreservingBlanks } from './markdown-utils'
 import { attachmentSourceOf, writeAttachmentSource } from './paste-attachments'

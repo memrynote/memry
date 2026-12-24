@@ -1,3 +1,5 @@
+import { commands, events, type AiSettings } from '../../../generated/bindings'
+import { settingsService } from '@/services/settings-service'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type React from 'react'
@@ -23,12 +25,16 @@ function Probe(): React.JSX.Element {
   )
 }
 
+const enabled: AiSettings = {
+  enabled: true,
+  imageEmbeddings: false,
+  summarizeLongNotes: false,
+  summarizeAgent: 'auto'
+}
 describe('AISettingsProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    const api = window.api
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.onSettingsChanged = vi.fn(() => vi.fn())
+    vi.mocked(commands.settingsGetAi).mockResolvedValue(enabled)
   })
 
   it('uses enabled fallback settings outside the provider', async () => {
@@ -42,14 +48,6 @@ describe('AISettingsProvider', () => {
   })
 
   it('loads AI settings and follows settings change events', async () => {
-    let onSettingsChanged: ((event: { key: string; value: unknown }) => void) | undefined
-    const api = window.api
-    vi.mocked(api.settings.getAISettings).mockResolvedValue({ enabled: true })
-    api.onSettingsChanged = vi.fn((callback) => {
-      onSettingsChanged = callback
-      return vi.fn()
-    })
-
     render(
       <AISettingsProvider>
         <Probe />
@@ -59,23 +57,25 @@ describe('AISettingsProvider', () => {
     await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'))
     expect(screen.getByTestId('enabled')).toHaveTextContent('true')
 
-    act(() => {
-      onSettingsChanged?.({ key: 'theme', value: { enabled: false } })
+    const [[listener]] = vi.mocked(events.settingsChangedEvent.listen).mock.calls
+    const changed = (key: string) =>
+      listener({ event: 'settings-changed-event', id: 1, payload: { key, fields: ['enabled'] } })
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({ enabled: false })
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({ ...enabled, enabled: false })
+    await act(async () => {
+      changed('theme')
     })
     expect(screen.getByTestId('enabled')).toHaveTextContent('true')
 
-    act(() => {
-      onSettingsChanged?.({ key: 'ai', value: { enabled: false } })
-    })
+    act(() => changed('ai'))
     await waitFor(() => expect(screen.getByTestId('enabled')).toHaveTextContent('false'))
   })
 
   it('falls back safely when settings loading fails and reload recovers', async () => {
     const user = userEvent.setup()
-    const api = window.api
-    vi.mocked(api.settings.getAISettings)
+    vi.mocked(commands.settingsGetAi)
       .mockRejectedValueOnce(new Error('settings failed'))
-      .mockResolvedValueOnce({ enabled: true })
+      .mockResolvedValueOnce(enabled)
 
     render(
       <AISettingsProvider>
@@ -92,27 +92,29 @@ describe('AISettingsProvider', () => {
 
   it('enables AI when the settings API is unavailable', async () => {
     const user = userEvent.setup()
-    const api = window.api
-    api.settings.getAISettings = undefined
+    const read = settingsService.getAISettings
+    Reflect.deleteProperty(settingsService, 'getAISettings')
+    try {
+      render(
+        <AISettingsProvider>
+          <Probe />
+        </AISettingsProvider>
+      )
 
-    render(
-      <AISettingsProvider>
-        <Probe />
-      </AISettingsProvider>
-    )
+      await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'))
+      expect(screen.getByTestId('enabled')).toHaveTextContent('true')
 
-    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'))
-    expect(screen.getByTestId('enabled')).toHaveTextContent('true')
-
-    await user.click(screen.getByText('reload'))
-    expect(screen.getByTestId('enabled')).toHaveTextContent('true')
+      await user.click(screen.getByText('reload'))
+      expect(screen.getByTestId('enabled')).toHaveTextContent('true')
+    } finally {
+      settingsService.getAISettings = read
+    }
   })
 
   it('disables AI when a manual reload fails', async () => {
     const user = userEvent.setup()
-    const api = window.api
-    vi.mocked(api.settings.getAISettings)
-      .mockResolvedValueOnce({ enabled: true })
+    vi.mocked(commands.settingsGetAi)
+      .mockResolvedValueOnce(enabled)
       .mockRejectedValueOnce(new Error('reload failed'))
 
     render(
@@ -128,8 +130,9 @@ describe('AISettingsProvider', () => {
   })
 
   it('loads without a settings change listener', async () => {
-    const api = window.api
-    api.onSettingsChanged = undefined
+    vi.mocked(events.settingsChangedEvent.listen).mockRejectedValue(
+      new Error('listener unavailable')
+    )
 
     render(
       <AISettingsProvider>

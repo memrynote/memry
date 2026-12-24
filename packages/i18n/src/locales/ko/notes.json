@@ -203,9 +203,7 @@
     "bodySyncPending": "동기화 중 — 이 노트의 내용이 아직 도착하지 않았을 수 있습니다",
     "databaseReadOnly": "읽기 전용입니다. 이 기기에서 변경 사항을 저장할 수 없습니다.",
     "remoteBodyStuck": "동기화 대기 중 — 동기화된 내용이 도착할 때까지 읽기 전용입니다",
-    "remoteBodyOffline": "오프라인 — 이 노트가 동기화될 때까지 읽기 전용입니다",
     "remoteBodySignedOut": "로그아웃됨 — 로그인하고 이 노트가 동기화될 때까지 읽기 전용입니다",
-    "remoteBodyVaultLocked": "이 보관함의 암호화 키를 읽을 수 없습니다 — 이 노트가 동기화될 때까지 읽기 전용입니다",
     "taskRemoval": {
       "title": "{count, plural, other {이 노트에서 작업 #개가 제거됨}}",
       "description": "{count, plural, other {작업 페이지에 남겨 두시겠습니까, 아니면 모든 곳에서 삭제하시겠습니까?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "항목 {count}개 이동"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "노트 ",
-      "notes": "개 삭제",
       "open": "열기",
       "openInExternalEditor": "외부 편집기에서 열기",
       "revealInSidebar": "사이드바에서 보기",
@@ -1354,12 +1350,6 @@
       "taskName": "작업 이름…",
       "taskDeleted": "작업이 삭제됨",
       "loading": "불러오는 중…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "프로젝트",
-      "priority": "우선순위",
-      "dueDate": "마감일",
-      "cancel": "취소"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "동영상 URL 없음"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "북마크를 변경하지 못했습니다",
       "failedToRemoveBookmark": "북마크를 제거하지 못했습니다",
       "failedToReorderBookmarks": "북마크 순서를 바꾸지 못했습니다",
-      "failedToSave": "저장하지 못했습니다",
-      "failedToRename": "이름을 바꾸지 못했습니다",
-      "failedToUpdateEmoji": "이모티콘을 업데이트하지 못했습니다",
-      "failedToUpdateTags": "태그를 업데이트하지 못했습니다",
       "failedToSnoozeReminder": "리마인더를 다시 알림으로 설정하지 못했습니다",
       "failedToCreateFolder": "폴더를 만들지 못했습니다",
       "failedToLoadProperties": "속성을 불러오지 못했습니다",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "태그에 #{tag}이(가) 있는 모든 노트에서 제거됩니다.",
         "statNotes": "노트의 텍스트는 유지됨",
         "statValues": "값은 속성으로 유지됨",
-        "plainText": "텍스트에 #{tag}을(를) 언급한 노트에서는 일반 텍스트로 남습니다.",
         "alsoTasks": "{tasks, plural, other {작업 #개}}에서도 #{tag}이(가) 제거됩니다.",
         "bodyTagsStay": "노트 본문에 쓴 #{tag}은(는) 그대로 남으므로 해당 노트는 계속 이 태그 아래에 표시됩니다.",
         "confirm": "태그 삭제",

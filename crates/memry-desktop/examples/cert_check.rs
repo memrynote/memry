@@ -12,7 +12,7 @@
 //! exits 1 on any error.
 //!
 //! Without a hostname it audits the host the build dials: `SYNC_SERVER_URL` from the process, else
-//! from `apps/desktop-tauri/.env.<MEMRY_ENV>` (default `production`), else `sync.memrynote.com`,
+//! from `apps/desktop/.env.<MEMRY_ENV>` (default `production`), else `sync.memrynote.com`,
 //! as `apps/desktop/scripts/check-cert-hashes-config.ts` does.
 
 use std::io::{Read as _, Write as _};
@@ -34,7 +34,7 @@ use x509_parser::prelude::{FromDer, X509Certificate};
 
 /// The parser `build.rs` reads the same files with.
 #[allow(dead_code)]
-#[path = "../../../apps/desktop-tauri/src-tauri/build_env.rs"]
+#[path = "../../../apps/desktop/src-tauri/build_env.rs"]
 mod build_env;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -95,7 +95,7 @@ fn configured_host() -> (String, String, bool) {
         .unwrap_or_else(|| "production".to_owned());
     let file_name = format!(".env.{}", env.trim());
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../apps/desktop-tauri")
+        .join("../../apps/desktop")
         .join(&file_name);
     let file = std::fs::read_to_string(&path)
         .map(|text| build_env::parse_env_file(&text))
@@ -103,10 +103,9 @@ fn configured_host() -> (String, String, bool) {
     let ambient = std::env::var("SYNC_SERVER_URL").unwrap_or_default();
     let (url, source) = match (ambient.trim(), file.get("SYNC_SERVER_URL")) {
         (ambient, _) if !ambient.is_empty() => (ambient.to_owned(), "SYNC_SERVER_URL".to_owned()),
-        (_, Some(url)) if !url.trim().is_empty() => (
-            url.trim().to_owned(),
-            format!("apps/desktop-tauri/{file_name}"),
-        ),
+        (_, Some(url)) if !url.trim().is_empty() => {
+            (url.trim().to_owned(), format!("apps/desktop/{file_name}"))
+        }
         _ => (String::new(), "the default".to_owned()),
     };
     let host = url::Url::parse(&url)

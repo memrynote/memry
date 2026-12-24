@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../generated/bindings'
 import { ListView } from './list-view'
 import { AuthorAvatar, SocialCardContent, SocialPreview } from './social-card'
 import {
@@ -11,6 +12,7 @@ import {
   getPlatformName
 } from './social-card-utils'
 import { OutlineInfoPanel } from './shared/outline-info-panel'
+import type { InboxItemListItem } from '@/types'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -131,15 +133,22 @@ function withQueryClient(children: ReactNode) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
-function makeItem(id: string, createdAt: string, overrides: Record<string, unknown> = {}) {
+function makeItem(
+  id: string,
+  createdAt: string,
+  overrides: Partial<InboxItemListItem> = {}
+): InboxItemListItem {
   return {
     id,
     type: 'link',
     title: `Item ${id}`,
     content: `Content ${id}`,
     sourceUrl: `https://example.com/${id}`,
-    processingStatus: 'completed',
-    createdAt,
+    thumbnailUrl: null,
+    tags: [],
+    isStale: false,
+    processingStatus: 'complete',
+    createdAt: new Date(createdAt),
     ...overrides
   }
 }
@@ -252,12 +261,13 @@ describe('social card surfaces', () => {
         processingStatus="completed"
         metadata={{
           platform: 'twitter',
+          postUrl: 'https://x.com/memry/status/1',
           authorName: 'memrynote Team',
           authorHandle: '@memry',
-          authorAvatar: null,
           postContent: 'Full post',
           timestamp: '2026-05-10T00:00:00.000Z',
-          mediaUrls: ['https://example.com/1.png', 'https://example.com/2.png']
+          mediaUrls: ['https://example.com/1.png', 'https://example.com/2.png'],
+          extractionStatus: 'full'
         }}
       />
     )
@@ -285,10 +295,10 @@ describe('social card surfaces', () => {
 describe('ListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    window.api.notes.getFolders = vi
-      .fn()
-      .mockResolvedValue([{ path: 'Work' }, { path: 'Personal' }])
-    window.open = vi.fn()
+    vi.mocked(commands.notesGetFolders).mockResolvedValue(
+      ['Work', 'Personal'].map((path) => ({ path, icon: null, iconColor: null }))
+    )
+    vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
   it('renders grouped inbox items and handles mouse, keyboard, selection, archive, and quick-file flows', async () => {
@@ -331,12 +341,9 @@ describe('ListView', () => {
     fireEvent.keyDown(document, { key: 'x' })
     expect(onSelectionChange).toHaveBeenCalledWith(new Set(['two']))
 
+    // O belongs to the page's useInboxKeyboard; ListView handling it too opened links twice.
     fireEvent.keyDown(document, { key: 'o' })
-    expect(window.open).toHaveBeenCalledWith(
-      'https://example.com/two',
-      '_blank',
-      'noopener,noreferrer'
-    )
+    expect(commands.shellOpenLink).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('archive one'))
     expect(onArchive).toHaveBeenCalledWith('one')
@@ -350,7 +357,7 @@ describe('ListView', () => {
     expect(screen.getByText('query work')).toBeInTheDocument()
     fireEvent.click(screen.getByText('down'))
     fireEvent.click(screen.getByText('up'))
-    await waitFor(() => expect(window.api.notes.getFolders).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesGetFolders).toHaveBeenCalled())
     fireEvent.click(screen.getByText('choose folder'))
     expect(onQuickFile).toHaveBeenCalledWith('two', 'Work')
 

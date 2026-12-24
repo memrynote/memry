@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Zadano",
       "subscription": "Pretplata",
       "subscriptionCount": "{count, plural, =0 {Nema pretplata} one {# pretplata} few {# pretplate} other {# pretplata}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Učitavanje uređaja",
     "none": "Još nema povezanih uređaja",
     "linkNew": "Poveži novi uređaj",
-    "linkNeedsPlan": {
-      "title": "Povezivanje zahtijeva plan sinkronizacije",
-      "description": "Povezani uređaj vidi vaše bilješke samo kad je sinkronizacija uključena. Bez plana se na njemu prijavite frazom za oporavak i on zadržava vlastiti trezor."
-    },
     "thisDevice": "Ovaj uređaj",
     "lastSeen": "Posljednja aktivnost prije {time}",
     "notSyncedYet": "Prijavljen prije {time}, još nije sinkroniziran",
@@ -1433,11 +1400,7 @@
       "failed": "Zadnje pokretanje nije uspjelo ·",
       "retry": "Pokušaj ponovno",
       "retryError": "Ponovno sažimanje nije moguće pokrenuti",
-      "agentLabel": "Agent koji piše sažetke",
-      "agentAuto": "Automatski",
-      "agentError": "Nije uspjela promjena agenta za sažetke",
       "noAgent": "Agent nije pronađen ·",
-      "openAgents": "Otvori agente",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Jezični model za prepisivanje i sažimanje",
       "selectModel": "Odaberite model",
       "apiKey": "API ključ",
-      "apiKeyDescription": "Pohranjuje se lokalno, šalje se samo pružatelju usluge",
       "apiKeyKeychainDescription": "Pohranjuje se u privjesak ključeva sustava, šalje se samo pružatelju usluge",
       "apiKeyPlaceholder": "Unesite API ključ za {provider}",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API ključ (neobavezno)",
       "customModelPlaceholder": "ID modela",
       "connection": "Veza",
-      "activePort": "Aktivno na priključku {port}",
       "notConnected": "Nije povezano",
       "test": "Testiraj",
       "connected": "Povezano! Poslužitelj radi na priključku {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modeli",
-      "agents": "Agenti",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Povezivanje"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Ukloniti oznaku „{name}” iz {count, plural, one {# stavke} few {# stavke} other {# stavki}}? Ovo se ne može poništiti.",
       "deleteTasks": "Zadaci s oznakom #{tag} također je gube.",
       "mergeTitle": "Spoji oznaku",
-      "mergeDescription": "Sve stavke označene oznakom „{source}” dobit će ciljnu oznaku. Izvorna oznaka bit će izbrisana.",
       "mergeRetags": "Bilješke, dani i zadaci označeni oznakom „{source}” umjesto nje dobivaju ciljnu oznaku.",
       "mergeBodyTagsStay": "#{source} napisana u tekstu bilješki ostaje, pa je te bilješke zadržavaju.",
       "targetPlaceholder": "Odaberite ciljnu oznaku…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Ažuriranje boje oznake nije uspjelo",
       "failedToSendVerificationCode": "Slanje kontrolnog koda nije uspjelo",
       "invalidVerificationCode": "Nevažeći kontrolni kod",
-      "accountSetupFailed": "Postavljanje računa nije uspjelo",
       "failedToResendCode": "Ponovno slanje koda nije uspjelo",
       "failedToSetUpDevice": "Postavljanje uređaja nije uspjelo",
       "failedToConfirmRecoveryPhrase": "Potvrda fraze za oporavak nije uspjela",

@@ -33,7 +33,9 @@ import {
 } from './editors'
 import { usePropertyDefinitions } from '@/hooks/use-property-definitions'
 import { stringifyUnknown } from '@/lib/stringify-unknown'
+import { parseFilterDay, toPlainDay } from '@/lib/filter-date-compare'
 import {
+  PROJECT_PROPERTY_KEY,
   parseStatusCategories,
   type SelectOption,
   type StatusCategories,
@@ -41,9 +43,11 @@ import {
 } from '@memry/contracts/property-types'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { useCalendarProperties } from '@/hooks/use-calendar-properties'
 import { getEventBaseColor } from '@/lib/event-type-colors'
+import { isWindowBlur } from '@/lib/inline-rename-focus'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 export const PROPERTY_TYPE_ICONS: Record<string, AppIcon> = {
@@ -284,7 +288,13 @@ function PropertyValueRenderer({
   relationMany
 }: PropertyValueRendererProps) {
   if (property.type === 'checkbox') {
-    return <CheckboxEditor value={Boolean(property.value)} onChange={onValueChange} />
+    return (
+      <CheckboxEditor
+        value={Boolean(property.value)}
+        onChange={onValueChange}
+        ariaLabel={getPropertyLabel(property.name)}
+      />
+    )
   }
 
   if (property.type === 'project') {
@@ -317,15 +327,16 @@ function PropertyValueRenderer({
   }
 
   if (property.type === 'date') {
-    // An unparseable stored value yields an Invalid Date (still truthy); pass null
-    // so the editor and calendar never receive one and read it as empty.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- date properties persist an ISO string, a timestamp or a Date in the untyped value slot; all feed new Date()
-    const rawDate = property.value ? new Date(property.value as string | number | Date) : null
+    // The stored shape is a `YYYY-MM-DD` calendar day, read as that local day (as
+    // formatDateValue and the calendar projection read it). Instants older builds
+    // wrote stay readable. An unparseable value yields an Invalid Date (still
+    // truthy); pass null so the editor and calendar read it as empty.
+    const rawDate = property.value ? parseFilterDay(property.value) : undefined
     const dateValue = rawDate && isValid(rawDate) ? rawDate : null
     return (
       <DateEditor
         value={dateValue}
-        onChange={(date) => onValueChange(date?.toISOString() ?? null)}
+        onChange={(date) => onValueChange(date ? toPlainDay(date) : null)}
         defaultOpen={autoOpen}
       />
     )
@@ -386,7 +397,8 @@ export function PropertyRow({
 
   // The reserved `project` key is what the reconciler reads; renaming it would
   // silently unlink the note.
-  const canRenameName = property.type !== 'project' ? onNameChange : undefined
+  const label = getPropertyLabel(property.name)
+  const canRenameName = property.name === PROJECT_PROPERTY_KEY ? undefined : onNameChange
 
   const isDragEnabled = isSortable && !disabled
 
@@ -438,11 +450,11 @@ export function PropertyRow({
 
   const handleEndNameEdit = useCallback(() => {
     const trimmedName = editedName.trim()
-    if (trimmedName && trimmedName !== property.name && onNameChange) {
-      onNameChange(trimmedName)
+    if (trimmedName && trimmedName !== property.name && canRenameName) {
+      canRenameName(trimmedName)
     }
     setIsEditingName(false)
-  }, [editedName, property.name, onNameChange])
+  }, [editedName, property.name, canRenameName])
 
   const handleNameKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -494,7 +506,7 @@ export function PropertyRow({
               {...attributes}
               {...listeners}
               data-drag-handle
-              aria-label={`${t('properties.dragAria')}: ${property.name}`}
+              aria-label={`${t('properties.dragAria')}: ${label}`}
               className={cn(
                 'absolute start-0 top-1/2 flex h-4 -translate-y-1/2 items-center justify-center',
                 'cursor-grab text-text-tertiary transition-opacity duration-150',
@@ -514,7 +526,9 @@ export function PropertyRow({
             type="text"
             value={editedName}
             onChange={(e) => setEditedName(e.target.value)}
-            onBlur={handleEndNameEdit}
+            onBlur={(e) => {
+              if (!isWindowBlur(e)) handleEndNameEdit()
+            }}
             onKeyDown={handleNameKeyDown}
             className={cn(
               compact ? 'w-[72px] shrink-0' : 'w-28 shrink-0',
@@ -535,7 +549,7 @@ export function PropertyRow({
               'truncate',
               canRenameName && !disabled && 'cursor-pointer hover:text-text-secondary'
             )}
-            title={property.name}
+            title={label}
             role={canRenameName ? 'button' : undefined}
             tabIndex={canRenameName && !disabled ? 0 : undefined}
             onKeyDown={
@@ -549,7 +563,7 @@ export function PropertyRow({
                 : undefined
             }
           >
-            {property.name}
+            {label}
           </span>
         )}
       </div>
@@ -609,7 +623,7 @@ export function PropertyRow({
                     ? 'opacity-100'
                     : isHovered
                       ? 'opacity-100 text-text-tertiary hover:text-muted-foreground'
-                      : 'opacity-0 pointer-events-none'
+                      : 'opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto'
                 )}
               >
                 <Calendar className="h-3.5 w-3.5" />
@@ -629,13 +643,15 @@ export function PropertyRow({
         <button
           type="button"
           onClick={onDelete}
-          aria-label={`${t('properties.delete')}: ${property.name}`}
+          aria-label={`${t('properties.delete')}: ${label}`}
           className={cn(
             'ms-2 flex h-6 w-6 items-center justify-center',
             'rounded text-text-tertiary',
             'transition-all duration-150',
             'hover:bg-destructive/10 hover:text-destructive',
-            isHovered && !isEditing ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            isHovered && !isEditing
+              ? 'opacity-100'
+              : 'opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto'
           )}
         >
           <Trash2 className="h-3.5 w-3.5" />

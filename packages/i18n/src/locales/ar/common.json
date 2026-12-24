@@ -201,17 +201,7 @@
       "tooMany": "هناك ملفات كثيرة جدًا بانتظار الاستيراد. اسحب عددًا أقل من الملفات وحاول مرة أخرى.",
       "notAFile": "لا يمكن إفلات المجلدات هنا. أفلت الملفات الموجودة بداخلها بدلاً من ذلك.",
       "unreadable": "تعذرت قراءة الملفات المسحوبة. حاول إفلاتها مرة أخرى."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "اليوم",
@@ -448,7 +438,6 @@
         "label": "البحث في الويب"
       },
       "models": {
-        "default": "الافتراضي",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "النموذج",
@@ -747,7 +736,6 @@
       "feedbackTitle": "إرسال رأيك",
       "feedbackDescription": "أخبرنا بما يعمل، وما لا يعمل، أو بما تتمنى أن يفعله MemryNote. نقرأ كل رسالة.",
       "feedbackPlaceholder": "رأيك…",
-      "feedbackEmailHint": "نرد على كل رسالة. أضف بريدك الإلكتروني لتصلك إجابتنا.",
       "feedbackEmailLabel": "البريد الإلكتروني (اختياري)",
       "feedbackReplyExplanation": "نرد على كل رسالة. أضف بريدك الإلكتروني لتصلك إجابتنا.",
       "feedbackPrivacyTitle": "ما الذي يُرسَل",

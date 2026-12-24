@@ -12,6 +12,7 @@ import { searchService } from '@/services/search-service'
 import { notesService } from '@/services/notes-service'
 import { trackTelemetry } from '@/lib/telemetry'
 import { CommandPalette } from './command-palette'
+import { seedSearchPalette, takeSearchPaletteSeed } from './search-palette-seed'
 import type * as SearchServiceModule from '@/services/search-service'
 
 const openTab = vi.fn()
@@ -176,6 +177,25 @@ describe('CommandPalette open state', () => {
   it('reports how many items are searchable on this device', async () => {
     renderPalette()
     expect(await screen.findByText(/status\.items.*"count":42/)).toBeInTheDocument()
+  })
+})
+
+describe('CommandPalette opened by a key typed after ⌘K', () => {
+  it('starts with that character in the query, once', async () => {
+    seedSearchPalette('a')
+    renderPalette()
+
+    expect(input()).toHaveValue('a')
+    await waitFor(() => expect(lastQuery()?.text).toBe('a'))
+    expect(takeSearchPaletteSeed()).toBeNull()
+  })
+
+  it('opens the filter menu for a typed "/", as typing it does', async () => {
+    seedSearchPalette('/')
+    renderPalette()
+
+    expect(input()).toHaveValue('/')
+    await waitFor(() => expect(selectedRow()).toHaveTextContent('searchPalette.types.'))
   })
 })
 

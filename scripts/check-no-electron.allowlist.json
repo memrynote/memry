@@ -1,1 +1,197 @@
-[]
+[
+  {
+    "path": ".github/workflows/electron-import-migrations.yml",
+    "pattern": "electron",
+    "reason": "CI check ensuring Electron profile importer stays in sync with shipped Electron migrations on main"
+  },
+  {
+    "path": "apps/desktop/e2e/fixtures/export-pdf-baselines.json",
+    "pattern": "desktop-tauri",
+    "reason": "Frozen PDF export baseline hashes verified by FROZEN.json; bytes must not change"
+  },
+  {
+    "path": "apps/desktop/e2e/fixtures/export-pdf/code.md",
+    "pattern": "@memry/desktop-tauri",
+    "reason": "Frozen PDF export input document paired with export-pdf-baselines.json"
+  },
+  {
+    "path": "apps/desktop/e2e/fixtures/export-pdf/code.md",
+    "pattern": "desktop-tauri",
+    "reason": "Frozen PDF export input document paired with export-pdf-baselines.json"
+  },
+  {
+    "path": "apps/desktop/e2e/specs/vault/electron-migration.e2e.ts",
+    "pattern": "electron",
+    "reason": "E2E spec verifying first-launch migration from a shipped Electron profile"
+  },
+  {
+    "path": "apps/desktop/src-tauri/src/migration/electron*",
+    "pattern": "electron",
+    "reason": "Runtime first-launch migration from shipped Electron profiles and keychain entries"
+  },
+  {
+    "path": "apps/docs/src/architecture/electron-migration.md",
+    "pattern": "electron",
+    "reason": "Architecture documentation for first-launch Electron profile migration"
+  },
+  {
+    "path": "apps/docs/src/contribute/electron-profile-format.md",
+    "pattern": "electron",
+    "reason": "Contributor documentation for the shipped Electron profile fixture format"
+  },
+  {
+    "path": "crates/memry-core/src/domain/app_settings/electron.rs",
+    "pattern": "electron",
+    "reason": "Migrates legacy Electron app settings shapes on upgrade"
+  },
+  {
+    "path": "crates/memry-core/src/domain/home_page/electron_home_page.json",
+    "pattern": "electron",
+    "reason": "Compatibility fixture for legacy Electron home page config migration"
+  },
+  {
+    "path": "crates/memry-core/tests/domain_inbox_write.rs",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Test vector provenance label in domain_inbox_write fixture JSON"
+  },
+  {
+    "path": "crates/memry-desktop-kernel/src/session/move_electron.rs",
+    "pattern": "electron",
+    "reason": "Moves a legacy Electron vault database aside during first-launch migration"
+  },
+  {
+    "path": "crates/memry-desktop/examples/electron_profile_report.rs",
+    "pattern": "electron",
+    "reason": "Diagnostic helper inspecting shipped Electron profiles for migration debugging"
+  },
+  {
+    "path": "crates/memry-desktop/src/agent/backends/agy_config_tests.rs",
+    "pattern": "ELECTRON_RUN_AS_NODE",
+    "reason": "Tests stripping legacy Electron MCP bridge config entries on upgrade"
+  },
+  {
+    "path": "crates/memry-desktop/src/electron_import/**",
+    "pattern": "electron",
+    "reason": "Production Electron profile, vault, keychain, and database importer for upgrading users"
+  },
+  {
+    "path": "crates/memry-desktop/tests/electron_*",
+    "pattern": "electron",
+    "reason": "Integration tests covering Electron profile, secrets, vault, and first-launch migration"
+  },
+  {
+    "path": "crates/memry-desktop/tests/fixtures/electron*",
+    "pattern": "electron",
+    "reason": "Frozen Electron profile, vault, journal, template, schema, and vector migration fixtures"
+  },
+  {
+    "path": "crates/memry-desktop/tests/fixtures/provider-auth-transfer.json",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Historical oracle provenance metadata in frozen provider-auth-transfer fixture"
+  },
+  {
+    "path": "crates/memry-desktop/tests/support/electron_*",
+    "pattern": "electron",
+    "reason": "Shared test helpers for Electron migration integration suites"
+  },
+  {
+    "path": "crates/memrynote-cli/tests/golden/deliberate-differences/*.json",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Historical oracle provenance citations in frozen CLI golden deliberate-difference records"
+  },
+  {
+    "path": "crates/xtask/seed-data/demo/vault/tech/Electron Gotchas.md",
+    "pattern": "electron",
+    "reason": "Demo showcase vault sample note content"
+  },
+  {
+    "path": "crates/xtask/src/measure_memory/electron.rs",
+    "pattern": "electron",
+    "reason": "Supports benchmarking a packaged historical Electron binary against Tauri memory budgets"
+  },
+  {
+    "path": "crates/xtask/src/measure_memory/launch.rs",
+    "pattern": "ELECTRON_RUN_AS_NODE",
+    "reason": "Clears ELECTRON_RUN_AS_NODE when launching a packaged historical Electron binary for memory benchmarks"
+  },
+  {
+    "path": "packages/contracts/test-vectors/embedding-input-electron.json",
+    "pattern": "electron",
+    "reason": "Frozen embedding input conformance vector verified by memry-core"
+  },
+  {
+    "path": "packages/contracts/test-vectors/importers/notion/input/electron-fixture.zip",
+    "pattern": "electron",
+    "reason": "Frozen Notion importer conformance fixture"
+  },
+  {
+    "path": "perf/budgets.json",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Historical Electron baseline provenance recorded in perf budget definitions"
+  },
+  {
+    "path": "perf/hot-paths.json",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Historical Electron baseline provenance recorded in perf hot-path definitions"
+  },
+  {
+    "path": "scripts/check-architecture-boundaries.test.mjs",
+    "pattern": "from 'electron'",
+    "reason": "Unit test asserting that check-architecture-boundaries rejects Electron imports in desktop src"
+  },
+  {
+    "path": "scripts/check-electron-import-migrations.mjs",
+    "pattern": "electron",
+    "reason": "Verifies Electron importer schema fixture covers all migrations shipped on origin/main"
+  },
+  {
+    "path": "scripts/check-electron-import-migrations.mjs",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Reads historical Electron migration paths from origin/main via git show"
+  },
+  {
+    "path": "scripts/perf/run-ui-probe.mjs",
+    "pattern": "ELECTRON_RUN_AS_NODE",
+    "reason": "Clears ELECTRON_RUN_AS_NODE when benchmarking a packaged historical Electron release binary"
+  },
+  {
+    "path": "scripts/perf/run-ui-probe.test.mjs",
+    "pattern": "ELECTRON_RUN_AS_NODE",
+    "reason": "Tests clearing ELECTRON_RUN_AS_NODE in run-ui-probe"
+  },
+  {
+    "path": "scripts/perf/ui-probe.js",
+    "pattern": "window.api",
+    "reason": "In-page perf probe supporting packaged historical Electron release binaries alongside Tauri"
+  },
+  {
+    "path": "scripts/rehearsal/build-electron-rehearsal.mjs",
+    "pattern": "electron",
+    "reason": "Builds historical Electron release tags in a temp worktree for update-bridge rehearsal"
+  },
+  {
+    "path": "scripts/rehearsal/build-electron-rehearsal.mjs",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Patches historical Electron tag checkout during update-bridge rehearsal"
+  },
+  {
+    "path": "scripts/rehearsal/check-continuity.mjs",
+    "pattern": "apps/desktop/src/main",
+    "reason": "Documents historical Electron schema provenance checked by continuity rehearsal"
+  },
+  {
+    "path": "scripts/rehearsal/drive-electron-update.mjs",
+    "pattern": "electron",
+    "reason": "Drives a packaged historical Electron release through the Tauri update bridge during rehearsal"
+  },
+  {
+    "path": "scripts/rehearsal/drive-electron-update.mjs",
+    "pattern": "window.api",
+    "reason": "Invokes the updater on a packaged historical Electron release during update-bridge rehearsal"
+  },
+  {
+    "path": "tools/oxlint/memry/no-window-api.test.mjs",
+    "pattern": "window.api",
+    "reason": "Unit test for the memry/no-window-api lint rule itself"
+  }
+]

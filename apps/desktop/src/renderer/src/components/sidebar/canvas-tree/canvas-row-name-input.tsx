@@ -16,11 +16,20 @@
 
 import * as React from 'react'
 
+import { isWindowBlur } from '@/lib/inline-rename-focus'
+
 /**
  * Everything a row needs to draw the field. Present only for the ONE row being
  * named — its absence is what tells the row to render its label instead.
  */
 export interface CanvasRowEdit {
+  /**
+   * Which request to name the row opened this field. Rows key the field by it,
+   * so asking again (Rename on a row whose field is already open) mounts a new
+   * field, and only a mount focuses and selects it. A field left open but
+   * unfocused by a window blur would otherwise stay unfocused.
+   */
+  session: number
   value: string
   /** True while the mutation is in flight. The field goes inert, never away. */
   busy: boolean
@@ -125,7 +134,9 @@ export function CanvasRowNameInput({
           has just said, inline and in a toast, that it cannot use, and any edit
           the user makes clears that message and makes blur a commit again.
         */
-        onBlur={() => {
+        onBlur={(event) => {
+          // Another window taking focus is not clicking away; the field gets focus back on return.
+          if (isWindowBlur(event)) return
           if (edit.error) {
             edit.onCancel()
             return

@@ -12,8 +12,8 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
-import { NOTES as SWITCH_NOTES } from '../../apps/desktop-tauri/scripts/note-switch-bench.mjs'
-import { block } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
+import { NOTES as SWITCH_NOTES } from '../../apps/desktop/scripts/note-switch-bench.mjs'
+import { block } from '../../apps/desktop/scripts/typing-bench.mjs'
 import {
   ELECTRON_DEVICE,
   appReport,

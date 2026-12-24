@@ -201,17 +201,7 @@
       "tooMany": "Prea multe fișiere așteaptă importul. Plasează mai puține fișiere și încearcă din nou.",
       "notAFile": "Aici nu se pot plasa dosare. Plasează în schimb fișierele din ele.",
       "unreadable": "Fișierele plasate nu au putut fi citite. Încearcă să le plasezi din nou."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Astăzi",
@@ -448,7 +438,6 @@
         "label": "Căutare web"
       },
       "models": {
-        "default": "Implicit",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Model",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Trimite feedback",
       "feedbackDescription": "Spuneți-ne ce funcționează, ce nu merge sau ce v-ați dori să facă MemryNote. Citim fiecare mesaj.",
       "feedbackPlaceholder": "Scrie feedbackul…",
-      "feedbackEmailHint": "Răspundem la fiecare mesaj. Adăugați adresa de e-mail pentru a primi un răspuns.",
       "feedbackEmailLabel": "E-mail (opțional)",
       "feedbackReplyExplanation": "Răspundem la fiecare mesaj. Adăugați adresa de e-mail pentru a primi un răspuns.",
       "feedbackPrivacyTitle": "Ce se trimite",

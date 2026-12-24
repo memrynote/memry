@@ -203,9 +203,7 @@
     "bodySyncPending": "Syncing — this note's contents may still be on their way",
     "databaseReadOnly": "Read-only. This device can't save changes.",
     "remoteBodyStuck": "Waiting for sync — read-only until this note's synced contents arrive",
-    "remoteBodyOffline": "Offline — read-only until this note syncs",
     "remoteBodySignedOut": "Signed out — read-only until you sign in and this note syncs",
-    "remoteBodyVaultLocked": "Can't read this vault's encryption key — read-only until this note syncs",
     "taskRemoval": {
       "title": "{count, plural, one {Task removed from this note} other {# tasks removed from this note}}",
       "description": "{count, plural, one {Keep it in Tasks, or delete it everywhere?} other {Keep them in Tasks, or delete them everywhere?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Move {count} items"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Delete ",
-      "notes": "Notes",
       "open": "Open",
       "openInExternalEditor": "Open in External Editor",
       "revealInSidebar": "Reveal in Sidebar",
@@ -1354,12 +1350,6 @@
       "taskName": "Task name...",
       "taskDeleted": "Task deleted",
       "loading": "Loading..."
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Project",
-      "priority": "Priority",
-      "dueDate": "Due date",
-      "cancel": "Cancel"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "No video URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Failed to toggle bookmark",
       "failedToRemoveBookmark": "Failed to remove bookmark",
       "failedToReorderBookmarks": "Failed to reorder bookmarks",
-      "failedToSave": "Failed to save",
-      "failedToRename": "Failed to rename",
-      "failedToUpdateEmoji": "Failed to update emoji",
-      "failedToUpdateTags": "Failed to update tags",
       "failedToSnoozeReminder": "Failed to snooze reminder",
       "failedToCreateFolder": "Failed to create folder",
       "failedToLoadProperties": "Failed to load properties",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} will be removed from every note that has it in its tags.",
         "statNotes": "notes keep their text",
         "statValues": "values stay as properties",
-        "plainText": "Notes that mention #{tag} in their text keep it as plain text.",
         "alsoTasks": "{tasks, plural, one {# task loses} other {# tasks lose}} #{tag} too.",
         "bodyTagsStay": "#{tag} written in note text stays, so those notes still show under the tag.",
         "confirm": "Delete tag",

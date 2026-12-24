@@ -13,7 +13,7 @@ fn pdfium_dir() -> PathBuf {
     let dir = std::env::var_os("MEMRY_PDFIUM_DIR").map_or_else(
         || {
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/desktop-tauri/src-tauri/resources/pdfium")
+                .join("../../apps/desktop/src-tauri/resources/pdfium")
         },
         PathBuf::from,
     );

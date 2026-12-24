@@ -552,9 +552,6 @@
       "moreTask": "altre attività",
       "task": "attività"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Rilascia qui"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorità: "
     },
@@ -648,10 +645,6 @@
       "is": "sono",
       "search": "Cerca…",
       "selected": "selezionati"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtra per priorità",
-      "priority": "Priorità"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtri rapidi:"
@@ -905,8 +898,7 @@
       "placeholder": "Scrivi una panoramica di questo progetto…",
       "createError": "Impossibile creare la nota di panoramica",
       "clearError": "Impossibile rimuovere la nota di panoramica",
-      "loadError": "Impossibile caricare la nota di panoramica",
-      "saveError": "Impossibile salvare la nota di panoramica"
+      "loadError": "Impossibile caricare la nota di panoramica"
     }
   },
   "itemProjects": {

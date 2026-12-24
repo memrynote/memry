@@ -1,38 +1,33 @@
 import { useState, useCallback, useEffect } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { Loader2, Eye, EyeOff } from '@/lib/icons'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
-import { cn } from '@/lib/utils'
 import { AIInlineSettings as AIInlineSettingsPanel } from './ai-inline-section'
 import { AgentProvidersSection } from './agent-providers-section'
-import { InlineProgress, LocalModelRow, RowError, StatusIndicator } from './ai-section-parts'
+import { AiOnDeviceTab, type VoiceModelStatus } from './ai-on-device-tab'
 import { SummarizeLongNotesRow } from './summarize-long-notes-row'
 import { AgentMcpSection } from './agent-mcp-section'
 import { CommandLineSettings } from './command-line-section'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@memry/i18n/renderer'
+import { settingsService } from '@/services/settings-service'
+import { subscribeToEvent } from '@/services/tauri-event'
 import {
-  VOICE_TRANSCRIPTION_LANGUAGES,
+  commands,
+  events,
+  type AgentLocalProviderSettings,
+  type AiModelStatus
+} from '../../../../generated/bindings'
+import {
   VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS,
   type VoiceTranscriptionLanguage,
   type VoiceTranscriptionSettings
 } from '@memry/contracts/settings-schemas'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
-import {
   SettingsHeader,
   SettingsGroup,
   SettingRow,
-  COMPACT_SELECT,
   ACCENT_SWITCH
 } from '@/components/settings/settings-primitives'
 import type { FoldAgentChoice } from '@memry/contracts/note-fold'
@@ -40,42 +35,12 @@ import type { SettingsFocusTarget } from '@/contexts/settings-modal-context'
 
 const log = createLogger('Page:Settings:AI')
 
-interface AIModelStatus {
-  name: string
-  dimension: number
-  loaded: boolean
-  downloaded: boolean
-  loading: boolean
-  error: string | null
-  embeddingCount?: number
-}
-
-interface VoiceModelStatus {
-  name: string
-  downloaded: boolean
-  loaded: boolean
-  loading: boolean
-  error: string | null
-}
-
-export type AISettingsTab = 'models' | 'agents' | 'connect'
+export type AISettingsTab = 'providers' | 'on-device' | 'connect'
 
 const AI_TABS_LIST =
   'h-auto w-full justify-start gap-5 rounded-none border-b border-border bg-transparent p-0'
 const AI_TAB =
-  'rounded-none border-b-2 border-transparent bg-transparent px-0 pb-2 pt-0 text-[13px]/4 text-muted-foreground shadow-none data-[state=active]:border-[var(--tint)] data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none'
-
-const QUIET_ACTION =
-  'inline-flex items-center gap-1.5 rounded-sm text-xs/4 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
-const ROW_PRIMARY_ACTION = 'h-7 px-2.5 text-xs/4'
-
-const VOICE_PROVIDER_OPTIONS = [
-  { value: 'local', labelKey: 'ai.v2.voice.local' },
-  { value: 'openai', labelKey: 'ai.v2.voice.openai' }
-] as const satisfies ReadonlyArray<{
-  value: VoiceTranscriptionSettings['provider']
-  labelKey: string
-}>
+  'rounded-sm border-b-2 border-transparent bg-transparent px-0 pb-2 pt-0 text-[13px]/4 text-muted-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:rounded-none data-[state=active]:border-[var(--tint)] data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none'
 
 interface AISettingsProps {
   initialTab?: AISettingsTab
@@ -85,11 +50,11 @@ interface AISettingsProps {
 }
 
 export function AISettings({
-  initialTab = 'models',
+  initialTab = 'providers',
   focusTarget = null,
   focusRequestId = 0
 }: AISettingsProps = {}) {
-  const { t, i18n } = useT('settings')
+  const { t } = useT('settings')
   const [settings, setSettings] = useState<{
     enabled: boolean
     imageEmbeddings: boolean
@@ -101,8 +66,11 @@ export function AISettings({
     summarizeLongNotes: false,
     summarizeAgent: 'auto'
   })
-  const [tab, setTab] = useState<AISettingsTab>(initialTab)
-  const [modelStatus, setModelStatus] = useState<AIModelStatus | null>(null)
+  const [tab, setTab] = useState<AISettingsTab>(
+    focusTarget === 'voice-local-model' || focusTarget === 'ai-on-device' ? 'on-device' : initialTab
+  )
+  const [localProvider, setLocalProvider] = useState<AgentLocalProviderSettings | null>(null)
+  const [modelStatus, setModelStatus] = useState<AiModelStatus | null>(null)
   const [voiceSettings, setVoiceSettings] = useState<VoiceTranscriptionSettings>(
     VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS
   )
@@ -129,26 +97,29 @@ export function AISettings({
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      try {
-        const [aiSettings, status, voiceConfig, voiceStatus, voiceKeyStatus] = await Promise.all([
-          window.api.settings.getAISettings(),
-          window.api.settings.getAIModelStatus(),
-          window.api.settings.getVoiceTranscriptionSettings(),
-          window.api.settings.getVoiceModelStatus(),
-          window.api.settings.getVoiceTranscriptionOpenAIKeyStatus()
+      // Each part loads on its own: one that fails (a domain not ported yet) keeps the rest.
+      const [aiSettings, status, voiceConfig, voiceStatus, voiceKeyStatus] =
+        await Promise.allSettled([
+          settingsService.getAISettings(),
+          commands.aiGetModelStatus(),
+          settingsService.getVoiceTranscriptionSettings(),
+          settingsService.getVoiceModelStatus(),
+          settingsService.getVoiceTranscriptionOpenAIKeyStatus()
         ])
-        if (cancelled) return
-        setSettings((prev) => ({ ...prev, ...aiSettings }))
-        setModelStatus(status)
-        setVoiceSettings({ ...VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS, ...voiceConfig })
-        setVoiceModelStatus(voiceStatus)
-        setHasVoiceApiKey(voiceKeyStatus.hasApiKey)
-      } catch (error) {
-        if (cancelled) return
-        log.error('Failed to load AI settings:', error)
-      } finally {
-        if (!cancelled) setIsLoading(false)
+      if (cancelled) return
+      for (const part of [aiSettings, status, voiceConfig, voiceStatus, voiceKeyStatus]) {
+        if (part.status === 'rejected') log.error('Failed to load AI settings:', part.reason)
       }
+      if (aiSettings.status === 'fulfilled') {
+        setSettings((prev) => ({ ...prev, ...aiSettings.value }))
+      }
+      if (status.status === 'fulfilled') setModelStatus(status.value)
+      if (voiceConfig.status === 'fulfilled') {
+        setVoiceSettings({ ...VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS, ...voiceConfig.value })
+      }
+      if (voiceStatus.status === 'fulfilled') setVoiceModelStatus(voiceStatus.value)
+      if (voiceKeyStatus.status === 'fulfilled') setHasVoiceApiKey(voiceKeyStatus.value.hasApiKey)
+      setIsLoading(false)
     })()
     return () => {
       cancelled = true
@@ -158,7 +129,7 @@ export function AISettings({
   useEffect(() => {
     let completeTimeout: ReturnType<typeof setTimeout> | null = null
 
-    const unsubscribe = window.api.onEmbeddingProgress((event) => {
+    const unsubscribe = subscribeToEvent(events.aiEmbeddingProgressEvent, (event) => {
       if (event.phase === 'downloading' || event.phase === 'loading') {
         setIsLoadingModel(true)
         setReindexProgress({
@@ -169,7 +140,7 @@ export function AISettings({
       } else if (event.phase === 'ready') {
         setIsLoadingModel(false)
         setReindexProgress(null)
-        void window.api.settings.getAIModelStatus().then(setModelStatus)
+        void commands.aiGetModelStatus().then(setModelStatus)
       } else if (event.phase === 'error') {
         setIsLoadingModel(false)
         setReindexProgress(null)
@@ -177,13 +148,17 @@ export function AISettings({
           prev ? { ...prev, error: event.status ?? t('ai.unknownError') } : null
         )
       } else {
-        setReindexProgress(event)
+        setReindexProgress({
+          current: event.current ?? 0,
+          total: event.total ?? 0,
+          phase: event.phase
+        })
         if (event.phase === 'complete') {
           if (completeTimeout) clearTimeout(completeTimeout)
           completeTimeout = setTimeout(() => {
             setIsReindexing(false)
             setReindexProgress(null)
-            void window.api.settings.getAIModelStatus().then(setModelStatus)
+            void commands.aiGetModelStatus().then(setModelStatus)
           }, 1000)
         }
       }
@@ -196,11 +171,11 @@ export function AISettings({
   }, [t])
 
   useEffect(() => {
-    const unsubscribe = window.api.onVoiceModelProgress((event) => {
+    const unsubscribe = subscribeToEvent(events.voiceModelProgressEvent, (event) => {
       if (event.phase === 'downloading' || event.phase === 'loading') {
         setIsDownloadingVoiceModel(true)
         setVoiceModelProgress({
-          progress: event.progress ?? event.current ?? 0,
+          progress: event.progress,
           phase: event.phase,
           status: event.status
         })
@@ -210,7 +185,7 @@ export function AISettings({
       if (event.phase === 'ready') {
         setIsDownloadingVoiceModel(false)
         setVoiceModelProgress(null)
-        void window.api.settings.getVoiceModelStatus().then(setVoiceModelStatus)
+        void settingsService.getVoiceModelStatus().then(setVoiceModelStatus)
         return
       }
 
@@ -218,7 +193,7 @@ export function AISettings({
         setIsDownloadingVoiceModel(false)
         setVoiceModelProgress(null)
         setVoiceModelStatus((prev) =>
-          prev ? { ...prev, error: event.status ?? t('ai.unknownError') } : null
+          prev ? { ...prev, error: event.status || t('ai.unknownError') } : null
         )
       }
     })
@@ -235,6 +210,7 @@ export function AISettings({
   if (voiceModelFocusSignal !== lastVoiceModelFocusSignal) {
     setLastVoiceModelFocusSignal(voiceModelFocusSignal)
     setVoiceModelFocusRequestId(voiceModelFocusSignal)
+    if (voiceModelFocusSignal !== null) setTab('on-device')
   }
 
   useEffect(() => {
@@ -246,7 +222,7 @@ export function AISettings({
   const handleToggleEnabled = useCallback(
     async (enabled: boolean) => {
       try {
-        const result = await window.api.settings.setAISettings({ enabled })
+        const result = await settingsService.setAISettings({ enabled })
         if (result.success) {
           setSettings((prev) => ({ ...prev, enabled }))
           toast.success(enabled ? t('ai.enable.enabled') : t('ai.enable.disabled'))
@@ -263,7 +239,7 @@ export function AISettings({
   const handleToggleImageEmbeddings = useCallback(
     async (imageEmbeddings: boolean) => {
       try {
-        const result = await window.api.settings.setAISettings({ imageEmbeddings })
+        const result = await settingsService.setAISettings({ imageEmbeddings })
         if (result.success) {
           setSettings((prev) => ({ ...prev, imageEmbeddings }))
           toast.success(
@@ -282,10 +258,10 @@ export function AISettings({
   const handleLoadModel = useCallback(async () => {
     setIsLoadingModel(true)
     try {
-      const result = await window.api.settings.loadAIModel()
+      const result = await commands.aiLoadModel()
       if (result.success) {
         toast.success(result.message || t('ai.embedding.loadSuccess'))
-        const status = await window.api.settings.getAIModelStatus()
+        const status = await commands.aiGetModelStatus()
         setModelStatus(status)
       } else {
         toast.error(extractErrorMessage(result.error, t('ai.embedding.loadFailed')))
@@ -301,7 +277,7 @@ export function AISettings({
     setIsReindexing(true)
     setReindexProgress({ current: 0, total: 0, phase: 'scanning' })
     try {
-      const result = await window.api.settings.reindexEmbeddings()
+      const result = await commands.aiReindexEmbeddings()
       if (result.success) {
         toast.success(
           t('ai.embedding.reindexed', {
@@ -325,7 +301,7 @@ export function AISettings({
   const handleVoiceProviderChange = useCallback(
     async (provider: 'local' | 'openai') => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ provider })
+        const result = await settingsService.setVoiceTranscriptionSettings({ provider })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, provider }))
         } else {
@@ -341,7 +317,7 @@ export function AISettings({
   const handleVoiceMemoNameModeChange = useCallback(
     async (memoNameMode: VoiceTranscriptionSettings['memoNameMode']) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ memoNameMode })
+        const result = await settingsService.setVoiceTranscriptionSettings({ memoNameMode })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, memoNameMode }))
         } else {
@@ -357,7 +333,7 @@ export function AISettings({
   const handleVoiceLanguageChange = useCallback(
     async (language: VoiceTranscriptionLanguage) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ language })
+        const result = await settingsService.setVoiceTranscriptionSettings({ language })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, language }))
         } else {
@@ -373,7 +349,7 @@ export function AISettings({
   const handleToggleAudioSearch = useCallback(
     async (audioSearch: boolean) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ audioSearch })
+        const result = await settingsService.setVoiceTranscriptionSettings({ audioSearch })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, audioSearch }))
         } else {
@@ -389,10 +365,10 @@ export function AISettings({
   const handleDownloadVoiceModel = useCallback(async () => {
     setIsDownloadingVoiceModel(true)
     try {
-      const result = await window.api.settings.downloadVoiceModel()
+      const result = await settingsService.downloadVoiceModel()
       if (result.success) {
         toast.success(t('ai.voice.downloadedToast'))
-        const status = await window.api.settings.getVoiceModelStatus()
+        const status = await settingsService.getVoiceModelStatus()
         setVoiceModelStatus(status)
       } else {
         toast.error(extractErrorMessage(result.error, t('ai.voice.downloadError')))
@@ -410,7 +386,7 @@ export function AISettings({
     }
 
     try {
-      const result = await window.api.settings.setVoiceTranscriptionOpenAIKey(voiceApiKey)
+      const result = await settingsService.setVoiceTranscriptionOpenAIKey(voiceApiKey)
       if (result.success) {
         setVoiceApiKey('')
         setHasVoiceApiKey(true)
@@ -422,12 +398,6 @@ export function AISettings({
       toast.error(extractErrorMessage(error, t('ai.voice.keySaveError')))
     }
   }, [voiceApiKey, t])
-
-  const languageNames = new Intl.DisplayNames([i18n.language], { type: 'language' })
-  const languageOptions = VOICE_TRANSCRIPTION_LANGUAGES.map((code) => ({
-    code,
-    label: languageNames.of(code) ?? code
-  })).toSorted((a, b) => a.label.localeCompare(b.label, i18n.language))
 
   if (isLoading) {
     return (
@@ -456,9 +426,8 @@ export function AISettings({
               setSettings((prev) => ({ ...prev, summarizeLongNotes }))
             }
             agent={settings.summarizeAgent}
-            onAgentSaved={(summarizeAgent) => setSettings((prev) => ({ ...prev, summarizeAgent }))}
-            onOpenAgents={() => setTab('agents')}
-            refreshKey={tab}
+            onOpenProviders={() => setTab('providers')}
+            refreshKey={`${tab}:${localProvider?.baseUrl ?? ''}:${localProvider?.model ?? ''}`}
           />
         )}
         {settings.enabled && (
@@ -479,291 +448,55 @@ export function AISettings({
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
         <Tabs value={tab} onValueChange={(value) => setTab(value as AISettingsTab)}>
           <TabsList className={AI_TABS_LIST}>
-            <TabsTrigger value="models" className={AI_TAB}>
-              {t('ai.tabs.models')}
+            <TabsTrigger value="providers" className={AI_TAB}>
+              {t('ai.tabs.providers')}
             </TabsTrigger>
-            <TabsTrigger value="agents" className={AI_TAB}>
-              {t('ai.tabs.agents')}
+            <TabsTrigger value="on-device" className={AI_TAB}>
+              {t('ai.tabs.onDevice')}
             </TabsTrigger>
             <TabsTrigger value="connect" className={AI_TAB}>
               {t('ai.tabs.connect')}
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="models" className="mt-6">
-            <SettingsGroup label={t('ai.v2.onDevice.label')} description={t('ai.v2.onDevice.hint')}>
-              <div data-testid="embedding-model-row">
-                <LocalModelRow
-                  label={t('ai.v2.embedding.label')}
-                  modelName={modelStatus?.name || 'EmbeddingGemma 2'}
-                  hint={t('ai.v2.embedding.hint', {
-                    dimension: modelStatus?.dimension || 256,
-                    count: modelStatus?.embeddingCount ?? 0
-                  })}
-                  status={
-                    modelStatus?.loaded ? (
-                      <StatusIndicator tone="ready" label={t('ai.embedding.loaded')} />
-                    ) : modelStatus?.loading || isLoadingModel ? (
-                      <StatusIndicator tone="progress" label={t('ai.embedding.loading')} />
-                    ) : modelStatus?.downloaded ? (
-                      <StatusIndicator tone="ready" label={t('ai.voice.status.downloaded')} />
-                    ) : (
-                      <StatusIndicator tone="idle" label={t('ai.voice.status.notDownloaded')} />
-                    )
-                  }
-                  action={
-                    modelStatus?.loaded ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleReindexEmbeddings()}
-                        disabled={isReindexing || !settings.enabled}
-                        className={QUIET_ACTION}
-                      >
-                        {isReindexing && <Loader2 className="size-3 animate-spin" />}
-                        {t('ai.embedding.rebuildIndex')}
-                      </button>
-                    ) : !isLoadingModel ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleLoadModel()}
-                        className={ROW_PRIMARY_ACTION}
-                      >
-                        {modelStatus?.downloaded
-                          ? t('ai.embedding.load')
-                          : t('ai.embedding.downloadLoad')}
-                      </Button>
-                    ) : null
-                  }
-                />
-                {isLoadingModel && reindexProgress && (
-                  <InlineProgress
-                    label={
-                      reindexProgress.phase === 'downloading'
-                        ? t('ai.embedding.downloadingModel')
-                        : t('ai.embedding.loadingModel')
-                    }
-                    value={`${Math.round(reindexProgress.current)}%`}
-                    percent={reindexProgress.current}
-                  />
-                )}
-                {isReindexing &&
-                  reindexProgress &&
-                  reindexProgress.phase !== 'downloading' &&
-                  reindexProgress.phase !== 'loading' && (
-                    <InlineProgress
-                      label={
-                        reindexProgress.phase === 'scanning'
-                          ? t('ai.embedding.scanning')
-                          : reindexProgress.phase === 'embedding'
-                            ? t('ai.embedding.generating')
-                            : t('ai.embedding.complete')
-                      }
-                      value={`${reindexProgress.current} / ${reindexProgress.total}`}
-                      percent={
-                        reindexProgress.total > 0
-                          ? (reindexProgress.current / reindexProgress.total) * 100
-                          : 0
-                      }
-                    />
-                  )}
-                {modelStatus?.error && <RowError message={modelStatus.error} />}
-              </div>
-
-              <div
-                key={voiceModelFocusRequestId ?? 'voice-local-model'}
-                data-testid="voice-local-model-row"
-                className={cn(voiceModelFocusRequestId !== null && 'settings-focus-heartbeat')}
-              >
-                <LocalModelRow
-                  label={t('ai.v2.voiceModel.label')}
-                  modelName={voiceModelStatus?.name || 'Whisper Small'}
-                  hint={t('ai.voice.cacheHint')}
-                  status={
-                    voiceModelStatus?.loaded ? (
-                      <StatusIndicator tone="ready" label={t('ai.voice.status.ready')} />
-                    ) : isDownloadingVoiceModel || voiceModelStatus?.loading ? (
-                      <StatusIndicator tone="progress" label={t('ai.voice.status.downloading')} />
-                    ) : voiceModelStatus?.downloaded ? (
-                      <StatusIndicator tone="ready" label={t('ai.voice.status.downloaded')} />
-                    ) : (
-                      <StatusIndicator tone="idle" label={t('ai.voice.status.notDownloaded')} />
-                    )
-                  }
-                  action={
-                    !voiceModelStatus?.downloaded && !isDownloadingVoiceModel ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={t('ai.voice.download')}
-                        onClick={() => void handleDownloadVoiceModel()}
-                        className={ROW_PRIMARY_ACTION}
-                      >
-                        {t('ai.v2.download')}
-                      </Button>
-                    ) : null
-                  }
-                />
-                {voiceModelProgress && (
-                  <InlineProgress
-                    label={voiceModelProgress.status || t('ai.voice.preparing')}
-                    value={`${Math.round(voiceModelProgress.progress)}%`}
-                    percent={voiceModelProgress.progress}
-                  />
-                )}
-                {voiceModelStatus?.error && <RowError message={voiceModelStatus.error} />}
-              </div>
-            </SettingsGroup>
-
-            <AIInlineSettingsPanel />
-
-            <SettingsGroup label={t('ai.v2.voice.group')}>
-              <SettingRow
-                label={t('ai.v2.voice.transcribeWith')}
-                description={t('ai.voice.providerDescription')}
-              >
-                <div
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- segmented radio group; a fieldset would add default borders and layout
-                  role="group"
-                  aria-label={t('ai.v2.voice.transcribeWith')}
-                  className="inline-flex items-center gap-0.5 rounded-md bg-muted p-0.5"
-                >
-                  {VOICE_PROVIDER_OPTIONS.map((option) => {
-                    const isActive = voiceSettings.provider === option.value
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          if (!isActive) void handleVoiceProviderChange(option.value)
-                        }}
-                        className={cn(
-                          'rounded-[5px] px-2.5 py-0.5 text-xs/4 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                          isActive
-                            ? 'bg-card text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
-                        )}
-                      >
-                        {t(option.labelKey)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </SettingRow>
-
-              <SettingRow
-                label={t('ai.v2.voice.nameBy')}
-                description={t('ai.voice.memoNameModeDescription')}
-              >
-                <Select
-                  value={voiceSettings.memoNameMode}
-                  onValueChange={(value) =>
-                    void handleVoiceMemoNameModeChange(
-                      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
-                      value as VoiceTranscriptionSettings['memoNameMode']
-                    )
-                  }
-                >
-                  <SelectTrigger className={COMPACT_SELECT}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="transcript">{t('ai.voice.naming.transcript')}</SelectItem>
-                    <SelectItem value="timestamp">{t('ai.voice.naming.timestamp')}</SelectItem>
-                    <SelectItem value="none">{t('ai.voice.naming.none')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </SettingRow>
-
-              <SettingRow
-                label={t('ai.voice.language')}
-                description={t('ai.voice.languageDescription')}
-              >
-                <Select
-                  value={voiceSettings.language ?? ''}
-                  onValueChange={(value) =>
-                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
-                    void handleVoiceLanguageChange(value as VoiceTranscriptionLanguage)
-                  }
-                >
-                  <SelectTrigger className={COMPACT_SELECT} aria-label={t('ai.voice.language')}>
-                    <SelectValue placeholder={t('ai.voice.languageDefault')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {languageOptions.map(({ code, label }) => (
-                      <SelectItem key={code} value={code}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </SettingRow>
-
-              <SettingRow
-                label={t('ai.voice.audioSearch')}
-                description={t('ai.voice.audioSearchDescription')}
-              >
-                <Switch
-                  checked={voiceSettings.audioSearch !== false}
-                  onCheckedChange={(...args) => void handleToggleAudioSearch(...args)}
-                  className={ACCENT_SWITCH}
-                  aria-label={t('ai.voice.audioSearch')}
-                />
-              </SettingRow>
-
-              {voiceSettings.provider === 'openai' && (
-                <SettingRow
-                  label={t('ai.voice.apiKey')}
-                  description={t('ai.voice.apiKeyDescription')}
-                >
-                  <div className="flex items-center gap-2">
-                    <StatusIndicator
-                      tone={hasVoiceApiKey ? 'ready' : 'idle'}
-                      label={
-                        hasVoiceApiKey ? t('ai.v2.voice.keySaved') : t('ai.v2.voice.keyNotSet')
-                      }
-                      title={hasVoiceApiKey ? t('ai.voice.keySaved') : undefined}
-                    />
-                    <Input
-                      type={showVoiceApiKey ? 'text' : 'password'}
-                      value={voiceApiKey}
-                      onChange={(event) => setVoiceApiKey(event.target.value)}
-                      placeholder={
-                        hasVoiceApiKey ? t('ai.voice.replaceKey') : t('ai.voice.enterKey')
-                      }
-                      className="h-7 w-44 font-mono text-xs/4"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowVoiceApiKey((visible) => !visible)}
-                      tabIndex={-1}
-                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    >
-                      {showVoiceApiKey ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleSaveVoiceApiKey()}
-                      disabled={!voiceApiKey.trim()}
-                      className={ROW_PRIMARY_ACTION}
-                    >
-                      {t('ai.voice.saveKey')}
-                    </Button>
-                  </div>
-                </SettingRow>
-              )}
-            </SettingsGroup>
+          <TabsContent value="providers" className="mt-6">
+            <AgentProvidersSection
+              embedded
+              defaultAgent={settings.summarizeAgent}
+              onDefaultAgentSaved={(summarizeAgent) =>
+                setSettings((prev) => ({ ...prev, summarizeAgent }))
+              }
+              onLocalProviderChange={setLocalProvider}
+              inlineSlot={<AIInlineSettingsPanel localProvider={localProvider} />}
+            />
           </TabsContent>
 
-          <TabsContent value="agents" className="mt-6">
-            <AgentProvidersSection embedded />
+          <TabsContent value="on-device" className="mt-6">
+            <AiOnDeviceTab
+              aiEnabled={settings.enabled}
+              modelStatus={modelStatus}
+              isLoadingModel={isLoadingModel}
+              isReindexing={isReindexing}
+              reindexProgress={reindexProgress}
+              voiceSettings={voiceSettings}
+              voiceModelStatus={voiceModelStatus}
+              isDownloadingVoiceModel={isDownloadingVoiceModel}
+              voiceModelProgress={voiceModelProgress}
+              voiceModelFocusRequestId={voiceModelFocusRequestId}
+              voiceApiKey={voiceApiKey}
+              hasVoiceApiKey={hasVoiceApiKey}
+              showVoiceApiKey={showVoiceApiKey}
+              onLoadModel={() => void handleLoadModel()}
+              onReindexEmbeddings={() => void handleReindexEmbeddings()}
+              onDownloadVoiceModel={() => void handleDownloadVoiceModel()}
+              onVoiceProviderChange={(provider) => void handleVoiceProviderChange(provider)}
+              onVoiceMemoNameModeChange={(mode) => void handleVoiceMemoNameModeChange(mode)}
+              onVoiceLanguageChange={(lang) => void handleVoiceLanguageChange(lang)}
+              onToggleAudioSearch={(enabled) => void handleToggleAudioSearch(enabled)}
+              onVoiceApiKeyChange={setVoiceApiKey}
+              onToggleShowVoiceApiKey={() => setShowVoiceApiKey((visible) => !visible)}
+              onSaveVoiceApiKey={() => void handleSaveVoiceApiKey()}
+            />
           </TabsContent>
 
           <TabsContent value="connect" className="mt-6">

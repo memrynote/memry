@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-export const TAURI_DIR = path.resolve(import.meta.dirname, '../../apps/desktop-tauri/src-tauri')
+export const TAURI_DIR = path.resolve(import.meta.dirname, '../../apps/desktop/src-tauri')
 export const PLATFORMS = ['windows', 'macos', 'linux']
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)

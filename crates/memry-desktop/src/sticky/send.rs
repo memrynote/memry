@@ -4,7 +4,7 @@
 //! [`StickySend`] is the whole of `sendSticky` and `undoStickySend`: the kind's feature gate, the
 //! target, the draft deleted once the text landed, the kind remembered for `defaultKind: 'last'`.
 //! The command adapter that tells the windows is `commands/sticky_send.rs` of
-//! `apps/desktop-tauri`.
+//! `apps/desktop`.
 
 use std::sync::Arc;
 

@@ -201,17 +201,7 @@
       "tooMany": "等待匯入的檔案過多。請減少拖放的檔案後再試一次。",
       "notAFile": "無法在此拖放資料夾。請改為拖放其中的檔案。",
       "unreadable": "無法讀取拖放的檔案。請再拖放一次。"
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "今天",
@@ -448,7 +438,6 @@
         "label": "網頁搜尋"
       },
       "models": {
-        "default": "預設",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "模型",
@@ -747,7 +736,6 @@
       "feedbackTitle": "傳送意見回饋",
       "feedbackDescription": "告訴我們哪些功能運作良好、哪些有問題，或你希望 MemryNote 能做到什麼。我們會閱讀每一則訊息。",
       "feedbackPlaceholder": "輸入意見回饋…",
-      "feedbackEmailHint": "我們會回覆每一則訊息。留下電子郵件即可收到回覆。",
       "feedbackEmailLabel": "電子郵件（選填）",
       "feedbackReplyExplanation": "我們會回覆每一則訊息。留下電子郵件即可收到回覆。",
       "feedbackPrivacyTitle": "會送出哪些內容",

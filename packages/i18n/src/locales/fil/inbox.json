@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Magsulat muna ng kahit ano.",
-      "taskFailed": "Hindi nagawa ang gawain.",
       "tasksOff": "Naka-off ang Mga gawain sa Mga setting.",
       "journalOff": "Naka-off ang Talaarawan sa Mga setting.",
       "sendFailed": "Hindi naipadala ang sticky.",

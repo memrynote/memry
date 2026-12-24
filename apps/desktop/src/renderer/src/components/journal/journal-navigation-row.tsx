@@ -88,7 +88,7 @@ function NavArrow({ direction, onClick, label }: NavArrowProps) {
         'transition-all duration-200'
       )}
     >
-      <Icon className="size-4" />
+      <Icon className="size-4 rtl:rotate-180" />
     </Button>
   )
 }

@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
-import { createMockApi } from '@tests/setup-dom'
+import { commands, type PropertyDefinitionView } from '../../../generated/bindings'
 import {
   usePropertyDefinitions,
   parsePropertyOptions,
@@ -16,12 +16,13 @@ import {
 // Test Data
 // ============================================================================
 
-const mockDefinitions = [
+const mockDefinitions: PropertyDefinitionView[] = [
   {
     name: 'status',
     type: 'select',
     options: '["draft","review","published"]',
     defaultValue: '"draft"',
+    createdAt: '',
     color: '#3B82F6'
   },
   {
@@ -29,6 +30,7 @@ const mockDefinitions = [
     type: 'number',
     options: null,
     defaultValue: '1',
+    createdAt: '',
     color: '#EF4444'
   },
   {
@@ -36,6 +38,7 @@ const mockDefinitions = [
     type: 'multiselect',
     options: '["work","personal","urgent"]',
     defaultValue: '[]',
+    createdAt: '',
     color: '#10B981'
   }
 ]
@@ -45,20 +48,20 @@ const mockDefinitions = [
 // ============================================================================
 
 describe('usePropertyDefinitions', () => {
-  let api: ReturnType<typeof createMockApi>
-
   beforeEach(() => {
-    api = createMockApi()
-    api.notes.getPropertyDefinitions = vi.fn().mockResolvedValue(mockDefinitions)
-    api.notes.createPropertyDefinition = vi.fn().mockResolvedValue({
-      success: true,
-      definition: { name: 'newProp', type: 'text', options: null, defaultValue: null, color: null }
+    vi.mocked(commands.notesGetPropertyDefinitions).mockResolvedValue(mockDefinitions)
+    vi.mocked(commands.notesCreatePropertyDefinition).mockResolvedValue({
+      name: 'newProp',
+      type: 'text',
+      options: null,
+      defaultValue: null,
+      color: null,
+      createdAt: ''
     })
-    api.notes.updatePropertyDefinition = vi.fn().mockResolvedValue({
-      success: true,
-      definition: { ...mockDefinitions[0], color: '#FF0000' }
+    vi.mocked(commands.notesUpdatePropertyDefinition).mockResolvedValue({
+      ...mockDefinitions[0],
+      color: '#FF0000'
     })
-    ;(window as Window & { api: unknown }).api = api
   })
 
   afterEach(() => {
@@ -77,7 +80,7 @@ describe('usePropertyDefinitions', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      expect(api.notes.getPropertyDefinitions).toHaveBeenCalled()
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalled()
       expect(result.current.definitions).toEqual(mockDefinitions)
     })
 
@@ -90,7 +93,7 @@ describe('usePropertyDefinitions', () => {
     })
 
     it('should handle fetch errors', async () => {
-      api.notes.getPropertyDefinitions = vi.fn().mockRejectedValue(new Error('Fetch failed'))
+      vi.mocked(commands.notesGetPropertyDefinitions).mockRejectedValue(new Error('Fetch failed'))
 
       const { result } = renderHook(() => usePropertyDefinitions())
 
@@ -151,11 +154,12 @@ describe('usePropertyDefinitions', () => {
         })
       })
 
-      expect(api.notes.createPropertyDefinition).toHaveBeenCalledWith({
+      expect(commands.notesCreatePropertyDefinition).toHaveBeenCalledWith({
         name: 'newProp',
         type: 'text'
       })
       expect(createdDef).toEqual({
+        createdAt: '',
         name: 'newProp',
         type: 'text',
         options: null,
@@ -184,10 +188,9 @@ describe('usePropertyDefinitions', () => {
     })
 
     it('should throw on creation failure', async () => {
-      api.notes.createPropertyDefinition = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Creation failed'
-      })
+      vi.mocked(commands.notesCreatePropertyDefinition).mockRejectedValue(
+        new Error('Creation failed')
+      )
 
       const { result } = renderHook(() => usePropertyDefinitions())
 
@@ -223,7 +226,7 @@ describe('usePropertyDefinitions', () => {
         updatedDef = await result.current.updateDefinition('status', { color: '#FF0000' })
       })
 
-      expect(api.notes.updatePropertyDefinition).toHaveBeenCalledWith({
+      expect(commands.notesUpdatePropertyDefinition).toHaveBeenCalledWith({
         name: 'status',
         color: '#FF0000'
       })
@@ -246,10 +249,9 @@ describe('usePropertyDefinitions', () => {
     })
 
     it('should throw on update failure', async () => {
-      api.notes.updatePropertyDefinition = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Update failed'
-      })
+      vi.mocked(commands.notesUpdatePropertyDefinition).mockRejectedValue(
+        new Error('Update failed')
+      )
 
       const { result } = renderHook(() => usePropertyDefinitions())
 
@@ -277,13 +279,13 @@ describe('usePropertyDefinitions', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      expect(api.notes.getPropertyDefinitions).toHaveBeenCalledTimes(1)
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(1)
 
       await act(async () => {
         await result.current.refresh()
       })
 
-      expect(api.notes.getPropertyDefinitions).toHaveBeenCalledTimes(2)
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(2)
     })
   })
 

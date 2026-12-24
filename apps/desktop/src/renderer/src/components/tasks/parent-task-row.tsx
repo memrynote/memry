@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { ChevronDown } from '@/lib/icons'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { hasSubtasks, type SubtaskProgress } from '@/lib/subtask-utils'
 import { formatDateShort, formatDueDate, formatTime } from '@/lib/task-utils'
 import { SelectionCheckbox } from '@/components/folder-view/selection-checkbox'
@@ -140,7 +141,7 @@ export const ParentTaskRow = ({
 
   useEffect(() => {
     if (isSelected && rowRef.current) {
-      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      rowRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })
     }
   }, [isSelected])
 
@@ -313,7 +314,6 @@ export const ParentTaskRow = ({
               statuses={project.statuses}
               isCompleted={isCompleted}
               onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-              onToggleComplete={() => onToggleComplete(task.id)}
               disabled={isDragging}
             />
           )}

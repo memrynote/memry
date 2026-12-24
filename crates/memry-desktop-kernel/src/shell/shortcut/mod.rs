@@ -1,6 +1,6 @@
 //! System-wide shortcuts (`apps/desktop/src/main/ipc/settings-handlers.ts`, `registerConfiguredShortcut`
 //! and the quick-capture fallback in `index.ts`). The rules live here against a [`Keys`] seam so
-//! tests use a fake keyboard; the adapter in `apps/desktop-tauri/src-tauri/src/shortcuts` maps it to
+//! tests use a fake keyboard; the adapter in `apps/desktop/src-tauri/src/shortcuts` maps it to
 //! the global-shortcut plugin.
 
 use std::sync::Arc;

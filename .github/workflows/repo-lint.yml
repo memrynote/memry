@@ -1,6 +1,5 @@
 # Repo lint: the root `pnpm lint` (oxlint over the repo, held by scripts/lint-baseline.json) for the
-# pull requests that start neither Desktop CI's nor Desktop Tauri CI's `Static checks`, the only jobs
-# that run it. Both gate that job on the diff, so a PR that touches only one of the trees below used
+# pull requests that do not start Desktop CI's `Static checks`, the only other job that runs it.
 # to merge with a lint error and fail `Lint` for every other PR (#7711, fixed by #7722 for apps/raycast
 # only). Not a required check, so the `paths` filter on pull requests is safe. Pushes need no run:
 # Desktop CI lints the merged tree. scripts/repo-lint-ci.test.mjs fails when a file oxlint lints is

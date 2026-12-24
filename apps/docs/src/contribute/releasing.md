@@ -1,6 +1,6 @@
 # Releasing the desktop app
 
-A release runs in two places. GitHub Actions builds the Tauri app (`apps/desktop-tauri`), signs, notarizes and packs macOS, packs Linux, and stages unsigned Windows payloads. Your Mac packs the Windows Velopack packages and signs them with Authenticode, because the Certum code-signing key lives in a hardware-backed cloud keystore that CI cannot reach. The publish also runs from your Mac.
+A release runs in two places. GitHub Actions builds the Tauri app (`apps/desktop`), signs, notarizes and packs macOS, packs Linux, and stages unsigned Windows payloads. Your Mac packs the Windows Velopack packages and signs them with Authenticode, because the Certum code-signing key lives in a hardware-backed cloud keystore that CI cannot reach. The publish also runs from your Mac.
 
 ## What the release workflow builds
 
@@ -211,11 +211,11 @@ A smoke job updates only when `release_tag` carries the Velopack feed of its cha
 
 ## Update bridge rehearsal
 
-The Tauri app (`apps/desktop-tauri`) reaches existing Electron installs through the same feeds they read today. Step 07 (#3524) proves that path on a throwaway GitHub repo, `memrynote/memry-update-rehearsal`, before any real release depends on it. Nothing here touches the production feed.
+The Tauri app (`apps/desktop`) reaches existing Electron installs through the same feeds they read today. Step 07 (#3524) proves that path on a throwaway GitHub repo, `memrynote/memry-update-rehearsal`, before any real release depends on it. Nothing here touches the production feed.
 
 ### Channels and asset names
 
-Velopack names assets from the channel. The default channel of an OS drops the channel from nupkg names, and every other channel adds `-<channel>`. All packs share one GitHub release, so every OS and arch pair has its own channel. `UpdateManager` reads the channel from the installed `sq.version`. The one exception is an x64 install on an ARM64 PC, which moves to `win-arm64` with its next update (`apps/desktop-tauri/src-tauri/src/updater/channel.rs`). `scripts/release/vpk-args.mjs` owns the table, and `vpk-args.test.mjs` pins every argument list.
+Velopack names assets from the channel. The default channel of an OS drops the channel from nupkg names, and every other channel adds `-<channel>`. All packs share one GitHub release, so every OS and arch pair has its own channel. `UpdateManager` reads the channel from the installed `sq.version`. The one exception is an x64 install on an ARM64 PC, which moves to `win-arm64` with its next update (`apps/desktop/src-tauri/src/updater/channel.rs`). `scripts/release/vpk-args.mjs` owns the table, and `vpk-args.test.mjs` pins every argument list.
 
 | Target        | `--runtime` | `--channel` | `--mainExe`     | Setup or portable asset            |
 | ------------- | ----------- | ----------- | --------------- | ---------------------------------- |
@@ -244,7 +244,7 @@ When Microsoft retires the pinned address, the pack fails on the download. Run `
 
 ### The in-app updater
 
-The Tauri app updates itself through Velopack (`apps/desktop-tauri/src-tauri/src/updater/`, with the state machine, markers and severity rules in `crates/memry-desktop/src/updater/`).
+The Tauri app updates itself through Velopack (`apps/desktop/src-tauri/src/updater/`, with the state machine, markers and severity rules in `crates/memry-desktop/src/updater/`).
 
 - **Feed.** A production build compiles in `https://github.com/memrynote/memry`; a rehearsal build compiles in `MEMRY_UPDATE_FEED_URL` instead (`velopack_backend.rs`). Velopack reads a github.com feed through the REST API, which allows 60 unauthenticated requests an hour per IP: one for a check, one more for a download. Electron's Velopack backend reads the feed the same way. A rehearsal build on a github.com feed sends `MEMRY_REHEARSAL_FEED_TOKEN` when the launch sets it, which the M3, M4 and M4r proof jobs do with the workflow's token so a busy runner IP does not hit the limit; a production build never reads the variable.
 - **When.** Nothing of the updater runs before the window except reading `sq.version` for the version it reports. The service starts 10 s after the main window shows, reads its marker files, then checks; later checks run every 4 hours. A download starts on its own only with **Automatically download updates** on.
@@ -339,5 +339,5 @@ gh workflow run publish-homebrew-cask.yml --ref main \
 Know what rollback does and does not undo:
 
 - Remaining Electron installs stay on `<baseline>`, and the landing download endpoint serves `<baseline>` again.
-- Installs already updated to Tauri stay on Tauri: `is_older` (`apps/desktop-tauri/src-tauri/src/updater/channel.rs`) refuses downgrades, and `VelopackBackend` keeps a downloaded update across an up-to-date check (`apps/desktop-tauri/src-tauri/src/updater/velopack_backend.rs`). Fix forward through a new canary and promotion.
+- Installs already updated to Tauri stay on Tauri: `is_older` (`apps/desktop/src-tauri/src/updater/channel.rs`) refuses downgrades, and `VelopackBackend` keeps a downloaded update across an up-to-date check (`apps/desktop/src-tauri/src/updater/velopack_backend.rs`). Fix forward through a new canary and promotion.
 - If a defect touches vault data, affected users can reinstall `<baseline>` manually over Tauri and continue from their untouched Electron profile; unsynced edits made in Tauri do not transfer back.

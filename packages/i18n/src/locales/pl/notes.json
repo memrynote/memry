@@ -203,9 +203,7 @@
     "bodySyncPending": "Synchronizowanie – treść tej notatki może być jeszcze w drodze",
     "databaseReadOnly": "Tylko do odczytu. To urządzenie nie może zapisywać zmian.",
     "remoteBodyStuck": "Oczekiwanie na synchronizację — tylko do odczytu, dopóki nie dotrze zsynchronizowana treść notatki",
-    "remoteBodyOffline": "Offline — tylko do odczytu, dopóki notatka się nie zsynchronizuje",
     "remoteBodySignedOut": "Wylogowano — tylko do odczytu, dopóki się nie zalogujesz i notatka się nie zsynchronizuje",
-    "remoteBodyVaultLocked": "Nie można odczytać klucza szyfrowania sejfu — tylko do odczytu, dopóki notatka się nie zsynchronizuje",
     "taskRemoval": {
       "title": "{count, plural, one {Usunięto zadanie z tej notatki} few {Usunięto # zadania z tej notatki} many {Usunięto # zadań z tej notatki} other {Usunięto # zadania z tej notatki}}",
       "description": "{count, plural, one {Zachować je w Zadaniach czy usunąć wszędzie?} few {Zachować je w Zadaniach czy usunąć wszędzie?} many {Zachować je w Zadaniach czy usunąć wszędzie?} other {Zachować je w Zadaniach czy usunąć wszędzie?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Przenieś elementy ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Usuń notatki: ",
-      "notes": "szt.",
       "open": "Otwórz",
       "openInExternalEditor": "Otwórz w edytorze zewnętrznym",
       "revealInSidebar": "Pokaż na pasku bocznym",
@@ -1354,12 +1350,6 @@
       "taskName": "Nazwa zadania…",
       "taskDeleted": "Usunięto zadanie",
       "loading": "Ładowanie…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Priorytet",
-      "dueDate": "Termin",
-      "cancel": "Anuluj"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Brak adresu URL filmu"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Nie udało się zaktualizować zakładki",
       "failedToRemoveBookmark": "Nie udało się usunąć zakładki",
       "failedToReorderBookmarks": "Nie udało się zmienić kolejności zakładek",
-      "failedToSave": "Nie udało się zapisać",
-      "failedToRename": "Nie udało się zmienić nazwy",
-      "failedToUpdateEmoji": "Nie udało się zaktualizować emoji",
-      "failedToUpdateTags": "Nie udało się zaktualizować tagów",
       "failedToSnoozeReminder": "Nie udało się odłożyć przypomnienia",
       "failedToCreateFolder": "Nie udało się utworzyć folderu",
       "failedToLoadProperties": "Nie udało się załadować właściwości",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} zostanie usunięty z każdej notatki, która ma go w tagach.",
         "statNotes": "notatki zachowują tekst",
         "statValues": "wartości zostają jako właściwości",
-        "plainText": "Notatki wspominające #{tag} w tekście zachowają go jako zwykły tekst.",
         "alsoTasks": "{tasks, plural, one {# zadanie też traci} few {# zadania też tracą} many {# zadań też traci} other {# zadania też traci}} #{tag}.",
         "bodyTagsStay": "#{tag} wpisany w treści notatek zostaje, więc te notatki nadal są widoczne pod tagiem.",
         "confirm": "Usuń tag",

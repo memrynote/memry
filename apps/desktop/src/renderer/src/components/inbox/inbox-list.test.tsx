@@ -4,13 +4,15 @@
  * Tests for InboxList components with card display for all item types.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { InboxListSection, InboxListItem, TypeIcon } from './inbox-list'
+import { InboxListSection, InboxListItem, ItemThumbnail, TypeIcon } from './inbox-list'
 import { getInboxItemPreview } from './inbox-list-utils'
 import type { InboxItemListItem, InboxItemType } from '@/types'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 
 vi.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -616,32 +618,48 @@ describe('InboxListItem - rename', () => {
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
   })
 
-  it('starts inline rename on unmodified F2 for renameable rows', async () => {
+  it('starts inline rename on unmodified F2 for renameable inbox items', async () => {
     const user = userEvent.setup()
     const onRename = vi.fn()
-    const item = createInboxItem('image', { id: 'image-f2', title: 'Draft scan' })
+    const item = createInboxItem('link', { id: 'link-1', title: 'Spec draft' })
     renderWithContext(item, { onRename })
 
     const row = screen.getByRole('listitem')
-    fireEvent.keyDown(row, { key: 'F2', shiftKey: true })
+    fireEvent.keyDown(row, { key: 'F2', metaKey: true })
     expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
 
     fireEvent.keyDown(row, { key: 'F2' })
     const input = screen.getByRole('textbox', { name: 'Rename item' })
-    expect(input).toHaveValue('Draft scan')
-
-    // Pressing F2 inside the rename input does not re-trigger or break editing.
-    fireEvent.keyDown(input, { key: 'F2' })
     await user.clear(input)
-    await user.type(input, 'Final scan{Enter}')
-    expect(onRename).toHaveBeenCalledWith('image-f2', 'Final scan')
+    await user.type(input, 'Final spec{Enter}')
+
+    expect(onRename).toHaveBeenCalledWith('link-1', 'Final spec')
   })
 
-  it.each(['reminder', 'note'] as const)('ignores F2 on %s rows that cannot be renamed', (type) => {
-    renderWithContext(createInboxItem(type, { title: 'Derived title' }), { onRename: vi.fn() })
+  it.each(['reminder', 'note'] as const)(
+    'ignores F2 on %s rows whose title cannot be renamed',
+    (type) => {
+      renderWithContext(createInboxItem(type, { title: 'Derived title' }), { onRename: vi.fn() })
 
-    fireEvent.keyDown(screen.getByRole('listitem'), { key: 'F2' })
-    expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
+      fireEvent.keyDown(screen.getByRole('listitem'), { key: 'F2' })
+      expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
+    }
+  )
+})
+
+describe('InboxListItem - snooze pill', () => {
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats the snoozed-until date in the active locale', () => {
+    setActiveLocale('tr')
+    const snoozedUntil = new Date(2030, 9, 5, 9, 0)
+    renderWithContext(createInboxItem('link', { snoozedUntil }))
+
+    const trDate = snoozedUntil.toLocaleDateString('tr', { month: 'short', day: 'numeric' })
+    expect(trDate).not.toContain('Oct')
+    expect(screen.getByText(new RegExp(trDate))).toBeInTheDocument()
   })
 })
 
@@ -666,5 +684,23 @@ describe('getInboxItemPreview', () => {
   it('returns null when there is no preview text', () => {
     const item = createInboxItem('note', { content: null, excerpt: undefined })
     expect(getInboxItemPreview(item)).toBeNull()
+  })
+})
+
+describe('ItemThumbnail', () => {
+  it('loads a vault thumbnail through the https form on Windows, where WebView2 cannot load the scheme', () => {
+    document.documentElement.setAttribute('data-platform', 'win32')
+    try {
+      const item = createInboxItem('image', {
+        thumbnailUrl: 'memry-file://local/C:/vault/attachments/inbox/i1/pic.png'
+      })
+      const { container } = render(<ItemThumbnail item={item} />)
+
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(
+        'https://memry-file.localhost/local/C:/vault/attachments/inbox/i1/pic.png'
+      )
+    } finally {
+      document.documentElement.removeAttribute('data-platform')
+    }
   })
 })

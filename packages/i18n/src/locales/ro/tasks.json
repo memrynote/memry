@@ -552,9 +552,6 @@
       "moreTask": "sarcină",
       "task": "sarcină"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Plasează aici"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritate: "
     },
@@ -648,10 +645,6 @@
       "is": "este",
       "search": "Caută…",
       "selected": "selectate"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrează după prioritate",
-      "priority": "Prioritate"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtre rapide:"
@@ -905,8 +898,7 @@
       "placeholder": "Scrie o prezentare generală pentru acest proiect…",
       "createError": "Nu s-a putut crea notița de prezentare generală",
       "clearError": "Nu s-a putut elimina notița de prezentare generală",
-      "loadError": "Nu s-a putut încărca notița de prezentare generală",
-      "saveError": "Nu s-a putut salva notița de prezentare generală"
+      "loadError": "Nu s-a putut încărca notița de prezentare generală"
     }
   },
   "itemProjects": {

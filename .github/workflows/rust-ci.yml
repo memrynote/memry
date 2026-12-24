@@ -109,7 +109,7 @@ jobs:
           sparse-checkout: |
             /.github/
             /crates/**/*.rs
-            /apps/desktop-tauri/src-tauri/**/*.rs
+            /apps/desktop/src-tauri/**/*.rs
 
       - name: Decide tier
         id: tier
@@ -124,8 +124,8 @@ jobs:
             crates/**
             **/rust-toolchain
             **/rust-toolchain.toml
-            apps/desktop-tauri/src-tauri/**
-            apps/desktop-tauri/scripts/**
+            apps/desktop/src-tauri/**
+            apps/desktop/scripts/**
             tests/sync-harness/scripts/serve.ts
             tests/sync-harness/src/**
             apps/sync-server/**
@@ -213,14 +213,14 @@ jobs:
 
       # Replaces the `pull_request.paths` filter: a filtered workflow never runs, so its required gate
       # would never report. Pushes keep their own `paths`; every other event outputs true. Of
-      # apps/desktop-tauri only src-tauri/ (and the scripts/ that generate into it) reach a Rust job: the
+      # apps/desktop only src-tauri/ (and the scripts/ that generate into it) reach a Rust job: the
       # renderer and its tests belong to Desktop Tauri CI, which also checks the generated bindings (#5035).
       - name: Detect changed paths
         id: paths
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources|whisper-windows-arm64)/)'
+          include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources|whisper-windows-arm64)/)'
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -800,7 +800,7 @@ jobs:
           fi
           echo "binary: $bin"
           bin=$(realpath "$bin")
-          cd ../apps/desktop-tauri/src-tauri
+          cd ../apps/desktop/src-tauri
           "$bin" --exact calendar_get_range_month_perf --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/calendar-run.log"
           if ! grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/calendar-run.log"; then
             echo "::error::calendar_get_range_month_perf did not run and pass"
@@ -1147,7 +1147,7 @@ jobs:
         working-directory: .
         run: node scripts/check-line-ceilings.mjs
 
-      # A release build has no web inspector (apps/desktop-tauri/AGENTS.md, Dev tools). Tauri
+      # A release build has no web inspector (apps/desktop/AGENTS.md, Dev tools). Tauri
       # compiles one in when any crate turns on the `devtools` feature of tauri or wry.
       - name: No devtools feature in the desktop build
         if: matrix.lint && runner.os == 'Linux'
@@ -1529,7 +1529,7 @@ jobs:
           path: ${{ runner.temp }}/nextest-archive
 
       # `--workspace-remap` moves only paths under crates/. memry-tauri lives outside it
-      # (apps/desktop-tauri/src-tauri), so nextest runs its tests in the build runner's checkout, and
+      # (apps/desktop/src-tauri), so nextest runs its tests in the build runner's checkout, and
       # windows-11-arm runners check out on C: or D:. Link the build path to this checkout.
       - name: Link the archive's build checkout (Windows)
         if: runner.os == 'Windows'

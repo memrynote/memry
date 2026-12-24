@@ -712,10 +712,10 @@
   },
   {
     "class": "export-pdf",
-    "file": "apps/desktop-tauri/e2e/fixtures/export-pdf-baselines.json",
+    "file": "apps/desktop/e2e/fixtures/export-pdf-baselines.json",
     "oracle": "electron-final",
     "verifiedBy": [
-      "apps/desktop-tauri/src-tauri/src/e2e/pdf_inspect/fidelity.rs"
+      "apps/desktop/src-tauri/src/e2e/pdf_inspect/fidelity.rs"
     ],
     "sha256": "4a72bdc20af7f2ff407d8ce7b0da810db3d69822b9fdda1033aed04058574c22"
   },

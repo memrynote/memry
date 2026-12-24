@@ -187,51 +187,6 @@ mod tests {
         pins.iter().map(|p| (*p).to_owned()).collect()
     }
 
-    /// The table of `certificate-pins.ts` is the one the Electron app shipped; the two
-    /// files must list the same hosts and pins.
-    #[test]
-    fn the_table_equals_the_one_in_certificate_pins_ts() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/sync-client/src/certificate-pins.ts"
-        );
-        let source = std::fs::read_to_string(path).expect("certificate-pins.ts");
-        let default_host = regex::Regex::new(r"DEFAULT_SYNC_CERT_HOSTNAME\s*=\s*'([^']+)'")
-            .unwrap()
-            .captures(&source)
-            .expect("the default host")[1]
-            .to_owned();
-        let table_start = source
-            .find("PINNED_CERTIFICATE_HASHES_BY_HOST")
-            .expect("the table");
-        let table = &source[table_start..source[table_start..].find("\n}").unwrap() + table_start];
-        let entry =
-            regex::Regex::new(r"(\[DEFAULT_SYNC_CERT_HOSTNAME\]|'[a-z0-9.-]+')\s*:\s*\[([^\]]*)\]")
-                .unwrap();
-        let pin = regex::Regex::new(r"'(sha256/[^']+)'").unwrap();
-        let mut from_ts: Vec<(String, Vec<String>)> = entry
-            .captures_iter(table)
-            .map(|c| {
-                let host = if &c[1] == "[DEFAULT_SYNC_CERT_HOSTNAME]" {
-                    default_host.clone()
-                } else {
-                    c[1].trim_matches('\'').to_owned()
-                };
-                let pins = pin.captures_iter(&c[2]).map(|p| p[1].to_owned()).collect();
-                (host, pins)
-            })
-            .collect();
-        let mut from_rust: Vec<(String, Vec<String>)> = PINNED_CERTIFICATE_HASHES_BY_HOST
-            .iter()
-            .map(|(host, pins)| ((*host).to_owned(), owned(pins)))
-            .collect();
-        from_ts.sort();
-        from_rust.sort();
-        assert!(!from_ts.is_empty());
-        assert_eq!(from_rust, from_ts);
-        assert_eq!(DEFAULT_SYNC_HOST, default_host);
-    }
-
     #[test]
     fn hosts_are_matched_case_insensitively_without_a_trailing_dot() {
         let table = PinTable::production();

@@ -33,9 +33,10 @@ describe('useNavigateToPage', () => {
       { type: 'journal', title: 'Journal', path: '/journal', viewState: undefined },
       {}
     )
-    expect(mocks.openSidebarItem.mock.calls[1][0]).toMatchObject({
-      type: 'tasks',
-      viewState: { activeInternalTab: 'all', focusQuickAddAt: expect.any(Number) }
+    // No view: the tab falls back to Settings > Tasks > Default View.
+    expect(mocks.openSidebarItem.mock.calls[1][0]).toMatchObject({ type: 'tasks' })
+    expect(mocks.openSidebarItem.mock.calls[1][0].viewState).toEqual({
+      focusQuickAddAt: expect.any(Number)
     })
     expect(mocks.openSidebarItem.mock.calls[2][0]).toMatchObject({
       type: 'inbox',

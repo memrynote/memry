@@ -43,23 +43,11 @@
     "deleteFailed": "Brisanje ove bilješke nije uspjelo. Provjerite dopuštenja datoteke.",
     "invalidPath": "Putanja bilješke nije valjana.",
     "createFailed": "Stvaranje bilješke nije uspjelo",
-    "updateFailed": "Ažuriranje bilješke nije uspjelo",
     "renameFailed": "Preimenovanje bilješke nije uspjelo",
-    "moveFailed": "Premještanje bilješke nije uspjelo",
-    "applyTemplateFailed": "Primjena predloška nije uspjela",
-    "appendBlocksFailed": "Premještanje bloka u tu bilješku nije uspjelo",
-    "appendIntoCaseTwin": "Ta bilješka dijeli datoteku s bilješkom čiji se naziv razlikuje samo po velikim i malim slovima. Preimenuj jednu od njih, a zatim ponovno premjesti blok.",
-    "appendIntoBinary": "Blok se može premjestiti samo u bilješku, a ne u sliku, PDF, audio ili video datoteku.",
     "appendToJournalFailed": "Blok nije moguće premjestiti u taj dan dnevnika",
     "appendToSameJournalDay": "Blok je već na ovom danu.",
-    "caseTwinMoveRefused": "Ova bilješka dijeli datoteku s bilješkom čiji se naziv razlikuje samo po velikim i malim slovima, pa se ne može premjestiti na ovaj način. Preimenujte ili premjestite drugu bilješku ili izbrišite kopiju koja vam ne treba.",
     "exportPdfFailed": "Izvoz u PDF nije uspio",
-    "exportHtmlFailed": "Izvoz u HTML nije uspio",
-    "restoreVersionFailed": "Vraćanje verzije nije uspjelo",
-    "deleteVersionFailed": "Brisanje verzije nije uspjelo",
     "reorderFailed": "Promjena redoslijeda bilješki nije uspjela",
-    "importFilesFailed": "Uvoz datoteka nije uspio",
-    "setLocalOnlyFailed": "Postavljanje na „Samo lokalno” nije uspjelo",
     "tooLargeToSync": "Ova je bilješka prevelika za sinkronizaciju pa ostaje na ovom uređaju. Podijelite je na manje bilješke da biste to riješili."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Spremanje privitka nije uspjelo. Provjerite prostor na disku.",
     "diskFull": "Nema dovoljno prostora na disku za spremanje ovog privitka. Oslobodite prostor i preuzimanje će se dovršiti.",
     "deleteFailed": "Brisanje privitka nije uspjelo.",
-    "uploadFailed": "Prijenos privitka nije uspio",
-    "uploadProgressFailed": "Dohvaćanje napretka prijenosa nije uspjelo",
-    "downloadFailed": "Preuzimanje privitka nije uspjelo",
     "downloadGone": "Ova datoteka više nije na poslužitelju za sinkronizaciju. Ako se još nalazi na drugom uređaju, ponovno je dodajte s tog uređaja.",
     "downloadMissing": "Ova datoteka još nije na poslužitelju za sinkronizaciju. Otvorite je ponovno sutra da provjerite.",
     "downloadNeedsSync": "Sinkronizacija nije pokrenuta pa se ova datoteka ne može preuzeti. Preuzet će se sama čim sinkronizacija bude pokrenuta.",
-    "downloadProgressFailed": "Dohvaćanje napretka preuzimanja nije uspjelo",
     "exceedsMaxSize": "Datoteka je prevelika: {size} premašuje ograničenje od {limit}",
-    "exceedsPlanLimit": "Datoteka je veća nego što vaš plan dopušta: {size} premašuje {limit}",
     "emptyFile": "Nije moguće prenijeti praznu datoteku",
-    "emptyNotAttached": "Ova datoteka je prazna pa nije priložena. Ako ste zalijepili sliku, kopirajte je ponovno i zalijepite.",
     "textInMediaFile": "Ova datoteka sadrži tekst umjesto medija koji navodi njezin naziv"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Povijest uređivanja ne sprema se na ovom uređaju",
-    "persistenceDegradedBody": "Vaše bilješke su sigurne – nalaze se u trezoru kao obične datoteke i i dalje se normalno otvaraju i spremaju. Samo se lokalna povijest uređivanja i stanje spajanja ovog uređaja drže u memoriji pa počinju ispočetka svaki put kad se aplikacija memrynote otvori.",
     "databaseReadOnlyTitle": "Ovaj uređaj ne može spremati promjene",
     "databaseReadOnlyBody": "memrynote ne može pisati u mapu .memry ovog trezora ni u datoteke u njoj, pa se bilješke otvaraju samo za čitanje. Omogućite pisanje u njih, zatim ponovno pokrenite memrynote.",
     "editsNotSavedTitle": "Vaše posljednje izmjene ove bilješke nije bilo moguće spremiti",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Stavku sinkronizacije nije bilo moguće provjeriti i stavljena je u karantenu radi sigurnosti.",
     "securityQuarantineRetry": "Stavka sinkronizacije nije prošla provjeru potpisa. Pokušat će se ponovno.",
     "certificatePinPaused": "Nije moguće provjeriti sigurnu vezu s poslužiteljem za sinkronizaciju. Sinkronizacija je pauzirana radi vaše zaštite.",
-    "vaultRecovered": "Ključ trezora je vraćen. Sinkronizacija se nastavlja.",
-    "serverUnreachable": "Nije moguće povezati se s poslužiteljem za sinkronizaciju. Provjerite internetsku vezu.",
-    "keyPersistenceFailed": "Sigurno spremanje ključa za šifriranje nije uspjelo. Registracija uređaja je poništena. Pokušajte ponovno.",
-    "historyFetchFailed": "Dohvaćanje povijesti sinkronizacije nije uspjelo",
-    "updateSyncedSettingFailed": "Ažuriranje sinkronizirane postavke nije uspjelo",
-    "requestTimedOut": "Zahtjev za sinkronizaciju je istekao. Provjerite internetsku vezu."
+    "vaultRecovered": "Ključ trezora je vraćen. Sinkronizacija se nastavlja."
   },
   "googleCalendar": {
     "requestRejected": "Google je odbio ovu stavku. Provjerite njezin datum i vrijeme pa pokušajte ponovno.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar je privremeno nedostupan. Pokušajte ponovno uskoro."
   },
   "agent": {
-    "runtimeStarting": "Agent se pokreće. Pokušajte ponovno.",
-    "conversationBusy": "Razgovor je zauzet"
+    "runtimeStarting": "Agent se pokreće. Pokušajte ponovno."
   },
   "ai": {
     "inlineDisabled": "AI uređivanje u tekstu je isključeno",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Taj kôd za povezivanje više nije aktivan. Iskorišten je, otkazan ili zamijenjen novijim. Prikažite novi kôd na drugom uređaju i skenirajte ga.",
     "recoveryPhraseMismatch": "Fraza za oporavak se ne podudara. Pokušajte ponovno.",
     "cannotRemoveCurrentDevice": "Trenutni uređaj nije moguće ukloniti",
-    "requestOtpFailed": "Traženje OTP koda nije uspjelo",
-    "verifyOtpFailed": "Provjera OTP koda nije uspjela",
-    "resendOtpFailed": "Ponovno slanje OTP koda nije uspjelo",
-    "linkDeviceQrFailed": "Povezivanje uređaja putem QR koda nije uspjelo",
-    "completeLinkingFailed": "Dovršavanje povezivanja nije uspjelo",
-    "finalizeVaultChoiceFailed": "Dovršavanje odabira trezora nije uspjelo",
-    "pickFolderFailed": "Odabir mape nije uspio",
-    "linkRecoveryPhraseFailed": "Povezivanje putem fraze za oporavak nije uspjelo",
-    "approveLinkingFailed": "Odobravanje povezivanja nije uspjelo",
-    "fetchSasCodeFailed": "Dohvaćanje SAS koda nije uspjelo",
-    "removeDeviceFailed": "Uklanjanje uređaja nije uspjelo",
-    "renameDeviceFailed": "Preimenovanje uređaja nije uspjelo",
     "initiateOAuthFailed": "Pokretanje OAuth prijave nije uspjelo",
     "retryOAuthFailed": "Ponovno otvaranje preglednika za prijavu nije uspjelo. Pokrenite prijavu ispočetka.",
     "oauthExpired": "Prijava je istekla. Pokušajte ponovno.",
     "oauthInvalidResponse": "Nije moguće dobiti valjanu poveznicu za prijavu. Pokušajte ponovno.",
     "oauthCancelled": "Prijava putem Googlea je otkazana. Pokušajte ponovno.",
-    "setupFirstDeviceOAuthFailed": "Postavljanje prvog uređaja putem OAuth-a nije uspjelo",
-    "confirmRecoveryPhraseFailed": "Potvrda fraze za oporavak nije uspjela"
+    "setupFirstDeviceOAuthFailed": "Postavljanje prvog uređaja putem OAuth-a nije uspjelo"
   },
   "bookmark": {
     "alreadyBookmarked": "Stavka je već u favoritima",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Mogu se odabrati samo izvori kalendara",
     "onlyGoogleSourcesRetryable": "Ponovni pokušaj moguć je samo za izvore Google kalendara",
     "googleNotConnected": "Google Calendar nije povezan na ovom uređaju",
-    "syncFailed": "Sinkronizacija nije uspjela",
-    "createEventFailed": "Stvaranje događaja u kalendaru nije uspjelo",
-    "updateEventFailed": "Ažuriranje događaja u kalendaru nije uspjelo",
-    "deleteEventFailed": "Brisanje događaja iz kalendara nije uspjelo",
-    "updateSourceSelectionFailed": "Ažuriranje odabira izvora kalendara nije uspjelo",
-    "updateSubscriptionFailed": "Ažuriranje pretplaćenog kalendara nije uspjelo",
-    "connectProviderFailed": "Povezivanje usluge kalendara nije uspjelo",
-    "disconnectProviderFailed": "Prekidanje veze s uslugom kalendara nije uspjelo",
-    "refreshProviderFailed": "Osvježavanje usluge kalendara nije uspjelo",
-    "listGoogleCalendarsFailed": "Dohvaćanje Google kalendara nije uspjelo",
-    "setDefaultGoogleCalendarFailed": "Postavljanje zadanog Google kalendara nije uspjelo",
-    "retryGoogleSourceSyncFailed": "Ponovni pokušaj sinkronizacije izvora iz usluge Google Calendar nije uspio",
-    "promoteExternalEventFailed": "Pretvaranje vanjskog događaja kalendara u uređivi nije uspjelo",
-    "onlyCalendarSourcesRetryable": "Ponovni pokušaj moguć je samo za izvore kalendara",
-    "invalidProviderSettings": "Nevažeće postavke usluge kalendara",
-    "getExternalEventFailed": "Nije moguće učitati ovaj događaj. I dalje je u vašem kalendaru; pokušajte ga ponovno otvoriti.",
-    "listLinkedNotesFailed": "Nije moguće učitati bilješke povezane s ovim događajem.",
-    "getSeriesScopesFailed": "Nije moguće provjeriti na koja se ponavljanja ova promjena može odnositi. Događaj nije promijenjen."
+    "onlyCalendarSourcesRetryable": "Ponovni pokušaj moguć je samo za izvore kalendara"
   },
   "canvasFolder": {
     "exists": "Mapa za platna s tim nazivom ovdje već postoji.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Stvaranje mape nije uspjelo",
-    "renameFailed": "Preimenovanje mape nije uspjelo",
-    "renameCaseTwins": "Ova mapa sadrži bilješke koje dijele datoteku s bilješkom čiji se naziv mape razlikuje samo po velikim i malim slovima. Najprije preimenujte ili premjestite te bilješke, a zatim preimenujte mapu.",
     "deleteFailed": "Brisanje mape nije uspjelo",
     "keptNotPulled": "Ova mapa sadrži bilješku čija je datoteka izbrisana izvan aplikacije memrynote, a njezin tekst još nije sinkroniziran na ovaj uređaj, pa se ne može premjestiti u smeće. Ništa nije izbrisano. Pričekajte da se sinkronizira ili najprije zasebno izbrišite tu bilješku.",
     "keptUnwritable": "Ova mapa sadrži bilješku čija je datoteka izbrisana izvan aplikacije memrynote, a njezin se tekst ne može spremiti u datoteku za smeće. Ništa nije izbrisano. Najprije zasebno izbrišite tu bilješku.",
     "trashUnavailable": "Ovu mapu nije bilo moguće premjestiti u smeće. Ono što je još u njoj nije izbrisano.",
     "deleteCaseTwins": "Ova mapa i mapa istog naziva drukčije napisanog, primjerice drugim velikim i malim slovima, na disku su jedna mapa, pa bi se njezinim brisanjem izbrisale bilješke u obje. Umjesto toga izbrišite jednu po jednu bilješke koje vam ne trebaju.",
-    "deleteWindowsName": "Naziv ove mape završava točkom ili razmakom, koje Windows zanemaruje, pa bi se njezinim brisanjem mogla izbrisati i druga mapa. Umjesto toga izbrišite jednu po jednu bilješke u njoj.",
-    "setConfigFailed": "Postavljanje konfiguracije mape nije uspjelo",
     "recoveryUnresolved": "Ovu mapu nije bilo moguće provjeriti na njezinoj lokaciji za oporavak. Ništa nije izbrisano.",
     "recoveryExpired": "Ova potvrda oporavka mape više nije važeća. Pokušajte ponovno izbrisati mapu."
   },
-  "folderView": {
-    "setConfigFailed": "Postavljanje konfiguracije nije uspjelo",
-    "setViewFailed": "Postavljanje prikaza nije uspjelo",
-    "deleteViewFailed": "Brisanje prikaza nije uspjelo"
-  },
   "importer": {
-    "fileSelectionFailed": "Odabir datoteke nije uspio",
-    "importFailed": "Uvoz nije uspio",
-    "cancelFailed": "Otkazivanje nije uspjelo",
-    "previewFailed": "Pretpregled nije uspio",
-    "listFailed": "Dohvaćanje popisa izvora za uvoz nije uspjelo",
-    "appleNotesFoldersFailed": "Nije moguće pročitati vaše mape u aplikaciji Apple Notes",
-    "appleNotesPasswordFailed": "Nije moguće provjeriti zaporku za Notes.",
-    "onenoteStatusFailed": "Nije moguće pročitati stanje veze s OneNoteom",
-    "onenoteConnectFailed": "Prijava Microsoftovim računom nije uspjela",
-    "onenoteDisconnectFailed": "Nije moguće odspojiti Microsoftov račun",
-    "onenoteNotebooksFailed": "Nije moguće učitati OneNote bilježnice",
-    "readwiseStatusFailed": "Nije moguće pročitati stanje veze s Readwiseom",
-    "readwiseConnectFailed": "Nije moguće povezati se s Readwiseom",
     "readwiseInvalidToken": "Readwise nije prihvatio ovaj token. Ponovno ga kopirajte s readwise.io/access_token.",
     "readwiseRateLimited": "Readwise trenutačno ograničava zahtjeve. Pokušajte ponovno za minutu.",
     "readwiseUnreachable": "Nije moguće doći do Readwisea. Provjerite vezu i pokušajte ponovno.",
-    "readwiseDisconnectFailed": "Nije moguće odspojiti Readwise",
-    "readwiseSyncFailed": "Nije moguće pokrenuti sinkronizaciju s Readwiseom",
     "readwiseRunUnavailable": "Readwise se ne sinkronizira na ovom uređaju.",
     "readwiseRunInProgress": "Uvoz iz Readwisea već je u tijeku. Pokušajte ponovno kad završi.",
-    "readwiseOptionsFailed": "Nije moguće spremiti postavke Readwisea",
     "readwiseNotConnected": "Readwise nije povezan. Najprije zalijepite svoj pristupni token.",
     "readwiseSyncsElsewhere": "Readwise se sinkronizira na drugom uređaju. Pokrenite ovu naredbu tamo.",
     "readwiseBookCommandFailed": "Nije moguće dovršiti naredbu za Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "drugi uređaj",
     "readwiseNotReady": "Memry se još nije dovršio sinkronizirati s vašim drugim uređajima. Pokušajte ponovno za trenutak.",
     "readwiseNeedsSync": "Uključite sinkronizaciju da biste premještali Readwise između uređaja.",
-    "readwiseClaimNotDelivered": "Vaše druge uređaje još nije moguće obavijestiti. Provjerite vezu i pokušajte ponovno.",
-    "readwiseTakeOverFailed": "Nije moguće premjestiti Readwise na ovaj uređaj",
-    "readwiseCancelFailed": "Nije moguće otkazati sinkronizaciju s Readwiseom"
+    "readwiseClaimNotDelivered": "Vaše druge uređaje još nije moguće obavijestiti. Provjerite vezu i pokušajte ponovno."
   },
   "project": {
     "createFailed": "Stvaranje projekta nije uspjelo",
-    "updateFailed": "Ažuriranje projekta nije uspjelo",
-    "deleteFailed": "Brisanje projekta nije uspjelo",
-    "archiveFailed": "Arhiviranje projekta nije uspjelo",
-    "reorderFailed": "Promjena redoslijeda projekata nije uspjela",
-    "linkItemFailed": "Povezivanje stavke nije uspjelo",
-    "unlinkItemFailed": "Uklanjanje veze sa stavkom nije uspjelo",
-    "captureLinkFailed": "Spremanje poveznice nije uspjelo",
-    "importFilesFailed": "Uvoz datoteka nije uspio",
-    "updatePinnedFailed": "Ažuriranje stanja prikvačenosti nije uspjelo",
-    "setHomeNoteFailed": "Postavljanje početne bilješke nije uspjelo",
-    "listForItemFailed": "Dohvaćanje projekata za stavku nije uspjelo"
+    "reorderFailed": "Promjena redoslijeda projekata nije uspjela"
   },
   "property": {
-    "entityNotFound": "Entitet nije pronađen",
     "notFound": "Svojstvo „{name}” nije pronađeno",
     "alreadyExists": "Svojstvo „{name}” već postoji",
     "setFailed": "Postavljanje svojstava nije uspjelo",
     "renameFailed": "Preimenovanje svojstva nije uspjelo",
-    "createDefinitionFailed": "Stvaranje definicije svojstva nije uspjelo",
-    "updateDefinitionFailed": "Ažuriranje definicije svojstva nije uspjelo",
-    "setCalendarVisibilityFailed": "Postavljanje vidljivosti svojstva u kalendaru nije uspjelo",
     "definitionsFileUnreadable": "Promjene svojstava nije moguće spremiti jer se .memry/properties.md ne može pročitati. Popravite ili uklonite tu datoteku pa pokušajte ponovno.",
     "definitionsFileWriteFailed": "Promjene svojstava nije moguće spremiti jer se u .memry/properties.md ne može pisati.",
     "noteChanged": "Ova se bilješka promijenila dok su se spremala njezina svojstva. Pokušaj ponovno.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Podsjetnik nije pronađen",
-    "createFailed": "Stvaranje podsjetnika nije uspjelo",
-    "updateFailed": "Ažuriranje podsjetnika nije uspjelo",
-    "dismissFailed": "Odbacivanje podsjetnika nije uspjelo",
-    "snoozeFailed": "Odgoda podsjetnika nije uspjela",
-    "dismissAllFailed": "Odbacivanje podsjetnika nije uspjelo"
+    "createFailed": "Stvaranje podsjetnika nije uspjelo"
   },
   "savedFilter": {
     "notFound": "Spremljeni filtar nije pronađen"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Nepoznat trezor",
     "modelAlreadyLoading": "Model se već učitava",
-    "modelLoadFailed": "Učitavanje modela nije uspjelo",
-    "voiceModelDownloadFailed": "Preuzimanje glasovnog modela nije uspjelo",
-    "terminalCommandInstallFailed": "Instalacija naredbe terminala nije uspjela",
-    "terminalCommandUninstallFailed": "Deinstalacija naredbe terminala nije uspjela"
+    "modelLoadFailed": "Učitavanje modela nije uspjelo"
   },
   "tag": {
     "renameInProgress": "Preimenovanje oznake #{from} u #{to} još je u tijeku. Pokušajte ponovno kad završi.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Prikvačivanje bilješke nije uspjelo",
     "unpinNoteFailed": "Otkvačivanje bilješke nije uspjelo",
     "renameFailed": "Preimenovanje oznake nije uspjelo",
-    "updateColorFailed": "Ažuriranje boje oznake nije uspjelo",
-    "updateIconFailed": "Ažuriranje ikone oznake nije uspjelo",
-    "deleteFailed": "Brisanje oznake nije uspjelo",
-    "removeFromNoteFailed": "Uklanjanje oznake s bilješke nije uspjelo",
-    "mergeFailed": "Spajanje oznaka nije uspjelo",
-    "reorderFailed": "Promjena redoslijeda oznaka nije uspjela",
-    "listCategoriesFailed": "Dohvaćanje kategorija oznaka nije uspjelo",
-    "createCategoryFailed": "Stvaranje kategorije oznaka nije uspjelo",
-    "renameCategoryFailed": "Preimenovanje kategorije oznaka nije uspjelo",
-    "deleteCategoryFailed": "Brisanje kategorije oznaka nije uspjelo"
+    "deleteFailed": "Brisanje oznake nije uspjelo"
   },
   "task": {
     "createFailed": "Stvaranje zadatka nije uspjelo",
@@ -386,31 +273,16 @@
     "deleteFailed": "Brisanje zadatka nije uspjelo",
     "completeFailed": "Dovršavanje zadatka nije uspjelo",
     "uncompleteFailed": "Označavanje zadatka kao nedovršenog nije uspjelo",
-    "archiveFailed": "Arhiviranje zadatka nije uspjelo",
-    "unarchiveFailed": "Vraćanje zadatka iz arhive nije uspjelo",
-    "moveFailed": "Premještanje zadatka nije uspjelo",
     "reorderFailed": "Promjena redoslijeda zadataka nije uspjela",
-    "duplicateFailed": "Dupliciranje zadatka nije uspjelo",
-    "convertToSubtaskFailed": "Pretvaranje u podzadatak nije uspjelo",
-    "convertToTaskFailed": "Pretvaranje u zadatak nije uspjelo",
-    "completeManyFailed": "Dovršavanje zadataka nije uspjelo",
-    "deleteManyFailed": "Brisanje zadataka nije uspjelo",
     "moveManyFailed": "Premještanje zadataka nije uspjelo",
-    "archiveManyFailed": "Arhiviranje zadataka nije uspjelo",
     "projectMissing": "Taj projekt više ne postoji",
     "invalidParent": "Zadatak ne može ići tamo"
   },
   "taskStatus": {
-    "createFailed": "Stvaranje statusa nije uspjelo",
-    "updateFailed": "Ažuriranje statusa nije uspjelo",
-    "deleteFailed": "Brisanje statusa nije uspjelo",
-    "reorderFailed": "Promjena redoslijeda statusa nije uspjela"
+    "createFailed": "Stvaranje statusa nije uspjelo"
   },
   "template": {
     "createFailed": "Stvaranje predloška nije uspjelo",
-    "updateFailed": "Ažuriranje predloška nije uspjelo",
-    "deleteFailed": "Brisanje predloška nije uspjelo",
-    "duplicateFailed": "Dupliciranje predloška nije uspjelo",
     "nameTaken": "Predložak naziva „{name}” već postoji. Odaberite drugi naziv."
   },
   "customIcon": {

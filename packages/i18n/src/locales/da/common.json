@@ -201,17 +201,7 @@
       "tooMany": "For mange filer venter på at blive importeret. Træk færre filer, og prøv igen.",
       "notAFile": "Mapper kan ikke slippes her. Slip filerne i dem i stedet.",
       "unreadable": "De trukne filer kunne ikke læses. Prøv at slippe dem igen."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "I dag",
@@ -448,7 +438,6 @@
         "label": "Websøgning"
       },
       "models": {
-        "default": "Standard",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Model",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Send feedback",
       "feedbackDescription": "Fortæl os, hvad der virker, hvad der ikke virker, eller hvad du ønsker, at MemryNote kunne. Vi læser alle beskeder.",
       "feedbackPlaceholder": "Din feedback…",
-      "feedbackEmailHint": "Vi svarer på alle beskeder. Tilføj din e-mail for at få svar.",
       "feedbackEmailLabel": "E-mail (valgfri)",
       "feedbackReplyExplanation": "Vi svarer på alle beskeder. Tilføj din e-mail for at få svar.",
       "feedbackPrivacyTitle": "Hvad der sendes",

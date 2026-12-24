@@ -203,9 +203,7 @@
     "bodySyncPending": "同期中です。このノートの内容はまだ届いていない可能性があります",
     "databaseReadOnly": "読み取り専用です。このデバイスでは変更を保存できません。",
     "remoteBodyStuck": "同期を待っています — 同期済みの内容が届くまで読み取り専用です",
-    "remoteBodyOffline": "オフライン — このノートが同期されるまで読み取り専用です",
     "remoteBodySignedOut": "サインアウト中 — サインインしてこのノートが同期されるまで読み取り専用です",
-    "remoteBodyVaultLocked": "この保管庫の暗号化キーを読み取れません — このノートが同期されるまで読み取り専用です",
     "taskRemoval": {
       "title": "{count, plural, other {このノートからタスク # 件を削除しました}}",
       "description": "{count, plural, other {タスクに残しますか？それともすべての場所から削除しますか？}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "{count} 件を移動"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "ノートを削除 ",
-      "notes": "件",
       "open": "開く",
       "openInExternalEditor": "外部エディターで開く",
       "revealInSidebar": "サイドバーに表示",
@@ -1354,12 +1350,6 @@
       "taskName": "タスク名…",
       "taskDeleted": "タスクが削除されました",
       "loading": "読み込み中…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "プロジェクト",
-      "priority": "優先度",
-      "dueDate": "期限",
-      "cancel": "キャンセル"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "動画の URL がありません"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "ブックマークを切り替えられませんでした",
       "failedToRemoveBookmark": "ブックマークを解除できませんでした",
       "failedToReorderBookmarks": "ブックマークを並べ替えられませんでした",
-      "failedToSave": "保存できませんでした",
-      "failedToRename": "名前を変更できませんでした",
-      "failedToUpdateEmoji": "絵文字を更新できませんでした",
-      "failedToUpdateTags": "タグを更新できませんでした",
       "failedToSnoozeReminder": "リマインダーをスヌーズできませんでした",
       "failedToCreateFolder": "フォルダーを作成できませんでした",
       "failedToLoadProperties": "プロパティを読み込めませんでした",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} は、タグに含むすべてのノートから削除されます。",
         "statNotes": "ノートのテキストは残ります",
         "statValues": "値はプロパティとして残ります",
-        "plainText": "テキスト内で #{tag} に言及しているノートでは、プレーンテキストとして残ります。",
         "alsoTasks": "{tasks, plural, other {# 件のタスク}}からも #{tag} が外れます。",
         "bodyTagsStay": "ノートの本文に書かれた #{tag} は残るため、それらのノートは引き続きこのタグの下に表示されます。",
         "confirm": "タグを削除",

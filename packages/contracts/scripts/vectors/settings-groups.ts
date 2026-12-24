@@ -58,11 +58,11 @@ interface GroupSpec {
 }
 
 const SETTINGS_SCHEMAS = 'packages/contracts/src/settings-schemas.ts'
-const HANDLERS = 'apps/desktop/src/main/ipc/settings-handlers.ts'
+const HANDLERS = 'electron-final:src/main/ipc/settings-handlers.ts'
 // The calendar leaves desktop mirrors into settings sync are private to this
 // module (`CALENDAR_KEYS`, `GOOGLE_KEYS`, `PROVIDER_KEYS`, and the whole-value
 // `calendar.defaultWriteTarget`); This Mac's group (`apple-eventkit`) stays local.
-const CALENDAR_SYNC = 'apps/desktop/src/main/calendar/calendar-settings-sync.ts'
+const CALENDAR_SYNC = 'electron-final:src/main/calendar/calendar-settings-sync.ts'
 const CALENDAR_PROVIDER_KEYS = ['agentReadEventsConsent', 'pushEventsToProvider']
 
 // Keys of `journal.weekdayTemplates`: JS `getDay()`, `isWeekdayKey` in
@@ -255,7 +255,7 @@ const GROUPS: Record<string, GroupSpec> = {
         inGroup: true
       }
     ],
-    source: 'apps/desktop/src/main/settings/sidebar-*-store.ts'
+    source: 'electron-final:src/main/settings/sidebar-*-store.ts'
   }
 }
 

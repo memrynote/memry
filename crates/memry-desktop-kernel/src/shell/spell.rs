@@ -1,6 +1,6 @@
 //! Spelling suggestions and the personal dictionary. The system web views underline
 //! misspellings through the `spellcheck` attribute; suggestions and the dictionary come from the
-//! platform backend behind [`SpellBackend`] (`apps/desktop-tauri/src-tauri/src/spell`). The input
+//! platform backend behind [`SpellBackend`] (`apps/desktop/src-tauri/src/spell`). The input
 //! rules are `AddWordToDictionaryInputSchema` (`packages/contracts/src/writing-tools-api.ts`).
 
 use serde::Serialize;

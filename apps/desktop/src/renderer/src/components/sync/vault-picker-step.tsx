@@ -1,7 +1,10 @@
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { getActiveLocale } from '@/lib/active-locale'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { shortVaultIds } from '@/lib/vault-short-ids'
+import { linkingService } from '@/services/linking-service'
 import { Loader2 } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 import type { WizardVaultSummary } from '@/contexts/auth-context'
@@ -13,7 +16,7 @@ interface VaultPickerStepProps {
 }
 
 const formatDate = (createdAt?: number | null): string =>
-  createdAt ? new Date(createdAt * 1000).toLocaleDateString() : ''
+  createdAt ? new Date(createdAt * 1000).toLocaleDateString(getActiveLocale()) : ''
 
 /**
  * Multi-vault linking picker (shown when the linked account has 2+ vaults).
@@ -41,6 +44,7 @@ export function VaultPickerStep({
   const orderedSelection = vaults
     .map((vault) => vault.vaultUuid)
     .filter((vaultUuid) => selected.includes(vaultUuid))
+  const labels = shortVaultIds(vaults.map((vault) => vault.vaultUuid))
 
   const toggle = useCallback((vaultUuid: string) => {
     setSelected((prev) =>
@@ -49,11 +53,14 @@ export function VaultPickerStep({
   }, [])
 
   const chooseFolder = useCallback(async () => {
+    setError(null)
     try {
-      const { path } = await window.api.syncLinking.pickVaultFolder()
+      const { path } = await linkingService.pickVaultFolder()
       if (path) setFolderPath(path)
     } catch (err) {
-      onError(extractErrorMessage(err, t('setup.linking.deviceFailed')))
+      const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
+      setError(message)
+      onError(message)
     }
   }, [onError, t])
 
@@ -65,7 +72,7 @@ export function VaultPickerStep({
     setSubmitting(true)
     setError(null)
     try {
-      const result = await window.api.syncLinking.finalizeVaultChoice({
+      const result = await linkingService.finalizeVaultChoice({
         sessionId,
         parentFolderPath: folderPath,
         selectedVaultUuids: ordered,
@@ -136,17 +143,29 @@ export function VaultPickerStep({
                   aria-label={vault.vaultUuid}
                 />
                 <span className="flex flex-1 flex-col text-start text-sm">
-                  {/* An approver from before names sends none: the count line leads. */}
+                  {/* The name, then the count and date, then the short id; an older approver
+                      sends no name, or the id alone, and the next line leads. */}
                   {vault.name && (
                     <span dir="auto" className="font-medium break-words">
                       {vault.name}
                     </span>
                   )}
-                  <span className={vault.name ? 'text-xs text-muted-foreground' : undefined}>
-                    {t('setup.linking.vaultRow', {
-                      count: vault.itemCount ?? 0,
-                      date: formatDate(vault.createdAt)
-                    })}
+                  {vault.itemCount !== undefined && (
+                    <span className={vault.name ? 'text-xs text-muted-foreground' : undefined}>
+                      {t('setup.linking.vaultRow', {
+                        count: vault.itemCount,
+                        date: formatDate(vault.createdAt)
+                      })}
+                    </span>
+                  )}
+                  <span
+                    className={
+                      vault.name || vault.itemCount !== undefined
+                        ? 'font-mono text-xs text-muted-foreground'
+                        : 'font-mono'
+                    }
+                  >
+                    {labels.get(vault.vaultUuid)}
                   </span>
                 </span>
                 {isChecked && (

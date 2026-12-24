@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { DndContext } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
@@ -9,6 +10,25 @@ import type {
   CalendarSourceRecord
 } from '@/services/calendar-service'
 import type * as UseCalendarRangeModule from '@/hooks/use-calendar-range'
+
+function mockGoogleSettings(
+  agentReadEventsConsent: boolean | null,
+  promoteConfirmDismissed = false
+) {
+  const readGroup = vi.mocked(commands.settingsGetGroup)
+  const defaults = readGroup.mockReset().getMockImplementation()
+  readGroup.mockImplementation(async (group) =>
+    group === 'calendar.google'
+      ? {
+          defaultTargetCalendarId: null,
+          onboardingCompleted: true,
+          promoteConfirmDismissed,
+          pushEventsToGoogle: true,
+          agentReadEventsConsent
+        }
+      : ((await defaults?.(group)) ?? {})
+  )
+}
 
 // The app root's DragProvider supplies this; the page's useDndMonitor throws without it.
 const CalendarPageInDndContext = () => (
@@ -100,6 +120,7 @@ const SAMPLE_SOURCES: CalendarSourceRecord[] = [
     syncCursor: null,
     syncStatus: 'ok',
     lastSyncedAt: null,
+    lastError: null,
     metadata: null,
     archivedAt: null,
     syncedAt: null,
@@ -149,6 +170,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -171,6 +193,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -193,6 +216,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -215,6 +239,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -237,6 +262,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: 'calendar',
       isMemryManaged: false
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -259,6 +285,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: 'calendar',
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: {
       provider: 'google',
       remoteCalendarId: 'remote-work',
@@ -292,12 +319,7 @@ describe('CalendarPage', () => {
     mockPromoteExternal.mockResolvedValue({ success: true, eventId: null })
     mockSnooze.mockResolvedValue({ success: true })
     mockUnsnooze.mockResolvedValue({ success: true })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
-      defaultTargetCalendarId: null,
-      onboardingCompleted: true,
-      promoteConfirmDismissed: false
-    })
-    vi.mocked(window.api.settings.setCalendarGoogleSettings).mockResolvedValue({ success: true })
+    mockGoogleSettings(false)
     mockListSources.mockResolvedValue({ sources: SAMPLE_SOURCES })
     mockUseCalendarRange.mockReturnValue({
       data: mockRangeResponse(SAMPLE_ITEMS),
@@ -318,18 +340,8 @@ describe('CalendarPage', () => {
   describe('AI access consent prompt', () => {
     const PROMPT_TITLE = /Let AI read your Google Calendar events\?/i
 
-    function mockConsent(agentReadEventsConsent: boolean | null): void {
-      vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
-        defaultTargetCalendarId: null,
-        onboardingCompleted: true,
-        promoteConfirmDismissed: false,
-        pushEventsToGoogle: true,
-        agentReadEventsConsent
-      })
-    }
-
     it('#given a Google connection and no answer yet #then the prompt opens on first calendar visit', async () => {
-      mockConsent(null)
+      mockGoogleSettings(null)
 
       renderWithProviders(<CalendarPageInDndContext />)
 
@@ -339,7 +351,7 @@ describe('CalendarPage', () => {
     })
 
     it('#given no Google calendars imported #then the prompt stays closed', async () => {
-      mockConsent(null)
+      mockGoogleSettings(null)
       mockListSources.mockResolvedValue({ sources: [] })
 
       renderWithProviders(<CalendarPageInDndContext />)
@@ -349,17 +361,17 @@ describe('CalendarPage', () => {
     })
 
     it('#given the user already answered #then the prompt stays closed', async () => {
-      mockConsent(false)
+      mockGoogleSettings(false)
 
       renderWithProviders(<CalendarPageInDndContext />)
 
-      await waitFor(() => expect(window.api.settings.getCalendarGoogleSettings).toHaveBeenCalled())
+      await waitFor(() => expect(commands.settingsGetGroup).toHaveBeenCalledWith('calendar.google'))
       expect(screen.queryByRole('heading', { name: PROMPT_TITLE })).not.toBeInTheDocument()
     })
 
     it('#when the user allows #then consent is stored as granted and the prompt closes', async () => {
       const user = userEvent.setup()
-      mockConsent(null)
+      mockGoogleSettings(null)
 
       renderWithProviders(<CalendarPageInDndContext />)
 
@@ -368,7 +380,7 @@ describe('CalendarPage', () => {
       )
       await user.click(screen.getByRole('button', { name: 'Allow' }))
 
-      expect(window.api.settings.setCalendarGoogleSettings).toHaveBeenCalledWith({
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
         agentReadEventsConsent: true
       })
       await waitFor(() =>
@@ -378,8 +390,8 @@ describe('CalendarPage', () => {
 
     it('#given the save fails with no reason #then the prompt stays open with the translated fallback', async () => {
       const user = userEvent.setup()
-      mockConsent(null)
-      vi.mocked(window.api.settings.setCalendarGoogleSettings).mockResolvedValue({ success: false })
+      mockGoogleSettings(null)
+      vi.mocked(commands.settingsSetGroup).mockRejectedValue(new Error())
 
       renderWithProviders(<CalendarPageInDndContext />)
 
@@ -397,7 +409,7 @@ describe('CalendarPage', () => {
 
     it('#when the user declines #then consent is stored as denied so we stop asking', async () => {
       const user = userEvent.setup()
-      mockConsent(null)
+      mockGoogleSettings(null)
 
       renderWithProviders(<CalendarPageInDndContext />)
 
@@ -406,7 +418,7 @@ describe('CalendarPage', () => {
       )
       await user.click(screen.getByRole('button', { name: "Don't allow" }))
 
-      expect(window.api.settings.setCalendarGoogleSettings).toHaveBeenCalledWith({
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
         agentReadEventsConsent: false
       })
       await waitFor(() =>
@@ -475,10 +487,10 @@ describe('CalendarPage', () => {
         previous: 'February 2026'
       },
       {
-        today: [2026, 4, 31],
-        next: 'June 2026',
-        current: 'May 2026',
-        previous: 'April 2026'
+        today: [2028, 1, 29],
+        next: 'March 2028',
+        current: 'February 2028',
+        previous: 'January 2028'
       }
     ])(
       'steps one month per click from the last day of $current',
@@ -720,16 +732,7 @@ describe('CalendarPage', () => {
   // otherwise promotion would silently widen what the agent can read.
   it('promotes external events directly when the confirmation is dismissed', async () => {
     const user = userEvent.setup()
-    const api: {
-      settings: {
-        getCalendarGoogleSettings: ReturnType<typeof vi.fn>
-        setCalendarGoogleSettings: ReturnType<typeof vi.fn>
-      }
-    } = window.api
-    api.settings.getCalendarGoogleSettings.mockResolvedValue({
-      promoteConfirmDismissed: true,
-      agentReadEventsConsent: true
-    })
+    mockGoogleSettings(true, true)
     mockPromoteExternal.mockResolvedValue({ success: true, eventId: 'event-promoted' })
     mockGetEvent.mockResolvedValue({
       id: 'event-promoted',
@@ -753,7 +756,7 @@ describe('CalendarPage', () => {
     await waitFor(() =>
       expect(mockPromoteExternal).toHaveBeenCalledWith({ externalEventId: 'external-1' })
     )
-    expect(api.settings.setCalendarGoogleSettings).not.toHaveBeenCalled()
+    expect(commands.settingsSetGroup).not.toHaveBeenCalled()
     expect(await screen.findByRole('dialog', { name: 'Edit calendar event' })).toBeInTheDocument()
   })
 
@@ -779,6 +782,7 @@ describe('CalendarPage', () => {
         kind: 'calendar',
         isMemryManaged: false
       },
+      snoozeOffsetMinutes: null,
       binding: null
     }
     mockListSources.mockResolvedValue({
@@ -812,7 +816,7 @@ describe('CalendarPage', () => {
   })
 
   it('deletes a memrynote-native event via the right-click menu without Google wording', async () => {
-    const showContextMenu = vi.mocked(window.api.showContextMenu)
+    const showContextMenu = vi.mocked(commands.shellShowContextMenu)
     showContextMenu.mockResolvedValueOnce('delete')
 
     const user = userEvent.setup()
@@ -841,7 +845,7 @@ describe('CalendarPage', () => {
   })
 
   it('warns about Google Calendar when deleting a Google-bound event', async () => {
-    vi.mocked(window.api.showContextMenu).mockResolvedValueOnce('delete')
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce('delete')
 
     const user = userEvent.setup()
     renderWithProviders(<CalendarPageInDndContext />)
@@ -861,7 +865,7 @@ describe('CalendarPage', () => {
   })
 
   it('cancels delete without calling the mutation', async () => {
-    vi.mocked(window.api.showContextMenu).mockResolvedValueOnce('delete')
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce('delete')
 
     const user = userEvent.setup()
     renderWithProviders(<CalendarPageInDndContext />)
@@ -877,7 +881,7 @@ describe('CalendarPage', () => {
   })
 
   it('does not show a delete menu for non-event projection items', async () => {
-    const showContextMenu = vi.mocked(window.api.showContextMenu)
+    const showContextMenu = vi.mocked(commands.shellShowContextMenu)
 
     const user = userEvent.setup()
     renderWithProviders(<CalendarPageInDndContext />)

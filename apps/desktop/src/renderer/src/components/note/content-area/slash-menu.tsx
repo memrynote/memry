@@ -1,6 +1,6 @@
 /**
  * The `/` menu. BlockNote still owns opening, filtering input, arrow keys and
- * Enter (through `SuggestionMenuController`); this renders the rows and adds
+ * Enter (through `SlashMenuController`); this renders the rows and adds
  * keys BlockNote does not have: Tab to accept the highlighted row, ⌘/Ctrl+Enter for a row's secondary action,
  * and Up/Down/Enter over the fallback rows when nothing matches.
  */
@@ -59,6 +59,7 @@ import {
 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { recordSlashMenuRecent, type SlashMenuItem } from './slash-menu-model'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 export type SlashMenuFallbacks = {
   /** Hands the query to the `[[` note search. */
@@ -231,13 +232,7 @@ export function SlashMenu({
     if (items.length > 0) {
       // Tab accepts the highlighted row (the top match by default) instead of
       // indenting the block under the menu.
-      if (
-        event.key === 'Tab' &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.ctrlKey
-      ) {
+      if (isTabKey(event) && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
         const item = items[selectedIndex ?? 0]
         if (!item) return
         event.preventDefault()

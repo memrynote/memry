@@ -18,7 +18,7 @@ The code sits in three layers:
   `caldav_discover.rs`, `caldav_dav.rs`, `caldav_sync.rs`, `caldav_push.rs`), Google (`google/`,
   `google_sync.rs`, `google_pull.rs`, `google_push.rs`), the feed runner (`runner.rs`),
   credentials (`credentials.rs`) and the version check (`writer_compat.rs`).
-- **Commands**, `apps/desktop-tauri/src-tauri/src/commands/calendar*.rs`, registered in
+- **Commands**, `apps/desktop/src-tauri/src/commands/calendar*.rs`, registered in
   `src-tauri/src/registry/calendar.rs`.
 
 ## Providers

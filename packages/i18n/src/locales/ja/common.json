@@ -201,17 +201,7 @@
       "tooMany": "インポート待ちのファイルが多すぎます。ファイルを減らしてもう一度お試しください。",
       "notAFile": "ここにフォルダはドロップできません。フォルダ内のファイルをドロップしてください。",
       "unreadable": "ドロップしたファイルを読み取れませんでした。もう一度ドロップしてください。"
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "今日",
@@ -448,7 +438,6 @@
         "label": "Web 検索"
       },
       "models": {
-        "default": "デフォルト",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "モデル",
@@ -747,7 +736,6 @@
       "feedbackTitle": "フィードバックを送信",
       "feedbackDescription": "うまくいっていること、不具合、MemryNote にこうしてほしいことを教えてください。すべてのメッセージに目を通しています。",
       "feedbackPlaceholder": "フィードバック…",
-      "feedbackEmailHint": "すべてのメッセージに返信しています。返信をご希望の場合はメールアドレスを追加してください。",
       "feedbackEmailLabel": "メールアドレス（任意）",
       "feedbackReplyExplanation": "すべてのメッセージに返信しています。返信をご希望の場合はメールアドレスを追加してください。",
       "feedbackPrivacyTitle": "送信される内容",

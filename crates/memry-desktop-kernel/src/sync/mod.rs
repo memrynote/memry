@@ -36,7 +36,7 @@ mod tests {
         }
     }
 
-    /// Desktop runs sync on its own tokio runtime (`apps/desktop-tauri/AGENTS.md` `## Sync`), never
+    /// Desktop runs sync on its own tokio runtime (`apps/desktop/AGENTS.md` `## Sync`), never
     /// on the core's iOS runtime. Built from parts so this file does not match itself.
     #[test]
     fn no_core_runtime_in_desktop() {
@@ -50,10 +50,7 @@ mod tests {
         let mut files = Vec::new();
         rust_files(&root.join("src"), &mut files);
         rust_files(&root.join("../memry-desktop/src"), &mut files);
-        rust_files(
-            &root.join("../../apps/desktop-tauri/src-tauri/src"),
-            &mut files,
-        );
+        rust_files(&root.join("../../apps/desktop/src-tauri/src"), &mut files);
         assert!(files.len() > 100, "the scan found the sources");
         let hits: Vec<String> = files
             .iter()

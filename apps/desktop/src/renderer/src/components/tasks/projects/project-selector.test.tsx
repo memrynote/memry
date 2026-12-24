@@ -129,8 +129,7 @@ describe('ProjectSelector', () => {
     const user = userEvent.setup()
     renderSelector('work')
 
-    // Picker closed → the only plain button is the pencil edit affordance.
-    await user.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button', { name: 'Edit project' }))
 
     expect(onProjectEdit).toHaveBeenCalledWith(projects[0])
   })
@@ -141,7 +140,7 @@ describe('ProjectSelector', () => {
 
     await user.click(screen.getByRole('combobox'))
     const workOption = screen.getByRole('option', { name: /work/i })
-    await user.click(within(workOption).getByRole('button'))
+    await user.click(within(workOption).getByRole('button', { name: 'More' }))
     await user.click(screen.getByRole('menuitem', { name: 'Edit project' }))
 
     expect(onProjectEdit).toHaveBeenCalledWith(projects[0])

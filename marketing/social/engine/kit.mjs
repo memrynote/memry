@@ -15,21 +15,49 @@ export async function open(page, title) {
 export const invoke = (page, name, args = {}) =>
   page.evaluate((call) => window.__TAURI__.core.invoke(call.name, call.args), { name, args })
 
+const SETTINGS_GROUP_SETTERS = {
+  setGeneralSettings: 'general',
+  setEditorSettings: 'editor',
+  setTaskSettings: 'tasks',
+  setKeyboardSettings: 'keyboard',
+  setSyncSettings: 'sync',
+  setBackupSettings: 'backup',
+  setCalendarSettings: 'calendar',
+  setFeaturesSettings: 'features',
+  setInboxSettings: 'inbox',
+  setStickySettings: 'sticky',
+  setGraphSettings: 'graph',
+  setJournalSettings: 'journal',
+  setTabSettings: 'tabs',
+  setNoteEditorSettings: 'noteEditor',
+  setVoiceTranscriptionSettings: 'voiceTranscription'
+}
+
 /**
- * Off camera: app settings through the app's own settings API, as its Settings pane writes them.
- * The memrynote CLI refuses settings writes, so a clip's vault.mjs cannot seed them. `setter` is a
- * `window.api.settings` function (apps/desktop-tauri/src/renderer/src/services/settings-service.ts).
+ * Off camera: app settings through the app's own settings commands, as its Settings pane writes
+ * them. The memrynote CLI refuses settings writes, so a clip's vault.mjs cannot seed them.
+ * `setter` matches a `settingsService` setter in
+ * `apps/desktop/src/renderer/src/services/settings-service.ts`.
  */
 export async function setSettings(page, setter, updates) {
-  const r = await page.evaluate(([s, u]) => window.api.settings[s](u), [setter, updates])
-  if (r?.success === false) throw new Error(`${setter}: ${r.error}`)
+  if (setter === 'setCalendarProviderSettings') {
+    await invoke(page, 'settings_set_calendar_provider', updates)
+    return
+  }
+  if (setter === 'setAISettings') {
+    await invoke(page, 'settings_set_ai', { patch: updates })
+    return
+  }
+  const group = SETTINGS_GROUP_SETTERS[setter]
+  if (!group) throw new Error(`Unknown settings setter: ${setter}`)
+  await invoke(page, 'settings_set_group', { group, patch: updates })
 }
 
 /**
  * Off camera: the app's next native dialog of `kind` (`OpenFile`, `OpenFolder`, `SaveFile`,
  * `Confirm`, `Choose`) answers `answer` instead of opening: paths, or a `Choose` button's index.
  * A native dialog can't be filmed or driven; the test-mode build queues the answer
- * (apps/desktop-tauri/e2e/HOOKS.md, Dialogs).
+ * (apps/desktop/e2e/HOOKS.md, Dialogs).
  */
 export const answerNextDialog = (page, kind, answer) =>
   invoke(page, 'e2e_dialog_queue_push', { kind, paths: answer })

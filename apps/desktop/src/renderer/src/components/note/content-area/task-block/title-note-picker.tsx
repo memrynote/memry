@@ -18,6 +18,7 @@ import { useNoteSuggestions } from '@/components/capture-bar/capture-bar-suggest
 import { fuzzySearch } from '@/lib/fuzzy-search'
 import { predictDateCompletion } from '@/lib/date-phrase-completion'
 import { findDatePhrase } from '@/lib/quick-add-parser'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 /** How many notes the picker shows at once, as in the capture bar. */
 const NOTE_PICKER_LIMIT = 10
@@ -129,7 +130,7 @@ export function useTitleNotePicker(
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const step = e.key === 'ArrowDown' ? 1 : -1
         setIndex((prev) => Math.min(Math.max(prev + step, 0), options.length - 1))
-      } else if (e.key === 'Enter' || e.key === 'Tab') {
+      } else if (e.key === 'Enter' || isTabKey(e)) {
         select(options[index].value)
       } else if (e.key === 'Escape') {
         setDismissedAt(value)

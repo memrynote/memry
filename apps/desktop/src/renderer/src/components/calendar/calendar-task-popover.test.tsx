@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -77,10 +78,9 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const completeMock = vi.fn().mockResolvedValue({ id: 't1' })
-const uncompleteMock = vi.fn().mockResolvedValue({ id: 't1' })
-const updateMock = vi.fn().mockResolvedValue({ id: 't1' })
-const noteGetMock = vi.fn().mockResolvedValue(null)
+const completeMock = vi.mocked(commands.tasksComplete)
+const uncompleteMock = vi.mocked(commands.tasksUncomplete)
+const updateMock = vi.mocked(commands.tasksUpdate)
 
 const baseAnchor = { x: 100, y: 100, width: 80, height: 22 }
 
@@ -88,25 +88,13 @@ describe('CalendarTaskPopover', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-04-29T10:00:00'))
-    Object.defineProperty(window, 'api', {
-      value: {
-        tasks: {
-          complete: completeMock,
-          uncomplete: uncompleteMock,
-          update: updateMock
-        },
-        notes: { get: noteGetMock }
-      },
-      writable: true
-    })
+    completeMock.mockResolvedValue({ success: true, task: null, nextOccurrence: null })
+    uncompleteMock.mockResolvedValue({ success: true, task: null })
+    updateMock.mockResolvedValue({ success: true, task: null })
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    completeMock.mockClear()
-    uncompleteMock.mockClear()
-    updateMock.mockClear()
-    noteGetMock.mockClear()
     openTabMock.mockClear()
     openSidebarItemMock.mockClear()
     mockTask.sourceNoteId = null
@@ -129,11 +117,12 @@ describe('CalendarTaskPopover', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Status: To Do. Click to change.' }))
     await userEvent.click(await screen.findByText('Done'))
 
-    await waitFor(() => expect(completeMock).toHaveBeenCalledWith({ id: 't1' }))
+    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(updateMock).toHaveBeenCalledTimes(1)
     expect(updateMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: 't1', statusId: 'p-done' })
     )
-    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(completeMock).not.toHaveBeenCalled()
     const [, options] = toastMock.mock.calls.at(-1) as [string, { action: { onClick: () => void } }]
     options.action.onClick()
     expect(uncompleteMock).toHaveBeenCalledWith('t1')
@@ -257,7 +246,26 @@ describe('CalendarTaskPopover', () => {
   it('opens source notes and ignores missing task data', async () => {
     const onDismiss = vi.fn()
     mockTask.sourceNoteId = 'note-1'
-    noteGetMock.mockResolvedValueOnce({ id: 'note-1', title: 'Source note', path: '/source.md' })
+    vi.mocked(commands.notesGet).mockResolvedValueOnce({
+      created: 0,
+      modified: 0,
+      tags: [],
+      headerTags: [],
+      aliases: [],
+      frontmatter: {},
+      emoji: null,
+      iconColor: null,
+      localOnly: false,
+      wordCount: 0,
+      properties: {},
+      sizeClass: 'note',
+      largeFile: null,
+      contentOmitted: false,
+      content: '',
+      id: 'note-1',
+      title: 'Source note',
+      path: '/source.md'
+    })
 
     const { rerender } = render(
       <CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={onDismiss} />
@@ -289,5 +297,70 @@ describe('CalendarTaskPopover', () => {
       expect(screen.getByTestId('calendar-task-popover')).toBeInTheDocument()
       unmount()
     }
+  })
+
+  describe('due picker', () => {
+    const pickerPanel = (): HTMLElement => {
+      const panel = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]')
+      if (!panel) throw new Error('due picker is not open')
+      return panel
+    }
+    const openPicker = async (name: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name }))
+      return await screen.findByLabelText('Time')
+    }
+
+    it('edits date and time of the task row', async () => {
+      render(<CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={vi.fn()} />)
+
+      const timeInput = await openPicker(/change due date and time/i)
+      expect(within(pickerPanel()).getByRole('button', { name: 'Next month' })).toBeInTheDocument()
+      fireEvent.change(timeInput, { target: { value: '16:30' } })
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: '16:30' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear time' }))
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: null }))
+
+      await userEvent.click(within(pickerPanel()).getByText(/next week/i))
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueDate: '2026-05-04' })
+      )
+    })
+
+    it('shows a failed due change instead of swallowing it', async () => {
+      updateMock.mockResolvedValueOnce({ success: false, task: null, error: 'Task is locked' })
+      render(<CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={vi.fn()} />)
+
+      fireEvent.change(await openPicker(/change due date and time/i), {
+        target: { value: '16:30' }
+      })
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Task is locked'))
+    })
+
+    it('edits only the series time on a future occurrence', async () => {
+      render(
+        <CalendarTaskPopover
+          taskId="t1"
+          occurrenceDate="2026-05-07"
+          anchorRect={baseAnchor}
+          onDismiss={vi.fn()}
+        />
+      )
+      expect(screen.getByTestId('due-row')).toHaveTextContent(/07\.05\.2026|5\/7\/2026|May 7/)
+
+      const timeInput = await openPicker(/change time/i)
+      expect(screen.getByText(/applies to every repeat/i)).toBeInTheDocument()
+      // No date controls: the occurrence's day belongs to the series.
+      const panel = within(pickerPanel())
+      expect(panel.queryByText(/next week/i)).not.toBeInTheDocument()
+      expect(panel.queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument()
+
+      fireEvent.change(timeInput, { target: { value: '08:15' } })
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: '08:15' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear time' }))
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: null }))
+      for (const [input] of updateMock.mock.calls) expect(input).not.toHaveProperty('dueDate')
+    })
   })
 })

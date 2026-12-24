@@ -12,7 +12,7 @@ const run = (args, env = {}) =>
   execFileSync('node', [agentApp, ...args], { encoding: 'utf8', env: { ...process.env, ...env } })
 
 export function useApp(appRoot) {
-  agentApp = path.join(appRoot, 'apps/desktop-tauri/scripts/agent-app.mjs')
+  agentApp = path.join(appRoot, 'apps/desktop/scripts/agent-app.mjs')
 }
 
 /** The binary agent-app starts and the command that builds it. */
@@ -20,7 +20,7 @@ export async function appBuild() {
   const { defaultBinary } = await import(pathToFileURL(agentApp).href)
   return {
     binary: process.env.MEMRY_AGENT_BINARY ?? defaultBinary(),
-    command: 'pnpm --filter @memry/desktop-tauri build:e2e'
+    command: 'pnpm --filter @memry/desktop build:e2e'
   }
 }
 

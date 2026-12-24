@@ -23,6 +23,7 @@ const baseAuthState = {
   wizardLinkingSessionId: null,
   wizardVerificationCode: null,
   wizardExpiresAt: null,
+  wizardOAuthState: null,
   wizardError: null
 }
 
@@ -36,15 +37,7 @@ function mockAuthState(overrides: Partial<typeof baseAuthState> = {}) {
       needsRecoveryInput: false
     }),
     resendOtp: vi.fn().mockResolvedValue({ expiresIn: 60 }),
-    oauthSession: null,
-    isOAuthBusy: false,
-    initOAuth: vi.fn().mockResolvedValue({
-      state: 'oauth-state',
-      authorizationUrl: 'https://accounts.google.com/auth?state=oauth-state',
-      browserOpened: true
-    }),
-    retryOAuth: vi.fn().mockResolvedValue(undefined),
-    cancelOAuth: vi.fn(),
+    initOAuth: vi.fn().mockResolvedValue({ state: 'oauth-state' }),
     confirmRecoveryPhrase: vi.fn().mockResolvedValue(undefined),
     linkViaRecovery: vi.fn().mockResolvedValue({ deviceId: 'device-1' }),
     linkingCompleted: vi.fn(),

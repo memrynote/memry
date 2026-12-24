@@ -33,6 +33,10 @@ export function InboxTitleInput({
     input.value = title
   }, [title])
 
+  // Enter saves before it blurs: Blink (WebView2) fires no blur from blur() while its window
+  // lacks system focus (#4547), and the blur below then must not save a second time.
+  const committedByEnter = useRef(false)
+
   const commit = (value: string): void => {
     const trimmed = value.trim()
     if (!trimmed) {
@@ -48,10 +52,15 @@ export function InboxTitleInput({
       type="text"
       key={itemId}
       defaultValue={title}
-      onBlur={(e) => commit(e.target.value)}
+      onBlur={(e) => {
+        if (!committedByEnter.current) commit(e.target.value)
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
+          commit(e.currentTarget.value)
+          committedByEnter.current = true
           e.currentTarget.blur()
+          committedByEnter.current = false
           return
         }
         if (e.key === 'Escape') {

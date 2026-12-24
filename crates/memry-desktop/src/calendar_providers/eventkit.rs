@@ -1,5 +1,5 @@
 //! macOS Calendar (#3546 29h): the client of `memry-eventkit`, the Swift helper in
-//! `apps/desktop-tauri/eventkit/` that reads EventKit, ported from Electron's
+//! `apps/desktop/eventkit/` that reads EventKit, ported from Electron's
 //! `calendar/eventkit/eventkit-bridge.ts` and `eventkit-loader.ts`.
 //!
 //! The helper speaks newline-delimited JSON on stdin and stdout (`{"id","method","params"}`, the

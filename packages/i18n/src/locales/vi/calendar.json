@@ -95,22 +95,7 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -119,12 +104,7 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss",
-    "started": "In progress",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Xóa sự kiện?",
@@ -268,10 +248,7 @@
       "could-not-reschedule": "Không thể lên lịch lại công việc",
       "could-not-remove-due-date": "Không thể gỡ ngày đến hạn",
       "could-not-open-note": "Không thể mở ghi chú"
-    },
-    "change-due": "Hạn {due}. Đổi ngày hoặc giờ",
-    "change-series-time": "Hạn {due}. Đổi giờ của mọi lần lặp",
-    "series-time-hint": "Đây là một lần lặp về sau. Giờ này áp dụng cho mọi lần lặp của công việc."
+    }
   },
   "eventNotes": {
     "heading": "Ghi chú",
@@ -463,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Chỉnh sửa sự kiện lặp lại",
-    "delete-title": "Xóa sự kiện lặp lại",
-    "description": "Chọn những lần lặp nào của sự kiện lặp lại này sẽ áp dụng thay đổi.",
-    "this": "Sự kiện này",
-    "following": "Sự kiện này và các sự kiện tiếp theo",
-    "all": "Tất cả sự kiện",
-    "confirm": "OK",
-    "move-failed": "Không thể di chuyển sự kiện lặp lại. Sự kiện không thay đổi.",
-    "this-unavailable": "{provider} chưa thể lưu thay đổi chỉ cho một lần lặp."
   }
 }

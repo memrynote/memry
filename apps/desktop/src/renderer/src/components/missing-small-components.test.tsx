@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../generated/bindings'
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from '@memry/i18n/shared'
 
 import { AddSubtaskInput } from './tasks/add-subtask-input'
@@ -12,6 +14,7 @@ import { LayoutPicker } from './split-view/layout-picker'
 import { DeleteProjectDialog } from './tasks/delete-project-dialog'
 import { FolderViewEmptyState } from './folder-view/folder-view-empty-state'
 import { JournalErrorBoundary } from './journal/journal-error-boundary'
+import type { Project } from '@/data/tasks-data'
 
 const mocks = vi.hoisted(() => ({
   selectVault: vi.fn(),
@@ -22,8 +25,7 @@ const mocks = vi.hoisted(() => ({
   onTagsChange: null as null | ((tags: string[]) => void),
   clipboardWrite: vi.fn(),
   logError: vi.fn(),
-  localeSet: vi.fn(),
-  openWindow: vi.fn(),
+
   i18n: {
     language: 'en',
     changeLanguage: vi.fn()
@@ -54,7 +56,8 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({
-    error: mocks.logError
+    error: mocks.logError,
+    warn: vi.fn()
   })
 }))
 
@@ -177,8 +180,21 @@ vi.mock('./split-view/layout-presets', () => ({
   applyLayoutPreset: (state: unknown, preset: string) => mocks.applyLayoutPreset(state, preset)
 }))
 
-function CrashingChild() {
+function CrashingChild(): ReactNode {
   throw new Error('journal exploded')
+}
+
+function project(overrides: Pick<Project, 'id' | 'name' | 'taskCount'>): Project {
+  return {
+    description: '',
+    icon: 'folder',
+    color: '#6366f1',
+    statuses: [],
+    isDefault: false,
+    isArchived: false,
+    createdAt: new Date('2026-05-01T00:00:00.000Z'),
+    ...overrides
+  }
 }
 
 describe('missing small component surfaces', () => {
@@ -190,7 +206,7 @@ describe('missing small component surfaces', () => {
     mocks.i18n.changeLanguage.mockImplementation(async (locale: string) => {
       mocks.i18n.language = locale
     })
-    mocks.localeSet.mockResolvedValue(undefined)
+
     mocks.selectVault.mockResolvedValue({ success: false, vault: null, error: 'cancelled' })
     mocks.switchVault.mockResolvedValue({ success: false, vault: null, error: 'cancelled' })
     if (!HTMLElement.prototype.hasPointerCapture) {
@@ -214,15 +230,8 @@ describe('missing small component surfaces', () => {
       configurable: true,
       value: { writeText: mocks.clipboardWrite.mockResolvedValue(undefined) }
     })
-    Object.assign(window.api, {
-      locale: {
-        set: mocks.localeSet
-      }
-    })
-    Object.defineProperty(window, 'open', {
-      configurable: true,
-      value: mocks.openWindow
-    })
+
+    vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
   it('adds subtasks, clears on Escape, and preserves focus for rapid entry', async () => {
@@ -270,7 +279,7 @@ describe('missing small component surfaces', () => {
     await user.click(screen.getByRole('option', { name: LOCALE_DISPLAY_NAMES.tr }))
 
     await waitFor(() => {
-      expect(mocks.localeSet).toHaveBeenCalledWith('tr')
+      expect(commands.localeSet).toHaveBeenCalledWith('tr')
     })
     expect(mocks.i18n.changeLanguage).toHaveBeenCalledWith('tr')
   })
@@ -281,11 +290,7 @@ describe('missing small component surfaces', () => {
 
     await user.click(screen.getByRole('button', { name: /helpAndDocs/ }))
 
-    expect(mocks.openWindow).toHaveBeenCalledWith(
-      'https://docs.memrynote.com',
-      '_blank',
-      'noopener,noreferrer'
-    )
+    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://docs.memrynote.com')
   })
 
   it('renders unsaved changes dialog actions', () => {
@@ -384,7 +389,7 @@ describe('missing small component surfaces', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        project={{ id: 'project-1', name: 'Work', taskCount: 2 }}
+        project={project({ id: 'project-1', name: 'Work', taskCount: 2 })}
       />
     )
 
@@ -401,7 +406,7 @@ describe('missing small component surfaces', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        project={{ id: 'project-2', name: 'Empty', taskCount: 0 }}
+        project={project({ id: 'project-2', name: 'Empty', taskCount: 0 })}
       />
     )
     expect(screen.getByText(/thisProjectHasNoTasks/)).toBeInTheDocument()

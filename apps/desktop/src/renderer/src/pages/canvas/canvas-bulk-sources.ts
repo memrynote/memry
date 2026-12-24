@@ -9,9 +9,11 @@
  * the view shows.
  */
 
+import { folderViewService } from '@/services/folder-view-service'
 import type { CanvasEntityRef } from '@memry/contracts/canvas-api'
 import type { NoteWithProperties, ViewScope } from '@memry/contracts/folder-view-api'
 import { isFilterEmpty } from '@/lib/filter-evaluator'
+import { notesService } from '@/services/notes-service'
 import { tagsService } from '@/services/tags-service'
 import { refsFromViewRows } from './canvas-bulk-add'
 
@@ -39,7 +41,7 @@ export async function listBulkTags(): Promise<BulkTagSource[]> {
 
 /** Vault folders, root excluded: "every note in the vault" is not a folder pick. */
 export async function listBulkFolders(): Promise<string[]> {
-  const folders = await window.api.notes.getFolders()
+  const folders = await notesService.getFolders()
   return folders
     .map((folder) => folder.path)
     .filter((path) => path.length > 0)
@@ -49,7 +51,7 @@ export async function listBulkFolders(): Promise<string[]> {
 async function listScopeRows(scope: ViewScope): Promise<NoteWithProperties[]> {
   const rows: NoteWithProperties[] = []
   for (;;) {
-    const page = await window.api.folderView.listWithProperties({
+    const page = await folderViewService.listWithProperties({
       scope,
       limit: PAGE_SIZE,
       offset: rows.length
@@ -71,7 +73,7 @@ async function listScopeRows(scope: ViewScope): Promise<NoteWithProperties[]> {
 export async function loadBulkScopeOptions(scope: ViewScope): Promise<BulkScopeOption[]> {
   const [rows, { views }] = await Promise.all([
     listScopeRows(scope),
-    window.api.folderView.getViews(scope)
+    folderViewService.getViews(scope)
   ])
   const sorted = [...rows].toSorted((a, b) => a.title.localeCompare(b.title))
   const options: BulkScopeOption[] = [{ viewName: null, refs: refsFromViewRows(sorted) }]

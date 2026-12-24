@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Najprv niečo napíšte.",
-      "taskFailed": "Úlohu sa nepodarilo vytvoriť.",
       "tasksOff": "Úlohy sú vypnuté v Nastaveniach.",
       "journalOff": "Denník je vypnutý v Nastaveniach.",
       "sendFailed": "Sticky sa nepodarilo odoslať.",

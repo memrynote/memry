@@ -203,9 +203,7 @@
     "bodySyncPending": "กำลังซิงค์ เนื้อหาของโน้ตนี้อาจยังมาไม่ครบ",
     "databaseReadOnly": "อ่านอย่างเดียว อุปกรณ์นี้บันทึกการเปลี่ยนแปลงไม่ได้",
     "remoteBodyStuck": "กำลังรอการซิงค์ — อ่านอย่างเดียวจนกว่าเนื้อหาที่ซิงค์ของโน้ตนี้จะมาถึง",
-    "remoteBodyOffline": "ออฟไลน์ — อ่านอย่างเดียวจนกว่าโน้ตนี้จะซิงค์",
     "remoteBodySignedOut": "ออกจากระบบแล้ว — อ่านอย่างเดียวจนกว่าคุณจะลงชื่อเข้าใช้และโน้ตนี้ซิงค์",
-    "remoteBodyVaultLocked": "อ่านคีย์เข้ารหัสของคลังนี้ไม่ได้ — อ่านอย่างเดียวจนกว่าโน้ตนี้จะซิงค์",
     "taskRemoval": {
       "title": "{count, plural, other {นำงาน # รายการออกจากโน้ตนี้แล้ว}}",
       "description": "{count, plural, other {เก็บไว้ในหน้างาน หรือลบออกจากทุกที่?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "ย้าย {count} รายการ"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "ลบโน้ต ",
-      "notes": "รายการ",
       "open": "เปิด",
       "openInExternalEditor": "เปิดในโปรแกรมแก้ไขภายนอก",
       "revealInSidebar": "แสดงในแถบด้านข้าง",
@@ -1354,12 +1350,6 @@
       "taskName": "ชื่องาน…",
       "taskDeleted": "ลบงานแล้ว",
       "loading": "กำลังโหลด…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "โปรเจกต์",
-      "priority": "ลำดับความสำคัญ",
-      "dueDate": "วันครบกำหนด",
-      "cancel": "ยกเลิก"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "ไม่มี URL วิดีโอ"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "เปลี่ยนสถานะบุ๊กมาร์กไม่สำเร็จ",
       "failedToRemoveBookmark": "ลบบุ๊กมาร์กไม่สำเร็จ",
       "failedToReorderBookmarks": "จัดลำดับบุ๊กมาร์กใหม่ไม่สำเร็จ",
-      "failedToSave": "บันทึกไม่สำเร็จ",
-      "failedToRename": "เปลี่ยนชื่อไม่สำเร็จ",
-      "failedToUpdateEmoji": "อัปเดตอีโมจิไม่สำเร็จ",
-      "failedToUpdateTags": "อัปเดตแท็กไม่สำเร็จ",
       "failedToSnoozeReminder": "เลื่อนการเตือนไม่สำเร็จ",
       "failedToCreateFolder": "สร้างโฟลเดอร์ไม่สำเร็จ",
       "failedToLoadProperties": "โหลดคุณสมบัติไม่สำเร็จ",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} จะถูกลบออกจากทุกโน้ตที่มีแท็กนี้",
         "statNotes": "โน้ตยังมีข้อความเหมือนเดิม",
         "statValues": "ค่าต่าง ๆ ยังอยู่เป็นพร็อพเพอร์ตี",
-        "plainText": "โน้ตที่กล่าวถึง #{tag} ในข้อความจะเก็บไว้เป็นข้อความธรรมดา",
         "alsoTasks": "#{tag} จะถูกนำออกจาก{tasks, plural, other {งาน # รายการ}}ด้วย",
         "bodyTagsStay": "#{tag} ที่เขียนในเนื้อหาโน้ตยังคงอยู่ โน้ตเหล่านั้นจึงยังแสดงใต้แท็กนี้",
         "confirm": "ลบแท็ก",

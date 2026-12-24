@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Προεπιλογή",
       "subscription": "Συνδρομή",
       "subscriptionCount": "{count, plural, =0 {Καμία συνδρομή} one {# συνδρομή} other {# συνδρομές}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Φόρτωση συσκευών",
     "none": "Καμία συσκευή δεν έχει συνδεθεί ακόμη",
     "linkNew": "Σύνδεση νέας συσκευής",
-    "linkNeedsPlan": {
-      "title": "Η σύνδεση απαιτεί πακέτο συγχρονισμού",
-      "description": "Μια συνδεδεμένη συσκευή βλέπει τις σημειώσεις σας μόνο όταν ο συγχρονισμός είναι ενεργός. Χωρίς πακέτο, συνδεθείτε εκεί με τη φράση ανάκτησής σας και θα διατηρεί το δικό της θησαυροφυλάκιο."
-    },
     "thisDevice": "Αυτή η συσκευή",
     "lastSeen": "Τελευταία εμφάνιση πριν από {time}",
     "notSyncedYet": "Συνδέθηκε στον λογαριασμό πριν από {time}, δεν έχει συγχρονιστεί ακόμη",
@@ -1433,11 +1400,7 @@
       "failed": "Η τελευταία εκτέλεση απέτυχε ·",
       "retry": "Δοκιμάστε ξανά",
       "retryError": "Δεν ήταν δυνατή η επανάληψη της περίληψης",
-      "agentLabel": "Πράκτορας που γράφει τις περιλήψεις",
-      "agentAuto": "Αυτόματα",
-      "agentError": "Αποτυχία αλλαγής του πράκτορα περιλήψεων",
       "noAgent": "Δεν βρέθηκε πράκτορας ·",
-      "openAgents": "Άνοιγμα πρακτόρων",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Γλωσσικό μοντέλο για επανεγγραφή και περίληψη",
       "selectModel": "Επιλέξτε ένα μοντέλο",
       "apiKey": "Κλειδί API",
-      "apiKeyDescription": "Αποθηκεύεται τοπικά, αποστέλλεται μόνο στον πάροχο",
       "apiKeyKeychainDescription": "Αποθηκεύεται στην κλειδοθήκη του λειτουργικού συστήματος, αποστέλλεται μόνο στον πάροχο",
       "apiKeyPlaceholder": "Κλειδί API {provider}",
       "ollamaUrl": "Διεύθυνση URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Κλειδί API (προαιρετικό)",
       "customModelPlaceholder": "Αναγνωριστικό μοντέλου",
       "connection": "Σύνδεση",
-      "activePort": "Ενεργό στη θύρα {port}",
       "notConnected": "Δεν είναι συνδεδεμένο",
       "test": "Δοκιμή",
       "connected": "Συνδέθηκε! Ο διακομιστής εκτελείται στη θύρα {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Μοντέλα",
-      "agents": "Πράκτορες",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Σύνδεση"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Αφαίρεση του «{name}» από {count, plural, one {# στοιχείο} other {# στοιχεία}}; Η ενέργεια δεν μπορεί να αναιρεθεί.",
       "deleteTasks": "Οι εργασίες με την #{tag} τη χάνουν επίσης.",
       "mergeTitle": "Συγχώνευση ετικέτας",
-      "mergeDescription": "Όλα τα στοιχεία με την ετικέτα «{source}» θα λάβουν την ετικέτα προορισμού. Η ετικέτα προέλευσης θα διαγραφεί.",
       "mergeRetags": "Οι σημειώσεις, οι ημέρες και οι εργασίες με την ετικέτα «{source}» παίρνουν στη θέση της την ετικέτα προορισμού.",
       "mergeBodyTagsStay": "Η #{source} που είναι γραμμένη στο κείμενο σημειώσεων παραμένει, οπότε αυτές οι σημειώσεις την κρατούν.",
       "targetPlaceholder": "Επιλογή ετικέτας προορισμού…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Αποτυχία ενημέρωσης χρώματος ετικέτας",
       "failedToSendVerificationCode": "Αποτυχία αποστολής κωδικού επαλήθευσης",
       "invalidVerificationCode": "Μη έγκυρος κωδικός επαλήθευσης",
-      "accountSetupFailed": "Η ρύθμιση του λογαριασμού απέτυχε",
       "failedToResendCode": "Αποτυχία εκ νέου αποστολής κωδικού",
       "failedToSetUpDevice": "Αποτυχία ρύθμισης συσκευής",
       "failedToConfirmRecoveryPhrase": "Αποτυχία επιβεβαίωσης φράσης ανάκτησης",

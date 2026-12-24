@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ImporterMeta } from '@memry/contracts/import-channels'
 import type { AppIcon } from '@/lib/icons/types'
 import { IMPORT_ICONS, DEFAULT_IMPORT_ICON } from '@/lib/import-catalog'
+import { importService } from '@/services/import-service'
 
 export interface ImporterItem extends ImporterMeta {
   icon: AppIcon
@@ -14,7 +15,7 @@ export function useImporters(): { importers: ImporterItem[]; isLoading: boolean 
 
   useEffect(() => {
     let active = true
-    void window.api.import
+    void importService
       .list()
       .then((meta) => {
         if (!active) return

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks the signature of Contents/MacOS/memry-eventkit in a signed MemryNote.app: the app's Team ID,
 // the hardened runtime, and entitlements equal, key for key and value for value, to
-// apps/desktop-tauri/eventkit/entitlements.plist. Without the calendars grant under the hardened
+// apps/desktop/eventkit/entitlements.plist. Without the calendars grant under the hardened
 // runtime, macOS silently denies calendar access in a signed build.
 // Usage: node scripts/release/assert-eventkit-signature.mjs <MemryNote.app>
 import { spawnSync } from 'node:child_process'
@@ -13,7 +13,7 @@ import { isMain } from './is-main.mjs'
 
 const EXPECTED_PLIST = path.resolve(
   import.meta.dirname,
-  '../../apps/desktop-tauri/eventkit/entitlements.plist'
+  '../../apps/desktop/eventkit/entitlements.plist'
 )
 
 /**

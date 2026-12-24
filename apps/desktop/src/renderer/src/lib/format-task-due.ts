@@ -1,6 +1,7 @@
 import { getI18n } from 'react-i18next'
 import { getActiveLocale } from '@/lib/active-locale'
 import { formatDate } from '@/lib/format-date'
+import { differenceInCalendarDays } from '@/lib/task-utils'
 import { isHour12 } from '@/lib/time-format'
 
 export type DueRelative = 'today' | 'tomorrow' | 'this-week' | 'absolute'
@@ -23,8 +24,7 @@ export function formatTaskDue(input: FormatTaskDueInput): FormatTaskDueResult {
   const t = getI18n().getFixedT(null, 'common')
   const now = input.now ?? new Date()
   const due = parseDateOnly(input.dueDate)
-  const today = startOfDay(now)
-  const dayDelta = diffInCalendarDays(due, today)
+  const dayDelta = differenceInCalendarDays(due, now)
 
   const completed = !!input.completedAt
   const isOverdue = dayDelta < 0 && !completed
@@ -71,14 +71,6 @@ export function formatTaskDue(input: FormatTaskDueInput): FormatTaskDueResult {
 function parseDateOnly(s: string): Date {
   const [y, m, d] = s.split('-').map(Number)
   return new Date(y, m - 1, d)
-}
-
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
-function diffInCalendarDays(a: Date, b: Date): number {
-  return Math.round((startOfDay(a).getTime() - startOfDay(b).getTime()) / 86_400_000)
 }
 
 function weekdayShort(d: Date): string {

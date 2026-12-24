@@ -28,7 +28,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let template = Template::load(
         &crates.join("memry-desktop/resources/sandbox"),
-        &crates.join("../apps/cli/src/sandbox/assets"),
+        &crates.join("memry-desktop/tests/fixtures/sandbox-assets"),
     )
     .map_err(|error| format!("sandbox: {error}"))?;
     let options = ReplayOptions {
@@ -46,7 +46,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {name:width$}  {count}");
     }
     println!(
-        "\nOpen it: run `pnpm --filter @memry/desktop-tauri tauri:dev`, then choose Open vault and pick {}",
+        "\nOpen it: run `pnpm --filter @memry/desktop tauri:dev`, then choose Open vault and pick {}",
         target.display()
     );
     Ok(())

@@ -1,7 +1,34 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type * as ImportServiceModule from '@/services/import-service'
+import type * as SettingsServiceModule from '@/services/settings-service'
+
 vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
+
+const services = vi.hoisted(() => ({
+  pickFiles: vi.fn(),
+  setGeneralSettings: vi.fn(),
+  setFeaturesSettings: vi.fn(),
+  setAISettings: vi.fn()
+}))
+vi.mock('@/services/import-service', async (importOriginal) => {
+  const real = await importOriginal<typeof ImportServiceModule>()
+  return { ...real, importService: { ...real.importService, pickFiles: services.pickFiles } }
+})
+vi.mock('@/services/settings-service', async (importOriginal) => {
+  const real = await importOriginal<typeof SettingsServiceModule>()
+  const { setGeneralSettings, setFeaturesSettings, setAISettings } = services
+  return {
+    ...real,
+    settingsService: {
+      ...real.settingsService,
+      setGeneralSettings,
+      setFeaturesSettings,
+      setAISettings
+    }
+  }
+})
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -10,6 +37,9 @@ vi.mock('@memry/i18n/renderer', () => ({
   })
 }))
 
+const linking = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof vi.fn>>)
+vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
+
 vi.mock('@/components/traffic-lights', () => ({
   TrafficLights: () => <div data-testid="traffic-lights" />
 }))
@@ -17,18 +47,27 @@ vi.mock('@/components/traffic-lights', () => ({
 const authState = vi.hoisted(() => ({
   status: 'unauthenticated',
   wizardStep: 'idle',
-  email: ''
+  email: '',
+  encryptionState: 'not-required' as 'not-required' | 'setup-needed' | 'unlock-needed' | 'ready',
+  billingPlan: null as string | null
+}))
+
+const authActions = vi.hoisted(() => ({
+  dismissEncryptionPrompt: vi.fn(),
+  markEncryptionReady: vi.fn(),
+  markEncryptionUnlockNeeded: vi.fn(),
+  linkViaRecovery: vi.fn()
 }))
 
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ state: authState })
+  useAuth: () => ({ state: authState, ...authActions })
 }))
 
+import { trackTelemetry } from '@/lib/telemetry'
+import { authService } from '@/services/auth-service'
+import { commands, events, type ImporterMeta } from '../../../../generated/bindings'
 import { FirstRunGate } from './first-run-gate'
 import { finishFirstRunWizard } from './first-run-store'
-
-type Mocked = Record<string, ReturnType<typeof vi.fn>>
-const api = window.api as unknown as Record<string, Mocked>
 
 // Some steps offer Continue twice (the header hint and an inline button); either moves on.
 const press = async (name: RegExp | string): Promise<void> => {
@@ -37,6 +76,27 @@ const press = async (name: RegExp | string): Promise<void> => {
     fireEvent.click(button)
   })
 }
+
+const toReady = async (): Promise<void> => {
+  await press(/welcome\.getStarted/)
+  await press(/keys\.continue/) // theme
+  await press(/keys\.continue/) // modules
+  await press(/keys\.continue/) // import
+  await press(/keys\.continue/) // agent
+  await press(/keys\.continue/) // storage
+}
+
+const importer = (id: string, name: string, label: string): ImporterMeta => ({
+  id,
+  name,
+  descriptionKey: `import.sources.${id}`,
+  fileSpec: { label, extensions: [], allowMultiple: true },
+  supportsPreview: false,
+  accountBased: false
+})
+
+const startedCalls = (): unknown[][] =>
+  vi.mocked(trackTelemetry).mock.calls.filter(([name]) => name === 'onboarding_started')
 
 const toggle = async (name: string): Promise<void> => {
   await act(async () => {
@@ -55,19 +115,29 @@ describe('first-run wizard', () => {
     authState.status = 'unauthenticated'
     authState.wizardStep = 'idle'
     authState.email = ''
-    api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
-    api.vault.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
-    api.vault.create = vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
-    api.import = { list: vi.fn().mockResolvedValue([]), start: vi.fn(), pickFiles: vi.fn() }
-    api.onboarding = {
-      detectSources: vi.fn().mockResolvedValue({ obsidianVaults: [], installedApps: [] }),
-      detectAgents: vi.fn().mockResolvedValue([]),
-      isMemryVault: vi.fn().mockResolvedValue(false)
-    }
-    api.settings.setGeneralSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.setFeaturesSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.setAISettings = vi.fn().mockResolvedValue({ success: true })
-    ;(window.api as unknown as Record<string, unknown>).onEmbeddingProgress = vi.fn(() => () => {})
+    authState.encryptionState = 'not-required'
+    authState.billingPlan = null
+    vi.mocked(commands.vaultList).mockResolvedValue({
+      vaults: [],
+      currentVault: null,
+      sandbox: { path: '/userData/Sandbox', exists: false }
+    })
+    vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/Users/k/Documents/Memry')
+    vi.mocked(commands.vaultCreate).mockResolvedValue({
+      success: true,
+      vault: {
+        path: '/x',
+        name: 'Vault',
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-09-01T00:00:00.000Z',
+        isDefault: false
+      }
+    })
+    services.pickFiles.mockResolvedValue({ canceled: true, filePaths: [] })
+    services.setGeneralSettings.mockResolvedValue({ success: true })
+    services.setFeaturesSettings.mockResolvedValue({ success: true })
+    services.setAISettings.mockResolvedValue({ success: true })
   })
 
   it.each(['rejected', 'unsuccessful'])(
@@ -75,7 +145,7 @@ describe('first-run wizard', () => {
     async (failure) => {
       authState.status = 'authenticated'
       authState.email = 'user@example.test'
-      api.vault.listAccount = vi.fn().mockResolvedValue([
+      vi.mocked(commands.vaultListAccount).mockResolvedValue([
         {
           vaultUuid: 'cloud-vault',
           name: 'My Notes',
@@ -85,26 +155,43 @@ describe('first-run wizard', () => {
           suggestedPath: '/home/user/Memry/my-notes'
         }
       ])
-      api.vault.getDefaultParent.mockResolvedValue('/home/user/Memry')
+      vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/home/user/Memry')
       const diagnostic = 'This build cannot load SQLite: GLIBC_2.38 not found.'
-      api.vault.downloadRemote =
-        failure === 'rejected'
-          ? vi.fn().mockRejectedValue(new Error(diagnostic))
-          : vi.fn().mockResolvedValue({ success: false, vault: null, error: diagnostic })
+      if (failure === 'rejected')
+        vi.mocked(commands.vaultDownloadRemote).mockRejectedValue(new Error(diagnostic))
+      else
+        vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+          success: false,
+          vault: null,
+          error: diagnostic
+        })
 
       render(<FirstRunGate />)
       await press(/welcome\.signIn/)
 
       expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
-      expect(api.vault.downloadRemote).toHaveBeenCalledWith('cloud-vault', '/home/user/Memry')
+      expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('cloud-vault', '/home/user/Memry')
       expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
     }
   )
 
+  it('shows why the account vaults could not load', async () => {
+    authState.status = 'authenticated'
+    authState.email = 'user@example.test'
+    vi.mocked(commands.vaultListAccount).mockRejectedValue(
+      new Error('The sync server did not answer.')
+    )
+
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The sync server did not answer.')
+  })
+
   it('shows the selected Linux destination and preserves its permission error', async () => {
     authState.status = 'authenticated'
     authState.email = 'user@example.test'
-    api.vault.listAccount = vi.fn().mockResolvedValue([
+    vi.mocked(commands.vaultListAccount).mockResolvedValue([
       {
         vaultUuid: 'cloud-a',
         name: 'Alpha',
@@ -122,14 +209,14 @@ describe('first-run wizard', () => {
         suggestedPath: '/home/domain/user/Memry/beta'
       }
     ])
-    api.vault.getDefaultParent.mockResolvedValue('/home/domain/user/Memry')
-    api.syncLinking = {
-      pickVaultFolder: vi.fn().mockResolvedValue({ path: '/mnt/work/notes' })
-    }
+    vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/home/domain/user/Memry')
+    linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: '/mnt/work/notes' })
     const diagnostic = 'Cannot create /mnt/work/notes. Choose a folder you can write to.'
-    api.vault.downloadRemote = vi
-      .fn()
-      .mockResolvedValue({ success: false, vault: null, error: diagnostic })
+    vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+      success: false,
+      vault: null,
+      error: diagnostic
+    })
     render(<FirstRunGate />)
     await press(/welcome\.signIn/)
 
@@ -138,14 +225,226 @@ describe('first-run wizard', () => {
     expect(await screen.findByText('/mnt/work/notes')).toBeInTheDocument()
     await press(/keys\.continue/)
 
-    expect(api.vault.downloadRemote).toHaveBeenCalledWith('cloud-a', '/mnt/work/notes')
+    expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('cloud-a', '/mnt/work/notes')
     expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
   })
 
+  it('lists the account vaults once a QR link finalizes, after an empty first read', async () => {
+    authState.status = 'authenticated'
+    authState.email = 'user@example.test'
+    // The link answers before its finalize stores the device's keys: the first read is the
+    // empty cache, and the list exists only after `sync:linking-finalized` (#7420).
+
+    const cloud = (vaultUuid: string, name: string) => ({
+      vaultUuid,
+      name,
+      itemCount: 3,
+      createdAt: 1,
+      localPath: null,
+      suggestedPath: `/home/user/Memry/${name}`
+    })
+    vi.mocked(commands.vaultListAccount)
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([cloud('cloud-a', 'Alpha'), cloud('cloud-b', 'Beta')])
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+    expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
+
+    await act(async () => {
+      const [[finalized]] = vi.mocked(events.syncLinkingFinalizedEvent.listen).mock.calls
+      finalized({
+        event: 'sync-linking-finalized-event',
+        id: 1,
+        payload: { deviceId: 'device-b', error: null }
+      })
+    })
+
+    expect(await screen.findByText('Alpha')).toBeInTheDocument()
+    expect(screen.getByText('Beta')).toBeInTheDocument()
+    expect(screen.queryByText(/vault\.noVaults/)).not.toBeInTheDocument()
+  })
+
+  it('reads the account vaults again from the empty state', async () => {
+    authState.status = 'authenticated'
+    authState.email = 'user@example.test'
+    vi.mocked(commands.vaultListAccount).mockResolvedValue([])
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+    expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
+
+    await press(/vault\.retry/)
+
+    expect(commands.vaultListAccount).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers the Obsidian vaults and installed apps this computer has', async () => {
+    vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
+      obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
+      installedApps: ['bear']
+    })
+    vi.mocked(commands.importList).mockResolvedValue([
+      importer('bear', 'Bear', 'Bear export'),
+      importer('evernote', 'Evernote', 'Evernote export')
+    ])
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+
+    expect(await screen.findByText('/Users/k/Research')).toBeInTheDocument()
+    // Installed apps are featured; the rest wait under "Other apps".
+    expect(screen.getByRole('checkbox', { name: /Bear/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Evernote/ })).not.toBeInTheDocument()
+  })
+
+  it('picks an app export through the import service and imports it once the vault opens', async () => {
+    vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
+      obsidianVaults: [],
+      installedApps: ['bear']
+    })
+    vi.mocked(commands.importList).mockResolvedValue([importer('bear', 'Bear', 'Bear export')])
+    services.pickFiles.mockResolvedValue({ canceled: false, filePaths: ['/Users/k/bear.zip'] })
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Bear/ }))
+    })
+
+    expect(services.pickFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Bear export', extensions: [], allowMultiple: true })
+    )
+    await press(/keys\.continue/) // import
+    await press(/keys\.continue/) // agent
+    await press(/keys\.continue/) // storage
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(commands.importStart).toHaveBeenCalledWith(
+        expect.objectContaining({ importerId: 'bear', sourcePaths: ['/Users/k/bear.zip'] })
+      )
+    )
+  })
+
+  it('preselects the agent the bindings found ready', async () => {
+    vi.mocked(commands.onboardingDetectAgents).mockResolvedValue([
+      { backend: 'claude_cli', state: 'missing', version: null },
+      { backend: 'codex_cli', state: 'found', version: '0.130.0' },
+      { backend: 'antigravity_cli', state: 'outdated', version: '1.0.0' },
+      { backend: 'local_openai_compatible', state: 'not_running', version: null }
+    ])
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await press(/keys\.continue/) // import
+
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /codex_cli/ })).toHaveAttribute(
+        'aria-checked',
+        'true'
+      )
+    )
+    expect(screen.getByRole('radio', { name: /claude_cli/ })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    )
+  })
+
+  it('imports the chosen Obsidian vault through the bindings once the vault opens', async () => {
+    vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
+      obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
+      installedApps: []
+    })
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Research/ }))
+    })
+    await press(/keys\.continue/) // import
+    await press(/keys\.continue/) // agent
+    await press(/keys\.continue/) // storage
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(commands.importStart).toHaveBeenCalledWith({
+        importId: expect.any(String),
+        importerId: 'markdown',
+        sourcePaths: ['/Users/k/Research'],
+        options: null
+      })
+    )
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
+    expect(vi.mocked(commands.importStart).mock.invocationCallOrder[0]).toBeGreaterThan(openAt)
+  })
+
+  it('sends no onboarding event while the wizard shows, before the metrics choice', async () => {
+    render(<FirstRunGate />)
+    await toReady()
+
+    expect(screen.getByRole('switch', { name: /ready\.metrics/ })).toBeInTheDocument()
+    expect(trackTelemetry).not.toHaveBeenCalled()
+  })
+
+  it('sends onboarding_started once, after metrics are turned on and the vault opens', async () => {
+    render(<FirstRunGate />)
+    await toReady()
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(trackTelemetry).toHaveBeenCalledWith('onboarding_completed', expect.anything())
+    )
+    expect(startedCalls()).toEqual([
+      ['onboarding_started', { surface: 'onboarding', action: 'wizard' }]
+    ])
+    const [consentAt] = vi.mocked(commands.telemetrySetEnabled).mock.invocationCallOrder
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
+    const startedAt = vi
+      .mocked(trackTelemetry)
+      .mock.calls.findIndex(([name]) => name === 'onboarding_started')
+    expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(true)
+    expect(vi.mocked(trackTelemetry).mock.invocationCallOrder[startedAt]).toBeGreaterThan(
+      Math.max(consentAt, openAt)
+    )
+  })
+
+  it('stores the metrics choice before the vault opens, and marks onboarding complete', async () => {
+    render(<FirstRunGate />)
+    await toReady()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: /ready\.metrics/ }))
+    })
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(services.setGeneralSettings).toHaveBeenCalledWith({ onboardingCompleted: true })
+    )
+    expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(false)
+    const [consentAt] = vi.mocked(commands.telemetrySetEnabled).mock.invocationCallOrder
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
+    expect(consentAt).toBeLessThan(openAt)
+    expect(localStorage.getItem('memry:onboarding:star:v1')).toBe('pending')
+    // Metrics off: the wizard never says it started.
+    expect(startedCalls()).toEqual([])
+  })
+
   it('shows the vault picker, not the wizard, when this computer already knows a vault', async () => {
-    api.vault.getAll.mockResolvedValue({
-      vaults: [{ path: '/Users/k/Notes', name: 'Notes' }],
-      currentVault: null
+    vi.mocked(commands.vaultList).mockResolvedValue({
+      vaults: [
+        {
+          path: '/Users/k/Notes',
+          name: 'Notes',
+          noteCount: 0,
+          taskCount: 0,
+          lastOpened: '2026-09-01T00:00:00.000Z',
+          isDefault: false
+        }
+      ],
+      currentVault: null,
+      sandbox: { path: '/userData/Sandbox', exists: false }
     })
     render(<FirstRunGate />)
     expect(await screen.findByRole('button', { name: /createNewVault/ })).toBeInTheDocument()
@@ -169,17 +468,20 @@ describe('first-run wizard', () => {
     expect(screen.queryByText('onboardingWizard.ready.modelTitle')).not.toBeInTheDocument()
     await press(/ready\.open/)
 
-    expect(api.vault.create).toHaveBeenCalledWith(
+    expect(commands.vaultCreate).toHaveBeenCalledWith(
       '/Users/k/Documents/Memry',
       'onboardingWizard.preview.notesName'
     )
     await waitFor(() =>
-      expect(api.settings.setFeaturesSettings).toHaveBeenCalledWith(
+      expect(services.setFeaturesSettings).toHaveBeenCalledWith(
         expect.objectContaining({ tasks: false, journal: true })
       )
     )
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ enabled: false })
-    expect(api.settings.loadAIModel).not.toHaveBeenCalled()
+    expect(services.setAISettings).toHaveBeenCalledWith({ enabled: false })
+    expect(services.setGeneralSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: expect.anything() })
+    )
+    expect(commands.aiLoadModel).not.toHaveBeenCalled()
     // The wizard replaces the sidebar tour.
     expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
   })
@@ -223,9 +525,19 @@ describe('first-run wizard', () => {
   })
 
   it('keeps an existing Memry vault’s own settings when the user opens that folder', async () => {
-    api.syncLinking = { pickVaultFolder: vi.fn().mockResolvedValue({ path: '/Users/k/Old' }) }
-    api.onboarding.isMemryVault.mockResolvedValue(true)
-    api.vault.select = vi.fn().mockResolvedValue({ success: true, vault: { path: '/Users/k/Old' } })
+    linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: '/Users/k/Old' })
+    vi.mocked(commands.onboardingIsMemryVault).mockResolvedValue(true)
+    vi.mocked(commands.vaultSelect).mockResolvedValue({
+      success: true,
+      vault: {
+        path: '/Users/k/Old',
+        name: 'Vault',
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-09-01T00:00:00.000Z',
+        isDefault: false
+      }
+    })
     render(<FirstRunGate />)
 
     await press(/welcome\.getStarted/)
@@ -238,10 +550,52 @@ describe('first-run wizard', () => {
     await screen.findByText('onboardingWizard.ready.existingFolderHint')
     await press(/ready\.open/)
 
-    await waitFor(() => expect(api.vault.select).toHaveBeenCalledWith('/Users/k/Old'))
-    expect(api.settings.setFeaturesSettings).not.toHaveBeenCalled()
-    expect(api.settings.setGeneralSettings).not.toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.anything() })
-    )
+    await waitFor(() => expect(commands.vaultSelect).toHaveBeenCalledWith('/Users/k/Old'))
+    expect(commands.onboardingIsMemryVault).toHaveBeenCalledWith('/Users/k/Old')
+    expect(services.setFeaturesSettings).not.toHaveBeenCalled()
+    expect(services.setAISettings).not.toHaveBeenCalled()
+    expect(services.setGeneralSettings.mock.calls).toEqual([[{ onboardingCompleted: true }]])
+  })
+
+  it('keeps the user on RecoveryStep when pressing Escape instead of looping back into PlanStep', async () => {
+    const words = Array.from({ length: 24 }, (_, i) => `word${i + 1}`)
+    authState.status = 'authenticated'
+    authState.email = 'paid@example.test'
+    authState.encryptionState = 'setup-needed'
+    authState.billingPlan = 'pro'
+    const beginSpy = vi
+      .spyOn(authService, 'beginEncryptionSetup')
+      .mockResolvedValue({ success: true, phrase: words.join(' ') })
+    const cancelSpy = vi
+      .spyOn(authService, 'cancelEncryptionSetup')
+      .mockResolvedValue({ success: true })
+
+    try {
+      render(<FirstRunGate />)
+      await press(/welcome\.getStarted/)
+      await press(/keys\.continue/) // theme
+      await press(/keys\.continue/) // modules
+      await press(/keys\.continue/) // import
+      await press(/keys\.continue/) // agent
+      await act(async () => {
+        fireEvent.click(screen.getByRole('radio', { name: /storage\.sync/ }))
+      })
+      await press(/keys\.continue/) // storage -> account -> recovery
+
+      expect(await screen.findByTestId('onboarding-recovery-step')).toBeInTheDocument()
+      await waitFor(() => expect(beginSpy).toHaveBeenCalledTimes(1))
+      expect(screen.queryByRole('button', { name: /keys\.back/ })).not.toBeInTheDocument()
+
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'Escape' })
+      })
+
+      expect(screen.getByTestId('onboarding-recovery-step')).toBeInTheDocument()
+      expect(beginSpy).toHaveBeenCalledTimes(1)
+      expect(cancelSpy).not.toHaveBeenCalled()
+    } finally {
+      beginSpy.mockRestore()
+      cancelSpy.mockRestore()
+    }
   })
 })

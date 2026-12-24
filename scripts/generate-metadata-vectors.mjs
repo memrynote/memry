@@ -3,7 +3,7 @@
 // (`crates/memry-desktop-kernel/src/web_fetch/metadata/`).
 //
 // Runs metascraper 5.49.21 with the eight rule bundles Electron loads
-// (`apps/desktop/src/main/inbox/metadata.ts:12-31`) over every page of
+// (`electron-final:src/main/inbox/metadata.ts:12-31`) over every page of
 // `crates/memry-desktop/tests/fixtures/metadata/pages.json`, applies Electron's
 // bot-wall check and `|| undefined` mapping (`metadata.ts:203-222`), and writes
 // `expected.json`. It also writes `url_regex.txt`, the `isUrl` pattern of
@@ -45,7 +45,7 @@ const scraper = metascraper(
   ].map((name) => require(name)())
 )
 
-// `isBotPageTitle` (`apps/desktop/src/main/inbox/metadata-utils.ts:3-20`).
+// `isBotPageTitle` (`electron-final:src/main/inbox/metadata-utils.ts:3-20`).
 const BOT_PAGE_TITLES = [
   'just a moment...',
   'attention required!',

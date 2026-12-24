@@ -67,7 +67,7 @@ function writeTree(root, tree) {
 
 // The Rust sources the plan job checks out: the modules only some OSes compile.
 const source = writeTree(join(scratch, 'source'), {
-  'apps/desktop-tauri/src-tauri/src/power/mod.rs': [
+  'apps/desktop/src-tauri/src/power/mod.rs': [
     '#[cfg(windows)]',
     'mod win;',
     '#[cfg(target_os = "macos")]',
@@ -76,7 +76,7 @@ const source = writeTree(join(scratch, 'source'), {
     'mod linux;',
     'mod common;'
   ].join('\n'),
-  'apps/desktop-tauri/src-tauri/src/updater.rs': [
+  'apps/desktop/src-tauri/src/updater.rs': [
     '/// The WebView2 runtime check.',
     '#[cfg(windows)]',
     '#[allow(dead_code)]',
@@ -94,7 +94,7 @@ const source = writeTree(join(scratch, 'source'), {
     '#[path = "trash/mod.rs"]',
     'mod trash;'
   ].join('\n'),
-  'apps/desktop-tauri/src-tauri/src/shell/permissions.rs': [
+  'apps/desktop/src-tauri/src/shell/permissions.rs': [
     'pub fn install() {}',
     '#[cfg(windows)]',
     'mod windows_impl {',
@@ -228,7 +228,6 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       full: false,
       tauri: false,
       swift: false,
-      electron: false,
       intel: false,
       macos: true,
       ...noOsLegs,
@@ -244,28 +243,14 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
 
   it('marks e2e_only only when every changed file lives under an e2e suite', () => {
     assert.equal(
-      tier({ files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'], patches: {} }).e2e_only,
+      tier({ files: ['apps/desktop/e2e/specs/tasks/tasks.e2e.ts'], patches: {} }).e2e_only,
       true
-    )
-    assert.equal(
-      tier({
-        files: ['apps/desktop-tauri/e2e/PARITY.md', 'apps/desktop/tests/e2e/tasks.e2e.ts'],
-        patches: {}
-      }).e2e_only,
-      true
-    )
-    assert.equal(
-      tier({
-        files: ['apps/desktop/tests/e2e/tasks.e2e.ts', 'apps/desktop/src/main/index.ts'],
-        patches: {}
-      }).e2e_only,
-      false
     )
     assert.equal(
       tier({
         files: [
-          'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
-          'apps/desktop-tauri/src/renderer/src/App.tsx'
+          'apps/desktop/e2e/specs/tasks/tasks.e2e.ts',
+          'apps/desktop/src/renderer/src/App.tsx'
         ],
         patches: {}
       }).e2e_only,
@@ -274,7 +259,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
     assert.equal(
       tier({
         labels: 'full-ci',
-        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'],
+        files: ['apps/desktop/e2e/specs/tasks/tasks.e2e.ts'],
         patches: {}
       }).e2e_only,
       false
@@ -284,18 +269,18 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
         event: 'push',
         ref: 'refs/heads/feat/tauri-v2',
         base: '',
-        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts']
+        files: ['apps/desktop/e2e/specs/tasks/tasks.e2e.ts']
       }).e2e_only,
       false
     )
   })
 
-  it('builds the Tauri app when its code, a bundled package or the lockfile changes', () => {
+  it('builds the desktop app when its code, a bundled package or the lockfile changes', () => {
     for (const file of [
-      'apps/desktop-tauri/src/renderer/src/App.tsx',
+      'apps/desktop/src/renderer/src/App.tsx',
       'crates/memry-desktop-kernel/src/vault/mod.rs',
       'crates/memry-web/src/uri.rs',
-      'packages/sync-core/src/index.ts',
+      'packages/shared/src/index.ts',
       'pnpm-lock.yaml',
       '.github/workflows/rust-ci.yml'
     ]) {
@@ -303,7 +288,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
     }
   })
 
-  it('leaves the Tauri build to the article-extraction gates for an extractor-only change', () => {
+  it('leaves the desktop build to the article-extraction gates for an extractor-only change', () => {
     assert.equal(tier({ files: ['crates/memry-web/src/web/extract/score.rs'] }).tauri, false)
   })
 
@@ -312,12 +297,6 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       assert.equal(tier({ files: [file] }).swift, true, file)
     }
     assert.equal(tier({ files: ['crates/memry-desktop/src/lib.rs'] }).swift, false)
-  })
-
-  it('runs the Electron jobs for shared packages and root configs, not for Tauri-only code', () => {
-    assert.equal(tier({ files: ['packages/shared/src/index.ts'] }).electron, true)
-    assert.equal(tier({ files: ['oxlint.config.mts'] }).electron, true)
-    assert.equal(tier({ files: ['apps/desktop-tauri/src/main.tsx'] }).electron, false)
   })
 
   it('runs everything with the full-ci label', () => {
@@ -332,16 +311,13 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
     assert.equal(out.full, true)
     assert.equal(out.tauri, true)
     assert.equal(out.swift, true)
-    assert.equal(out.electron, true)
     assert.deepEqual(osLegs(out), allOsLegs)
   })
 
   it('sees an app change in a PR with thousands of files', () => {
-    const out = tier({ files: largeDiff('apps/desktop-tauri/src/main.tsx') })
+    const out = tier({ files: largeDiff('apps/desktop/src/renderer/src/main.tsx') })
     assert.equal(out.tauri, true)
-    assert.equal(out.electron, false)
     assert.equal(tier({ files: largeDiff('crates/memry-core/src/lib.rs') }).swift, true)
-    assert.equal(tier({ files: largeDiff('packages/shared/src/index.ts') }).electron, true)
   })
 })
 
@@ -362,7 +338,7 @@ describe('ci tier Linux arm64 worker leg', () => {
     'packages/contracts/test-vectors/embeddings-text.json',
     'packages/contracts/test-vectors/pixel-tensors.json',
     'packages/contracts/test-vectors/audio-features.json',
-    'apps/desktop-tauri/src-tauri/resources/tessdata/eng.traineddata.gz',
+    'apps/desktop/src-tauri/resources/tessdata/eng.traineddata.gz',
     '.github/actions/ci-tier/tier.sh',
     '.github/actions/ort-static/action.yml',
     '.github/actions/tesseract-sources/action.yml',
@@ -380,10 +356,10 @@ describe('ci tier Linux arm64 worker leg', () => {
       'crates/memry-core/src/lib.rs',
       'crates/memry-desktop/src/services/file_text/worker.rs',
       'crates/memry-mlx/src/lib.rs',
-      'apps/desktop-tauri/src-tauri/src/ml_worker.rs',
-      'apps/desktop-tauri/src-tauri/resources/icons/icon.png',
+      'apps/desktop/src-tauri/src/ml_worker.rs',
+      'apps/desktop/src-tauri/resources/icons/icon.png',
       'packages/contracts/test-vectors/crdt-update.json',
-      '.github/workflows/desktop-tauri-ci.yml',
+      '.github/workflows/desktop-ci.yml',
       'apps/docs/x.md'
     ]) {
       assert.equal(tier({ files: [file], patches: {} }).rust_linux_arm64, false, file)
@@ -430,24 +406,24 @@ describe('ci tier e2e model leg', () => {
     'crates/memry-desktop/src/services/inbox_jobs/transcription.rs',
     'crates/memry-desktop/src/services/inbox_items/voice.rs',
     'crates/Cargo.lock',
-    'apps/desktop-tauri/src-tauri/src/ml_worker.rs',
-    'apps/desktop-tauri/src-tauri/src/commands/search.rs',
-    'apps/desktop-tauri/src-tauri/src/commands/voice.rs',
-    'apps/desktop-tauri/src-tauri/src/commands/voice/memo.rs',
-    'apps/desktop-tauri/src-tauri/src/commands/inbox_capture_voice.rs',
-    'apps/desktop-tauri/src/renderer/src/components/search/search-palette.tsx',
-    'apps/desktop-tauri/src/renderer/src/hooks/use-voice-capture.ts',
-    'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts',
-    'apps/desktop-tauri/e2e/specs/voice-capture.e2e.ts',
-    'apps/desktop-tauri/e2e/harness/embedding-model.ts',
-    'apps/desktop-tauri/e2e/harness/pw-compat/page.ts',
-    'apps/desktop-tauri/e2e/harness/app-process.ts',
-    'apps/desktop-tauri/e2e/harness/app-ready.ts',
-    'apps/desktop-tauri/e2e/wdio.shared.ts',
-    'apps/desktop-tauri/e2e/fixtures/record.html',
-    'apps/desktop-tauri/e2e/fixtures/record.tsx',
-    'apps/desktop-tauri/vite.config.ts',
-    'apps/desktop-tauri/e2e/models.lock',
+    'apps/desktop/src-tauri/src/ml_worker.rs',
+    'apps/desktop/src-tauri/src/commands/search.rs',
+    'apps/desktop/src-tauri/src/commands/voice.rs',
+    'apps/desktop/src-tauri/src/commands/voice/memo.rs',
+    'apps/desktop/src-tauri/src/commands/inbox_capture_voice.rs',
+    'apps/desktop/src/renderer/src/components/search/search-palette.tsx',
+    'apps/desktop/src/renderer/src/hooks/use-voice-capture.ts',
+    'apps/desktop/e2e/specs/notes/semantic-search.e2e.ts',
+    'apps/desktop/e2e/specs/voice-capture.e2e.ts',
+    'apps/desktop/e2e/harness/embedding-model.ts',
+    'apps/desktop/e2e/harness/pw-compat/page.ts',
+    'apps/desktop/e2e/harness/app-process.ts',
+    'apps/desktop/e2e/harness/app-ready.ts',
+    'apps/desktop/e2e/wdio.shared.ts',
+    'apps/desktop/e2e/fixtures/record.html',
+    'apps/desktop/e2e/fixtures/record.tsx',
+    'apps/desktop/vite.config.ts',
+    'apps/desktop/e2e/models.lock',
     '.github/actions/ort-static/action.yml',
     '.github/actions/apt-install/action.yml',
     '.github/actions/free-disk/action.yml',
@@ -455,12 +431,12 @@ describe('ci tier e2e model leg', () => {
     '.github/actions/sccache/action.yml',
     '.github/actions/setup-pnpm/action.yml',
     '.github/actions/tesseract-sources/action.yml',
-    '.github/workflows/desktop-tauri-ci.yml'
+    '.github/workflows/desktop-ci.yml'
   ]
   const unrelated = [
-    'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
-    'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
-    'apps/desktop-tauri/e2e/harness/tasks.ts',
+    'apps/desktop/src/renderer/src/components/tasks/task-row.tsx',
+    'apps/desktop/e2e/specs/tasks/tasks.e2e.ts',
+    'apps/desktop/e2e/harness/tasks.ts',
     'crates/memry-desktop-kernel/src/tasks/mod.rs',
     'apps/docs/src/contribute/testing.md'
   ]
@@ -468,7 +444,7 @@ describe('ci tier e2e model leg', () => {
   // The schedule runs the leg on the branch HEAD (#7681), so a fast-tier PR adds it only for a diff
   // it can change.
   it('runs on an e2e-only fast-tier PR only for a diff that can change search, embeddings or voice', () => {
-    for (const file of touching.filter((f) => f.startsWith('apps/desktop-tauri/e2e/'))) {
+    for (const file of touching.filter((f) => f.startsWith('apps/desktop/e2e/'))) {
       assert.equal(tier({ files: [file], patches: {} }).e2e_models, true, file)
     }
     for (const file of unrelated) {
@@ -479,10 +455,10 @@ describe('ci tier e2e model leg', () => {
   // A fast-tier PR runs no e2e leg unless its diff is e2e-only (#3517): the schedule runs the rest.
   it('runs on a fast-tier PR only for an e2e-only diff that can change what its specs read', () => {
     for (const file of touching) {
-      const e2eOnly = file.startsWith('apps/desktop-tauri/e2e/')
+      const e2eOnly = file.startsWith('apps/desktop/e2e/')
       assert.equal(tier({ files: [file], patches: {} }).e2e_models, e2eOnly, file)
     }
-    const spec = 'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts'
+    const spec = 'apps/desktop/e2e/specs/notes/semantic-search.e2e.ts'
     const code = 'crates/memry-desktop/src/search/mod.rs'
     assert.equal(tier({ files: [spec, code], patches: {} }).e2e_models, false)
     assert.equal(tier({ files: [code], patches: {}, labels: 'full-ci' }).e2e_models, true)
@@ -500,7 +476,7 @@ describe('ci tier e2e model leg', () => {
   })
 
   it('starts Desktop Tauri CI for every file that adds the leg', () => {
-    const tauri = readFileSync(join(repo, '.github/workflows/desktop-tauri-ci.yml'), 'utf8')
+    const tauri = readFileSync(join(repo, '.github/workflows/desktop-ci.yml'), 'utf8')
     const include = tauri.match(/include: '([^']+)'/)[1]
     for (const file of touching) assert.equal(pathsChanged([file], include), 'true', file)
   })
@@ -533,7 +509,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
   })
 
   it('runs a renderer-only change on Linux only', () => {
-    const file = 'apps/desktop-tauri/src/renderer/src/App.tsx'
+    const file = 'apps/desktop/src/renderer/src/App.tsx'
     const out = tier({ files: [file], patches: { [file]: hunk('+  const windows = 2') } })
     assert.equal(out.tauri, true)
     assert.deepEqual(osLegs(out), noOsLegs)
@@ -617,19 +593,19 @@ describe('ci tier OS legs for a fast-tier PR', () => {
     const win = legs('checks', 'none', 'checks', 'none')
     const mac = legs('none', 'checks', 'none', 'checks')
     for (const file of [
-      'apps/desktop-tauri/src-tauri/src/windows/chrome.rs',
-      'apps/desktop-tauri/src-tauri/src/tray/win.rs',
-      'apps/desktop-tauri/src-tauri/src/x/win32_menu.rs',
+      'apps/desktop/src-tauri/src/windows/chrome.rs',
+      'apps/desktop/src-tauri/src/tray/win.rs',
+      'apps/desktop/src-tauri/src/x/win32_menu.rs',
       'crates/memry-desktop/src/x/msvc.rs'
     ]) {
       assert.deepEqual(legsOf(file, '+ let b = 2;'), win, file)
     }
     for (const file of [
-      'apps/desktop-tauri/src-tauri/src/tray/mac.rs',
-      'apps/desktop-tauri/src-tauri/src/x/macos/menu.rs',
-      'apps/desktop-tauri/src-tauri/src/x/darwin.rs',
-      'apps/desktop-tauri/src-tauri/src/x/apple_events.rs',
-      'apps/desktop-tauri/src-tauri/Info.plist'
+      'apps/desktop/src-tauri/src/tray/mac.rs',
+      'apps/desktop/src-tauri/src/x/macos/menu.rs',
+      'apps/desktop/src-tauri/src/x/darwin.rs',
+      'apps/desktop/src-tauri/src/x/apple_events.rs',
+      'apps/desktop/src-tauri/Info.plist'
     ]) {
       assert.deepEqual(legsOf(file, '+ x'), mac, file)
     }
@@ -637,7 +613,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
 
   it('adds the OS of a module only that OS compiles', () => {
     const body = ['-    old();', '+    new();']
-    const src = 'apps/desktop-tauri/src-tauri/src'
+    const src = 'apps/desktop/src-tauri/src'
     const win = legs('checks', 'none', 'checks', 'none')
     assert.deepEqual(legsOf(`${src}/power/win.rs`, ...body), win)
     assert.deepEqual(legsOf(`${src}/updater/webview2.rs`, ...body), win)
@@ -661,7 +637,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
   it('adds the OS of an inline module for any change to the file that holds it', () => {
     const body = ['-    old();', '+    new();']
     assert.deepEqual(
-      legsOf('apps/desktop-tauri/src-tauri/src/shell/permissions.rs', ...body),
+      legsOf('apps/desktop/src-tauri/src/shell/permissions.rs', ...body),
       legs('checks', 'none', 'checks', 'none')
     )
     assert.deepEqual(
@@ -685,7 +661,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
   })
 
   it('judges a rename by its old name too, and a pure rename of plain code adds nothing', () => {
-    const src = 'apps/desktop-tauri/src-tauri/src'
+    const src = 'apps/desktop/src-tauri/src'
     const moved = `${src}/power/common.rs`
     const fromWin = tier({
       files: [moved],
@@ -701,7 +677,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
 
   it('adds every OS for build scripts, cargo config, the toolchain and the CI definitions a workflow uses', () => {
     for (const file of [
-      'apps/desktop-tauri/src-tauri/build.rs',
+      'apps/desktop/src-tauri/build.rs',
       '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'rust-toolchain.toml',
@@ -724,12 +700,12 @@ describe('ci tier OS legs for a fast-tier PR', () => {
       legs('tests', 'tests', 'none', 'none')
     )
     assert.deepEqual(
-      legsOf('.github/workflows/desktop-tauri-ci.yml', '+x'),
+      legsOf('.github/workflows/desktop-ci.yml', '+x'),
       legs('none', 'none', 'tests', 'tests')
     )
-    // Linux-only actions and the Electron workflow add no OS.
+    // Linux-only actions and unrelated workflows add no OS.
     assert.deepEqual(legsOf('.github/actions/apt-install/action.yml', '+x'), noOsLegs)
-    assert.deepEqual(legsOf('.github/workflows/desktop-ci.yml', '+x'), noOsLegs)
+    assert.deepEqual(legsOf('.github/workflows/landing-ci.yml', '+x'), noOsLegs)
   })
 
   it('adds the OS checks for a Cargo manifest or lock change', () => {
@@ -780,7 +756,7 @@ describe('ci tier on the repo itself', () => {
 
   it('finds the Windows-only and macOS-only modules', () => {
     const found = Object.fromEntries(gated)
-    const src = 'apps/desktop-tauri/src-tauri/src'
+    const src = 'apps/desktop/src-tauri/src'
     for (const name of [
       'power/win',
       'autostart/win',
@@ -840,7 +816,7 @@ describe('ci tier on the repo itself', () => {
       }
     }
     walk('crates')
-    walk('apps/desktop-tauri/src-tauri')
+    walk('apps/desktop/src-tauri')
     assert.deepEqual(new Set(gated.map(([, , at]) => at)), new Set(expected))
   })
 
@@ -1207,8 +1183,8 @@ describe('ci matrices', () => {
     )
     assert.equal(macTrigger.e2e_models, false)
     for (const files of [
-      ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'],
-      ['apps/desktop-tauri/e2e/harness/app-helpers.ts', 'apps/desktop/tests/e2e/tasks.e2e.ts']
+      ['apps/desktop/e2e/specs/tasks/tasks.e2e.ts'],
+      ['apps/desktop/e2e/harness/app-helpers.ts']
     ]) {
       const out = tier({ files, patches: {} })
       assert.equal(out.full, false)
@@ -1225,7 +1201,7 @@ describe('ci matrices', () => {
     ])
     // Mixed with app code, a spec waits for the schedule (macOS e2e only when the code triggers
     // macOS); `full-ci` and the schedule run every e2e leg.
-    const spec = 'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'
+    const spec = 'apps/desktop/e2e/specs/tasks/tasks.e2e.ts'
     const mixed = tier({ files: [spec, shell], patches: { [shell]: hunk('+    let b = 2;') } })
     assert.deepEqual(e2eLegs(mixed), [false, false, false])
     const mixedMac = tier({ files: [spec, shell], patches: {} })
@@ -1349,8 +1325,8 @@ describe('ci matrices', () => {
   it('runs the calendar range budget on a fast-tier PR only for a diff it times', () => {
     const budget = (out) => rustLegs(out).includes('ubuntu-22.04 budget')
     for (const file of [
-      'apps/desktop-tauri/src-tauri/src/commands/calendar.rs',
-      'apps/desktop-tauri/src-tauri/tests/calendar.rs',
+      'apps/desktop/src-tauri/src/commands/calendar.rs',
+      'apps/desktop/src-tauri/tests/calendar.rs',
       'crates/memry-desktop/src/calendar/service.rs',
       'crates/memry-desktop-kernel/src/settings.rs',
       'crates/memry-core/src/domain/calendar_items/projection.rs',
@@ -1398,7 +1374,7 @@ describe('ci CodeQL triggers', () => {
 describe('ci tier and the workflow path gates agree', () => {
   const workflows = {
     rust: '.github/workflows/rust-ci.yml',
-    tauri: '.github/workflows/desktop-tauri-ci.yml'
+    tauri: '.github/workflows/desktop-ci.yml'
   }
   const text = Object.fromEntries(
     Object.entries(workflows).map(([k, f]) => [k, readFileSync(join(repo, f), 'utf8')])
@@ -1444,20 +1420,20 @@ describe('ci tier and the workflow path gates agree', () => {
     const pattern = (k) => text[k].match(/include: '([^']+)'/)[1]
     const changed = (files, k) => pathsChanged(files, pattern(k))
     const rustSide = [
-      'apps/desktop-tauri/src-tauri/src/main.rs',
-      'apps/desktop-tauri/src-tauri/tauri.conf.json',
-      'apps/desktop-tauri/src-tauri/Cargo.toml',
-      'apps/desktop-tauri/rust-toolchain',
-      'apps/desktop-tauri/rust-toolchain.toml',
-      'apps/desktop-tauri/scripts/generate-menu-table.mjs'
+      'apps/desktop/src-tauri/src/main.rs',
+      'apps/desktop/src-tauri/tauri.conf.json',
+      'apps/desktop/src-tauri/Cargo.toml',
+      'apps/desktop/rust-toolchain',
+      'apps/desktop/rust-toolchain.toml',
+      'apps/desktop/scripts/generate-menu-table.mjs'
     ]
     const tsSide = [
-      'apps/desktop-tauri/src/app.tsx',
-      'apps/desktop-tauri/src/generated/bindings.ts',
-      'apps/desktop-tauri/e2e/specs/smoke.e2e.ts',
-      'apps/desktop-tauri/tests/setup.ts',
-      'apps/desktop-tauri/package.json',
-      'apps/desktop-tauri/vite.config.ts'
+      'apps/desktop/src/app.tsx',
+      'apps/desktop/src/generated/bindings.ts',
+      'apps/desktop/e2e/specs/smoke.e2e.ts',
+      'apps/desktop/tests/setup.ts',
+      'apps/desktop/package.json',
+      'apps/desktop/vite.config.ts'
     ]
     for (const file of rustSide) {
       assert.equal(changed([file], 'rust'), 'true', file)
@@ -1467,15 +1443,15 @@ describe('ci tier and the workflow path gates agree', () => {
       assert.equal(changed([file], 'rust'), 'false', file)
       assert.equal(changed([file], 'tauri'), 'true', file)
     }
-    assert.ok(text.rust.includes('            apps/desktop-tauri/src-tauri/**\n'))
-    assert.ok(text.rust.includes('            apps/desktop-tauri/scripts/**\n'))
-    assert.ok(!text.rust.includes('            apps/desktop-tauri/**\n'))
+    assert.ok(text.rust.includes('            apps/desktop/src-tauri/**\n'))
+    assert.ok(text.rust.includes('            apps/desktop/scripts/**\n'))
+    assert.ok(!text.rust.includes('            apps/desktop/**\n'))
   })
 
   it('starts the workflow for every file that adds one of its OS legs', () => {
     for (const file of [
-      'apps/desktop-tauri/src-tauri/build.rs',
-      'apps/desktop-tauri/src-tauri/src/power/win.rs',
+      'apps/desktop/src-tauri/build.rs',
+      'apps/desktop/src-tauri/src/power/win.rs',
       '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'rust-toolchain.toml',
@@ -1486,7 +1462,7 @@ describe('ci tier and the workflow path gates agree', () => {
       '.github/actions/setup-pnpm/action.yml',
       '.github/actions/ort-static/action.yml',
       '.github/workflows/rust-ci.yml',
-      '.github/workflows/desktop-tauri-ci.yml'
+      '.github/workflows/desktop-ci.yml'
     ]) {
       const out = tier({ files: [file], patches: { [file]: hunk('+#[cfg(windows)]') } })
       if (out.rust_windows !== 'none' || out.rust_macos !== 'none')
@@ -1565,7 +1541,6 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
     assert.equal(out.full, true)
     assert.equal(out.macos, true)
     assert.equal(out.intel, true)
-    assert.equal(out.electron, false)
     assert.equal(out.post_merge, false)
     assert.equal(out.warm, false)
   })
@@ -1576,7 +1551,6 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       full: true,
       tauri: true,
       swift: true,
-      electron: true,
       intel: true,
       macos: true,
       ...allOsLegs,
@@ -1597,7 +1571,7 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
 describe('ci tier after a merge into feat/tauri-v2', () => {
   const push = (files, listed = true) =>
     tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, listed })
-  const code = ['crates/memry-desktop-kernel/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
+  const code = ['crates/memry-desktop-kernel/src/shell/paths.rs', 'apps/desktop/src/app.tsx']
 
   // Build debug (linux-x64) writes the sccache objects PRs read, with IPC bindings (#7682, #7701).
   it('runs no test leg on a push, only the sccache writer build', () => {
@@ -1660,8 +1634,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.deepEqual(rustLegs(due), rustLegs(scheduled()))
     assert.deepEqual(tauriBuilds(due), fullTauri)
     assert.deepEqual(tauriBuilds(due), tauriBuilds(scheduled()))
-    // Every other output but `electron`, which only Desktop CI reads, from the push's own file list.
-    const others = ({ warm: _warm, electron: _electron, ...rest }) => rest
+    const others = ({ warm: _warm, ...rest }) => rest
     assert.deepEqual(others(due), others(scheduled()))
     // A promoted push keeps its own cache-warm legs.
     const dueWarm = tier({
@@ -1689,7 +1662,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     const cacheInputs = [
       'crates/Cargo.lock',
       'crates/memry-core/Cargo.toml',
-      'apps/desktop-tauri/src-tauri/Cargo.toml',
+      'apps/desktop/src-tauri/Cargo.toml',
       'rust-toolchain.toml',
       '.cargo/config.toml',
       'crates/.cargo/config.toml',
@@ -1708,7 +1681,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
     }
     // Desktop Tauri CI saves no cargo entry: its own definitions are no Rust CI cache-key input.
-    assert.equal(push([...code, '.github/workflows/desktop-tauri-ci.yml']).warm, false)
+    assert.equal(push([...code, '.github/workflows/desktop-ci.yml']).warm, false)
   })
 
   // An evicted entry: no run saves it again until a schedule fires, 6-24 h later (#7682).
@@ -1732,22 +1705,6 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     ]) {
       assert.deepEqual(tier({ ...args, cacheMissing: true }), tier(args))
     }
-  })
-
-  // Desktop CI (Electron) reads only `electron` and passes no `post-merge` input: its path must not move.
-  it('leaves the electron output as it was', () => {
-    const electronFiles = ['apps/desktop/src/main/index.ts', ...code]
-    for (const args of [
-      { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: electronFiles },
-      { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: code },
-      { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false },
-      { files: electronFiles, patches: {} }
-    ]) {
-      const before = tier(args).electron
-      assert.equal(tier({ ...args, scheduleTested: true }).electron, before)
-      assert.equal(tier({ ...args, postMerge: false }).electron, before)
-    }
-    assert.equal(push(['apps/desktop/src/main/index.ts', ...code]).electron, true)
   })
 
   // Schedules fire from the default branch. Were it to move off feat/tauri-v2, the cron must not run
@@ -1887,7 +1844,7 @@ describe('ci tier post-merge lookup', () => {
 
   // 4353682765 changed Cargo.lock but its writers did not finish. aced80d202
   // touches only the renderer; 4265348a7a then changes Rust without changing a key.
-  for (const workflow of ['rust-ci', 'desktop-tauri-ci']) {
+  for (const workflow of ['rust-ci', 'desktop-ci']) {
     it(`carries unfinished Cargo warm work through a renderer push in ${workflow}`, () => {
       const dir = mkdtempSync(join(scratch, 'push-'))
       const action = readFileSync(join(tierDir, 'action.yml'), 'utf8')
@@ -1948,7 +1905,7 @@ case "$1" in
   diff)
     files=()
     if [ "$4" = 7dc18abe27 ]; then files+=(crates/Cargo.lock); fi
-    if [ "$4" != aced80d202 ]; then files+=(apps/desktop-tauri/src/renderer/onboarding.ts); fi
+    if [ "$4" != aced80d202 ]; then files+=(apps/desktop/src/renderer/onboarding.ts); fi
     if [ "$5" = 4265348a7a ]; then files+=(crates/memrynote-cli/src/properties.rs); fi
     if [ "$2" = --name-only ]; then printf '%s\\n' "\${files[@]}"; exit 0; fi
     for file in "\${files[@]}"; do
@@ -2023,7 +1980,7 @@ exit 0
       [
         scheduleRuns({
           id: 400,
-          path: '.github/workflows/desktop-tauri-ci.yml',
+          path: '.github/workflows/desktop-ci.yml',
           conclusion: 'success'
         })
       ],
@@ -2318,10 +2275,7 @@ describe('ci report of a failed full-matrix run', () => {
       contains: (list, item) => list.includes(item)
     })
   }
-  for (const workflow of [
-    '.github/workflows/rust-ci.yml',
-    '.github/workflows/desktop-tauri-ci.yml'
-  ]) {
+  for (const workflow of ['.github/workflows/rust-ci.yml', '.github/workflows/desktop-ci.yml']) {
     it(`reports a failed scheduled or promoted push run (${workflow})`, () => {
       assert.equal(
         reports(workflow, { event_name: 'push', post_merge: 'true', failed: true }),
@@ -2378,7 +2332,7 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
     })
     // Desktop Tauri CI runs on pushes to feat/tauri-v2 only (its sccache writers, #7682).
     assert.deepEqual(
-      table('.github/workflows/desktop-tauri-ci.yml', ['pushFeat', ...Object.keys(others)]),
+      table('.github/workflows/desktop-ci.yml', ['pushFeat', ...Object.keys(others)]),
       { pushFeat: false, ...others }
     )
   })
@@ -2411,10 +2365,7 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
   // one pending run (a later push C replaces B, never A), so A is not cancelled; the schedule keeps
   // its own group (#7739).
   it('does not cancel a promoted push run for the next push', () => {
-    for (const workflow of [
-      '.github/workflows/rust-ci.yml',
-      '.github/workflows/desktop-tauri-ci.yml'
-    ]) {
+    for (const workflow of ['.github/workflows/rust-ci.yml', '.github/workflows/desktop-ci.yml']) {
       const push = (run_id) =>
         group(workflow, { event_name: 'push', ref: 'refs/heads/feat/tauri-v2', run_id })
       assert.equal(push('101'), push('102'), workflow)
@@ -2747,12 +2698,10 @@ describe('tauri e2e split', () => {
   }
 })
 
-// The i18n check reads source outside the Electron app (#6707: a Tauri renderer diff dropped a key's
-// last caller, Desktop CI skipped it as electron=false, and feat/tauri-v2 went red on the next
-// Electron diff). Every file the check reads must start a Static checks job that runs it.
+// Every file the i18n check reads must start Desktop CI's Static checks job that runs it.
 describe('ci tier runs the i18n check for every diff that can change its result', () => {
   const check = 'node apps/desktop/scripts/i18n/check.mjs --max-todo 0'
-  const checkTest = 'node --test apps/desktop/scripts/i18n/check.test.mjs'
+  const i18nTools = 'pnpm --filter @memry/desktop test:i18n-tools'
   const job = (file, start, end) => {
     const text = readFileSync(join(repo, file), 'utf8')
     return {
@@ -2760,9 +2709,8 @@ describe('ci tier runs the i18n check for every diff that can change its result'
       steps: text.slice(text.indexOf(`\n  ${start}:\n`), text.indexOf(`\n  ${end}:\n`))
     }
   }
-  const tauri = job('.github/workflows/desktop-tauri-ci.yml', 'static', 'renderer-tests')
-  const electron = job('.github/workflows/desktop-ci.yml', 'static', 'unit')
-  const tauriInclude = tauri.text.match(/include: '([^']+)'/)[1]
+  const desktop = job('.github/workflows/desktop-ci.yml', 'static', 'renderer-tests')
+  const desktopInclude = desktop.text.match(/include: '([^']+)'/)[1]
   const scanSource = readFileSync(join(repo, 'apps/desktop/scripts/i18n/scan-source.mjs'), 'utf8')
   const scanRoots = [
     ...scanSource
@@ -2771,42 +2719,27 @@ describe('ci tier runs the i18n check for every diff that can change its result'
       .matchAll(/'([^']+)'/g)
   ].map(([, root]) => root)
 
-  // Desktop CI's Static checks run when the tier says `electron`; Desktop Tauri CI's when its
-  // paths gate fires (true on every non-PR event, the schedule included).
   function runsI18nCheck(files) {
-    const pr = tier({ files, patches: {} })
-    const schedule = tier({
-      event: 'schedule',
-      ref: 'refs/heads/feat/tauri-v2',
-      base: '',
-      files,
-      listed: false
-    })
-    const desktop = electron.steps.includes(check)
-    const desktopTauri =
-      tauri.steps.includes(check) &&
-      tauri.steps.includes(checkTest) &&
-      pathsChanged(files, tauriInclude) === 'true'
-    return {
-      pr: (pr.electron && desktop) || desktopTauri,
-      schedule: (schedule.electron && desktop) || desktopTauri
-    }
+    const runs =
+      desktop.steps.includes(check) &&
+      desktop.steps.includes(i18nTools) &&
+      pathsChanged(files, desktopInclude) === 'true'
+    return { pr: runs, schedule: runs }
   }
 
-  it('runs it for a #6707-shaped diff (Tauri renderer and i18n strings only)', () => {
+  it('runs it for a #6707-shaped diff (renderer and i18n strings only)', () => {
     const renderer = [
-      'apps/desktop-tauri/src/renderer/src/components/note/backlinks/index.ts',
-      'apps/desktop-tauri/src/renderer/src/components/note/backlinks/types.ts',
-      'apps/desktop-tauri/src/renderer/src/lib/task-utils/task-view-helpers.ts'
+      'apps/desktop/src/renderer/src/components/note/backlinks/index.ts',
+      'apps/desktop/src/renderer/src/components/note/backlinks/types.ts',
+      'apps/desktop/src/renderer/src/lib/task-utils/task-view-helpers.ts'
     ]
-    assert.equal(tier({ files: renderer, patches: {} }).electron, false)
     assert.deepEqual(runsI18nCheck(renderer), { pr: true, schedule: true })
     const withStrings = [...renderer, 'packages/i18n/src/locales/en/notes.json']
     assert.deepEqual(runsI18nCheck(withStrings), { pr: true, schedule: true })
   })
 
   it('runs it for a change under every root the check reads', () => {
-    assert.ok(scanRoots.includes('apps/desktop-tauri/src/renderer/src'), scanRoots.join(','))
+    assert.ok(scanRoots.includes('apps/desktop/src/renderer/src'), scanRoots.join(','))
     const files = [
       ...scanRoots.map((root) => (/\.[a-z]+$/.test(root) ? root : `${root}/x.ts`)),
       'packages/i18n/src/shared/config.ts',

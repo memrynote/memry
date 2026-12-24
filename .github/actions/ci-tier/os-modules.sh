@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$1"
 dirs=()
-for d in crates apps/desktop-tauri/src-tauri; do [ -d "$d" ] && dirs+=("$d"); done
+for d in crates apps/desktop/src-tauri; do [ -d "$d" ] && dirs+=("$d"); done
 [ "${#dirs[@]}" -gt 0 ] || exit 1
 list=$(find "${dirs[@]}" -name target -prune -o -name '*.rs' -print)
 [ -n "$list" ] || exit 1

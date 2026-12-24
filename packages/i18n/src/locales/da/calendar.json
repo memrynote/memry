@@ -95,22 +95,7 @@
     "reminder-at-start": "At time of event",
     "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
     "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
@@ -119,12 +104,7 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "dismiss": "Dismiss",
-    "started": "In progress",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Vil du slette begivenheden?",
@@ -268,10 +248,7 @@
       "could-not-reschedule": "Kunne ikke omplanlægge opgaven",
       "could-not-remove-due-date": "Kunne ikke fjerne forfaldsdatoen",
       "could-not-open-note": "Kunne ikke åbne noten"
-    },
-    "change-due": "Forfalder {due}. Skift dato eller tidspunkt",
-    "change-series-time": "Forfalder {due}. Skift tidspunktet for alle forekomster",
-    "series-time-hint": "Dette er en senere forekomst. Tidspunktet gælder for alle forekomster af opgaven."
+    }
   },
   "eventNotes": {
     "heading": "Noter",
@@ -463,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Rediger tilbagevendende begivenhed",
-    "delete-title": "Slet tilbagevendende begivenhed",
-    "description": "Vælg, hvilke forekomster af denne tilbagevendende begivenhed ændringen gælder for.",
-    "this": "Denne begivenhed",
-    "following": "Denne og følgende begivenheder",
-    "all": "Alle begivenheder",
-    "confirm": "OK",
-    "move-failed": "Den tilbagevendende begivenhed kunne ikke flyttes. Den er uændret.",
-    "this-unavailable": "{provider} kan endnu ikke gemme en ændring for kun én forekomst."
   }
 }

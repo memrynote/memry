@@ -20,44 +20,13 @@ const baseProps = {
   repeatSummary: null,
   description: null,
   now: NOW,
-  isCompleted: false,
-  onDateChange: vi.fn(),
-  onTimeChange: vi.fn()
+  isCompleted: false
 }
 
 describe('CalendarTaskPopoverMeta', () => {
   it('renders the due pill', () => {
     render(<CalendarTaskPopoverMeta {...baseProps} />)
     expect(screen.getByTestId('due-row')).toHaveTextContent(/Tomorrow/)
-  })
-
-  it('opens the date and time picker from the due pill of the task itself', async () => {
-    const onDateChange = vi.fn()
-    render(<CalendarTaskPopoverMeta {...baseProps} onDateChange={onDateChange} />)
-
-    await userEvent.click(screen.getByTestId('due-row'))
-    await userEvent.click(screen.getByRole('button', { name: /Today/ }))
-
-    expect(onDateChange).toHaveBeenCalledWith(expect.any(Date))
-  })
-
-  it('offers only the series time on a future occurrence, shown on its own day', async () => {
-    const onTimeChange = vi.fn()
-    render(
-      <CalendarTaskPopoverMeta
-        {...baseProps}
-        occurrenceDate="2026-05-07"
-        onDateChange={null}
-        onTimeChange={onTimeChange}
-      />
-    )
-    expect(screen.getByTestId('due-row')).toHaveTextContent('07.05.2026')
-
-    await userEvent.click(screen.getByTestId('due-row'))
-    expect(screen.queryByRole('button', { name: /Today/ })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: /clear time/i }))
-
-    expect(onTimeChange).toHaveBeenCalledWith(null)
   })
 
   it('shows the task status as a read-only pill', () => {

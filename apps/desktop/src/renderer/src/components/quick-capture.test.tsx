@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
+import { commands, events } from '../../../generated/bindings'
 import { QuickCapture } from './quick-capture'
 
 const mocks = vi.hoisted(() => ({
@@ -12,11 +13,25 @@ const mocks = vi.hoisted(() => ({
   ensureVoiceReady: vi.fn(),
   prepareAudio: vi.fn(),
   previewLink: vi.fn(),
-  close: vi.fn(),
+  windowClose: vi.fn(),
   resize: vi.fn(),
-  getClipboard: vi.fn(),
+  clipboardReadText: vi.fn(),
+  readBinary: vi.fn(),
+  log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
   openSettings: vi.fn()
 }))
+
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+
+// jsdom's Blob has no `arrayBuffer`; FileReader reads it.
+function bytesOf(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () => resolve(new Uint8Array(reader.result as ArrayBuffer)))
+    reader.addEventListener('error', () => reject(new Error('the blob was not read')))
+    reader.readAsArrayBuffer(blob)
+  })
+}
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -29,7 +44,12 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@/lib/logger', () => ({
-  createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+  createLogger: () => mocks.log
+}))
+
+vi.mock('@/lib/ipc-binary', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  readBinary: mocks.readBinary
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
@@ -214,7 +234,11 @@ describe('QuickCapture', () => {
       format: 'webm'
     })
     mocks.previewLink.mockResolvedValue({ title: 'Preview', domain: 'example.com' })
-    mocks.getClipboard.mockResolvedValue('')
+    mocks.clipboardReadText.mockResolvedValue('')
+    mocks.readBinary.mockResolvedValue(new Uint8Array())
+    mocks.windowClose.mockResolvedValue(null)
+    mocks.resize.mockResolvedValue(null)
+    mocks.openSettings.mockResolvedValue(null)
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -226,23 +250,71 @@ describe('QuickCapture', () => {
       createObjectURL: vi.fn(() => 'blob:test'),
       revokeObjectURL: vi.fn()
     })
-    vi.stubGlobal('navigator', {
-      clipboard: {
-        read: vi.fn().mockRejectedValue(new Error('no clipboard'))
+    vi.spyOn(commands, 'inboxPreviewLink').mockImplementation(mocks.previewLink)
+    vi.spyOn(commands, 'windowClose').mockImplementation(mocks.windowClose)
+    vi.spyOn(commands, 'shellClipboardReadText').mockImplementation(mocks.clipboardReadText)
+    vi.spyOn(commands, 'quickCaptureResize').mockImplementation(mocks.resize)
+    vi.spyOn(commands, 'quickCaptureOpenSettings').mockImplementation(mocks.openSettings)
+  })
+
+  it('asks the shell to fit the window to the measured card', async () => {
+    let measure: ResizeObserverCallback = () => undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          measure = callback
+        }
+        observe = vi.fn()
+        disconnect = vi.fn()
       }
+    )
+    render(<QuickCapture />)
+
+    act(() => {
+      measure([{ contentRect: { height: 97.2 } } as ResizeObserverEntry], {} as ResizeObserver)
     })
-    const api = (window as any).api
-    api.inbox = { previewLink: mocks.previewLink }
-    api.quickCapture = {
-      close: mocks.close,
-      resize: mocks.resize,
-      getClipboard: mocks.getClipboard,
-      openSettings: mocks.openSettings
-    }
+
+    expect(mocks.resize).toHaveBeenCalledWith(100)
+  })
+
+  it('reads the clipboard image through the shell and attaches it as a PNG', async () => {
+    mocks.readBinary.mockResolvedValue(PNG_BYTES)
+    mocks.clipboardReadText.mockResolvedValue('ignored text')
+
+    render(<QuickCapture />)
+    await act(async () => {
+      vi.runOnlyPendingTimers()
+      await Promise.resolve()
+    })
+
+    expect(mocks.readBinary).toHaveBeenCalledWith('clipboard_read_image')
+    expect(screen.getByTestId('detected-type')).toHaveTextContent('image')
+    const attached = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as Blob
+    expect(attached.type).toBe('image/png')
+    vi.useRealTimers()
+    expect(await bytesOf(attached)).toEqual(PNG_BYTES)
+    expect(mocks.clipboardReadText).not.toHaveBeenCalled()
+  })
+
+  it('logs a refused clipboard image read at warn and still prefills the text', async () => {
+    const refused = new Error('clipboard_read_image failed')
+    mocks.readBinary.mockRejectedValue(refused)
+    mocks.clipboardReadText.mockResolvedValue('fallback text')
+
+    render(<QuickCapture />)
+    await act(async () => {
+      vi.runOnlyPendingTimers()
+      await Promise.resolve()
+    })
+
+    expect(mocks.log.warn).toHaveBeenCalledWith('Failed to read the clipboard image', refused)
+    expect(screen.getByLabelText('quick input')).toHaveValue('fallback text')
+    expect(screen.getByTestId('detected-type')).toHaveTextContent('note')
   })
 
   it('prefills clipboard text and captures notes', async () => {
-    mocks.getClipboard.mockResolvedValue('Ship coverage\nwith focused tests')
+    mocks.clipboardReadText.mockResolvedValue('Ship coverage\nwith focused tests')
 
     render(<QuickCapture />)
     await act(async () => {
@@ -263,7 +335,21 @@ describe('QuickCapture', () => {
     )
 
     fireEvent.click(await screen.findByText('captured'))
-    expect(mocks.close).toHaveBeenCalled()
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the window from the duplicate close button', async () => {
+    mocks.captureText.mockResolvedValue({
+      duplicate: true,
+      existingItem: { id: 'dup', title: 'Existing note', createdAt: '2026-01-01' }
+    })
+
+    render(<QuickCapture />)
+    fireEvent.change(screen.getByLabelText('quick input'), { target: { value: 'a thought' } })
+    fireEvent.click(screen.getByText('submit'))
+    fireEvent.click(await screen.findByText('close duplicate'))
+
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
   })
 
   it('captures links, shows preview, and handles duplicate force capture', async () => {
@@ -338,16 +424,59 @@ describe('QuickCapture', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('loads clipboard images on mount, clears attachments, and reports image capture failures', async () => {
-    const clipboardBlob = Object.assign(new Blob(['clipboard'], { type: 'image/png' }), {
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(6))
-    })
-    ;(navigator.clipboard.read as ReturnType<typeof vi.fn>).mockResolvedValue([
-      {
-        types: ['text/plain', 'image/png'],
-        getType: vi.fn().mockResolvedValue(clipboardBlob)
+  // Local 00:30 is the previous UTC day east of UTC; local 23:30 is the next UTC day west of
+  // it. The renderer project cannot move TZ in-process (see run-in-tz.ts), so both edges run
+  // and whichever one crosses the UTC date in the host zone catches a UTC-dated name.
+  it.each([
+    ['00:30', 0, 30],
+    ['23:30', 23, 30]
+  ])('names a pasted image with the local date at local %s', (_label, hour, minute) => {
+    vi.setSystemTime(new Date(2026, 5, 15, hour, minute))
+    render(<QuickCapture />)
+    const image = new File(['image'], 'shot.png', { type: 'image/png' })
+
+    fireEvent.paste(screen.getByLabelText('quick input'), {
+      clipboardData: {
+        items: [{ type: 'image/png', getAsFile: () => image }]
       }
-    ])
+    })
+
+    expect(screen.getByLabelText('quick input')).toHaveValue('clipboard-2026-06-15.png')
+
+    // With the text cleared, the card falls back to the attachment's default name.
+    fireEvent.change(screen.getByLabelText('quick input'), { target: { value: '' } })
+    expect(screen.getByTestId('file-image')).toHaveTextContent('clipboard-2026-06-15.png')
+  })
+
+  it.each([
+    ['00:30', 0, 30],
+    ['23:30', 23, 30]
+  ])(
+    'names a clipboard image loaded on mount with the local date at local %s',
+    async (_label, hour, minute) => {
+      vi.setSystemTime(new Date(2026, 5, 15, hour, minute))
+      mocks.readBinary.mockResolvedValue(PNG_BYTES)
+
+      render(<QuickCapture />)
+      await act(async () => {
+        vi.runOnlyPendingTimers()
+        await Promise.resolve()
+      })
+
+      expect(screen.getByLabelText('quick input')).toHaveValue('clipboard-2026-06-15.png')
+    }
+  )
+
+  it('loads clipboard images on mount, clears attachments, and reports image capture failures', async () => {
+    mocks.readBinary.mockResolvedValue(PNG_BYTES)
+    // jsdom's Blob has no `arrayBuffer`, which the capture reads.
+    Object.defineProperty(Blob.prototype, 'arrayBuffer', {
+      configurable: true,
+      value: () => Promise.resolve(new ArrayBuffer(6))
+    })
+    onTestFinished(() => {
+      delete (Blob.prototype as { arrayBuffer?: unknown }).arrayBuffer
+    })
     mocks.captureImage.mockResolvedValue({ success: false, error: new Error('upload failed') })
 
     render(<QuickCapture />)
@@ -481,20 +610,17 @@ describe('QuickCapture', () => {
     )
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(mocks.close).toHaveBeenCalled()
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
   })
 
   it('blocks quick capture audio paths when AI is disabled', async () => {
-    let onSettingsChanged: ((event: { key: string; value: unknown }) => void) | undefined
-    const api = (window as any).api
-    api.settings = {
-      ...api.settings,
-      getAISettings: vi.fn().mockResolvedValue({ enabled: true })
-    }
-    api.onSettingsChanged = vi.fn((callback) => {
-      onSettingsChanged = callback
-      return vi.fn()
-    })
+    const ai = {
+      enabled: true,
+      imageEmbeddings: false,
+      summarizeAgent: 'auto',
+      summarizeLongNotes: false
+    } as const
+    vi.mocked(commands.settingsGetAi).mockResolvedValue(ai)
 
     const { container } = render(
       <AISettingsProvider>
@@ -502,11 +628,16 @@ describe('QuickCapture', () => {
       </AISettingsProvider>
     )
 
-    await waitFor(() => expect(api.settings.getAISettings).toHaveBeenCalled())
-    await waitFor(() => expect(api.onSettingsChanged).toHaveBeenCalled())
-    act(() => {
-      onSettingsChanged?.({ key: 'ai', value: { enabled: true } })
-    })
+    await waitFor(() => expect(commands.settingsGetAi).toHaveBeenCalled())
+    await waitFor(() => expect(events.settingsChangedEvent.listen).toHaveBeenCalled())
+    const notify = vi.mocked(events.settingsChangedEvent.listen).mock.lastCall![0]
+    const changeAi = () =>
+      notify({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key: 'ai', fields: ['enabled'] }
+      })
+    await act(async () => changeAi())
 
     const audio = new File(['audio'], 'memo.webm', { type: 'audio/webm' })
     fireEvent.drop(container.firstElementChild as Element, {
@@ -514,9 +645,8 @@ describe('QuickCapture', () => {
     })
     await waitFor(() => expect(screen.getByTestId('detected-type')).toHaveTextContent('voice'))
 
-    act(() => {
-      onSettingsChanged?.({ key: 'ai', value: { enabled: false } })
-    })
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({ ...ai, enabled: false })
+    await act(async () => changeAi())
 
     fireEvent.click(screen.getByText('submit'))
     await waitFor(() => expect(screen.getByTestId('capture-flags')).toHaveTextContent('idle'))

@@ -29,7 +29,7 @@ fn generate_once() -> Duration {
         user_data.path().to_owned(),
         "1.0.0".to_owned(),
         crate_dir.join("resources/sandbox"),
-        crate_dir.join("../../apps/cli/src/sandbox/assets"),
+        crate_dir.join("tests/fixtures/sandbox-assets"),
         device_key::with_device_key(),
     );
     let started = Instant::now();

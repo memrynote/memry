@@ -43,23 +43,11 @@
     "deleteFailed": "מחיקת הפתק נכשלה. כדאי לבדוק את הרשאות הקובץ.",
     "invalidPath": "נתיב הפתק לא תקין.",
     "createFailed": "יצירת הפתק נכשלה",
-    "updateFailed": "עדכון הפתק נכשל",
     "renameFailed": "שינוי שם הפתק נכשל",
-    "moveFailed": "העברת הפתק נכשלה",
-    "applyTemplateFailed": "החלת התבנית נכשלה",
-    "appendBlocksFailed": "העברת הבלוק לפתק הזה נכשלה",
-    "appendIntoCaseTwin": "הפתק הזה חולק את הקובץ שלו עם פתק ששמו שונה רק באותיות רישיות וקטנות. שנה את השם של אחד מהם, ואז העבר את הבלוק שוב.",
-    "appendIntoBinary": "אפשר להעביר בלוק רק לפתק, לא לתמונה, ל-PDF או לקובץ שמע או וידאו.",
     "appendToJournalFailed": "לא ניתן היה להעביר את הבלוק ליום הזה ביומן",
     "appendToSameJournalDay": "הבלוק כבר נמצא ביום הזה.",
-    "caseTwinMoveRefused": "הפתק הזה חולק את הקובץ שלו עם פתק ששמו שונה רק באותיות רישיות, ולכן אי אפשר להעביר אותו כך. שנה את שם הפתק השני או העבר אותו, או מחק את העותק שאינך צריך.",
     "exportPdfFailed": "ייצוא ה-PDF נכשל",
-    "exportHtmlFailed": "ייצוא ה-HTML נכשל",
-    "restoreVersionFailed": "שחזור הגרסה נכשל",
-    "deleteVersionFailed": "מחיקת הגרסה נכשלה",
     "reorderFailed": "שינוי סדר הפתקים נכשל",
-    "importFilesFailed": "ייבוא הקבצים נכשל",
-    "setLocalOnlyFailed": "הגדרת הפתק כמקומי בלבד נכשלה",
     "tooLargeToSync": "הפתק הזה גדול מכדי להסתנכרן, ולכן הוא נשאר במכשיר הזה. פיצול שלו לפתקים קטנים יותר יפתור את הבעיה."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "שמירת הקובץ המצורף נכשלה. כדאי לבדוק את המקום בדיסק.",
     "diskFull": "אין מספיק מקום בדיסק כדי לשמור את הקובץ המצורף. אחרי פינוי מקום, ההורדה תושלם.",
     "deleteFailed": "מחיקת הקובץ המצורף נכשלה.",
-    "uploadFailed": "העלאת הקובץ המצורף נכשלה",
-    "uploadProgressFailed": "אחזור התקדמות ההעלאה נכשל",
-    "downloadFailed": "הורדת הקובץ המצורף נכשלה",
     "downloadGone": "הקובץ הזה כבר לא נמצא בשרת הסנכרון. אם הוא עדיין נמצא במכשיר אחר, יש להוסיף אותו שוב מאותו מכשיר.",
     "downloadMissing": "הקובץ הזה עדיין לא נמצא בשרת הסנכרון. כדאי לפתוח אותו שוב מחר כדי לבדוק.",
     "downloadNeedsSync": "הסנכרון לא פועל, ולכן אי אפשר להוריד את הקובץ הזה. הוא יורד מעצמו כשהסנכרון פועל.",
-    "downloadProgressFailed": "אחזור התקדמות ההורדה נכשל",
     "exceedsMaxSize": "הקובץ גדול מדי: {size} חורג מהמגבלה של {limit}",
-    "exceedsPlanLimit": "הקובץ גדול ממה שהתוכנית שלך מתירה: {size} חורג מ-{limit}",
     "emptyFile": "לא ניתן להעלות קובץ ריק",
-    "emptyNotAttached": "הקובץ הזה ריק ולכן לא צורף. אם הדבקת תמונה, יש להעתיק אותה שוב ולהדביק.",
     "textInMediaFile": "קובץ זה מכיל טקסט במקום המדיה ששמו מציין"
   },
   "crdt": {
-    "persistenceDegradedTitle": "היסטוריית העריכה לא נשמרת במכשיר הזה",
-    "persistenceDegradedBody": "הפתקים שלך בטוחים — הם נשמרים בכספת כקבצים רגילים, ועדיין נפתחים ונשמרים כרגיל. רק היסטוריית העריכה המקומית ומצב המיזוג של המכשיר הזה פועלים בזיכרון, ולכן הם מתחילים מחדש בכל פעם ש-memrynote נפתח.",
     "databaseReadOnlyTitle": "המכשיר הזה לא יכול לשמור שינויים",
     "databaseReadOnlyBody": "memrynote לא יכול לכתוב לתיקייה .memry של הכספת הזו או לקבצים שבתוכה, ולכן הפתקים נפתחים לקריאה בלבד. אפשרו בהם כתיבה, ואז הפעילו מחדש את memrynote.",
     "editsNotSavedTitle": "לא ניתן היה לשמור את העריכות האחרונות שלך בפתק הזה",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "לא ניתן היה לאמת פריט סנכרון והוא הועבר להסגר לצורך אבטחה.",
     "securityQuarantineRetry": "אימות החתימה של פריט סנכרון נכשל, וניסיון נוסף יתבצע.",
     "certificatePinPaused": "לא ניתן היה לאמת חיבור מאובטח לשרת הסנכרון. הסנכרון הושהה להגנתך.",
-    "vaultRecovered": "מפתח הכספת שוחזר. הסנכרון יתחדש.",
-    "serverUnreachable": "לא ניתן להתחבר לשרת הסנכרון. כדאי לבדוק את החיבור לאינטרנט.",
-    "keyPersistenceFailed": "שמירת מפתח ההצפנה באופן מאובטח נכשלה. רישום המכשיר בוטל. אפשר לנסות שוב.",
-    "historyFetchFailed": "אחזור היסטוריית הסנכרון נכשל",
-    "updateSyncedSettingFailed": "עדכון ההגדרה המסונכרנת נכשל",
-    "requestTimedOut": "תם הזמן שהוקצב לבקשת הסנכרון. כדאי לבדוק את החיבור לאינטרנט."
+    "vaultRecovered": "מפתח הכספת שוחזר. הסנכרון יתחדש."
   },
   "googleCalendar": {
     "requestRejected": "Google דחתה את הפריט הזה. יש לבדוק את התאריך והשעה שלו ולנסות שוב.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar לא זמין באופן זמני. אפשר לנסות שוב בקרוב."
   },
   "agent": {
-    "runtimeStarting": "סביבת הריצה של הסוכן עולה. אפשר לנסות שוב.",
-    "conversationBusy": "השיחה תפוסה"
+    "runtimeStarting": "סביבת הריצה של הסוכן עולה. אפשר לנסות שוב."
   },
   "ai": {
     "inlineDisabled": "עריכת AI בתוך הטקסט מושבתת",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "קוד הקישור הזה כבר לא פעיל. נעשה בו שימוש, הוא בוטל או שהוחלף בקוד חדש יותר. הצג קוד חדש במכשיר השני שלך וסרוק אותו.",
     "recoveryPhraseMismatch": "ביטוי השחזור לא תואם. אפשר לנסות שוב.",
     "cannotRemoveCurrentDevice": "לא ניתן להסיר את המכשיר הנוכחי",
-    "requestOtpFailed": "בקשת הקוד החד-פעמי נכשלה",
-    "verifyOtpFailed": "אימות הקוד החד-פעמי נכשל",
-    "resendOtpFailed": "שליחת הקוד החד-פעמי מחדש נכשלה",
-    "linkDeviceQrFailed": "קישור המכשיר באמצעות QR נכשל",
-    "completeLinkingFailed": "השלמת הקישור נכשלה",
-    "finalizeVaultChoiceFailed": "סיום בחירת הכספת נכשל",
-    "pickFolderFailed": "בחירת התיקייה נכשלה",
-    "linkRecoveryPhraseFailed": "הקישור באמצעות ביטוי השחזור נכשל",
-    "approveLinkingFailed": "אישור הקישור נכשל",
-    "fetchSasCodeFailed": "אחזור קוד ה-SAS נכשל",
-    "removeDeviceFailed": "הסרת המכשיר נכשלה",
-    "renameDeviceFailed": "שינוי שם המכשיר נכשל",
     "initiateOAuthFailed": "הפעלת OAuth נכשלה",
     "retryOAuthFailed": "לא ניתן היה לפתוח מחדש את הדפדפן להתחברות. יש להתחיל את ההתחברות מחדש.",
     "oauthExpired": "תוקף ההתחברות פג. אפשר לנסות שוב.",
     "oauthInvalidResponse": "לא ניתן היה לקבל קישור התחברות תקין. אפשר לנסות שוב.",
     "oauthCancelled": "ההתחברות באמצעות Google בוטלה. אפשר לנסות שוב.",
-    "setupFirstDeviceOAuthFailed": "הגדרת המכשיר הראשון באמצעות OAuth נכשלה",
-    "confirmRecoveryPhraseFailed": "אישור ביטוי השחזור נכשל"
+    "setupFirstDeviceOAuthFailed": "הגדרת המכשיר הראשון באמצעות OAuth נכשלה"
   },
   "bookmark": {
     "alreadyBookmarked": "הפריט כבר שמור בסימניות",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "רק מקורות לוח שנה ניתנים לבחירה",
     "onlyGoogleSourcesRetryable": "רק מקורות לוח שנה של Google ניתנים לניסיון חוזר",
     "googleNotConnected": "Google Calendar אינו מחובר במכשיר הזה",
-    "syncFailed": "הסנכרון נכשל",
-    "createEventFailed": "יצירת האירוע בלוח השנה נכשלה",
-    "updateEventFailed": "עדכון האירוע בלוח השנה נכשל",
-    "deleteEventFailed": "מחיקת האירוע מלוח השנה נכשלה",
-    "updateSourceSelectionFailed": "עדכון בחירת מקורות לוח השנה נכשל",
-    "updateSubscriptionFailed": "עדכון המינוי ללוח השנה נכשל",
-    "connectProviderFailed": "החיבור לספק לוח השנה נכשל",
-    "disconnectProviderFailed": "הניתוק מספק לוח השנה נכשל",
-    "refreshProviderFailed": "רענון ספק לוח השנה נכשל",
-    "listGoogleCalendarsFailed": "טעינת לוחות השנה של Google נכשלה",
-    "setDefaultGoogleCalendarFailed": "הגדרת לוח השנה של Google כברירת מחדל נכשלה",
-    "retryGoogleSourceSyncFailed": "הניסיון החוזר לסנכרון מקור Google Calendar נכשל",
-    "promoteExternalEventFailed": "המרת האירוע החיצוני לאירוע מקומי נכשלה",
-    "onlyCalendarSourcesRetryable": "רק מקורות לוח שנה ניתנים לניסיון חוזר",
-    "invalidProviderSettings": "הגדרות לא תקינות של ספק לוח השנה",
-    "getExternalEventFailed": "לא ניתן לטעון את האירוע הזה. הוא עדיין בלוח השנה שלך; אפשר לנסות לפתוח אותו שוב.",
-    "listLinkedNotesFailed": "לא ניתן לטעון את הפתקים המקושרים לאירוע הזה.",
-    "getSeriesScopesFailed": "לא ניתן היה לבדוק לאילו מופעים השינוי יכול לחול. האירוע לא השתנה."
+    "onlyCalendarSourcesRetryable": "רק מקורות לוח שנה ניתנים לניסיון חוזר"
   },
   "canvasFolder": {
     "exists": "כבר קיימת כאן תיקיית קנבסים בשם הזה.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "יצירת התיקייה נכשלה",
-    "renameFailed": "שינוי שם התיקייה נכשל",
-    "renameCaseTwins": "התיקייה הזו מכילה פתקים שחולקים קובץ עם פתק ששם התיקייה שלו שונה רק באותיות רישיות. שנה קודם את שמות הפתקים האלה או העבר אותם, ואז שנה את שם התיקייה.",
     "deleteFailed": "מחיקת התיקייה נכשלה",
     "keptNotPulled": "בתיקייה הזו יש פתק שהקובץ שלו נמחק מחוץ ל־memrynote, והטקסט שלו עדיין לא סונכרן למכשיר הזה, ולכן אי אפשר להעביר אותו לאשפה. שום דבר לא נמחק. חכו שהוא יסונכרן, או מחקו קודם את הפתק הזה בנפרד.",
     "keptUnwritable": "בתיקייה הזו יש פתק שהקובץ שלו נמחק מחוץ ל־memrynote, ואי אפשר לשמור את הטקסט שלו בקובץ עבור האשפה. שום דבר לא נמחק. מחקו קודם את הפתק הזה בנפרד.",
     "trashUnavailable": "לא ניתן היה להעביר את התיקייה הזו לאשפה. מה שעדיין נמצא בה לא נמחק.",
     "deleteCaseTwins": "התיקייה הזו ותיקייה באותו שם שנכתב אחרת, למשל באותיות רישיות אחרות, הן תיקייה אחת בדיסק, ולכן מחיקתה תמחק את הפתקים בשתיהן. במקום זאת, מחק אחד אחד את הפתקים שאינך צריך.",
-    "deleteWindowsName": "שם התיקייה הזו מסתיים בנקודה או ברווח, ש-Windows מתעלם מהם, ולכן מחיקתה עלולה למחוק גם תיקייה אחרת. במקום זאת, מחק אחד אחד את הפתקים שבה.",
-    "setConfigFailed": "הגדרת תצורת התיקייה נכשלה",
     "recoveryUnresolved": "לא ניתן היה לאמת תיקייה זו במיקום השחזור שלה. שום דבר לא נמחק.",
     "recoveryExpired": "אישור שחזור התיקייה הזה אינו תקף עוד. נסה למחוק את התיקייה שוב."
   },
-  "folderView": {
-    "setConfigFailed": "הגדרת התצורה נכשלה",
-    "setViewFailed": "הגדרת התצוגה נכשלה",
-    "deleteViewFailed": "מחיקת התצוגה נכשלה"
-  },
   "importer": {
-    "fileSelectionFailed": "בחירת הקובץ נכשלה",
-    "importFailed": "הייבוא נכשל",
-    "cancelFailed": "הביטול נכשל",
-    "previewFailed": "התצוגה המקדימה נכשלה",
-    "listFailed": "טעינת רשימת המייבאים נכשלה",
-    "appleNotesFoldersFailed": "לא ניתן לקרוא את התיקיות שלך ב-Apple Notes",
-    "appleNotesPasswordFailed": "לא ניתן לבדוק את הסיסמה של Notes.",
-    "onenoteStatusFailed": "לא ניתן לקרוא את מצב החיבור ל-OneNote",
-    "onenoteConnectFailed": "ההתחברות ל-Microsoft נכשלה",
-    "onenoteDisconnectFailed": "לא ניתן לנתק את חשבון Microsoft",
-    "onenoteNotebooksFailed": "לא ניתן לטעון את מחברות OneNote",
-    "readwiseStatusFailed": "לא ניתן לקרוא את מצב החיבור ל-Readwise",
-    "readwiseConnectFailed": "לא ניתן להתחבר ל-Readwise",
     "readwiseInvalidToken": "Readwise לא קיבל את האסימון הזה. אפשר להעתיק אותו שוב מ-readwise.io/access_token.",
     "readwiseRateLimited": "Readwise מגביל כרגע את מספר הבקשות. כדאי לנסות שוב בעוד דקה.",
     "readwiseUnreachable": "לא ניתן להתחבר אל Readwise. כדאי לבדוק את החיבור ולנסות שוב.",
-    "readwiseDisconnectFailed": "לא ניתן לנתק את Readwise",
-    "readwiseSyncFailed": "לא ניתן להתחיל את הסנכרון עם Readwise",
     "readwiseRunUnavailable": "Readwise לא מסתנכרן במכשיר הזה.",
     "readwiseRunInProgress": "ייבוא מ-Readwise כבר פועל. כדאי לנסות שוב כשיסתיים.",
-    "readwiseOptionsFailed": "לא ניתן לשמור את הגדרות Readwise",
     "readwiseNotConnected": "Readwise לא מחובר. יש להדביק קודם את אסימון הגישה.",
     "readwiseSyncsElsewhere": "Readwise מסתנכרן במכשיר אחר. יש להריץ את הפקודה הזו שם.",
     "readwiseBookCommandFailed": "לא ניתן להשלים את הפקודה של Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "מכשיר אחר",
     "readwiseNotReady": "Memry עדיין לא סיים להסתנכרן עם המכשירים האחרים שלך. כדאי לנסות שוב בעוד רגע.",
     "readwiseNeedsSync": "יש להפעיל סנכרון כדי להעביר את Readwise בין מכשירים.",
-    "readwiseClaimNotDelivered": "עדיין לא ניתן לעדכן את המכשירים האחרים שלך. כדאי לבדוק את החיבור ולנסות שוב.",
-    "readwiseTakeOverFailed": "לא ניתן להעביר את Readwise למכשיר הזה",
-    "readwiseCancelFailed": "לא ניתן לבטל את הסנכרון עם Readwise"
+    "readwiseClaimNotDelivered": "עדיין לא ניתן לעדכן את המכשירים האחרים שלך. כדאי לבדוק את החיבור ולנסות שוב."
   },
   "project": {
     "createFailed": "יצירת הפרויקט נכשלה",
-    "updateFailed": "עדכון הפרויקט נכשל",
-    "deleteFailed": "מחיקת הפרויקט נכשלה",
-    "archiveFailed": "העברת הפרויקט לארכיון נכשלה",
-    "reorderFailed": "סידור הפרויקטים מחדש נכשל",
-    "linkItemFailed": "קישור הפריט נכשל",
-    "unlinkItemFailed": "ביטול קישור הפריט נכשל",
-    "captureLinkFailed": "לכידת הקישור נכשלה",
-    "importFilesFailed": "ייבוא הקבצים נכשל",
-    "updatePinnedFailed": "עדכון מצב ההצמדה נכשל",
-    "setHomeNoteFailed": "הגדרת פתק הבית נכשלה",
-    "listForItemFailed": "טעינת הפרויקטים של הפריט נכשלה"
+    "reorderFailed": "סידור הפרויקטים מחדש נכשל"
   },
   "property": {
-    "entityNotFound": "הישות לא נמצאה",
     "notFound": "המאפיין \"{name}\" לא נמצא",
     "alreadyExists": "המאפיין \"{name}\" כבר קיים",
     "setFailed": "הגדרת המאפיינים נכשלה",
     "renameFailed": "שינוי שם המאפיין נכשל",
-    "createDefinitionFailed": "יצירת הגדרת המאפיין נכשלה",
-    "updateDefinitionFailed": "עדכון הגדרת המאפיין נכשל",
-    "setCalendarVisibilityFailed": "הגדרת נראות המאפיין בלוח השנה נכשלה",
     "definitionsFileUnreadable": "לא ניתן לשמור שינויים במאפיינים כי אי אפשר לקרוא את הקובץ .memry/properties.md. יש לתקן או להסיר את הקובץ ולנסות שוב.",
     "definitionsFileWriteFailed": "לא ניתן לשמור שינויים במאפיינים כי אי אפשר לכתוב לקובץ .memry/properties.md.",
     "noteChanged": "הפתק הזה השתנה בזמן שמירת המאפיינים שלו. נסה שוב.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "התזכורת לא נמצאה",
-    "createFailed": "יצירת התזכורת נכשלה",
-    "updateFailed": "עדכון התזכורת נכשל",
-    "dismissFailed": "סגירת התזכורת נכשלה",
-    "snoozeFailed": "השהיית התזכורת נכשלה",
-    "dismissAllFailed": "סגירת התזכורות נכשלה"
+    "createFailed": "יצירת התזכורת נכשלה"
   },
   "savedFilter": {
     "notFound": "המסנן השמור לא נמצא"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "כספת לא מוכרת",
     "modelAlreadyLoading": "המודל כבר בטעינה",
-    "modelLoadFailed": "טעינת המודל נכשלה",
-    "voiceModelDownloadFailed": "הורדת מודל הקול נכשלה",
-    "terminalCommandInstallFailed": "התקנת פקודת הטרמינל נכשלה",
-    "terminalCommandUninstallFailed": "הסרת פקודת הטרמינל נכשלה"
+    "modelLoadFailed": "טעינת המודל נכשלה"
   },
   "tag": {
     "renameInProgress": "שינוי השם של #{from} ל-#{to} עדיין מתבצע. כדאי לנסות שוב כשיסתיים.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "הצמדת הפתק נכשלה",
     "unpinNoteFailed": "ביטול הצמדת הפתק נכשל",
     "renameFailed": "שינוי שם התגית נכשל",
-    "updateColorFailed": "עדכון צבע התגית נכשל",
-    "updateIconFailed": "עדכון סמל התגית נכשל",
-    "deleteFailed": "מחיקת התגית נכשלה",
-    "removeFromNoteFailed": "הסרת התגית מהפתק נכשלה",
-    "mergeFailed": "מיזוג התגיות נכשל",
-    "reorderFailed": "סידור התגיות מחדש נכשל",
-    "listCategoriesFailed": "טעינת קטגוריות התגיות נכשלה",
-    "createCategoryFailed": "יצירת קטגוריית התגיות נכשלה",
-    "renameCategoryFailed": "שינוי שם קטגוריית התגיות נכשל",
-    "deleteCategoryFailed": "מחיקת קטגוריית התגיות נכשלה"
+    "deleteFailed": "מחיקת התגית נכשלה"
   },
   "task": {
     "createFailed": "יצירת המשימה נכשלה",
@@ -386,31 +273,16 @@
     "deleteFailed": "מחיקת המשימה נכשלה",
     "completeFailed": "השלמת המשימה נכשלה",
     "uncompleteFailed": "ביטול השלמת המשימה נכשל",
-    "archiveFailed": "העברת המשימה לארכיון נכשלה",
-    "unarchiveFailed": "החזרת המשימה מהארכיון נכשלה",
-    "moveFailed": "העברת המשימה נכשלה",
     "reorderFailed": "סידור המשימות מחדש נכשל",
-    "duplicateFailed": "שכפול המשימה נכשל",
-    "convertToSubtaskFailed": "ההמרה לתת-משימה נכשלה",
-    "convertToTaskFailed": "ההמרה למשימה נכשלה",
-    "completeManyFailed": "השלמת המשימות נכשלה",
-    "deleteManyFailed": "מחיקת המשימות נכשלה",
     "moveManyFailed": "העברת המשימות נכשלה",
-    "archiveManyFailed": "העברת המשימות לארכיון נכשלה",
     "projectMissing": "הפרויקט הזה כבר לא קיים",
     "invalidParent": "אי אפשר להניח משימה שם"
   },
   "taskStatus": {
-    "createFailed": "יצירת הסטטוס נכשלה",
-    "updateFailed": "עדכון הסטטוס נכשל",
-    "deleteFailed": "מחיקת הסטטוס נכשלה",
-    "reorderFailed": "סידור הסטטוסים מחדש נכשל"
+    "createFailed": "יצירת הסטטוס נכשלה"
   },
   "template": {
     "createFailed": "יצירת התבנית נכשלה",
-    "updateFailed": "עדכון התבנית נכשל",
-    "deleteFailed": "מחיקת התבנית נכשלה",
-    "duplicateFailed": "שכפול התבנית נכשל",
     "nameTaken": "כבר קיימת תבנית בשם „{name}”. בחרו שם אחר."
   },
   "customIcon": {

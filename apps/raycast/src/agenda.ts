@@ -78,7 +78,7 @@ export function timeLabel(item: AgendaItem): string {
  * The link that opens an item in the app: events (and reminders and external events, which live on
  * the calendar) open the calendar on their local start day, tasks, notes and inbox items open
  * themselves (`src/links.ts`), and an upcoming occurrence opens its task. The app has no link to a
- * reminder (`MemryLinkKind`, `apps/desktop-tauri/src/renderer/src/lib/memry-links.ts`), so a
+ * reminder (`MemryLinkKind`, `apps/desktop/src/renderer/src/lib/memry-links.ts`), so a
  * reminder, and a type a newer app adds, opens its day with nothing selected.
  */
 export function itemLink(item: AgendaItem): string {

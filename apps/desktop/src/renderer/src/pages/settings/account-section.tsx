@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import {
   AlertDialog,
@@ -11,21 +11,34 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { Check, ExternalLink, Lock, RefreshCw, Sparkles } from '@/lib/icons'
+import { ExternalLink, Lock, RefreshCw } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useAuth } from '@/contexts/auth-context'
+import { pendingEncryptionAction } from '@/contexts/auth-reducer'
 import { useSync } from '@/contexts/sync-context'
 import { useSyncStatus } from '@/hooks/use-sync-status'
 import { SetupWizard } from './setup-wizard'
+import { EncryptionSetupCard } from '@/components/sync/encryption-setup-card'
+import { SyncUpgradeCard } from '@/components/sync/sync-upgrade-card'
 import { QrLinking } from '@/components/sync/qr-linking'
-import { LinkingApprovalDialog } from '@/components/sync/linking-approval-dialog'
 import { DeviceList } from '@/components/sync/device-list'
 import { UnsentNotesList } from '@/components/settings/unsent-notes-list'
+import { settingsService } from '@/services/settings-service'
+import { syncService } from '@/services/sync-service'
+import { subscribeToEvent } from '@/services/tauri-event'
 import type { StorageBreakdownResult } from '@memry/contracts/ipc-sync-ops'
+import {
+  commands,
+  events,
+  type BillingStatusDto,
+  type PlanChangePlan,
+  type PlanChangePreviewDto
+} from '../../../../generated/bindings'
 import {
   SettingsHeader,
   SettingsGroup,
@@ -38,49 +51,13 @@ import {
 const MEMRY_REPOSITORY_URL = 'https://github.com/memrynote/memry'
 const MEMRY_ISSUES_URL =
   'https://github.com/memrynote/memry/issues?q=sort%3Aupdated-desc+is%3Aissue+is%3Aopen+'
-const MEMRY_ICON_SRC = new URL('../../../../../build/icon.png', import.meta.url).href
+const MEMRY_ICON_SRC = new URL('../../../../../src-tauri/icons/icon.png', import.meta.url).href
 const BILLING_SUPPORT_EMAIL = 'billing@memrynote.com'
-
-type BillingPlan = 'free' | 'plus' | 'pro' | 'believer'
-type BillingStatusValue = 'inactive' | 'active' | 'past_due' | 'paused' | 'canceled'
-
-type BillingCadence = 'monthly' | 'annual' | 'lifetime'
-
-interface PlanChangePreview {
-  isUpgrade: boolean
-  effective: 'immediate' | 'next_billing_period'
-  immediateChargeAmount: string | null
-  recurringAmount: string
-  currencyCode: string
-  nextBilledAt: string | null
-}
 
 /** Paddle reports money in minor units; `"4349"` is $43.49. */
 function formatMinorUnits(amount: string): string {
   const value = Number(amount) / 100
   return Number.isFinite(value) ? `$${value.toFixed(2)}` : amount
-}
-
-function isPlanChangePreview(value: unknown): value is PlanChangePreview {
-  return Boolean(value && typeof value === 'object' && 'recurringAmount' in value)
-}
-
-interface BillingStatus {
-  plan: BillingPlan
-  cadence: BillingCadence | null
-  status: BillingStatusValue
-  email: string | null
-  limits: {
-    storageLimit: number
-    maxFileSize: number
-    maxVaults: number | null
-    versionHistoryDays: number
-  }
-  usage: {
-    storageUsed: number
-  }
-  expiresAt: number | null
-  canManageBilling: boolean
 }
 
 function AccountCommunityFooter() {
@@ -131,12 +108,6 @@ function formatBytes(bytes: number): string {
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`
 }
 
-function isBillingStatus(value: unknown): value is BillingStatus {
-  return Boolean(
-    value && typeof value === 'object' && 'plan' in value && 'status' in value && 'limits' in value
-  )
-}
-
 /**
  * Offers a monthly subscriber the yearly switch. First click prices it through Paddle's preview,
  * second confirms. Switching cadence must go through change-plan, not a fresh checkout: a second
@@ -146,11 +117,11 @@ function AnnualSwitchRow({
   plan,
   onSwitched
 }: {
-  plan: 'plus' | 'pro'
-  onSwitched: (billing: BillingStatus) => void
+  plan: PlanChangePlan
+  onSwitched: (billing: BillingStatusDto) => void
 }) {
   const { t } = useT('settings')
-  const [preview, setPreview] = useState<PlanChangePreview | null>(null)
+  const [preview, setPreview] = useState<PlanChangePreviewDto | null>(null)
   const [isPricing, setIsPricing] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
   const failed = t('account.billing.annualSwitch.failed')
@@ -159,8 +130,8 @@ function AnnualSwitchRow({
     if (!preview) {
       setIsPricing(true)
       try {
-        const result = await window.api.account.previewPlanChange({ plan, cadence: 'annual' })
-        if (!isPlanChangePreview(result)) throw new Error(result.error ?? failed)
+        const result = await commands.accountPreviewPlanChange({ plan, cadence: 'annual' })
+        if (!('plan' in result)) throw new Error(result.error ?? failed)
         setPreview(result)
       } catch (error: unknown) {
         toast.error(extractErrorMessage(error, failed))
@@ -172,8 +143,8 @@ function AnnualSwitchRow({
 
     setIsSwitching(true)
     try {
-      const result = await window.api.account.changePlan({ plan, cadence: 'annual' })
-      if (!isBillingStatus(result)) throw new Error(result.error ?? failed)
+      const result = await commands.accountChangePlan({ plan, cadence: 'annual' })
+      if (!('plan' in result)) throw new Error(result.error ?? failed)
       onSwitched(result)
       setPreview(null)
       toast.success(t('account.billing.annualSwitch.success'))
@@ -216,107 +187,6 @@ function AnnualSwitchRow({
   )
 }
 
-/**
- * What the Sync group shows to an account that cannot sync yet.
- *
- * Two audiences, one card. Without a plan it sells: what sync gives you, the
- * guarantee, one CTA. With a plan that is ACTIVE but still gated it must not
- * sell at all — the money is paid and the entitlement simply has not reached
- * sync yet (#2201), so it offers a refresh instead of a second checkout.
- */
-function SyncUpgradeCard({
-  billingStatus,
-  isCheckoutStarting,
-  isBillingRefreshing,
-  onStartCheckout,
-  onRefreshBilling
-}: {
-  billingStatus: BillingStatusValue | undefined
-  isCheckoutStarting: boolean
-  isBillingRefreshing: boolean
-  onStartCheckout: () => void
-  onRefreshBilling: () => void
-}) {
-  const { t } = useT('settings')
-  const isActivating = billingStatus === 'active'
-  const benefits = [
-    t('account.sync.upsell.benefits.devices'),
-    t('account.sync.upsell.benefits.encrypted'),
-    t('account.sync.upsell.benefits.backup')
-  ]
-
-  return (
-    <div className="space-y-3 py-3.5">
-      <div className="flex items-start gap-3">
-        <div
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--tint) 12%, transparent)' }}
-        >
-          <Sparkles className="size-4" style={{ color: 'var(--tint)' }} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <div className="font-medium text-[13px]/4 text-foreground">
-            {t(isActivating ? 'account.sync.activating.title' : 'account.sync.upsell.title')}
-          </div>
-          <div className="text-xs/4 text-muted-foreground">
-            {t(
-              isActivating
-                ? 'account.sync.activating.description'
-                : 'account.sync.upsell.description'
-            )}
-          </div>
-        </div>
-      </div>
-
-      {isActivating ? (
-        <div className="ps-11">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={onRefreshBilling}
-            disabled={isBillingRefreshing}
-            className="h-7 shrink-0 px-3 text-xs/4"
-          >
-            <RefreshCw className={`me-1.5 size-3.5 ${isBillingRefreshing ? 'animate-spin' : ''}`} />
-            {t('account.billing.actions.refresh')}
-          </Button>
-        </div>
-      ) : (
-        <>
-          <ul className="grid gap-1.5 ps-11">
-            {benefits.map((benefit) => (
-              <li key={benefit} className="flex items-start gap-2 text-xs/4 text-foreground">
-                <Check
-                  className="mt-px size-3.5 shrink-0"
-                  style={{ color: 'var(--tint)' }}
-                  aria-hidden="true"
-                />
-                {benefit}
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 ps-11">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={onStartCheckout}
-              disabled={isCheckoutStarting}
-              className="h-7 shrink-0 px-3 text-xs/4"
-            >
-              {isCheckoutStarting
-                ? t('account.billing.actions.opening')
-                : t('account.billing.actions.unlockSync')}
-            </Button>
-            <span className="text-[11px]/4 text-muted-foreground">
-              {t('account.sync.upsell.guarantee')}
-            </span>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
 const STORAGE_COLORS: Record<string, string> = {
   notes: '#6366f1',
   attachments: '#f97316',
@@ -327,16 +197,19 @@ const STORAGE_COLORS: Record<string, string> = {
 export function AccountSettings() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
-  const { state, logout } = useAuth()
-  const { linkingRequest, clearLinkingRequest, triggerSync } = useSync()
+  const { state, logout, openEncryptionPrompt, refreshAccountEncryptionState } = useAuth()
+  const { triggerSync } = useSync()
   const syncStatus = useSyncStatus()
   const [storage, setStorage] = useState<StorageBreakdownResult | null>(null)
-  const [billing, setBilling] = useState<BillingStatus | null>(null)
+  const [billing, setBilling] = useState<BillingStatusDto | null>(null)
   const [billingError, setBillingError] = useState<string | null>(null)
   const [activationPending, setActivationPending] = useState(false)
   const [showSignOutDialog, setShowSignOutDialog] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  const [showLinkingQr, setShowLinkingQr] = useState(false)
+  const [qrOwner, setQrOwner] = useState<string | null>(null)
+  const accountDevice = state.status === 'authenticated' ? (state.deviceId ?? state.email) : null
+  const showLinkingQr = qrOwner !== null && qrOwner === accountDevice
+  if (qrOwner !== null && !showLinkingQr) setQrOwner(null)
   const [isBillingRefreshing, setIsBillingRefreshing] = useState(false)
   const [isCheckoutStarting, setIsCheckoutStarting] = useState(false)
   const [isPortalOpening, setIsPortalOpening] = useState(false)
@@ -344,7 +217,7 @@ export function AccountSettings() {
   const billingLoadFailed = t('account.billing.toasts.loadFailed')
 
   useEffect(() => {
-    void window.api.settings
+    void settingsService
       .getSyncSettings()
       // Explicit !== false: blobs written by older versions have no key and
       // must read as "on" (the shipped default).
@@ -359,10 +232,15 @@ export function AccountSettings() {
   const handleAttachmentAutoDownloadChange = useCallback(
     (checked: boolean) => {
       setAttachmentAutoDownload(checked)
-      void window.api.settings.setSyncSettings({ attachmentAutoDownload: checked }).catch(() => {
-        setAttachmentAutoDownload(!checked)
-        toast.error(t('account.sync.attachmentAutoDownload.saveFailed'))
-      })
+      void settingsService
+        .setSyncSettings({ attachmentAutoDownload: checked })
+        .then((result) => {
+          if (!result.success) throw new Error(result.error)
+        })
+        .catch(() => {
+          setAttachmentAutoDownload(!checked)
+          toast.error(t('account.sync.attachmentAutoDownload.saveFailed'))
+        })
     },
     [t]
   )
@@ -370,7 +248,7 @@ export function AccountSettings() {
   const loadStorage = useCallback(async () => {
     if (state.status !== 'authenticated') return
     try {
-      const result = await window.api.syncOps.getStorageBreakdown()
+      const result = await syncService.getStorageBreakdown()
       setStorage(result)
     } catch {
       /* storage is non-critical */
@@ -382,18 +260,23 @@ export function AccountSettings() {
     void loadStorage()
   }, [loadStorage])
 
+  // Bumped by the billing-status event: a read started before it must not overwrite its answer.
+  const billingEvents = useRef(0)
   const loadBilling = useCallback(async () => {
     if (state.status !== 'authenticated') return
     setBillingError(null)
+    const seen = billingEvents.current
     try {
-      const result = await window.api.account.getBillingStatus()
-      if (isBillingStatus(result)) {
+      const result = await commands.accountGetBillingStatus()
+      if (billingEvents.current !== seen) return
+      if ('plan' in result) {
         setBilling(result)
         setActivationPending(result.plan !== 'free' && result.status !== 'active')
       } else {
         setBillingError(result.error ?? billingLoadFailed)
       }
     } catch (error: unknown) {
+      if (billingEvents.current !== seen) return
       setBillingError(extractErrorMessage(error, billingLoadFailed))
     }
   }, [billingLoadFailed, state.status])
@@ -403,7 +286,20 @@ export function AccountSettings() {
     void loadBilling()
   }, [loadBilling])
 
+  // A memry://billing/complete reconcile read the account paid while this pane is open (#7155).
+  useEffect(() => {
+    if (state.status !== 'authenticated') return undefined
+    return subscribeToEvent(events.billingStatusChangedEvent, (result) => {
+      billingEvents.current += 1
+      setBillingError(null)
+      setBilling(result)
+      setActivationPending(result.plan !== 'free' && result.status !== 'active')
+      void loadStorage()
+    })
+  }, [loadStorage, state.status])
+
   const handleSignOut = useCallback(async () => {
+    setQrOwner(null)
     setSigningOut(true)
     try {
       await logout()
@@ -420,7 +316,7 @@ export function AccountSettings() {
     setIsCheckoutStarting(true)
     setActivationPending(true)
     try {
-      const result = await window.api.account.startCheckout()
+      const result = await commands.accountStartCheckout(null)
       if (!result.success) {
         setActivationPending(false)
         toast.error(result.error ?? t('account.billing.toasts.checkoutFailed'))
@@ -439,8 +335,8 @@ export function AccountSettings() {
     setIsBillingRefreshing(true)
     setBillingError(null)
     try {
-      const result = await window.api.account.refreshBillingStatus()
-      if (!isBillingStatus(result)) {
+      const result = await commands.accountRefreshBillingStatus(null)
+      if (!('plan' in result)) {
         throw new Error(result.error ?? t('account.billing.toasts.refreshFailed'))
       }
       setBilling(result)
@@ -448,8 +344,15 @@ export function AccountSettings() {
       setActivationPending(result.plan !== 'free' && !isActive)
       await loadStorage()
       if (isActive) {
-        await triggerSync()
-        toast.success(t('account.billing.toasts.billingActive'))
+        const refreshedState =
+          (await refreshAccountEncryptionState()) ??
+          (result.encryptionKeyState === 'unconfigured' ? 'setup-needed' : state.encryptionState)
+        if (pendingEncryptionAction(refreshedState)) {
+          openEncryptionPrompt()
+        } else {
+          await triggerSync()
+          toast.success(t('account.billing.toasts.billingActive'))
+        }
       } else {
         toast.info(t('account.billing.toasts.activationPending'))
       }
@@ -460,12 +363,19 @@ export function AccountSettings() {
     } finally {
       setIsBillingRefreshing(false)
     }
-  }, [loadStorage, t, triggerSync])
+  }, [
+    loadStorage,
+    openEncryptionPrompt,
+    refreshAccountEncryptionState,
+    state.encryptionState,
+    t,
+    triggerSync
+  ])
 
   const handleOpenBillingPortal = useCallback(async () => {
     setIsPortalOpening(true)
     try {
-      const result = await window.api.account.openBillingPortal()
+      const result = await commands.accountOpenBillingPortal()
       if (result.reason === 'no-billing-customer') {
         toast.error(t('account.billing.toasts.portalNoCustomer'))
       } else if (!result.success) {
@@ -509,11 +419,16 @@ export function AccountSettings() {
 
   const email = billing?.email ?? state.email
   const initial = (email ?? 'U').charAt(0).toUpperCase()
+  const encryptionAction = pendingEncryptionAction(state.encryptionState)
   const isSyncActive = syncStatus.status !== 'paused'
   const isToggleDisabled = syncStatus.status === 'syncing' || syncStatus.status === 'offline'
-  // Free plan (or any unpaid account main gated into `local_only`): sync never
-  // connects, so the status row would sit on "Connecting..." forever.
-  const isSyncLocked = billing?.plan === 'free' || syncStatus.status === 'local_only'
+  // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
+  // whose open vault is local-only, undecided or foreign, and that account keeps the paid
+  // Sync group. Until billing loads, `local_only` decides, as in Electron.
+  const isSyncLocked = billing ? !hasActivePaidSync(billing) : syncStatus.status === 'local_only'
+  const canLinkDevice =
+    state.encryptionState === 'ready' && (billing === null || hasActivePaidSync(billing))
+  const showSyncControls = !encryptionAction && !isSyncLocked
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),
@@ -617,21 +532,25 @@ export function AccountSettings() {
         <SettingsGroupHeading
           label={t('account.groups.devices')}
           action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowLinkingQr(true)}
-              className="h-6 px-2 text-xs/4"
-            >
-              {t('devices.linkNew')}
-            </Button>
+            canLinkDevice ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setQrOwner(accountDevice)}
+                className="h-6 px-2 text-xs/4"
+              >
+                {t('devices.linkNew')}
+              </Button>
+            ) : undefined
           }
         />
         <DeviceList />
       </section>
 
       <SettingsGroup label={t('account.groups.sync')}>
-        {isSyncLocked ? (
+        {encryptionAction ? (
+          <EncryptionSetupCard mode={encryptionAction} onAction={openEncryptionPrompt} />
+        ) : isSyncLocked ? (
           <SyncUpgradeCard
             billingStatus={billing?.status}
             isCheckoutStarting={isCheckoutStarting}
@@ -658,7 +577,7 @@ export function AccountSettings() {
             />
           </SettingRow>
         )}
-        {!isSyncLocked && (
+        {showSyncControls && (
           <SettingRow
             label={t('account.sync.attachmentAutoDownload.label')}
             description={t('account.sync.attachmentAutoDownload.description')}
@@ -670,7 +589,7 @@ export function AccountSettings() {
             />
           </SettingRow>
         )}
-        {!isSyncLocked && <UnsentNotesList />}
+        {showSyncControls && <UnsentNotesList />}
       </SettingsGroup>
 
       <SettingsGroup label={t('account.groups.billing')}>
@@ -811,40 +730,11 @@ export function AccountSettings() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={showLinkingQr} onOpenChange={setShowLinkingQr}>
+      <Dialog open={showLinkingQr} onOpenChange={(open) => setQrOwner(open ? accountDevice : null)}>
         <DialogContent className="sm:max-w-[400px] rounded-xl">
-          {/* Without a plan nothing syncs, so a linked device would open an empty vault. */}
-          {isSyncLocked ? (
-            <div className="flex flex-col gap-1.5">
-              <DialogTitle className="font-heading text-xl font-semibold tracking-tight text-foreground">
-                {t('devices.linkNeedsPlan.title')}
-              </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">
-                {t('devices.linkNeedsPlan.description')}
-              </DialogDescription>
-              <SyncUpgradeCard
-                billingStatus={billing?.status}
-                isCheckoutStarting={isCheckoutStarting}
-                isBillingRefreshing={isBillingRefreshing}
-                onStartCheckout={() => void handleStartCheckout()}
-                onRefreshBilling={() => void handleRefreshBilling()}
-              />
-            </div>
-          ) : (
-            <QrLinking onCancel={() => setShowLinkingQr(false)} />
-          )}
+          {showLinkingQr && <QrLinking onCancel={() => setQrOwner(null)} />}
         </DialogContent>
       </Dialog>
-
-      <LinkingApprovalDialog
-        open={!!linkingRequest}
-        event={linkingRequest}
-        onApprove={() => {
-          clearLinkingRequest()
-          toast.success(t('account.toasts.deviceLinked'))
-        }}
-        onReject={clearLinkingRequest}
-      />
     </div>
   )
 }

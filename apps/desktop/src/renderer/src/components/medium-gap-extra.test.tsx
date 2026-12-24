@@ -395,11 +395,11 @@ describe('medium gap renderer surfaces', () => {
     expect(screen.getByText('"roadmap"')).toBeInTheDocument()
     expect(screen.getByText(/May 10/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByLabelText(/Remove .*priority.* filter/i))
-    fireEvent.click(screen.getByLabelText(/Remove .*status.* filter/i))
-    fireEvent.click(screen.getByLabelText(/Remove .*project.* filter/i))
-    fireEvent.click(screen.getByLabelText(/Remove .*due.* filter/i))
-    fireEvent.click(screen.getByLabelText(/Remove .*search.* filter/i))
+    fireEvent.click(screen.getByLabelText(/^Remove filter: .*priority/i))
+    fireEvent.click(screen.getByLabelText(/^Remove filter: .*status/i))
+    fireEvent.click(screen.getByLabelText(/^Remove filter: .*project/i))
+    fireEvent.click(screen.getByLabelText(/^Remove filter: .*due/i))
+    fireEvent.click(screen.getByLabelText(/^Remove filter: .*search/i))
     fireEvent.click(screen.getByLabelText('Saved'))
     fireEvent.click(screen.getByText(/clear/i))
 

@@ -61,7 +61,7 @@ export const FEED_REPO = 'memrynote/memry-update-rehearsal'
 const SOURCE_REPO = 'memrynote/memry'
 const WORKFLOW = 'update-bridge-rehearsal.yml'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const iconPath = path.join(repoRoot, 'apps/desktop-tauri/src-tauri/icons/icon.ico')
+const iconPath = path.join(repoRoot, 'apps/desktop/src-tauri/icons/icon.ico')
 const signScript = path.join(repoRoot, 'scripts/sign-windows-binary.sh')
 const releaseNotes = path.join(repoRoot, 'scripts/rehearsal/release-notes.md')
 const caPaths = ['ccsca2021.pem', 'ctnca2.pem'].map((name) =>

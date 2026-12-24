@@ -26,7 +26,6 @@ interface TaskSectionProps {
   date?: Date | null
   onAddTask?: () => void
   onTaskClick?: (taskId: string) => void
-  onToggleComplete: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   className?: string
   isDropTarget?: boolean
@@ -52,7 +51,6 @@ export const TaskSection = ({
   selectedTaskId,
   onAddTask,
   onTaskClick,
-  onToggleComplete,
   onUpdateTask,
   className,
   isDropTarget = false,
@@ -98,7 +96,6 @@ export const TaskSection = ({
                   isCompleted={isTaskCompleted(task)}
                   isSelected={selectedTaskId === task.id}
                   showProjectBadge={true}
-                  onToggleComplete={onToggleComplete}
                   onUpdateTask={onUpdateTask}
                   onClick={onTaskClick}
                 />

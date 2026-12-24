@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { DndContext } from '@dnd-kit/core'
 import { SortableContext } from '@dnd-kit/sortable'
 import { SortableProjectItem } from './sortable-project-item'
@@ -125,7 +124,7 @@ describe('SortableProjectItem inline rename', () => {
   })
 
   it('starts inline rename on F2 and commits trimmed name on Enter', async () => {
-    const onRename = vi.fn().mockResolvedValue(undefined)
+    const onRename = vi.fn()
     renderItem({ onRename })
 
     const button = screen.getByRole('button', { name: 'Launch' })
@@ -135,20 +134,14 @@ describe('SortableProjectItem inline rename', () => {
     const input = screen.getByRole('textbox', { name: 'Rename' })
     expect(input).toHaveValue('Launch')
 
-    // Dragging is disabled and row accessories hide while renaming.
-    expect(input.closest('li')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.queryByRole('button', { name: 'Edit project' })).not.toBeInTheDocument()
-
-    fireEvent.change(input, { target: { value: '  Launch v2  ' } })
+    fireEvent.change(input, { target: { value: '  Roadmap  ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(onRename).toHaveBeenCalledWith('p1', 'Launch v2'))
-    await waitFor(() =>
-      expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
-    )
+    await waitFor(() => expect(onRename).toHaveBeenCalledWith('p1', 'Roadmap'))
+    expect(onRename).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels on Escape without calling onRename and restores focus to the row button', async () => {
+  it('cancels on Escape without calling onRename and restores focus to the button', async () => {
     const onRename = vi.fn()
     renderItem({ onRename })
 
@@ -160,50 +153,59 @@ describe('SortableProjectItem inline rename', () => {
     fireEvent.change(input, { target: { value: 'Changed' } })
     fireEvent.keyDown(input, { key: 'Escape' })
 
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+    )
     expect(onRename).not.toHaveBeenCalled()
-    expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Launch' })).toHaveFocus())
   })
 
-  it('commits on blur', async () => {
-    const onRename = vi.fn().mockResolvedValue(undefined)
+  it('commits on blur when changed', async () => {
+    const onRename = vi.fn()
     renderItem({ onRename })
 
-    const button = screen.getByRole('button', { name: 'Launch' })
-    fireEvent.keyDown(button, { key: 'F2' })
-
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Launch' }), { key: 'F2' })
     const input = screen.getByRole('textbox', { name: 'Rename' })
-    fireEvent.change(input, { target: { value: 'Blurred Name' } })
+    fireEvent.change(input, { target: { value: 'Q3 Plan' } })
     fireEvent.blur(input)
 
-    await waitFor(() => expect(onRename).toHaveBeenCalledWith('p1', 'Blurred Name'))
+    await waitFor(() => expect(onRename).toHaveBeenCalledWith('p1', 'Q3 Plan'))
   })
 
-  it('ignores modified F2 chords', () => {
+  it('ignores modified F2 and F2 while context menu is open', async () => {
     const onRename = vi.fn()
     renderItem({ onRename })
 
     const button = screen.getByRole('button', { name: 'Launch' })
-    fireEvent.keyDown(button, { key: 'F2', shiftKey: true })
-    fireEvent.keyDown(button, { key: 'F2', ctrlKey: true })
     fireEvent.keyDown(button, { key: 'F2', metaKey: true })
-
+    fireEvent.keyDown(button, { key: 'F2', ctrlKey: true })
+    fireEvent.keyDown(button, { key: 'F2', shiftKey: true })
+    fireEvent.keyDown(button, { key: 'F2', altKey: true })
     expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
-  })
 
-  it('ignores F2 while the context menu is open and starts inline rename from context menu Rename', async () => {
-    const user = userEvent.setup()
-    const onRename = vi.fn()
-    renderItem({ onRename })
+    fireEvent.contextMenu(button)
+    await screen.findByRole('menuitem', { name: 'Rename' })
 
-    const button = screen.getByRole('button', { name: 'Launch' })
-    await user.pointer({ target: button, keys: '[MouseRight]' })
-
-    const renameMenuItem = await screen.findByRole('menuitem', { name: 'Rename' })
     fireEvent.keyDown(button, { key: 'F2' })
     expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+  })
 
-    await user.click(renameMenuItem)
+  it('starts inline rename from context menu and disables drag + hides row chrome while renaming', async () => {
+    const onRename = vi.fn()
+    renderItem({
+      project: { ...project, taskCount: 5 },
+      onRename
+    })
+
+    const item = screen.getByText('Launch').closest('li')!
+    expect(item).toHaveAttribute('aria-disabled', 'false')
+    expect(screen.getByText('5')).toBeInTheDocument()
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Launch' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+
     expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Launch')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('5')).not.toBeInTheDocument()
   })
 })

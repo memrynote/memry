@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,13 +29,18 @@ const mocks = vi.hoisted(() => ({
   openIncidentReport: vi.fn()
 }))
 
+vi.mock('@/services/sync-service', () => ({
+  syncService: { getLargeNotes: vi.fn().mockResolvedValue({ maxBytes: 3_826_189, notes: [] }) }
+}))
+
 // The activity log has its own tests and needs a query client this suite does not build.
 vi.mock('@/components/settings/vault-activity', () => ({
   VaultActivitySettings: () => null
 }))
 
 vi.mock('@/components/diagnostics/incident-report-provider', () => ({
-  useReportIncident: () => mocks.openIncidentReport
+  useReportIncident: () => mocks.openIncidentReport,
+  useOptionalReportIncident: () => mocks.openIncidentReport
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -159,22 +165,15 @@ describe('zero-covered leaf surfaces', () => {
       sourceType: null,
       draggedTasks: []
     }
-    ;(window as any).api = {
-      vault: {
-        getStatus: vi.fn().mockResolvedValue({ path: '/Users/kaan/Vault' }),
-        getConfig: vi.fn().mockResolvedValue({}),
-        reveal: vi.fn().mockResolvedValue(undefined)
-      },
-      // VaultSettings switches vaults through useVault, which subscribes to these.
-      onVaultStatusChanged: vi.fn(() => () => {}),
-      onVaultIndexProgress: vi.fn(() => () => {}),
-      onVaultError: vi.fn(() => () => {}),
-      onVaultIndexRecovered: vi.fn(() => () => {}),
-      onVaultConfigChanged: vi.fn(() => () => {}),
-      syncOps: {
-        getLargeNotes: vi.fn().mockResolvedValue({ maxBytes: 3_826_189, notes: [] })
-      }
-    }
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/Users/kaan/Vault',
+      revision: 1,
+      isIndexing: false,
+      indexProgress: 0,
+      error: null
+    })
+    vi.mocked(commands.vaultReveal).mockResolvedValue(null)
   })
 
   afterEach(() => {
@@ -253,8 +252,9 @@ describe('zero-covered leaf surfaces', () => {
     expect(screen.getByText('vault.storage.categories.notes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'vault.storage.refreshAria' }))
     await waitFor(() => expect(mocks.refreshStorage).toHaveBeenCalled())
+    // Reveal asks the shell to show the open vault, whose path the status carries.
     fireEvent.click(screen.getByRole('button', { name: 'vault.reveal' }))
-    expect((window as any).api.vault.reveal).toHaveBeenCalled()
+    await waitFor(() => expect(commands.vaultReveal).toHaveBeenCalled())
   })
 
   it('confirms archive actions', () => {

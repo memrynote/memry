@@ -18,6 +18,7 @@ import {
   parseRotation,
   parseViewerPosition
 } from '@/pages/file-view-state'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 
 // ============================================================================
 // Types
@@ -267,13 +268,25 @@ export function ImageViewer({ src, alt = 'Image', className }: ImageViewerProps)
       <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-border bg-background/80 backdrop-blur-sm">
         <div className="flex items-center gap-2">
           {/* Zoom controls */}
-          <Button variant="ghost" size="sm" onClick={zoomOut} className="h-8 w-8 p-0">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={zoomOut}
+            className="h-8 w-8 p-0"
+            aria-label={tPhaseF('editor.imageLightbox.zoomOut')}
+          >
             <ZoomOut className="h-4 w-4" />
           </Button>
           <span className="text-sm text-muted-foreground min-w-[50px] text-center">
             {Math.round(scale * 100)}%
           </span>
-          <Button variant="ghost" size="sm" onClick={zoomIn} className="h-8 w-8 p-0">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={zoomIn}
+            className="h-8 w-8 p-0"
+            aria-label={tPhaseF('editor.imageLightbox.zoomIn')}
+          >
             <ZoomIn className="h-4 w-4" />
           </Button>
 
@@ -325,7 +338,7 @@ export function ImageViewer({ src, alt = 'Image', className }: ImageViewerProps)
       >
         <img
           ref={imageRef}
-          src={src}
+          src={toWebviewUrl(src)}
           alt={alt}
           onLoad={handleImageLoad}
           onError={handleImageError}

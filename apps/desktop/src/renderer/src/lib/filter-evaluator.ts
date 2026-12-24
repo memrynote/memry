@@ -418,7 +418,6 @@ function evaluateOperator(actual: unknown, operator: string, expected: unknown):
 
 /**
  * Check equality, handling strings case-insensitively.
- * Comparing with "" is the `isEmpty` test, so a missing property equals "".
  */
 function isEqual(actual: unknown, expected: unknown): boolean {
   if (expected === '') return isEmpty(actual)

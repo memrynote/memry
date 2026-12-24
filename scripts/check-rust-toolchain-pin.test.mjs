@@ -47,8 +47,8 @@ describe('check-rust-toolchain-pin', () => {
       reason: /crates\/rust-toolchain\.toml: a second pin \(1\.98\.1\)/
     },
     'a second pin with another channel': {
-      files: { 'apps/desktop-tauri/rust-toolchain': pin('1.99.0') },
-      reason: /apps\/desktop-tauri\/rust-toolchain: a second pin \(1\.99\.0\)/
+      files: { 'apps/desktop/rust-toolchain': pin('1.99.0') },
+      reason: /apps\/desktop\/rust-toolchain: a second pin \(1\.99\.0\)/
     },
     'a workflow installing another version': {
       files: { '.github/workflows/rust-ci.yml': workflow('1.97.0') },

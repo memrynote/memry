@@ -43,23 +43,11 @@
     "deleteFailed": "Nie udało się usunąć tej notatki. Sprawdź uprawnienia do plików.",
     "invalidPath": "Ścieżka notatki jest nieprawidłowa.",
     "createFailed": "Nie udało się utworzyć notatki",
-    "updateFailed": "Nie udało się zaktualizować notatki",
     "renameFailed": "Nie udało się zmienić nazwy notatki",
-    "moveFailed": "Nie udało się przenieść notatki",
-    "applyTemplateFailed": "Nie udało się zastosować szablonu",
-    "appendBlocksFailed": "Nie udało się przenieść bloku do tej notatki",
-    "appendIntoCaseTwin": "Ta notatka współdzieli plik z notatką, której nazwa różni się tylko wielkością liter. Zmień nazwę jednej z nich, a następnie ponownie przenieś blok.",
-    "appendIntoBinary": "Blok można przenieść tylko do notatki, a nie do obrazu, pliku PDF ani pliku audio lub wideo.",
     "appendToJournalFailed": "Nie udało się przenieść bloku do tego dnia dziennika",
     "appendToSameJournalDay": "Blok jest już w tym dniu.",
-    "caseTwinMoveRefused": "Ta notatka współdzieli plik z notatką, której nazwa różni się tylko wielkością liter, więc nie można jej przenieść w ten sposób. Zmień nazwę drugiej notatki lub ją przenieś albo usuń kopię, której nie potrzebujesz.",
     "exportPdfFailed": "Nie udało się wyeksportować pliku PDF",
-    "exportHtmlFailed": "Nie udało się wyeksportować pliku HTML",
-    "restoreVersionFailed": "Nie udało się przywrócić wersji",
-    "deleteVersionFailed": "Nie udało się usunąć wersji",
     "reorderFailed": "Nie udało się zmienić kolejności notatek",
-    "importFilesFailed": "Nie udało się zaimportować plików",
-    "setLocalOnlyFailed": "Nie udało się ustawić trybu tylko lokalnego",
     "tooLargeToSync": "Ta notatka jest zbyt duża, aby ją zsynchronizować, więc pozostaje na tym urządzeniu. Podziel ją na mniejsze notatki, aby rozwiązać problem."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Nie udało się zapisać załącznika. Sprawdź miejsce na dysku.",
     "diskFull": "Za mało miejsca na dysku, aby zapisać ten załącznik. Zwolnij miejsce, a pobieranie zostanie dokończone.",
     "deleteFailed": "Nie udało się usunąć załącznika.",
-    "uploadFailed": "Nie udało się przesłać załącznika",
-    "uploadProgressFailed": "Nie udało się odczytać postępu przesyłania",
-    "downloadFailed": "Nie udało się pobrać załącznika",
     "downloadGone": "Tego pliku nie ma już na serwerze synchronizacji. Jeśli inne urządzenie nadal go ma, dodaj go ponownie z tego urządzenia.",
     "downloadMissing": "Tego pliku nie ma jeszcze na serwerze synchronizacji. Otwórz go ponownie jutro, aby sprawdzić.",
     "downloadNeedsSync": "Synchronizacja nie działa, więc nie można pobrać tego pliku. Zostanie pobrany automatycznie, gdy synchronizacja zacznie działać.",
-    "downloadProgressFailed": "Nie udało się odczytać postępu pobierania",
     "exceedsMaxSize": "Plik jest zbyt duży: {size} przekracza limit {limit}",
-    "exceedsPlanLimit": "Plik jest większy, niż pozwala twój plan: {size} przekracza {limit}",
     "emptyFile": "Nie można przesłać pustego pliku",
-    "emptyNotAttached": "Ten plik jest pusty, więc nie został dołączony. Jeśli wklejono obraz, skopiuj go ponownie i wklej.",
     "textInMediaFile": "Ten plik zawiera tekst zamiast multimediów wskazanych w jego nazwie"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Historia edycji nie jest przechowywana na tym urządzeniu",
-    "persistenceDegradedBody": "Twoje notatki są bezpieczne – znajdują się w sejfie jako zwykłe pliki i nadal normalnie się otwierają i zapisują. Tylko lokalna historia edycji i stan scalania na tym urządzeniu są przechowywane w pamięci operacyjnej, więc zaczynają się od nowa przy każdym uruchomieniu aplikacji memrynote.",
     "databaseReadOnlyTitle": "To urządzenie nie może zapisywać zmian",
     "databaseReadOnlyBody": "memrynote nie może zapisywać w folderze .memry tego sejfu ani w plikach w nim, więc notatki otwierają się tylko do odczytu. Zezwól na zapis w nich, a potem uruchom ponownie memrynote.",
     "editsNotSavedTitle": "Nie udało się zapisać ostatnich zmian w tej notatce",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Nie udało się zweryfikować elementu synchronizacji, więc ze względów bezpieczeństwa został on poddany kwarantannie.",
     "securityQuarantineRetry": "Weryfikacja podpisu elementu synchronizowanego nie powiodła się i zostanie ponowiona.",
     "certificatePinPaused": "Nie udało się zweryfikować bezpiecznego połączenia z serwerem synchronizacji. Dla twojego bezpieczeństwa synchronizacja została wstrzymana.",
-    "vaultRecovered": "Przywrócono klucz sejfu. Synchronizacja zostanie wznowiona.",
-    "serverUnreachable": "Nie udało się połączyć z serwerem synchronizacji. Sprawdź połączenie internetowe.",
-    "keyPersistenceFailed": "Nie udało się bezpiecznie zapisać klucza szyfrowania. Rejestracja urządzenia została wycofana. Spróbuj ponownie.",
-    "historyFetchFailed": "Nie udało się pobrać historii synchronizacji",
-    "updateSyncedSettingFailed": "Nie udało się zaktualizować synchronizowanego ustawienia",
-    "requestTimedOut": "Upłynął limit czasu żądania synchronizacji. Sprawdź połączenie internetowe."
+    "vaultRecovered": "Przywrócono klucz sejfu. Synchronizacja zostanie wznowiona."
   },
   "googleCalendar": {
     "requestRejected": "Google odrzucił ten element. Sprawdź jego datę i godzinę, a następnie spróbuj ponownie.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Usługa Google Calendar jest chwilowo niedostępna. Spróbuj ponownie za chwilę."
   },
   "agent": {
-    "runtimeStarting": "Środowisko agenta się uruchamia. Spróbuj ponownie.",
-    "conversationBusy": "Rozmowa jest zajęta"
+    "runtimeStarting": "Środowisko agenta się uruchamia. Spróbuj ponownie."
   },
   "ai": {
     "inlineDisabled": "Edycja AI w tekście jest wyłączona",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Ten kod łączenia nie jest już aktywny. Został użyty, anulowany lub zastąpiony nowszym. Wyświetl nowy kod na drugim urządzeniu i zeskanuj go.",
     "recoveryPhraseMismatch": "Fraza odzyskiwania nie pasuje. Spróbuj ponownie.",
     "cannotRemoveCurrentDevice": "Nie można usunąć bieżącego urządzenia",
-    "requestOtpFailed": "Nie udało się poprosić o kod OTP",
-    "verifyOtpFailed": "Nie udało się zweryfikować kodu OTP",
-    "resendOtpFailed": "Nie udało się ponownie wysłać kodu OTP",
-    "linkDeviceQrFailed": "Nie udało się połączyć urządzenia przez kod QR",
-    "completeLinkingFailed": "Nie udało się zakończyć łączenia",
-    "finalizeVaultChoiceFailed": "Nie udało się zakończyć wyboru sejfu",
-    "pickFolderFailed": "Nie udało się wybrać folderu",
-    "linkRecoveryPhraseFailed": "Nie udało się połączyć za pomocą frazy odzyskiwania",
-    "approveLinkingFailed": "Nie udało się zatwierdzić łączenia",
-    "fetchSasCodeFailed": "Nie udało się pobrać kodu SAS",
-    "removeDeviceFailed": "Nie udało się usunąć urządzenia",
-    "renameDeviceFailed": "Nie udało się zmienić nazwy urządzenia",
     "initiateOAuthFailed": "Nie udało się rozpocząć uwierzytelniania OAuth",
     "retryOAuthFailed": "Nie udało się ponownie otworzyć przeglądarki do logowania. Zacznij logowanie od nowa.",
     "oauthExpired": "Logowanie wygasło. Spróbuj ponownie.",
     "oauthInvalidResponse": "Nie udało się uzyskać prawidłowego linku do logowania. Spróbuj ponownie.",
     "oauthCancelled": "Logowanie przez Google zostało anulowane. Spróbuj ponownie.",
-    "setupFirstDeviceOAuthFailed": "Nie udało się skonfigurować pierwszego urządzenia przez OAuth",
-    "confirmRecoveryPhraseFailed": "Nie udało się potwierdzić frazy odzyskiwania"
+    "setupFirstDeviceOAuthFailed": "Nie udało się skonfigurować pierwszego urządzenia przez OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Element jest już w zakładkach",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Można wybrać tylko źródła kalendarza",
     "onlyGoogleSourcesRetryable": "Ponowić synchronizację można tylko dla źródeł kalendarza Google",
     "googleNotConnected": "Konto Google Calendar nie jest połączone na tym urządzeniu",
-    "syncFailed": "Synchronizacja nie powiodła się",
-    "createEventFailed": "Nie udało się utworzyć wydarzenia w kalendarzu",
-    "updateEventFailed": "Nie udało się zaktualizować wydarzenia w kalendarzu",
-    "deleteEventFailed": "Nie udało się usunąć wydarzenia z kalendarza",
-    "updateSourceSelectionFailed": "Nie udało się zaktualizować wyboru źródeł kalendarza",
-    "updateSubscriptionFailed": "Nie udało się zaktualizować subskrybowanego kalendarza",
-    "connectProviderFailed": "Nie udało się połączyć dostawcy kalendarza",
-    "disconnectProviderFailed": "Nie udało się rozłączyć dostawcy kalendarza",
-    "refreshProviderFailed": "Nie udało się odświeżyć dostawcy kalendarza",
-    "listGoogleCalendarsFailed": "Nie udało się pobrać listy kalendarzy Google",
-    "setDefaultGoogleCalendarFailed": "Nie udało się ustawić domyślnego kalendarza Google",
-    "retryGoogleSourceSyncFailed": "Nie udało się ponowić synchronizacji źródła Google Calendar",
-    "promoteExternalEventFailed": "Nie udało się przekształcić zewnętrznego wydarzenia kalendarza",
-    "onlyCalendarSourcesRetryable": "Ponowić synchronizację można tylko dla źródeł kalendarza",
-    "invalidProviderSettings": "Nieprawidłowe ustawienia dostawcy kalendarza",
-    "getExternalEventFailed": "Nie udało się załadować tego wydarzenia. Nadal jest w kalendarzu – spróbuj otworzyć je ponownie.",
-    "listLinkedNotesFailed": "Nie udało się wczytać notatek połączonych z tym wydarzeniem.",
-    "getSeriesScopesFailed": "Nie udało się sprawdzić, których wystąpień może dotyczyć zmiana. Wydarzenie pozostało bez zmian."
+    "onlyCalendarSourcesRetryable": "Ponowić synchronizację można tylko dla źródeł kalendarza"
   },
   "canvasFolder": {
     "exists": "Folder kanw o tej nazwie już tu istnieje.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Nie udało się utworzyć folderu",
-    "renameFailed": "Nie udało się zmienić nazwy folderu",
-    "renameCaseTwins": "Ten folder zawiera notatki, które współdzielą plik z notatką, której nazwa folderu różni się tylko wielkością liter. Najpierw zmień nazwy tych notatek lub je przenieś, a potem zmień nazwę folderu.",
     "deleteFailed": "Nie udało się usunąć folderu",
     "keptNotPulled": "Ten folder zawiera notatkę, której plik usunięto poza memrynote, a jej tekst nie został jeszcze zsynchronizowany z tym urządzeniem, więc nie może trafić do kosza. Nic nie zostało usunięte. Poczekaj na synchronizację albo najpierw usuń tę notatkę osobno.",
     "keptUnwritable": "Ten folder zawiera notatkę, której plik usunięto poza memrynote, a jej tekstu nie można zapisać w pliku dla kosza. Nic nie zostało usunięte. Najpierw usuń tę notatkę osobno.",
     "trashUnavailable": "Nie udało się przenieść tego folderu do kosza. To, co nadal się w nim znajduje, nie zostało usunięte.",
     "deleteCaseTwins": "Ten folder i folder o tej samej nazwie zapisanej inaczej, na przykład inną wielkością liter, to na dysku jeden folder, więc usunięcie go usunęłoby notatki z obu. Zamiast tego usuń niepotrzebne notatki pojedynczo.",
-    "deleteWindowsName": "Nazwa tego folderu kończy się kropką lub spacją, które Windows pomija, więc usunięcie go mogłoby usunąć też inny folder. Zamiast tego usuń pojedynczo notatki, które się w nim znajdują.",
-    "setConfigFailed": "Nie udało się zapisać konfiguracji folderu",
     "recoveryUnresolved": "Nie można zweryfikować tego folderu w lokalizacji odzyskiwania. Nic nie zostało usunięte.",
     "recoveryExpired": "To potwierdzenie odzyskiwania folderu nie jest już ważne. Spróbuj ponownie usunąć folder."
   },
-  "folderView": {
-    "setConfigFailed": "Nie udało się zapisać konfiguracji",
-    "setViewFailed": "Nie udało się ustawić widoku",
-    "deleteViewFailed": "Nie udało się usunąć widoku"
-  },
   "importer": {
-    "fileSelectionFailed": "Nie udało się wybrać pliku",
-    "importFailed": "Import nie powiódł się",
-    "cancelFailed": "Nie udało się anulować",
-    "previewFailed": "Nie udało się wyświetlić podglądu",
-    "listFailed": "Nie udało się pobrać listy narzędzi importu",
-    "appleNotesFoldersFailed": "Nie udało się odczytać folderów Apple Notes",
-    "appleNotesPasswordFailed": "Nie udało się sprawdzić hasła do aplikacji Notatki.",
-    "onenoteStatusFailed": "Nie udało się odczytać stanu połączenia z OneNote",
-    "onenoteConnectFailed": "Nie udało się zalogować do konta Microsoft",
-    "onenoteDisconnectFailed": "Nie udało się odłączyć konta Microsoft",
-    "onenoteNotebooksFailed": "Nie udało się załadować notesów OneNote",
-    "readwiseStatusFailed": "Nie udało się odczytać stanu połączenia z Readwise",
-    "readwiseConnectFailed": "Nie udało się połączyć z Readwise",
     "readwiseInvalidToken": "Readwise nie zaakceptował tego tokenu. Skopiuj go ponownie z readwise.io/access_token.",
     "readwiseRateLimited": "Readwise ogranicza teraz liczbę żądań. Spróbuj ponownie za minutę.",
     "readwiseUnreachable": "Nie udało się połączyć z Readwise. Sprawdź połączenie i spróbuj ponownie.",
-    "readwiseDisconnectFailed": "Nie udało się rozłączyć Readwise",
-    "readwiseSyncFailed": "Nie udało się rozpocząć synchronizacji z Readwise",
     "readwiseRunUnavailable": "Readwise nie synchronizuje się na tym urządzeniu.",
     "readwiseRunInProgress": "Import z Readwise już trwa. Spróbuj ponownie, gdy się zakończy.",
-    "readwiseOptionsFailed": "Nie udało się zapisać ustawień Readwise",
     "readwiseNotConnected": "Readwise nie jest połączony. Najpierw wklej swój token dostępu.",
     "readwiseSyncsElsewhere": "Readwise synchronizuje się na innym urządzeniu. Uruchom to polecenie tam.",
     "readwiseBookCommandFailed": "Nie udało się wykonać polecenia Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "innym urządzeniu",
     "readwiseNotReady": "Memry nie zakończyło jeszcze synchronizacji z Twoimi pozostałymi urządzeniami. Spróbuj ponownie za chwilę.",
     "readwiseNeedsSync": "Włącz synchronizację, aby przenosić Readwise między urządzeniami.",
-    "readwiseClaimNotDelivered": "Nie udało się jeszcze powiadomić Twoich pozostałych urządzeń. Sprawdź połączenie i spróbuj ponownie.",
-    "readwiseTakeOverFailed": "Nie udało się przenieść Readwise na to urządzenie",
-    "readwiseCancelFailed": "Nie udało się anulować synchronizacji z Readwise"
+    "readwiseClaimNotDelivered": "Nie udało się jeszcze powiadomić Twoich pozostałych urządzeń. Sprawdź połączenie i spróbuj ponownie."
   },
   "project": {
     "createFailed": "Nie udało się utworzyć projektu",
-    "updateFailed": "Nie udało się zaktualizować projektu",
-    "deleteFailed": "Nie udało się usunąć projektu",
-    "archiveFailed": "Nie udało się zarchiwizować projektu",
-    "reorderFailed": "Nie udało się zmienić kolejności projektów",
-    "linkItemFailed": "Nie udało się powiązać elementu",
-    "unlinkItemFailed": "Nie udało się usunąć powiązania elementu",
-    "captureLinkFailed": "Nie udało się dodać linku",
-    "importFilesFailed": "Nie udało się zaimportować plików",
-    "updatePinnedFailed": "Nie udało się zaktualizować przypięcia",
-    "setHomeNoteFailed": "Nie udało się ustawić notatki głównej",
-    "listForItemFailed": "Nie udało się pobrać listy projektów dla elementu"
+    "reorderFailed": "Nie udało się zmienić kolejności projektów"
   },
   "property": {
-    "entityNotFound": "Nie znaleziono elementu",
     "notFound": "Nie znaleziono właściwości „{name}”",
     "alreadyExists": "Właściwość „{name}” już istnieje",
     "setFailed": "Nie udało się ustawić właściwości",
     "renameFailed": "Nie udało się zmienić nazwy właściwości",
-    "createDefinitionFailed": "Nie udało się utworzyć definicji właściwości",
-    "updateDefinitionFailed": "Nie udało się zaktualizować definicji właściwości",
-    "setCalendarVisibilityFailed": "Nie udało się ustawić widoczności właściwości w kalendarzu",
     "definitionsFileUnreadable": "Nie można zapisać zmian właściwości, bo pliku .memry/properties.md nie da się odczytać. Napraw lub usuń ten plik, a potem spróbuj ponownie.",
     "definitionsFileWriteFailed": "Nie można zapisać zmian właściwości, bo do pliku .memry/properties.md nie da się zapisać.",
     "noteChanged": "Ta notatka zmieniła się podczas zapisywania jej właściwości. Spróbuj ponownie.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Nie znaleziono przypomnienia",
-    "createFailed": "Nie udało się utworzyć przypomnienia",
-    "updateFailed": "Nie udało się zaktualizować przypomnienia",
-    "dismissFailed": "Nie udało się odrzucić przypomnienia",
-    "snoozeFailed": "Nie udało się odłożyć przypomnienia",
-    "dismissAllFailed": "Nie udało się odrzucić przypomnień"
+    "createFailed": "Nie udało się utworzyć przypomnienia"
   },
   "savedFilter": {
     "notFound": "Nie znaleziono zapisanego filtra"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Nieznany sejf",
     "modelAlreadyLoading": "Model jest już ładowany",
-    "modelLoadFailed": "Nie udało się załadować modelu",
-    "voiceModelDownloadFailed": "Nie udało się pobrać modelu transkrypcji głosu",
-    "terminalCommandInstallFailed": "Nie udało się zainstalować polecenia terminala",
-    "terminalCommandUninstallFailed": "Nie udało się odinstalować polecenia terminala"
+    "modelLoadFailed": "Nie udało się załadować modelu"
   },
   "tag": {
     "renameInProgress": "Zmiana nazwy #{from} na #{to} wciąż trwa. Spróbuj ponownie, gdy się zakończy.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Nie udało się przypiąć notatki",
     "unpinNoteFailed": "Nie udało się odpiąć notatki",
     "renameFailed": "Nie udało się zmienić nazwy tagu",
-    "updateColorFailed": "Nie udało się zaktualizować koloru tagu",
-    "updateIconFailed": "Nie udało się zaktualizować ikony tagu",
-    "deleteFailed": "Nie udało się usunąć tagu",
-    "removeFromNoteFailed": "Nie udało się usunąć tagu z notatki",
-    "mergeFailed": "Nie udało się scalić tagów",
-    "reorderFailed": "Nie udało się zmienić kolejności tagów",
-    "listCategoriesFailed": "Nie udało się pobrać listy kategorii tagów",
-    "createCategoryFailed": "Nie udało się utworzyć kategorii tagów",
-    "renameCategoryFailed": "Nie udało się zmienić nazwy kategorii tagów",
-    "deleteCategoryFailed": "Nie udało się usunąć kategorii tagów"
+    "deleteFailed": "Nie udało się usunąć tagu"
   },
   "task": {
     "createFailed": "Nie udało się utworzyć zadania",
@@ -386,31 +273,16 @@
     "deleteFailed": "Nie udało się usunąć zadania",
     "completeFailed": "Nie udało się ukończyć zadania",
     "uncompleteFailed": "Nie udało się cofnąć ukończenia zadania",
-    "archiveFailed": "Nie udało się zarchiwizować zadania",
-    "unarchiveFailed": "Nie udało się przywrócić zadania z archiwum",
-    "moveFailed": "Nie udało się przenieść zadania",
     "reorderFailed": "Nie udało się zmienić kolejności zadań",
-    "duplicateFailed": "Nie udało się zduplikować zadania",
-    "convertToSubtaskFailed": "Nie udało się zamienić na podzadanie",
-    "convertToTaskFailed": "Nie udało się zamienić na zadanie",
-    "completeManyFailed": "Nie udało się ukończyć zadań",
-    "deleteManyFailed": "Nie udało się usunąć zadań",
     "moveManyFailed": "Nie udało się przenieść zadań",
-    "archiveManyFailed": "Nie udało się zarchiwizować zadań",
     "projectMissing": "Ten projekt już nie istnieje",
     "invalidParent": "Zadanie nie może trafić w to miejsce"
   },
   "taskStatus": {
-    "createFailed": "Nie udało się utworzyć statusu",
-    "updateFailed": "Nie udało się zaktualizować statusu",
-    "deleteFailed": "Nie udało się usunąć statusu",
-    "reorderFailed": "Nie udało się zmienić kolejności statusów"
+    "createFailed": "Nie udało się utworzyć statusu"
   },
   "template": {
     "createFailed": "Nie udało się utworzyć szablonu",
-    "updateFailed": "Nie udało się zaktualizować szablonu",
-    "deleteFailed": "Nie udało się usunąć szablonu",
-    "duplicateFailed": "Nie udało się zduplikować szablonu",
     "nameTaken": "Szablon o nazwie „{name}” już istnieje. Wybierz inną nazwę."
   },
   "customIcon": {

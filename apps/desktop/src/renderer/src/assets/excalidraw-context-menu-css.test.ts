@@ -90,7 +90,7 @@ describe('excalidraw context-menu override in base.css', () => {
       dependencies?: Record<string, string>
       devDependencies?: Record<string, string>
     }
-    // Bundled into the renderer by electron-vite, so it lives in devDependencies.
+    // Bundled into the renderer by Vite, so it lives in devDependencies.
     const installed =
       pkg.dependencies?.['@excalidraw/excalidraw'] ??
       pkg.devDependencies?.['@excalidraw/excalidraw']

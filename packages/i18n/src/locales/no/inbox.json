@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Skriv noe først.",
-      "taskFailed": "Kunne ikke opprette oppgaven.",
       "tasksOff": "Oppgaver er slått av i Innstillinger.",
       "journalOff": "Journal er slått av i Innstillinger.",
       "sendFailed": "Kunne ikke sende stickyen.",

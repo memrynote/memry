@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Schrijf eerst iets.",
-      "taskFailed": "Kan de taak niet maken.",
       "tasksOff": "Taken staan uit in Instellingen.",
       "journalOff": "Dagboek staat uit in Instellingen.",
       "sendFailed": "Kan de sticky niet verzenden.",

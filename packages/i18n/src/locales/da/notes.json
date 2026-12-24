@@ -203,9 +203,7 @@
     "bodySyncPending": "Synkroniserer – indholdet af denne note er muligvis stadig på vej",
     "databaseReadOnly": "Skrivebeskyttet. Denne enhed kan ikke gemme ændringer.",
     "remoteBodyStuck": "Venter på synkronisering — skrivebeskyttet, indtil notens synkroniserede indhold ankommer",
-    "remoteBodyOffline": "Offline — skrivebeskyttet, indtil noten er synkroniseret",
     "remoteBodySignedOut": "Logget ud — skrivebeskyttet, indtil du logger ind, og noten er synkroniseret",
-    "remoteBodyVaultLocked": "Boksens krypteringsnøgle kan ikke læses — skrivebeskyttet, indtil noten er synkroniseret",
     "taskRemoval": {
       "title": "{count, plural, one {Opgave fjernet fra denne note} other {# opgaver fjernet fra denne note}}",
       "description": "{count, plural, one {Vil du beholde den i Opgaver eller slette den overalt?} other {Vil du beholde dem i Opgaver eller slette dem overalt?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Flyt {count} elementer"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Slet ",
-      "notes": "noter",
       "open": "Åbn",
       "openInExternalEditor": "Åbn i ekstern editor",
       "revealInSidebar": "Vis i sidebjælken",
@@ -1354,12 +1350,6 @@
       "taskName": "Opgavenavn…",
       "taskDeleted": "Opgave slettet",
       "loading": "Indlæser…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritet",
-      "dueDate": "Forfaldsdato",
-      "cancel": "Annullér"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Kunne ikke tilføje eller fjerne bogmærket",
       "failedToRemoveBookmark": "Kunne ikke fjerne bogmærket",
       "failedToReorderBookmarks": "Kunne ikke ændre rækkefølgen af bogmærkerne",
-      "failedToSave": "Kunne ikke gemme",
-      "failedToRename": "Kunne ikke omdøbe",
-      "failedToUpdateEmoji": "Kunne ikke opdatere emojien",
-      "failedToUpdateTags": "Kunne ikke opdatere taggene",
       "failedToSnoozeReminder": "Kunne ikke udsætte påmindelsen",
       "failedToCreateFolder": "Kunne ikke oprette mappen",
       "failedToLoadProperties": "Kunne ikke indlæse egenskaberne",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} fjernes fra alle noter, der har det i deres tags.",
         "statNotes": "noter beholder deres tekst",
         "statValues": "værdier bliver som egenskaber",
-        "plainText": "Noter, der nævner #{tag} i deres tekst, beholder det som almindelig tekst.",
         "alsoTasks": "{tasks, plural, one {# opgave mister} other {# opgaver mister}} også #{tag}.",
         "bodyTagsStay": "#{tag} skrevet i noternes tekst bliver stående, så de noter vises stadig under tagget.",
         "confirm": "Slet tag",

@@ -229,7 +229,7 @@ describe('checkPayload', () => {
     { skip: process.platform !== 'darwin' && 'plutil runs on macOS only' },
     () => {
       const plist = readPlist(
-        path.resolve(import.meta.dirname, '../../apps/desktop-tauri/src-tauri/Info.plist')
+        path.resolve(import.meta.dirname, '../../apps/desktop/src-tauri/Info.plist')
       )
       assert.match(plist.NSCalendarsFullAccessUsageDescription, /calendars/)
       assert.match(plist.NSCalendarsUsageDescription, /calendars/)

@@ -41,7 +41,7 @@ import {
   COLOR_NAMES
 } from '@/components/note/tags-row/tag-colors'
 import { cn } from '@/lib/utils'
-import { getStatusCategoryLabel } from '@/lib/contract-display-names'
+import { getPropertyLabel, getStatusCategoryLabel } from '@/lib/contract-display-names'
 import { SettingsHeader, SETTINGS_CARD } from '@/components/settings/settings-primitives'
 import { PROPERTY_TYPE_CONFIG } from '@/components/note/info-section/types'
 import { useT } from '@memry/i18n/renderer'
@@ -91,6 +91,16 @@ function parseCategories(optionsJson: string | null): StatusCategories | null {
   }
 }
 
+/** Every option a select, multi-select or status definition lists. */
+function optionValues(def: { type: string; options: string | null }): string[] {
+  if (def.type !== 'status') return parseOptions(def.options).map((o) => o.value)
+  const categories = parseCategories(def.options)
+  if (!categories) return []
+  return STATUS_CATEGORY_ORDER.flatMap((key) =>
+    (categories[key]?.options ?? []).map((o) => o.value)
+  )
+}
+
 export function PropertiesSettings() {
   const { t } = useT('settings')
 
@@ -108,6 +118,7 @@ export function PropertiesSettings() {
 function PropertyManager() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
+  const { t: tNotes } = useT('notes')
   const { definitions, isLoading, error, refresh } = usePropertyDefinitions()
   const usage = usePropertyUsage()
   const [search, setSearch] = useState('')
@@ -148,27 +159,38 @@ function PropertyManager() {
   }, [addingOption, addingStatusOption])
 
   const visibleDefs = useMemo(
-    () => definitions.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
+    () =>
+      definitions.filter((d) =>
+        getPropertyLabel(d.name).toLowerCase().includes(search.toLowerCase())
+      ),
     [definitions, search]
   )
 
   const handleRenameOption = useCallback(
     async (propertyName: string, oldValue: string, newValue: string) => {
-      if (!newValue.trim() || newValue.trim() === oldValue) {
+      const value = newValue.trim()
+      if (!value || value === oldValue) {
         setEditingOption(null)
         return
       }
+      // A rename onto another option would merge their notes for good (#3517); the command
+      // refuses it too. The field stays open for another name.
+      const def = definitions.find((d) => d.name === propertyName)
+      if (def && optionValues(def).includes(value)) {
+        toast.error(t('errors:property.optionExists', { value }))
+        return
+      }
       try {
-        await notesService.renamePropertyOption(propertyName, oldValue, newValue.trim())
-        toast.success(t('properties.toasts.renamed', { oldValue, newValue: newValue.trim() }))
+        await notesService.renamePropertyOption(propertyName, oldValue, value)
+        toast.success(t('properties.toasts.renamed', { oldValue, newValue: value }))
         await refresh()
       } catch (err) {
         trackRendererError('property_option_update', err)
-        toast.error(extractErrorMessage(err, t('properties.toasts.renameFailed')))
+        toast.error(extractErrorMessage(err, t('properties.toasts.renameFailed'), { value }))
       }
       setEditingOption(null)
     },
-    [refresh, t]
+    [definitions, refresh, t]
   )
 
   const handleRemoveOption = useCallback(
@@ -208,7 +230,7 @@ function PropertyManager() {
     if (!deleteTarget) return
     try {
       await notesService.deletePropertyDefinition(deleteTarget)
-      toast.success(t('properties.toasts.deleted', { name: deleteTarget }))
+      toast.success(t('properties.toasts.deleted', { name: getPropertyLabel(deleteTarget) }))
       await refresh()
     } catch (err) {
       trackRendererError('property_definition_delete', err)
@@ -303,7 +325,7 @@ function PropertyManager() {
                 0
               )
             : options.length
-          const typeLabel = t(`properties.types.${def.type}`, {
+          const typeLabel = tNotes(`properties.types.${def.type}`, {
             defaultValue: config?.label ?? def.type
           })
 
@@ -320,7 +342,9 @@ function PropertyManager() {
                   ) : (
                     <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
                   )}
-                  <span className="text-[13px]/4 text-foreground truncate">{def.name}</span>
+                  <span className="text-[13px]/4 text-foreground truncate">
+                    {getPropertyLabel(def.name)}
+                  </span>
                   <span className="text-xs/4 text-muted-foreground shrink-0">{typeLabel}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ms-4">
@@ -356,7 +380,9 @@ function PropertyManager() {
                         <button
                           type="button"
                           onClick={(e) => e.stopPropagation()}
-                          aria-label={t('properties.v2.actionsAria', { name: def.name })}
+                          aria-label={t('properties.v2.actionsAria', {
+                            name: getPropertyLabel(def.name)
+                          })}
                           className="p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:text-foreground transition-all"
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />
@@ -538,7 +564,9 @@ function PropertyManager() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('properties.dialogs.deleteTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('properties.dialogs.deleteDescription', { name: deleteTarget ?? '' })}
+              {t('properties.dialogs.deleteDescription', {
+                name: getPropertyLabel(deleteTarget ?? '')
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

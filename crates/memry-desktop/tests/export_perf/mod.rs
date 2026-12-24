@@ -1,6 +1,6 @@
 //! `notes_export_html` after its save dialog (#3551, Design "Performance": under 150 ms for a
 //! 5000-word note with 3 images), report only. Each of [`ITERATIONS`] exports is the command's
-//! work once the user picked the file (`apps/desktop-tauri/src-tauri/src/commands/export.rs`
+//! work once the user picked the file (`apps/desktop/src-tauri/src/commands/export.rs`
 //! `export_html`; Electron's `notes-handlers.ts:985-1067`): the note read, rendered by
 //! `render_note_as_html`, its images inlined by the image inliner (`NotesService::note_html`)
 //! and the file written. It prints p50 and p95 and asserts no time. The PDF row stays with

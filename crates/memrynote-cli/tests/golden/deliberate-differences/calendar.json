@@ -30,7 +30,7 @@
   {
     "case": "`calendar sources`, `calendar select-source` and `calendar provider-calendars ics` for a subscribed (ICS) calendar",
     "typescript": "Printed the source's whole feed link as `remoteId` (`provider-calendars`: as `id`), the token of a private feed (Google's secret iCal address, iCloud and Outlook shares) included (apps/cli/src/app-core/calendar-extras.ts; Electron stores the link at apps/desktop/src/main/calendar/ics/ics-subscriptions.ts:275).",
-    "rust": "Prints only the link's host (`p01-caldav.icloud.com`), as the app's settings show a feed (`feedHost`, apps/desktop-tauri/src/renderer/src/components/settings/ics-calendar-subscriptions.tsx:47): no user info, port, path or query. Other providers print `remoteId` as stored.",
+    "rust": "Prints only the link's host (`p01-caldav.icloud.com`), as the app's settings show a feed (`feedHost`, apps/desktop/src/renderer/src/components/settings/ics-calendar-subscriptions.tsx:47): no user info, port, path or query. Other providers print `remoteId` as stored.",
     "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123): a secret on stdout lands in transcripts and logs. REVIEW-7495 M2.",
     "test": "crates/memrynote-cli/tests/calendar.rs an_ics_feed_prints_its_host_never_its_link"
   },

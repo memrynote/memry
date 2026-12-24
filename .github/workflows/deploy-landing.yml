@@ -42,7 +42,7 @@ jobs:
       # Root Directory setting is applied by Vercel during the build, so the CLI
       # has to upload the whole repo for the workspace install to resolve.
       # Vercel runs the build remotely, so apps/landing/vercel.json still
-      # supplies installCommand (SKIP_ELECTRON_REBUILD=1) and ignoreCommand.
+      # supplies installCommand and ignoreCommand.
       # Each upload counts toward Vercel deployment storage, so the landing deploy leaves out apps/docs.
       # Keep its package.json: the workspace install validates the lockfile
       # against every importer.

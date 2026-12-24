@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from '@memry/i18n/shared'
+import { localeService } from '@/services/app-services'
 import type { Locale } from '@memry/contracts/locale-api'
 import {
   Select,
@@ -36,7 +37,7 @@ export function LocaleSelect({
   const change = async (locale: Locale): Promise<void> => {
     setChanging(true)
     try {
-      await window.api.locale.set(locale)
+      await localeService.set(locale)
       await i18n.changeLanguage(locale)
     } catch (error) {
       // The picker stays usable; the previous language keeps showing.

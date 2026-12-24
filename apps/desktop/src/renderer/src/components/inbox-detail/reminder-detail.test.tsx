@@ -1,19 +1,25 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 
 import { ReminderDetail } from './reminder-detail'
+import { setActiveLocale } from '@/lib/active-locale'
 
 const mocks = vi.hoisted(() => ({
+  t: vi.fn((key: string) => key),
   openTab: vi.fn(),
   markViewed: vi.fn(() => Promise.resolve()),
   archive: vi.fn(() => Promise.resolve({ success: true })),
+  snooze: vi.fn((): Promise<{ success: boolean; error?: string }> =>
+    Promise.resolve({ success: true })
+  ),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   invalidateQueries: vi.fn()
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({ t: mocks.t })
 }))
 
 vi.mock('sonner', () => ({
@@ -27,7 +33,7 @@ vi.mock('@/contexts/tabs', () => ({
 vi.mock('@/services/inbox-service', () => ({
   inboxService: {
     markViewed: mocks.markViewed,
-    snooze: vi.fn(() => Promise.resolve()),
+    snooze: mocks.snooze,
     archive: mocks.archive,
     undoArchive: vi.fn(() => Promise.resolve({ success: true }))
   }
@@ -161,5 +167,88 @@ describe('ReminderDetail journal navigation', () => {
 
     expect(mocks.openTab).not.toHaveBeenCalled()
     expect(mocks.toastError).toHaveBeenCalledWith('reminder.dataUnavailable')
+  })
+})
+
+describe('ReminderDetail snooze', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('snoozes to the preset time and refreshes the inbox', async () => {
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetTomorrow' }))
+
+    await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalled())
+    expect(mocks.snooze).toHaveBeenCalledWith({
+      itemId: 'inbox_rem_1',
+      snoozeUntil: '2026-05-11T09:00:00.000Z'
+    })
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('toasts the refusal and leaves the inbox as is when the snooze is refused', async () => {
+    mocks.snooze.mockResolvedValueOnce({ success: false, error: 'Item not found' })
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetTomorrow' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Item not found'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+
+  it('toasts the generic failure when a refusal carries no reason', async () => {
+    mocks.snooze.mockResolvedValueOnce({ success: false })
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetInOneHour' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('toast.failedSnooze'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+
+  it('toasts the failure when the snooze throws', async () => {
+    mocks.snooze.mockRejectedValueOnce(new Error('ipc down'))
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetNextWeek' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('ipc down'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReminderDetail dates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats the trigger time in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    const decemberItem = {
+      ...taskItem,
+      metadata: { ...taskItem.metadata, remindAt: '2026-12-10T09:00:00.000Z' }
+    }
+    const { container } = render(<ReminderDetail item={decemberItem as never} />)
+
+    expect(container.textContent).toContain('Ara')
+    expect(container.textContent).not.toContain('Dec')
+  })
+
+  it('formats the journal source date in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    render(<ReminderDetail item={journalItem('2026-12-10') as never} />)
+
+    expect(mocks.t).toHaveBeenCalledWith('reminder.journalTitle', {
+      date: expect.stringContaining('Ara')
+    })
+    expect(mocks.t).not.toHaveBeenCalledWith('reminder.journalTitle', {
+      date: expect.stringContaining('Dec')
+    })
   })
 })

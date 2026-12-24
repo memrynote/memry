@@ -1,10 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import {
+  commands,
+  type FieldFillProposal,
+  type FillFieldsResult
+} from '../../../../../generated/bindings'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { renderWithProviders } from '@tests/utils/render'
 import type { ResolvedField, ResolvedTag } from '@memry/contracts/tag-schema'
-import type { FieldFillProposal, FillFieldsResult } from '@memry/contracts/tag-fill-api'
+
 import type { FieldGroup } from '../build-field-groups'
 import { NoteFieldGroups } from '../NoteFieldGroups'
 import { useNoteFieldFill } from './use-note-field-fill'
@@ -84,16 +89,12 @@ function Harness({
   )
 }
 
-let tagsApi: Record<'getFillStatus' | 'fillFields', Mock>
-let propertiesApi: Record<'merge', Mock>
-let notesApi: Record<'create', Mock>
-
 function status(over: Partial<{ available: boolean; disclosureAccepted: boolean }> = {}) {
   return { available: true, model: 'gpt-test', local: false, disclosureAccepted: true, ...over }
 }
 
 function fillResult(result: FillFieldsResult) {
-  tagsApi.fillFields.mockResolvedValue(result)
+  vi.mocked(commands.tagsFillFields).mockResolvedValue(result)
 }
 
 async function clickFill() {
@@ -101,13 +102,8 @@ async function clickFill() {
 }
 
 beforeEach(() => {
-  tagsApi = window.api.tags as unknown as typeof tagsApi
-  propertiesApi = window.api.properties as unknown as typeof propertiesApi
-  notesApi = window.api.notes as unknown as typeof notesApi
-  tagsApi.getFillStatus = vi.fn().mockResolvedValue(status())
-  tagsApi.fillFields = vi.fn()
-  propertiesApi.merge = vi.fn().mockResolvedValue({ success: true })
-  notesApi.create = vi.fn()
+  vi.mocked(commands.tagsFillStatus).mockResolvedValue(status())
+  vi.mocked(commands.propertiesMerge).mockResolvedValue({ properties: {}, removed: [] })
   vi.mocked(toast).mockClear()
   vi.mocked(toast.error).mockClear()
 })
@@ -118,15 +114,15 @@ describe('agent fill for one note', () => {
     expect(await screen.findByTestId('field-fill-action')).toBeInTheDocument()
     unmount()
 
-    tagsApi.getFillStatus.mockResolvedValue(status({ available: false }))
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status({ available: false }))
     const unavailable = renderWithProviders(<Harness noteId="n1" />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(2))
     expect(screen.queryByTestId('field-fill-action')).not.toBeInTheDocument()
     unavailable.unmount()
 
-    tagsApi.getFillStatus.mockResolvedValue(status())
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status())
     const disabled = renderWithProviders(<Harness noteId="n1" disabled />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(3))
     expect(screen.queryByTestId('field-fill-action')).not.toBeInTheDocument()
     disabled.unmount()
 
@@ -135,17 +131,19 @@ describe('agent fill for one note', () => {
       slots: personGroup.slots.map((slot) => ({ ...slot, value: 'x' }))
     }
     renderWithProviders(<Harness noteId="n1" groups={[filled]} />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(4))
     expect(screen.queryByTestId('field-fill-action')).not.toBeInTheDocument()
   })
 
   it('shows a reading indicator, then ghost rows for the empty fields only', async () => {
     let resolve!: (r: FillFieldsResult) => void
-    tagsApi.fillFields.mockReturnValue(new Promise<FillFieldsResult>((r) => (resolve = r)))
+    vi.mocked(commands.tagsFillFields).mockReturnValue(
+      new Promise<FillFieldsResult>((r) => (resolve = r))
+    )
     renderWithProviders(<Harness noteId="n1" />)
     await clickFill()
 
-    expect(tagsApi.fillFields).toHaveBeenCalledWith({
+    expect(commands.tagsFillFields).toHaveBeenCalledWith({
       noteId: 'n1',
       tag: 'person',
       acceptDisclosure: false
@@ -172,7 +170,9 @@ describe('agent fill for one note', () => {
     expect(await screen.findByText('· 2 suggestions')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Accept Company' }))
 
-    await waitFor(() => expect(propertiesApi.merge).toHaveBeenCalledWith('n1', { Company: 'Acme' }))
+    await waitFor(() =>
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n1', { Company: 'Acme' })
+    )
     await waitFor(() => expect(screen.getAllByTestId('field-fill-proposal')).toHaveLength(1))
     expect(screen.getByRole('button', { name: 'Accept Role' })).toBeInTheDocument()
     expect(screen.getByText('· 1 suggestion')).toBeInTheDocument()
@@ -187,7 +187,7 @@ describe('agent fill for one note', () => {
 
     expect(screen.queryByRole('button', { name: 'Accept Company' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Accept Role' })).toBeInTheDocument()
-    expect(propertiesApi.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Reject Role' }))
     expect(await screen.findByTestId('field-fill-action')).toBeInTheDocument()
@@ -201,7 +201,7 @@ describe('agent fill for one note', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Accept all/ }))
 
     await waitFor(() =>
-      expect(propertiesApi.merge).toHaveBeenCalledWith('n1', { Company: 'Acme', Role: 'CTO' })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n1', { Company: 'Acme', Role: 'CTO' })
     )
     expect(await screen.findByTestId('field-fill-action')).toBeInTheDocument()
     expect(screen.queryByTestId('field-fill-proposal')).not.toBeInTheDocument()
@@ -214,10 +214,12 @@ describe('agent fill for one note', () => {
     await screen.findByTestId('field-fill-proposal')
 
     fireEvent.keyDown(window, { key: 'Enter' })
-    expect(propertiesApi.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
 
-    await waitFor(() => expect(propertiesApi.merge).toHaveBeenCalledWith('n1', { Company: 'Acme' }))
+    await waitFor(() =>
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n1', { Company: 'Acme' })
+    )
   })
 
   it('"Dismiss" closes the review without writing', async () => {
@@ -229,12 +231,12 @@ describe('agent fill for one note', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
     expect(screen.queryByTestId('field-fill-proposal')).not.toBeInTheDocument()
-    expect(propertiesApi.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
   })
 
   it('keeps the proposals and reports an error when saving fails', async () => {
     fillResult({ kind: 'proposals', proposals: [companyProposal] })
-    propertiesApi.merge.mockResolvedValue({ success: false, error: 'disk full' })
+    vi.mocked(commands.propertiesMerge).mockRejectedValue(new Error('disk full'))
     renderWithProviders(<Harness noteId="n1" />)
     await clickFill()
 
@@ -245,7 +247,10 @@ describe('agent fill for one note', () => {
   })
 
   it('accepting a relation that matches no object creates the note and stores its link', async () => {
-    notesApi.create.mockResolvedValue({ success: true, note: { id: 'n_acme', title: 'Acme' } })
+    vi.mocked(commands.notesCreate, { partial: true }).mockResolvedValue({
+      id: 'n_acme',
+      title: 'Acme'
+    })
     fillResult({
       kind: 'proposals',
       proposals: [{ ...companyProposal, value: null, create: { title: 'Acme', tag: 'company' } }]
@@ -257,14 +262,16 @@ describe('agent fill for one note', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Accept Company' }))
 
     await waitFor(() =>
-      expect(notesApi.create).toHaveBeenCalledWith({
+      expect(commands.notesCreate).toHaveBeenCalledWith({
         title: 'Acme',
         content: '',
         tags: ['company']
       })
     )
     await waitFor(() =>
-      expect(propertiesApi.merge).toHaveBeenCalledWith('n1', { Company: ['memry://note/n_acme'] })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n1', {
+        Company: ['memry://note/n_acme']
+      })
     )
   })
 
@@ -288,7 +295,7 @@ describe('agent fill for one note', () => {
   })
 
   it('reports a thrown IPC error and returns to the idle action', async () => {
-    tagsApi.fillFields.mockRejectedValue(new Error('ipc down'))
+    vi.mocked(commands.tagsFillFields).mockRejectedValue(new Error('ipc down'))
     renderWithProviders(<Harness noteId="n1" />)
     await clickFill()
 
@@ -300,11 +307,11 @@ describe('agent fill for one note', () => {
     fillResult({ kind: 'unavailable' })
     renderWithProviders(<Harness noteId="n1" />)
     const action = await screen.findByTestId('field-fill-action')
-    tagsApi.getFillStatus.mockResolvedValue(status({ available: false }))
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status({ available: false }))
     await userEvent.click(action)
 
     await waitFor(() => expect(screen.queryByTestId('field-fill-action')).not.toBeInTheDocument())
-    expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(2)
+    expect(commands.tagsFillStatus).toHaveBeenCalledTimes(2)
   })
 
   it('uses the header tag, not an inherited-from parent, to fill an inherited group', async () => {
@@ -320,7 +327,7 @@ describe('agent fill for one note', () => {
     await clickFill()
 
     await waitFor(() =>
-      expect(tagsApi.fillFields).toHaveBeenCalledWith({
+      expect(commands.tagsFillFields).toHaveBeenCalledWith({
         noteId: 'n1',
         tag: 'client',
         acceptDisclosure: false
@@ -343,13 +350,13 @@ describe('agent fill for one note', () => {
   it('does nothing when no note is open', async () => {
     renderWithProviders(<Harness noteId={null} />)
     await clickFill()
-    expect(tagsApi.fillFields).not.toHaveBeenCalled()
+    expect(commands.tagsFillFields).not.toHaveBeenCalled()
   })
 })
 
 describe('agent fill first-run disclosure', () => {
   beforeEach(() => {
-    tagsApi.getFillStatus.mockResolvedValue(status({ disclosureAccepted: false }))
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status({ disclosureAccepted: false }))
   })
 
   it('asks before reading the note, and only sends it after "Suggest values"', async () => {
@@ -359,12 +366,12 @@ describe('agent fill first-run disclosure', () => {
 
     const disclosure = await screen.findByTestId('field-fill-disclosure')
     expect(disclosure).toHaveTextContent('Your agent model (gpt-test) reads this note')
-    expect(tagsApi.fillFields).not.toHaveBeenCalled()
+    expect(commands.tagsFillFields).not.toHaveBeenCalled()
 
     await userEvent.click(within(disclosure).getByRole('button', { name: 'Suggest values' }))
 
     await waitFor(() =>
-      expect(tagsApi.fillFields).toHaveBeenCalledWith({
+      expect(commands.tagsFillFields).toHaveBeenCalledWith({
         noteId: 'n1',
         tag: 'person',
         acceptDisclosure: true
@@ -384,11 +391,11 @@ describe('agent fill first-run disclosure', () => {
     )
 
     expect(screen.queryByTestId('field-fill-disclosure')).not.toBeInTheDocument()
-    expect(tagsApi.fillFields).not.toHaveBeenCalled()
+    expect(commands.tagsFillFields).not.toHaveBeenCalled()
   })
 
   it('shows the disclosure when main says it is still required', async () => {
-    tagsApi.getFillStatus.mockResolvedValue(status())
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status())
     fillResult({ kind: 'disclosure-required', model: 'llama3', local: true })
     renderWithProviders(<Harness noteId="n1" />)
     await clickFill()
@@ -481,7 +488,9 @@ describe('ghost value of a link to an existing note', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Accept Company' }))
     await waitFor(() =>
-      expect(propertiesApi.merge).toHaveBeenCalledWith('n1', { Company: ['memry://note/n_acme'] })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n1', {
+        Company: ['memry://note/n_acme']
+      })
     )
   })
 })

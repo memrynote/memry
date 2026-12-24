@@ -17,7 +17,7 @@ const execFileAsync = promisify(execFile)
 const DEFAULT_REPO = 'memrynote/memry'
 const DEFAULT_BRANCH = 'feat/tauri-v2'
 // Jobs whose logs carry the rust-cache result, the crates compiled or the sccache stats: the Rust CI
-// cargo legs (the Linux test legs build their group, #7683), and desktop-tauri-ci.yml's jobs that
+// cargo legs (the Linux test legs build their group, #7683), and desktop-ci.yml's jobs that
 // run ./.github/actions/sccache.
 const DEFAULT_LOG_JOBS = String.raw`^(Rust (tests (build|core|desktop|app)|lint|budget|seams|harness)|Build debug|Static checks|IPC bindings|E2E model specs)\b`
 // A run shorter than this did nothing: a path filter skipped every job.

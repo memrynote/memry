@@ -1,5 +1,5 @@
 // Pins the security-relevant part of the config a release build reads (readReleaseConfig).
-// Electron tested its CSP (apps/desktop/src/main/index.phase2.test.ts:1263,1301); the Tauri
+// Electron tested its CSP (`electron-final:src/main/index.phase2.test.ts:1263,1301`); the Tauri
 // CSP e2e only compares the served policy with the configured one, so this test says what the
 // configured policy may contain. Each rule also runs against a mutated config to prove it fires.
 import assert from 'node:assert/strict'

@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import { Check, ChevronDown, Search } from '@/lib/icons'
+import { Check, ChevronDown, RefreshCw, Search } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { AgentProvider } from './agent-model-preference'
 
@@ -140,14 +140,18 @@ interface ComposerSettingsMenuProps {
   onToggleIncludeCurrentNote: () => void
   onSelectAccessMode: (mode: AgentAccessMode) => void
   onSelectReasoning: (value: ReasoningValue) => void
-  onSelectCliModel: (backend: AgentCliBackendId, model: string) => void
+  onSelectCliModel: (backend: AgentCliBackendId, model: string | null) => void
   onSelectLocalModel: (model: string) => void
+  onRefreshModels?: () => void
+  refreshingModels?: boolean
   onOpenProviderSettings: () => void
 }
 
 interface CliSection {
   backend: AgentCliBackendId
   labelKey: string
+  defaultLabel: string
+  showDefault: boolean
   available: boolean
   models: AgentBackendModelOption[]
 }
@@ -167,31 +171,42 @@ function matchesQuery(query: string, label: string, id?: string): boolean {
  * from their label: a fourth backend is a row here rather than another copy of
  * the menu markup.
  */
-function cliSectionsFor(props: ComposerSettingsMenuProps, query: string): CliSection[] {
-  const sections: CliSection[] = [
+function cliSectionsFor(
+  props: ComposerSettingsMenuProps,
+  query: string,
+  t: (key: string, vars?: Record<string, string>) => string
+): CliSection[] {
+  const sections = [
     {
-      backend: 'claude_cli',
+      backend: 'claude_cli' as const,
       labelKey: 'agentChat.composer.providers.claude',
       available: props.claudeAvailable,
       models: props.claudeCatalog
     },
     {
-      backend: 'codex_cli',
+      backend: 'codex_cli' as const,
       labelKey: 'agentChat.composer.providers.codex',
       available: props.codexAvailable,
       models: props.codexCatalog
     },
     {
-      backend: 'antigravity_cli',
+      backend: 'antigravity_cli' as const,
       labelKey: 'agentChat.composer.providers.antigravity',
       available: props.antigravityAvailable,
       models: props.antigravityCatalog
     }
   ]
-  return sections.map((section) => ({
-    ...section,
-    models: section.models.filter((model) => matchesQuery(query, model.label, model.id))
-  }))
+  return sections.map((section) => {
+    const defaultLabel = t('agentChat.composer.models.providerDefault', {
+      provider: t(section.labelKey)
+    })
+    return {
+      ...section,
+      defaultLabel,
+      showDefault: matchesQuery(query, defaultLabel),
+      models: section.models.filter((model) => matchesQuery(query, model.label, model.id))
+    }
+  })
 }
 
 /**
@@ -239,9 +254,9 @@ export function ComposerSettingsMenu(props: ComposerSettingsMenuProps): React.JS
 
   const normalizedQuery = modelQuery.trim().toLowerCase()
   const localModelIds = props.localModelIds.filter((id) => matchesQuery(normalizedQuery, id))
-  const cliSections = cliSectionsFor(props, normalizedQuery)
+  const cliSections = cliSectionsFor(props, normalizedQuery, t)
   const visibleCliSections = cliSections.filter(
-    (section) => section.available && section.models.length > 0
+    (section) => section.available && (section.showDefault || section.models.length > 0)
   )
   const anyCliVisible = visibleCliSections.length > 0
   const customModelBackend = customModelBackendFor(cliSections, props.selectedProvider)
@@ -249,7 +264,9 @@ export function ComposerSettingsMenu(props: ComposerSettingsMenuProps): React.JS
     normalizedQuery.length > 0 && !anyCliVisible && customModelBackend !== null
   const pickFirstVisibleModel = (): void => {
     const firstCli = visibleCliSections[0]
-    if (firstCli?.models[0]) {
+    if (firstCli?.showDefault) {
+      props.onSelectCliModel(firstCli.backend, null)
+    } else if (firstCli?.models[0]) {
       props.onSelectCliModel(firstCli.backend, firstCli.models[0].id)
     } else if (props.localConfigured && localModelIds[0]) {
       props.onSelectLocalModel(localModelIds[0])
@@ -399,92 +416,127 @@ export function ComposerSettingsMenu(props: ComposerSettingsMenuProps): React.JS
                 }}
                 className="h-full w-full min-w-0 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
               />
+              {props.onRefreshModels && (
+                <button
+                  type="button"
+                  aria-label={t('agentChat.composer.models.refresh')}
+                  title={t('agentChat.composer.models.refresh')}
+                  disabled={props.refreshingModels}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    props.onRefreshModels?.()
+                  }}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={cn(
+                      'size-3',
+                      props.refreshingModels && 'animate-spin motion-reduce:animate-none'
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
             </div>
             <DropdownMenuSeparator />
-            {cliSections.map((section) =>
-              section.available && section.models.length > 0 ? (
-                <Fragment key={section.backend}>
-                  <DropdownMenuLabel className={sectionLabelClass}>
-                    {t(section.labelKey)}
-                  </DropdownMenuLabel>
-                  {section.models.map((model) => (
+            <div className="max-h-72 overflow-y-auto">
+              {cliSections.map((section) =>
+                section.available && (section.showDefault || section.models.length > 0) ? (
+                  <Fragment key={section.backend}>
+                    <DropdownMenuLabel className={sectionLabelClass}>
+                      {t(section.labelKey)}
+                    </DropdownMenuLabel>
+                    {section.showDefault && (
+                      <DropdownMenuItem
+                        key={`${section.backend}:default`}
+                        onSelect={() => props.onSelectCliModel(section.backend, null)}
+                      >
+                        <span>{section.defaultLabel}</span>
+                        {props.selectedProvider === section.backend &&
+                          props.selectedBackendModel === null &&
+                          selectedCheck}
+                      </DropdownMenuItem>
+                    )}
+                    {section.models.map((model) => (
+                      <DropdownMenuItem
+                        key={model.id}
+                        onSelect={() => props.onSelectCliModel(section.backend, model.id)}
+                      >
+                        <span>{model.label}</span>
+                        {props.selectedProvider === section.backend &&
+                          props.selectedBackendModel === model.id &&
+                          selectedCheck}
+                      </DropdownMenuItem>
+                    ))}
+                  </Fragment>
+                ) : !section.available && normalizedQuery.length === 0 ? (
+                  <Fragment key={section.backend}>
+                    <DropdownMenuLabel className={sectionLabelClass}>
+                      {t(section.labelKey)}
+                    </DropdownMenuLabel>
                     <DropdownMenuItem
-                      key={model.id}
-                      onSelect={() => props.onSelectCliModel(section.backend, model.id)}
+                      onSelect={props.onOpenProviderSettings}
+                      className="text-muted-foreground/70"
                     >
-                      <span>{model.label}</span>
-                      {props.selectedProvider === section.backend &&
-                        props.selectedBackendModel === model.id &&
-                        selectedCheck}
+                      <span>
+                        {props.agentRuntimeUnavailable
+                          ? t('agentChat.composer.models.runtimeUnavailable')
+                          : t('agentChat.composer.models.cliSetup')}
+                      </span>
                     </DropdownMenuItem>
-                  ))}
-                </Fragment>
-              ) : !section.available && normalizedQuery.length === 0 ? (
-                <Fragment key={section.backend}>
-                  <DropdownMenuLabel className={sectionLabelClass}>
-                    {t(section.labelKey)}
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onSelect={props.onOpenProviderSettings}
-                    className="text-muted-foreground/70"
-                  >
-                    <span>
-                      {props.agentRuntimeUnavailable
-                        ? t('agentChat.composer.models.runtimeUnavailable')
-                        : t('agentChat.composer.models.cliSetup')}
-                    </span>
-                  </DropdownMenuItem>
-                </Fragment>
-              ) : null
-            )}
-            {showCustomModelRow && customModelBackend && (
-              <DropdownMenuItem
-                onSelect={() => props.onSelectCliModel(customModelBackend, modelQuery.trim())}
-              >
-                <span>
-                  {t('agentChat.composer.models.useCustom', { query: modelQuery.trim() })}
-                </span>
-              </DropdownMenuItem>
-            )}
-            {props.localSettingsLoaded && !props.localConfigured ? (
-              <>
-                <DropdownMenuLabel className={sectionLabelClass}>
-                  {t('agentChat.composer.providers.local')}
-                </DropdownMenuLabel>
+                  </Fragment>
+                ) : null
+              )}
+              {showCustomModelRow && customModelBackend && (
                 <DropdownMenuItem
-                  onSelect={props.onOpenProviderSettings}
-                  className="text-muted-foreground/70"
+                  onSelect={() => props.onSelectCliModel(customModelBackend, modelQuery.trim())}
                 >
-                  <span>{t('agentChat.composer.models.localSetup')}</span>
+                  <span>
+                    {t('agentChat.composer.models.useCustom', { query: modelQuery.trim() })}
+                  </span>
                 </DropdownMenuItem>
-              </>
-            ) : props.localConfigured && (localModelIds.length > 0 || !normalizedQuery) ? (
-              <>
-                <DropdownMenuLabel className={sectionLabelClass}>
-                  {t('agentChat.composer.providers.local')}
-                </DropdownMenuLabel>
-                {localModelIds.length > 0 ? (
-                  localModelIds.map((modelId) => (
-                    <DropdownMenuItem
-                      key={modelId}
-                      onSelect={() => props.onSelectLocalModel(modelId)}
-                    >
-                      <span className="truncate">{modelId}</span>
-                      {props.selectedProvider === 'local_openai_compatible' &&
-                        props.effectiveLocalModel === modelId &&
-                        selectedCheck}
-                    </DropdownMenuItem>
-                  ))
-                ) : (
+              )}
+              {props.localSettingsLoaded && !props.localConfigured ? (
+                <>
+                  <DropdownMenuLabel className={sectionLabelClass}>
+                    {t('agentChat.composer.providers.local')}
+                  </DropdownMenuLabel>
                   <DropdownMenuItem
                     onSelect={props.onOpenProviderSettings}
                     className="text-muted-foreground/70"
                   >
-                    <span>{t('agentChat.composer.models.localEmpty')}</span>
+                    <span>{t('agentChat.composer.models.localSetup')}</span>
                   </DropdownMenuItem>
-                )}
-              </>
-            ) : null}
+                </>
+              ) : props.localConfigured && (localModelIds.length > 0 || !normalizedQuery) ? (
+                <>
+                  <DropdownMenuLabel className={sectionLabelClass}>
+                    {t('agentChat.composer.providers.local')}
+                  </DropdownMenuLabel>
+                  {localModelIds.length > 0 ? (
+                    localModelIds.map((modelId) => (
+                      <DropdownMenuItem
+                        key={modelId}
+                        onSelect={() => props.onSelectLocalModel(modelId)}
+                      >
+                        <span className="truncate">{modelId}</span>
+                        {props.selectedProvider === 'local_openai_compatible' &&
+                          props.effectiveLocalModel === modelId &&
+                          selectedCheck}
+                      </DropdownMenuItem>
+                    ))
+                  ) : (
+                    <DropdownMenuItem
+                      onSelect={props.onOpenProviderSettings}
+                      className="text-muted-foreground/70"
+                    >
+                      <span>{t('agentChat.composer.models.localEmpty')}</span>
+                    </DropdownMenuItem>
+                  )}
+                </>
+              ) : null}
+            </div>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       </DropdownMenuContent>

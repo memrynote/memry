@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import {
   VIEW_BLOCK_CHART_AGGREGATES,
@@ -141,7 +142,7 @@ function SettingsTrigger({
     <>
       <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className={cn('truncate', !chart.property && 'text-muted-foreground')}>
-        {chart.property ?? t('editor.chart.chooseProperty')}
+        {chart.property ? getPropertyLabel(chart.property) : t('editor.chart.chooseProperty')}
       </span>
       {chart.property ? (
         <span className="truncate text-xs text-text-tertiary">
@@ -193,7 +194,7 @@ function PropertyList({
               isSelected && 'bg-muted'
             )}
           >
-            <span className="min-w-0 grow truncate">{property.name}</span>
+            <span className="min-w-0 grow truncate">{getPropertyLabel(property.name)}</span>
             <span className="w-20 shrink-0 truncate text-xs text-text-tertiary">
               {t(`editor.chart.propertyTypes.${property.type}`, { defaultValue: property.type })}
             </span>
@@ -280,7 +281,7 @@ function DetailSettings({
     { value: 'modified', label: t('editor.chart.dateFrom.modified') },
     ...properties
       .filter((p) => DATE_TYPES.has(p.type))
-      .map((p) => ({ value: p.name, label: p.name }))
+      .map((p) => ({ value: p.name, label: getPropertyLabel(p.name) }))
   ]
   const isNumber = kind === 'number'
   return (

@@ -21,6 +21,7 @@ import {
   type TaskIndentOptions
 } from './hooks/task-block-marquee-indent'
 import { createLogger } from '@/lib/logger'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('MultiBlockIndent')
 
@@ -134,7 +135,7 @@ export function createMultiBlockIndentPlugin(
     key: multiBlockIndentPluginKey,
     props: {
       handleKeyDown(_view: EditorView, event: KeyboardEvent): boolean {
-        if (event.key !== 'Tab') return false
+        if (!isTabKey(event)) return false
         if (event.metaKey || event.ctrlKey || event.altKey) return false
 
         const ids = selectedBlockIds(editor)

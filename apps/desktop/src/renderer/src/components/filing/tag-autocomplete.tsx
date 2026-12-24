@@ -13,6 +13,7 @@ import { useTags } from '@/hooks/use-tags'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { COLOR_NAMES, getTagColors, tagLabelColor } from '@/components/note/tags-row/tag-colors'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 function getColorForTag(tagName: string): string {
   // Case-insensitive: #Work and #work fall back to the same color
@@ -277,7 +278,7 @@ export const TagAutocomplete = ({
     }
 
     if (isDropdownOpen && flatItems.length > 0) {
-      switch (e.key) {
+      switch (isTabKey(e) ? 'Tab' : e.key) {
         case 'ArrowDown':
           e.preventDefault()
           setRequestedHighlightedIndex((prev) => (prev < flatItems.length - 1 ? prev + 1 : 0))

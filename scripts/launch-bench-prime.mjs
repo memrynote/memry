@@ -20,7 +20,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { seedVaultRegistry } from '../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
+import { seedVaultRegistry } from '../apps/desktop/e2e/harness/seed-registry.mjs'
 import { launch, quit } from './launch-bench-app.mjs'
 import { TAB_STATE_PREFIX } from './launch-bench-e2e.mjs'
 

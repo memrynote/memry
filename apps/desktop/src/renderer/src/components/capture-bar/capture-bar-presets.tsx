@@ -251,7 +251,12 @@ export const CapturePresets = ({
         return
       }
 
-      if (e.key === 'ArrowRight' && view === 'root') {
+      // The rows' chevron and the back button mirror in RTL, so the keys do too.
+      const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+      const enterKey = rtl ? 'ArrowLeft' : 'ArrowRight'
+      const backKey = rtl ? 'ArrowRight' : 'ArrowLeft'
+
+      if (e.key === enterKey && view === 'root') {
         const target = document.activeElement?.getAttribute('data-preset-view')
         if (target) {
           e.preventDefault()
@@ -261,7 +266,7 @@ export const CapturePresets = ({
         return
       }
 
-      if (e.key === 'ArrowLeft' && view && view !== 'root') {
+      if (e.key === backKey && view && view !== 'root') {
         e.preventDefault()
         back()
       }

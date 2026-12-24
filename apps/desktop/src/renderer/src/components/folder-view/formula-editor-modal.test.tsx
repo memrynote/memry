@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getI18n } from 'react-i18next'
 import { FormulaEditorModal } from './formula-editor-modal'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 
@@ -51,28 +52,6 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
 }))
 
-vi.mock('@/components/ui/autocomplete-dropdown', () => ({
-  AutocompleteDropdown: ({
-    suggestions,
-    visible,
-    onSelect
-  }: {
-    suggestions: Array<{ label: string }>
-    visible: boolean
-    onSelect: (index: number) => void
-  }) =>
-    visible ? (
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- test double mirrors the real widget ARIA role
-      <div role="listbox">
-        {suggestions.map((suggestion, index) => (
-          <button type="button" key={suggestion.label} onClick={() => onSelect(index)}>
-            {suggestion.label}
-          </button>
-        ))}
-      </div>
-    ) : null
-}))
-
 const sampleNote: NoteWithProperties = {
   id: 'note-1',
   path: 'Projects/Roadmap.md',
@@ -88,8 +67,13 @@ const sampleNote: NoteWithProperties = {
 
 describe('FormulaEditorModal', () => {
   beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn()
     mocks.toastError.mockClear()
     mocks.logError.mockClear()
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
   })
 
   it('previews and saves a new formula, including autocomplete insertion', async () => {
@@ -109,7 +93,7 @@ describe('FormulaEditorModal', () => {
     fireEvent.change(screen.getByLabelText('name'), { target: { value: 'score' } })
     const expression = screen.getByLabelText('expression')
     fireEvent.change(expression, { target: { value: 'ti', selectionStart: 2 } })
-    fireEvent.click(screen.getByRole('button', { name: 'title' }))
+    fireEvent.click(screen.getByRole('option', { name: /title/ }))
     expect(expression).toHaveValue('title')
 
     fireEvent.change(expression, { target: { value: 'wordCount' } })
@@ -122,6 +106,33 @@ describe('FormulaEditorModal', () => {
       expect(onSave).toHaveBeenCalledWith('score', 'wordCount')
     })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('finds the Arabic project label by its canonical prefix and inserts the exact key', async () => {
+    const i18n = getI18n()
+    const previous = i18n.language
+    await i18n.changeLanguage('ar')
+    try {
+      render(
+        <FormulaEditorModal
+          open
+          onOpenChange={vi.fn()}
+          sampleNote={sampleNote}
+          onSave={vi.fn()}
+          availableProperties={[
+            { name: 'project', type: 'project' },
+            { name: 'Project', type: 'text' }
+          ]}
+        />
+      )
+      const expression = screen.getByLabelText('expression')
+      fireEvent.change(expression, { target: { value: 'pr', selectionStart: 2 } })
+      expect(screen.getByRole('option', { name: /Project/ })).toBeVisible()
+      fireEvent.click(screen.getByRole('option', { name: /مشروع/ }))
+      expect(expression).toHaveValue('project')
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
   })
 
   it('blocks invalid names and duplicate formulas', () => {

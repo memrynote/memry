@@ -1,24 +1,19 @@
 // The pre-commit half of `pnpm ipc:check`: runs only the checks a staged change can make stale.
 // The Tauri bindings check links all of memry-tauri (the exporter calls `registry::builder()`,
 // which names every command), so it costs a full memry-desktop + memry-tauri build. CI runs the
-// whole `ipc:check` (Electron's in every Electron typecheck, Tauri's in the IPC bindings job of
-// desktop-tauri-ci.yml), so a change this filter lets through still fails there.
+// whole `ipc:check`, so a change this filter lets through still fails there.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 
 import { isMain } from './release/is-main.mjs'
 
-// Inputs of Electron's RPC bindings and invoke map (`@memry/desktop ipc:check`).
-const ELECTRON_INPUT =
-  /^(packages\/(contracts|rpc)\/|apps\/desktop\/src\/preload\/|apps\/desktop\/src\/main\/ipc\/|apps\/desktop\/src\/main\/.+-handlers\.ts$|apps\/desktop\/scripts\/generate-(rpc-bindings|ipc-invoke-map)\.(ts|js)$)/
-
 // Inputs and outputs of the Rust tables generated from contracts (`ipc:check:tables`).
 const TABLES_INPUT =
-  /^(packages\/contracts\/|apps\/desktop-tauri\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop-kernel\/src\/shell\/menu_table\.generated\.rs$|crates\/memry-desktop\/src\/services\/ocr_languages\/data\.generated\.rs$)/
+  /^(packages\/contracts\/|apps\/desktop\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop-kernel\/src\/shell\/menu_table\.generated\.rs$|crates\/memry-desktop\/src\/services\/ocr_languages\/data\.generated\.rs$)/
 
 // The command lists, the exporter, and the generated outputs change the bindings whatever they hold.
 const BINDINGS_INPUT =
-  /^apps\/desktop-tauri\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/export-bindings\/src\/main\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
+  /^apps\/desktop\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/export-bindings\/src\/main\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
 
 // Every type and command in the bindings names specta in the file that defines it
 // (`specta::Type`, `#[specta::specta]`, `tauri_specta::Event`), so a Rust file that mentions
@@ -27,12 +22,11 @@ const RUST_ROOTS = [
   'crates/memry-desktop/src',
   'crates/memry-desktop-kernel/src',
   'crates/memry-web/src',
-  'apps/desktop-tauri/src-tauri/src'
+  'apps/desktop/src-tauri/src'
 ]
 
-const ELECTRON = ['--filter', '@memry/desktop', 'ipc:check']
-const TAURI = ['--filter', '@memry/desktop-tauri', 'ipc:check']
-const TAURI_TABLES = ['--filter', '@memry/desktop-tauri', 'ipc:check:tables']
+const TAURI = ['--filter', '@memry/desktop', 'ipc:check']
+const TAURI_TABLES = ['--filter', '@memry/desktop', 'ipc:check:tables']
 
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -75,8 +69,6 @@ export function plannedIpcChecks(cwd = process.cwd()) {
   const touchesBindings = (path) => BINDINGS_INPUT.test(path) || specta.has(path)
 
   const checks = []
-  const electron = staged.find((path) => ELECTRON_INPUT.test(path))
-  if (electron) checks.push({ args: ELECTRON, reason: electron })
   const bindings = staged.find(touchesBindings)
   const tables = staged.find((path) => TABLES_INPUT.test(path))
   if (bindings) checks.push({ args: TAURI, reason: bindings })

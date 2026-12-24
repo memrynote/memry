@@ -552,9 +552,6 @@
       "moreTask": "tâche",
       "task": "tâche"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Déposez ici"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorité : "
     },
@@ -648,10 +645,6 @@
       "is": "est",
       "search": "Rechercher…",
       "selected": "sélectionné(s)"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrer par priorité",
-      "priority": "Priorité"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtres rapides :"
@@ -905,8 +898,7 @@
       "placeholder": "Rédigez une vue d'ensemble de ce projet…",
       "createError": "Impossible de créer la note de vue d'ensemble",
       "clearError": "Impossible d'effacer la note de vue d'ensemble",
-      "loadError": "Impossible de charger la note de vue d'ensemble",
-      "saveError": "Impossible d'enregistrer la note de vue d'ensemble"
+      "loadError": "Impossible de charger la note de vue d'ensemble"
     }
   },
   "itemProjects": {

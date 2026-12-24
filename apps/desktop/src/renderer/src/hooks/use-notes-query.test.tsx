@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import {
   notesKeys,
   useNote,
@@ -11,11 +13,11 @@ import {
   useNotesList,
   useNoteTagsQuery
 } from './use-notes-query'
-import type { Note, NoteListItem, NoteListResponse } from '@memry/rpc/notes'
+import type { Note, NoteListItem, NoteListResponse } from '../services/notes-service'
 
 type NoteEvent = { id: string; changes?: { content?: unknown }; source?: string }
 type EmptyHandler = () => void
-type MovedHandler = (event: { id: string; oldPath?: string; newPath?: string }) => void
+type MovedHandler = (event?: { id: string; oldPath: string; newPath: string }) => void
 type NoteHandler = (event: NoteEvent) => void
 
 const mocks = vi.hoisted(() => ({
@@ -37,58 +39,77 @@ const mocks = vi.hoisted(() => ({
     getAllWithCounts: vi.fn()
   },
   handlers: {
-    created: [] as NoteHandler[],
+    created: [] as ((event?: { note?: { id: string }; source: string }) => void)[],
     updated: [] as NoteHandler[],
     deleted: [] as NoteHandler[],
     renamed: [] as NoteHandler[],
     moved: [] as MovedHandler[],
-    external: [] as NoteHandler[],
-    tagsChanged: [] as EmptyHandler[],
-    folderConfigUpdated: [] as EmptyHandler[],
+    linksChanged: [] as ((event: { sourceIds: string[]; targetIds: string[] }) => void)[],
+    dropped: [] as EmptyHandler[],
     indexProgress: [] as ((progress: number) => void)[],
     journal: [] as EmptyHandler[],
     canvas: [] as EmptyHandler[]
-  }
+  },
+  /** While set, `notes:created` listeners wait in `createdPending` before they go live. */
+  createdHeld: false,
+  createdPending: [] as (() => void)[]
 }))
 
 vi.mock('@/services/notes-service', () => ({
   notesService: mocks.notesService,
-  onNoteCreated: (callback: NoteHandler) => {
-    mocks.handlers.created.push(callback)
+  // Hears events at once but never goes live, so the list groups, which wait on it, never re-read.
+  // A test that holds it releases the listen, which then hears events and goes live.
+  onNoteCreated: (
+    callback: (event?: { note?: { id: string }; source: string }) => void,
+    live?: () => void
+  ) => {
+    const attach = (): void => {
+      mocks.handlers.created.push(callback)
+      live?.()
+    }
+    if (mocks.createdHeld) mocks.createdPending.push(attach)
+    else mocks.handlers.created.push(callback)
     return vi.fn()
   },
-  onNoteUpdated: (callback: NoteHandler) => {
+  onNoteUpdated: (callback: NoteHandler, live?: () => void) => {
     mocks.handlers.updated.push(callback)
+    live?.()
     return vi.fn()
   },
-  onNoteDeleted: (callback: NoteHandler) => {
+  onNoteDeleted: (callback: NoteHandler, live?: () => void) => {
     mocks.handlers.deleted.push(callback)
+    live?.()
     return vi.fn()
   },
-  onNoteRenamed: (callback: NoteHandler) => {
+  onNoteRenamed: (callback: NoteHandler, live?: () => void) => {
     mocks.handlers.renamed.push(callback)
+    live?.()
     return vi.fn()
   },
-  onNoteMoved: (callback: MovedHandler) => {
+  onNoteMoved: (callback: MovedHandler, live?: () => void) => {
     mocks.handlers.moved.push(callback)
+    live?.()
     return vi.fn()
   },
-  onNoteExternalChange: (callback: NoteHandler) => {
-    mocks.handlers.external.push(callback)
+  onNoteLinksChanged: (callback: (event: { sourceIds: string[]; targetIds: string[] }) => void) => {
+    mocks.handlers.linksChanged.push(callback)
     return vi.fn()
   },
-  onTagsChanged: (callback: EmptyHandler) => {
-    mocks.handlers.tagsChanged.push(callback)
-    return vi.fn()
-  },
-  onFolderConfigUpdated: (callback: EmptyHandler) => {
-    mocks.handlers.folderConfigUpdated.push(callback)
+  onNoteEventsDropped: (callback: EmptyHandler, live?: () => void) => {
+    mocks.handlers.dropped.push(callback)
+    live?.()
     return vi.fn()
   }
 }))
 
 vi.mock('@/services/tags-service', () => ({
   tagsService: mocks.tagsService
+}))
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+vi.mock('react-i18next', () => ({
+  getI18n: () => ({ getFixedT: () => (key: string) => key })
 }))
 
 vi.mock('@/services/canvas-service', () => {
@@ -149,7 +170,13 @@ describe('use-notes-query', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // A failed test leaves its `mockResolvedValueOnce` answers queued for the next one.
+    for (const service of [mocks.notesService, mocks.tagsService]) {
+      for (const fn of Object.values(service)) fn.mockReset()
+    }
     for (const handlers of Object.values(mocks.handlers)) handlers.length = 0
+    mocks.createdHeld = false
+    mocks.createdPending.length = 0
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false, refetchOnWindowFocus: false, gcTime: Infinity },
@@ -199,6 +226,125 @@ describe('use-notes-query', () => {
     expect(queryClient.getQueryData(notesKeys.note('n1'))).toBeUndefined()
   })
 
+  // #3517: a note opened before it reached this device (a peer's note, opened by its title while
+  // sync is still writing its file) read as absent. Its arrival sends `notes:created` only, and the
+  // page stayed blank on that null.
+  it('reads a note that was absent again when it is created', async () => {
+    mocks.notesService.get.mockResolvedValueOnce(null)
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notesKeys.note('n9'))?.status).toBe('success')
+    )
+    expect(result.current.note).toBeNull()
+
+    mocks.notesService.get.mockResolvedValueOnce(note('n9', 'Arrived'))
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n8' }, source: 'sync' })
+    })
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n9' }, source: 'sync' })
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
+  })
+
+  // #3517: the note's file landed after its first read answered absent but before its
+  // `notes:created` listener went live, so the event reached nobody. The read again once every
+  // listener is live finds it; one made before the created listener is live would not.
+  it('reads an absent note again once its created listener is live', async () => {
+    mocks.createdHeld = true
+    mocks.notesService.get.mockResolvedValue(null)
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notesKeys.note('n9'))?.status).toBe('success')
+    )
+    expect(result.current.note).toBeNull()
+
+    mocks.notesService.get.mockResolvedValue(note('n9', 'Arrived'))
+    await act(async () => {
+      for (const attach of mocks.createdPending.splice(0)) attach()
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
+  })
+
+  // #3517: the note arrived while the page's first read was out. TanStack folds an invalidation into
+  // a read under way while the query has no data, and that read answered from before the arrival.
+  it('reads a note again when it is created while its first read is out', async () => {
+    let answerFirst: (value: Note | null) => void = () => {}
+    mocks.notesService.get.mockImplementationOnce(
+      () =>
+        new Promise<Note | null>((resolve) => {
+          answerFirst = resolve
+        })
+    )
+    mocks.notesService.get.mockResolvedValueOnce(note('n9', 'Arrived'))
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() => expect(mocks.notesService.get).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n9' }, source: 'sync' })
+    })
+    await act(async () => {
+      answerFirst(null)
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
+  })
+
+  // #4146: the note is a local read. With TanStack's default network mode the WebView's `offline`
+  // event paused it, and the page showed no note and no spinner.
+  describe('while the WebView reports offline', () => {
+    afterEach(() => onlineManager.setOnline(true))
+
+    it('still reads the note with the app query defaults', async () => {
+      queryClient = new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
+      onlineManager.setOnline(false)
+
+      const { result } = renderHook(() => useNote('n1'), { wrapper })
+
+      await waitFor(() => expect(result.current.note?.title).toBe('First'))
+      expect(mocks.notesService.get).toHaveBeenCalledWith('n1')
+    })
+
+    it('still writes a note update with the app mutation defaults', async () => {
+      queryClient = new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
+      onlineManager.setOnline(false)
+
+      const { result } = renderHook(() => useNoteMutations(), { wrapper })
+      await act(async () => {
+        await result.current.updateNote.mutateAsync({ id: 'n1', tags: ['offline'] })
+      })
+
+      expect(mocks.notesService.update.mock.calls[0][0]).toEqual({ id: 'n1', tags: ['offline'] })
+    })
+  })
+
+  // A page opened again from a fresh cache, or switched to a cached note, reads the file again:
+  // an outside edit made while no page had the note open sends it no event (#3967).
+  it('reads a cached note again on mount and on a switch to it, when asked to', async () => {
+    queryClient.setQueryData(notesKeys.note('n1'), note('n1', 'Cached'))
+    queryClient.setQueryData(notesKeys.note('n2'), note('n2', 'Cached'))
+    mocks.notesService.get.mockImplementation(async (id: string) => note(id, 'On disk'))
+    const { result, rerender } = renderHook(({ id, readOnMount }) => useNote(id, { readOnMount }), {
+      wrapper,
+      initialProps: { id: 'n1', readOnMount: true }
+    })
+    expect(result.current.note?.title).toBe('Cached')
+    await waitFor(() => expect(result.current.note?.title).toBe('On disk'))
+    expect(result.current.isFetchedAfterMount).toBe(true)
+
+    rerender({ id: 'n2', readOnMount: true })
+    expect(result.current.isFetchedAfterMount).toBe(false)
+    await waitFor(() => expect(result.current.note?.title).toBe('On disk'))
+
+    // Other readers keep the cache's freshness.
+    queryClient.setQueryData(notesKeys.note('n3'), note('n3', 'Cached'))
+    rerender({ id: 'n3', readOnMount: false })
+    expect(mocks.notesService.get).not.toHaveBeenCalledWith('n3')
+  })
+
   it('#3958: the open note takes its new path when it moves, and ignores other notes moving', async () => {
     const { result } = renderHook(() => useNote('n1'), { wrapper })
     await waitFor(() => expect(result.current.note?.path).toBe('notes/First.md'))
@@ -244,63 +390,121 @@ describe('use-notes-query', () => {
     expect(result.current.isFetching).toBe(false)
   })
 
+  it('#4295: a move while the first read is out reads the note again', async () => {
+    // The first read began before the move and has no data to patch: its answer is the old path.
+    let answerStale: (value: Note) => void = () => {}
+    mocks.notesService.get.mockImplementationOnce(
+      () => new Promise<Note>((resolve) => (answerStale = resolve))
+    )
+    mocks.notesService.get.mockResolvedValue({ ...note('n1', 'First'), path: 'Archive/First.md' })
+    const { result } = renderHook(() => useNote('n1'), { wrapper })
+    await waitFor(() => expect(mocks.handlers.moved.length).toBeGreaterThan(0))
+
+    await act(async () => {
+      for (const handler of mocks.handlers.moved) {
+        handler({ id: 'n1', oldPath: 'notes/First.md', newPath: 'Archive/First.md' })
+      }
+    })
+    await act(async () => answerStale(note('n1', 'First')))
+
+    await waitFor(() => expect(result.current.note?.path).toBe('Archive/First.md'))
+  })
+
   it('fetches note lists and invalidates them on create, rename, move, update, and delete events', async () => {
-    const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(result.current.notes[0]?.title).toBe('First')
+      expect(mocks.notesService.list).toHaveBeenCalledWith({ folder: 'Work' })
 
-    await waitFor(() => expect(result.current.notes[0]?.title).toBe('First'))
-    expect(mocks.notesService.list).toHaveBeenCalledWith({ folder: 'Work' })
+      mocks.notesService.list.mockResolvedValue({
+        notes: [listItem('n2', 'Second')],
+        total: 1,
+        hasMore: false
+      } satisfies NoteListResponse)
 
-    mocks.notesService.list.mockResolvedValue({
-      notes: [listItem('n2', 'Second')],
-      total: 1,
-      hasMore: false
-    } satisfies NoteListResponse)
-
-    const events = [
-      () => mocks.handlers.created[0]({ id: 'n2', source: 'internal' }),
-      () => mocks.handlers.updated[0]({ id: 'n2', source: 'internal' }),
-      () => mocks.handlers.renamed[0]({ id: 'n2' }),
-      () => mocks.handlers.moved[0]({ id: 'n2' }),
-      () => mocks.handlers.deleted[0]({ id: 'n2', source: 'internal' })
-    ]
-    for (const [i, fire] of events.entries()) {
-      // Apart, so each event is the first of its own burst.
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 300))
+      const events = [
+        () => mocks.handlers.created[0]({ source: 'internal' }),
+        () => mocks.handlers.updated[0]({ id: 'n2', source: 'internal' }),
+        () => mocks.handlers.renamed[0]({ id: 'n2' }),
+        () => mocks.handlers.moved[0](),
+        () => mocks.handlers.deleted[0]({ id: 'n2', source: 'internal' })
+      ]
+      for (const [i, fire] of events.entries()) {
+        // Apart, so each event is the first of its own burst.
+        await vi.advanceTimersByTimeAsync(300)
         fire()
-      })
-      await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(i + 2))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(mocks.notesService.list).toHaveBeenCalledTimes(i + 2)
+      }
+      expect(result.current.notes[0]?.title).toBe('Second')
+    } finally {
+      vi.useRealTimers()
     }
-    expect(result.current.notes[0]?.title).toBe('Second')
+  })
+
+  // #4300: a burst of events over a list that already has data (a sync pull, a bulk import) ends in
+  // a read that lands.
+  it('lets the read that follows a burst of events over a list with data land', async () => {
+    const { result } = renderHook(() => useNotesList(), { wrapper })
+    await waitFor(() => expect(result.current.notes[0]?.title).toBe('First'))
+
+    const answers: Array<(value: NoteListResponse) => void> = []
+    mocks.notesService.list.mockImplementation(
+      () => new Promise<NoteListResponse>((resolve) => answers.push(resolve))
+    )
+    await act(async () => {
+      mocks.handlers.created[0]({ source: 'internal' })
+      mocks.handlers.created[0]({ source: 'internal' })
+      mocks.handlers.created[0]({ source: 'internal' })
+    })
+    await waitFor(() => expect(answers.length).toBeGreaterThan(0))
+    await act(async () =>
+      answers[answers.length - 1]({
+        notes: [listItem('n2', 'Second')],
+        total: 1,
+        hasMore: false
+      })
+    )
+
+    await waitFor(() => expect(result.current.notes[0]?.title).toBe('Second'))
+    expect(result.current.isFetching).toBe(false)
   })
 
   it('refetches a burst of note events once at its start and once at its end', async () => {
-    const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
-    await waitFor(() => expect(result.current.notes[0]?.title).toBe('First'))
-
-    mocks.notesService.list.mockResolvedValue({
-      notes: [listItem('n2', 'Moved')],
-      total: 1,
-      hasMore: false
-    } satisfies NoteListResponse)
-
-    // A folder rename sends one event per note it moved.
-    await act(async () => {
-      for (let i = 0; i < 2500; i++) mocks.handlers.moved[0]({ id: `n${i}` })
-    })
-    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(3))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    })
-    expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
-    expect(result.current.notes[0]?.title).toBe('Moved')
-  })
-
-  it('#5398: a bootstrap write-back stream refetches the lists by cost, not once per note', async () => {
     vi.useFakeTimers()
     try {
-      // Main answers with the vault as it is when the call lands, after the
-      // time a full listNotes takes on a large vault.
+      const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(result.current.notes[0]?.title).toBe('First')
+
+      mocks.notesService.list.mockResolvedValue({
+        notes: [listItem('n2', 'Moved')],
+        total: 1,
+        hasMore: false
+      } satisfies NoteListResponse)
+
+      // A folder rename sends one event per note it moved.
+      for (let i = 0; i < 2500; i++) mocks.handlers.moved[0]()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(2)
+      // The rest of the burst folds into one refetch after the burst window.
+      await vi.advanceTimersByTimeAsync(300)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(600)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
+      expect(result.current.notes[0]?.title).toBe('Moved')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a first-sync write-back stream refetches the lists by cost, once for every mounted list', async () => {
+    vi.useFakeTimers()
+    try {
+      // Main answers with the vault as it is when the call lands, after the time a full
+      // notes_list takes on a large vault.
       const LIST_MS = 400
       let latest = 'First'
       mocks.notesService.list.mockImplementation(() => {
@@ -316,6 +520,8 @@ describe('use-notes-query', () => {
       renderHook(() => useNotesList({ sortBy: 'modified', sortOrder: 'desc' }), { wrapper })
       await vi.advanceTimersByTimeAsync(LIST_MS)
       expect(mocks.notesService.list).toHaveBeenCalledTimes(2)
+      // Both lists share one subscription.
+      expect(mocks.handlers.updated).toHaveLength(1)
       const fireUpdated = (event: NoteEvent & { source: string }) => {
         for (const handler of mocks.handlers.updated) handler(event)
       }
@@ -330,16 +536,16 @@ describe('use-notes-query', () => {
       }
       await vi.advanceTimersByTimeAsync(60_000)
 
-      // Each refetch is followed by a rest of ten times its cost, capped at
-      // 2.5 s, and one refetch covers both mounted lists.
+      // Each refetch is followed by a rest of ten times its cost, capped at 2.5 s, and one
+      // refetch reads both mounted lists.
       const rest = Math.min(2500, LIST_MS * 10)
       const maxRounds = Math.ceil((WRITE_BACKS * GAP_MS) / (LIST_MS + rest)) + 2
-      const bootstrapCalls = mocks.notesService.list.mock.calls.length - 2
-      expect(bootstrapCalls).toBeLessThanOrEqual(maxRounds * 2)
+      const streamCalls = mocks.notesService.list.mock.calls.length - 2
+      expect(streamCalls).toBeLessThanOrEqual(maxRounds * 2)
       // The lists end where an unbatched run ends.
       expect(tree.result.current.notes[0]?.title).toBe(`Body ${WRITE_BACKS - 1}`)
 
-      // A single edit after the burst refreshes at once.
+      // A single edit after the stream refreshes at once.
       const before = mocks.notesService.list.mock.calls.length
       latest = 'Edited'
       fireUpdated({ id: 'n1', changes: { content: latest }, source: 'internal' })
@@ -352,57 +558,10 @@ describe('use-notes-query', () => {
     }
   })
 
-  it('#5390: a bootstrap stream of created notes refetches the folders by cost, not once per note', async () => {
+  it('a user edit or a journal write mid-rest shows within the burst window, however slow the list call', async () => {
     vi.useFakeTimers()
     try {
-      // getFolders walks every vault directory, so it costs like a list call.
-      const FOLDERS_MS = 400
-      let latest = 'Work'
-      mocks.notesService.getFolders.mockImplementation(() => {
-        const name = latest
-        return new Promise((resolve) =>
-          setTimeout(() => resolve([{ path: name, icon: null }]), FOLDERS_MS)
-        )
-      })
-      const folders = renderHook(() => useNoteFoldersQuery(), { wrapper })
-      renderHook(() => useNoteFoldersQuery(), { wrapper })
-      await vi.advanceTimersByTimeAsync(FOLDERS_MS)
-      const initialCalls = mocks.notesService.getFolders.mock.calls.length
-
-      const CREATES = 1000
-      const GAP_MS = 25
-      for (let i = 0; i < CREATES; i++) {
-        latest = `Folder ${i}`
-        for (const handler of mocks.handlers.created) handler({ id: `n${i}`, source: 'sync' })
-        await vi.advanceTimersByTimeAsync(GAP_MS)
-      }
-      await vi.advanceTimersByTimeAsync(60_000)
-
-      const rest = Math.min(2500, FOLDERS_MS * 10)
-      const maxRounds = Math.ceil((CREATES * GAP_MS) / (FOLDERS_MS + rest)) + 2
-      expect(mocks.notesService.getFolders.mock.calls.length - initialCalls).toBeLessThanOrEqual(
-        maxRounds
-      )
-      expect(folders.result.current.folders[0]?.path).toBe(`Folder ${CREATES - 1}`)
-
-      // A folder the user configures shows at once.
-      const before = mocks.notesService.getFolders.mock.calls.length
-      latest = 'Configured'
-      for (const handler of mocks.handlers.folderConfigUpdated) handler()
-      await vi.advanceTimersByTimeAsync(0)
-      expect(mocks.notesService.getFolders).toHaveBeenCalledTimes(before + 1)
-      await vi.advanceTimersByTimeAsync(FOLDERS_MS + 10)
-      expect(folders.result.current.folders[0]?.path).toBe('Configured')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('#5398: a user edit or a journal write mid-rest shows within the burst window, however slow the list call', async () => {
-    vi.useFakeTimers()
-    try {
-      // A 3 s list call during a bootstrap earns a long rest after a sync
-      // write-back.
+      // A 3 s list call during a first sync earns a long rest after a sync write-back.
       const LIST_MS = 3000
       let latest = 'First'
       mocks.notesService.list.mockImplementation(() => {
@@ -427,8 +586,8 @@ describe('use-notes-query', () => {
       await vi.advanceTimersByTimeAsync(LIST_MS + 100)
       expect(result.current.notes[0]?.title).toBe('Synced')
 
-      // Mid-rest, the user types: the list follows one burst window after the
-      // last refetch settled, plus one list call.
+      // Mid-rest, the user types: the list follows one burst window after the last refetch
+      // settled, plus one list call.
       latest = 'Typed'
       fireUpdated({ id: 'n1', changes: { content: latest }, source: 'internal' })
       await vi.advanceTimersByTimeAsync(150 + LIST_MS + 10)
@@ -445,7 +604,7 @@ describe('use-notes-query', () => {
     }
   })
 
-  it('#5398: a list call that never settles does not freeze list refresh', async () => {
+  it('a list call that never settles does not freeze list refresh', async () => {
     vi.useFakeTimers()
     try {
       const { result } = renderHook(() => useNotesList(), { wrapper })
@@ -493,6 +652,30 @@ describe('use-notes-query', () => {
       mocks.handlers.journal[0]()
     })
     await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(4))
+  })
+
+  it('refetches the lists, the tags and the open note when note events were dropped', async () => {
+    const list = renderHook(() => useNotesList(), { wrapper })
+    const open = renderHook(() => useNote('n1'), { wrapper })
+    const tags = renderHook(() => useNoteTagsQuery(), { wrapper })
+    await waitFor(() => expect(list.result.current.notes[0]?.title).toBe('First'))
+    await waitFor(() => expect(open.result.current.note?.title).toBe('First'))
+    await waitFor(() => expect(tags.result.current.tags).toHaveLength(1))
+    expect(mocks.handlers.dropped).toHaveLength(2)
+
+    mocks.notesService.list.mockResolvedValue({
+      notes: [listItem('n2', 'Missed')],
+      total: 1,
+      hasMore: false
+    } satisfies NoteListResponse)
+    mocks.notesService.get.mockResolvedValue(note('n1', 'Edited outside'))
+    await act(async () => {
+      for (const dropped of mocks.handlers.dropped) dropped()
+    })
+
+    await waitFor(() => expect(list.result.current.notes[0]?.title).toBe('Missed'))
+    await waitFor(() => expect(open.result.current.note?.title).toBe('Edited outside'))
+    await waitFor(() => expect(mocks.tagsService.getAllWithCounts).toHaveBeenCalledTimes(2))
   })
 
   it('#1832: refetches lists on background index-build progress, throttled, always at completion', async () => {
@@ -564,6 +747,76 @@ describe('use-notes-query', () => {
     await waitFor(() => expect(linksHook.result.current.incoming[0]?.title).toBe('Third'))
   })
 
+  it('tells the user when a folder icon write is refused or throws', async () => {
+    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
+    await waitFor(() => expect(result.current.folders[0]?.name).toBe('Work'))
+
+    mocks.notesService.setFolderConfig.mockResolvedValueOnce({ success: false, error: 'denied' })
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', 'icon:folder')).toBe(false)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith('phaseI.toasts.failedToUpdateIcon')
+
+    mocks.notesService.getFolderConfig.mockRejectedValueOnce(new Error('ipc down'))
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', null)).toBe(false)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', 'icon:folder')).toBe(true)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(2)
+  })
+
+  it('serializes rapid folder icon and color updates per folder without clobbering', async () => {
+    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
+    await waitFor(() => expect(result.current.folders[0]?.name).toBe('Work'))
+
+    let resolveFirstWrite: (value: { success: boolean }) => void = () => {}
+    mocks.notesService.getFolderConfig
+      .mockResolvedValueOnce({ template: 'weekly', inherit: false, icon: '📌', iconColor: 'rose' })
+      .mockResolvedValueOnce({ template: 'weekly', inherit: false, icon: '📚', iconColor: 'rose' })
+    mocks.notesService.setFolderConfig
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ success: boolean }>((resolve) => {
+            resolveFirstWrite = resolve
+          })
+      )
+      .mockResolvedValueOnce({ success: true })
+
+    let iconPromise!: Promise<boolean>
+    let colorPromise!: Promise<boolean>
+    act(() => {
+      iconPromise = result.current.setFolderIcon('Work', '📚')
+      colorPromise = result.current.setFolderIconColor('Work', 'sage')
+    })
+
+    await waitFor(() => expect(mocks.notesService.setFolderConfig).toHaveBeenCalledTimes(1))
+    // Second update must wait for the first write to settle before reading config.
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.setFolderConfig).toHaveBeenNthCalledWith(1, 'Work', {
+      template: 'weekly',
+      inherit: false,
+      icon: '📚'
+    })
+
+    await act(async () => {
+      resolveFirstWrite({ success: true })
+      expect(await iconPromise).toBe(true)
+      expect(await colorPromise).toBe(true)
+    })
+
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(2)
+    expect(mocks.notesService.setFolderConfig).toHaveBeenNthCalledWith(2, 'Work', {
+      template: 'weekly',
+      inherit: false,
+      iconColor: 'sage'
+    })
+  })
+
   it('refetches links when a note is created, so an unresolved outgoing link resolves', async () => {
     mocks.notesService.getLinks.mockResolvedValueOnce({
       outgoing: [{ sourceId: 'n1', targetId: null, targetTitle: 'Later' }],
@@ -577,7 +830,7 @@ describe('use-notes-query', () => {
       incoming: []
     })
     await act(async () => {
-      mocks.handlers.created.forEach((handler) => handler({ id: 'n2', source: 'internal' }))
+      mocks.handlers.created.forEach((handler) => handler({ source: 'internal' }))
     })
 
     await waitFor(() =>
@@ -585,6 +838,38 @@ describe('use-notes-query', () => {
         { sourceId: 'n1', targetId: 'n9', targetTitle: 'Later' }
       ])
     )
+  })
+
+  it('refetches links when the index wrote links that touch the note, and only then', async () => {
+    mocks.notesService.getLinks.mockResolvedValueOnce({ outgoing: [], incoming: [] })
+    const { result } = renderHook(() => useNoteLinksQuery('n1'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    const calls = () => mocks.notesService.getLinks.mock.calls.length
+    const before = calls()
+
+    await act(async () => {
+      mocks.handlers.linksChanged.forEach((handler) =>
+        handler({ sourceIds: ['n7'], targetIds: ['n8'] })
+      )
+    })
+    expect(calls()).toBe(before)
+
+    const backlink = { sourceId: 'n7', sourcePath: 'Seven.md', sourceTitle: 'Seven', contexts: [] }
+    mocks.notesService.getLinks.mockResolvedValueOnce({ outgoing: [], incoming: [backlink] })
+    await act(async () => {
+      mocks.handlers.linksChanged.forEach((handler) =>
+        handler({ sourceIds: ['n7'], targetIds: ['n1'] })
+      )
+    })
+    await waitFor(() => expect(result.current.incoming).toEqual([backlink]))
+
+    mocks.notesService.getLinks.mockResolvedValueOnce({ outgoing: [], incoming: [] })
+    await act(async () => {
+      mocks.handlers.linksChanged.forEach((handler) =>
+        handler({ sourceIds: ['n1'], targetIds: [] })
+      )
+    })
+    await waitFor(() => expect(result.current.incoming).toEqual([]))
   })
 
   it('refetches links when a canvas changes, so a new arrow shows as a connection', async () => {
@@ -626,48 +911,31 @@ describe('use-notes-query', () => {
     expect(queryClient.getQueryData(notesKeys.note('n1'))).toBeUndefined()
   })
 
-  it('serializes concurrent setFolderIcon and setFolderIconColor for the same folder so neither overwrites the other', async () => {
-    let storedConfig: Record<string, unknown> = { template: 'tpl-1', icon: '📁' }
-    let releaseFirstWrite: (() => void) | null = null
-    let setCalls = 0
-
-    mocks.notesService.getFolderConfig.mockImplementation(async () => ({ ...storedConfig }))
-    mocks.notesService.setFolderConfig.mockImplementation(
-      async (_folderPath: string, nextConfig: Record<string, unknown>) => {
-        setCalls += 1
-        if (setCalls === 1) {
-          await new Promise<void>((resolve) => {
-            releaseFirstWrite = resolve
-          })
-        }
-        storedConfig = { ...nextConfig }
-        return { success: true }
-      }
-    )
-
-    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
-    await waitFor(() => expect(result.current.folders).toHaveLength(1))
-
-    let iconPromise!: Promise<boolean>
-    let colorPromise!: Promise<boolean>
-    act(() => {
-      iconPromise = result.current.setFolderIcon('Work', '🔥')
-      colorPromise = result.current.setFolderIconColor('Work', 'blue')
+  it('rejects a refused rename with its reason, so the caller shows it (#4008)', async () => {
+    queryClient.setQueryData(notesKeys.note('n1'), note('n1', 'First'))
+    mocks.notesService.rename.mockResolvedValueOnce({
+      success: false,
+      error: 'A note title can be 1 to 200 characters long.',
+      note: null
     })
-
-    await waitFor(() => expect(releaseFirstWrite).not.toBeNull())
-    releaseFirstWrite!()
+    const { result } = renderHook(() => useNoteMutations(), { wrapper })
 
     await act(async () => {
-      const [iconOk, colorOk] = await Promise.all([iconPromise, colorPromise])
-      expect(iconOk).toBe(true)
-      expect(colorOk).toBe(true)
+      await expect(
+        result.current.renameNote.mutateAsync({ id: 'n1', newTitle: 'x'.repeat(201) })
+      ).rejects.toThrow('A note title can be 1 to 200 characters long.')
     })
+    expect(queryClient.getQueryData(notesKeys.note('n1'))).toEqual(note('n1', 'First'))
+  })
 
-    expect(storedConfig).toEqual({
-      template: 'tpl-1',
-      icon: '🔥',
-      iconColor: 'blue'
+  it('keeps a note cached when its delete did not happen', async () => {
+    queryClient.setQueryData(notesKeys.note('n1'), note('n1', 'First'))
+    mocks.notesService.delete.mockResolvedValueOnce({ success: false, error: 'kept' })
+    const { result } = renderHook(() => useNoteMutations(), { wrapper })
+
+    await act(async () => {
+      await result.current.deleteNote.mutateAsync('n1')
     })
+    expect(queryClient.getQueryData(notesKeys.note('n1'))).toEqual(note('n1', 'First'))
   })
 })

@@ -2,7 +2,7 @@ import { act, cleanup, render, renderHook, screen } from '@testing-library/react
 import { Activity } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VaultInfo } from '../../../../preload/index.d'
+import type { VaultInfo } from '@memry/contracts/vault-api'
 import { runCommand, useCommandDispatcher } from '@/commands'
 import { VaultPager } from './vault-pager'
 import { VAULT_SWIPE } from '@/lib/vault-swipe'

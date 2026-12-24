@@ -431,7 +431,7 @@
       "parity": "inv07#2",
       "ownerStep": 29,
       "ownerIssue": 3546,
-      "corpus": "one month of 200 native events, 200 Google events and 150 dated tasks, as many outside it (apps/desktop-tauri/src-tauri/tests/calendar.rs)",
+      "corpus": "one month of 200 native events, 200 Google events and 150 dated tasks, as many outside it (apps/desktop/src-tauri/tests/calendar.rs)",
       "harness": "cargo test -p memry-tauri --release --test calendar calendar_get_range_month_perf -- --ignored --nocapture",
       "harnessGap": null,
       "budgets": [
@@ -524,7 +524,7 @@
       "ownerIssue": 3536,
       "corpus": "a recovery phrase restore",
       "harness": "cargo test -p memry-core --release --test argon_perf -- --ignored --nocapture",
-      "harnessGap": "the frame gap is the e2e spec, report-only unless MEMRY_PERF_ENFORCE=1: pnpm --filter @memry/desktop-tauri build:e2e, then MEMRY_E2E_WORKERS=1 pnpm --filter @memry/desktop-tauri exec wdio run e2e/wdio.conf.ts --spec e2e/specs/sync/recovery-frame-gap.e2e.ts; the restore budget times the derivation (phrase to seed to Argon2id), not the server round trips; measured on an M5 Pro, no M1 on hand",
+      "harnessGap": "the frame gap is the e2e spec, report-only unless MEMRY_PERF_ENFORCE=1: pnpm --filter @memry/desktop build:e2e, then MEMRY_E2E_WORKERS=1 pnpm --filter @memry/desktop exec wdio run e2e/wdio.conf.ts --spec e2e/specs/sync/recovery-frame-gap.e2e.ts; the restore budget times the derivation (phrase to seed to Argon2id), not the server round trips; measured on an M5 Pro, no M1 on hand",
       "budgets": [
         {
           "kind": "absolute",
@@ -544,7 +544,7 @@
       "electronBaseline": null,
       "tauriResult": {
         "machine": "Mac17,9 (Apple M5 Pro); release build with LTO off and 16 codegen units for the derivation, the debug e2e build for the frame gap",
-        "source": "crates/memry-core/tests/argon_perf.rs, on feat/tauri-v2 16c1ba218fe: median of 5 derivations (slowest 99 ms); apps/desktop-tauri/e2e/specs/sync/recovery-frame-gap.e2e.ts: the largest requestAnimationFrame gap during sync_link_via_recovery over 3 runs (18-20 ms, restore 95-133 ms through IPC; idle window 20-25 ms) (#3536 Acceptance)",
+        "source": "crates/memry-core/tests/argon_perf.rs, on feat/tauri-v2 16c1ba218fe: median of 5 derivations (slowest 99 ms); apps/desktop/e2e/specs/sync/recovery-frame-gap.e2e.ts: the largest requestAnimationFrame gap during sync_link_via_recovery over 3 runs (18-20 ms, restore 95-133 ms through IPC; idle window 20-25 ms) (#3536 Acceptance)",
         "values": [
           {
             "metric": "restore from the recovery phrase",
@@ -597,7 +597,7 @@
       },
       "tauriResult": {
         "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 10-15",
-        "source": "apps/desktop-tauri/src-tauri/tests/attachment_upload_perf.rs, on feat/tauri-v2 c81ea73b78e (#7133, #7134): median of the medians of 5 rounds, each 5 uploads after a warm-up; the largest notes_list p99 over 1000 notes during 5 uploads, n 21856-33379 per round (#3535 Performance)",
+        "source": "apps/desktop/src-tauri/tests/attachment_upload_perf.rs, on feat/tauri-v2 c81ea73b78e (#7133, #7134): median of the medians of 5 rounds, each 5 uploads after a warm-up; the largest notes_list p99 over 1000 notes during 5 uploads, n 21856-33379 per round (#3535 Performance)",
         "values": [
           { "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 6292 },
           { "metric": "command round trip during an upload", "statistic": "p99", "ms": 2.9 }
@@ -694,7 +694,7 @@
       "ownerStep": 31,
       "ownerIssue": 3548,
       "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
-      "harness": "pnpm --filter @memry/desktop-tauri build:e2e, then in apps/desktop-tauri: pnpm exec wdio run e2e/wdio.conf.ts --spec e2e/specs/shell/sticky-open-perf.e2e.ts",
+      "harness": "pnpm --filter @memry/desktop build:e2e, then in apps/desktop: pnpm exec wdio run e2e/wdio.conf.ts --spec e2e/specs/shell/sticky-open-perf.e2e.ts",
       "harnessGap": null,
       "budgets": [
         {
@@ -708,7 +708,7 @@
       "electronBaseline": null,
       "tauriResult": {
         "machine": "Mac17,9 (Apple M5 Pro), macOS, the debug e2e build; host load 9-12 from other lanes",
-        "source": "apps/desktop-tauri/e2e/specs/shell/sticky-open-perf.e2e.ts on feat/tauri-v2 d311772f43 plus S31-PERF: median of 3 runs of 30 opens after a tuck, each from windows::sticky::open to show and focus (e2e_sticky_window_state), on the harness's fresh e2e vault, not the seed1k corpus; p50 48.0-50.9 ms, p95 286-466 ms, the first (cold) open 171-228 ms (#3548 Acceptance)",
+        "source": "apps/desktop/e2e/specs/shell/sticky-open-perf.e2e.ts on feat/tauri-v2 d311772f43 plus S31-PERF: median of 3 runs of 30 opens after a tuck, each from windows::sticky::open to show and focus (e2e_sticky_window_state), on the harness's fresh e2e vault, not the seed1k corpus; p50 48.0-50.9 ms, p95 286-466 ms, the first (cold) open 171-228 ms (#3548 Acceptance)",
         "values": [
           { "metric": "shortcut to sticky visible and focused", "statistic": "p50", "ms": 48.9 }
         ]
@@ -870,7 +870,7 @@
         {
           "kind": "invariant",
           "invariant": "2,000 deltas in a turn produce at most 125 renderer updates per second per window (one commit per animation frame at 60 Hz and 120 Hz on per-token input, and at 60 to 240 Hz on the deltas main coalesces per 16 ms)",
-          "test": "apps/desktop-tauri/src/renderer/src/agent-chat/__tests__/agent-stream-rate.test.tsx::agent stream update rate",
+          "test": "apps/desktop/src/renderer/src/agent-chat/__tests__/agent-stream-rate.test.tsx::agent stream update rate",
           "source": "#3545 Performance: 2000 deltas in a turn produce at most 125 renderer updates per second per window"
         },
         {

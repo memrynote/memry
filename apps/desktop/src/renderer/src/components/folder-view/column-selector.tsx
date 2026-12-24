@@ -12,6 +12,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { SlidersHorizontal, Search, Plus, Pencil, Trash2, Lock, type AppIcon } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,9 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { toast } from 'sonner'
 import { getColumnIcon } from './column-icons'
 import { FormulaEditorModal } from './formula-editor-modal'
 import { getSummaryTypesForColumn, getSummaryTypeLabel } from '@/lib/summary-evaluator'
@@ -123,6 +127,8 @@ const DEFAULT_WIDTHS: Record<string, number> = {
 const DEFAULT_PROPERTY_WIDTH = 120
 const DEFAULT_FORMULA_WIDTH = 120
 
+const log = createLogger('Component:ColumnSelector')
+
 const EMPTY_FORMULAS: FormulaInfo[] = []
 const EMPTY_SUMMARIES: Record<string, SummaryConfig> = {}
 
@@ -154,6 +160,7 @@ export function ColumnSelector({
 }: ColumnSelectorProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('common')
+  const { t: tErrors } = useT('errors')
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -185,7 +192,9 @@ export function ColumnSelector({
   const filteredProperties = useMemo(() => {
     if (!searchQuery) return availableProperties
     const query = searchQuery.toLowerCase()
-    return availableProperties.filter((prop) => prop.name.toLowerCase().includes(query))
+    return availableProperties.filter((prop) =>
+      getPropertyLabel(prop.name).toLowerCase().includes(query)
+    )
   }, [availableProperties, searchQuery])
 
   const filteredFormulas = useMemo(() => {
@@ -220,7 +229,7 @@ export function ColumnSelector({
     filteredProperties.forEach((prop) => {
       items.push({
         id: prop.name,
-        label: prop.name,
+        label: getPropertyLabel(prop.name),
         subtitle: t('count.note', { count: prop.usageCount }),
         type: prop.type
       })
@@ -305,17 +314,22 @@ export function ColumnSelector({
 
   // Handle formula delete confirmation
   const handleConfirmDelete = useCallback(async () => {
-    if (formulaToDelete) {
-      // Remove from columns if visible
-      const formulaColumnId = `formula.${formulaToDelete}`
-      if (isColumnVisible(formulaColumnId)) {
-        onColumnsChange(columns.filter((col) => col.id !== formulaColumnId))
-      }
-      // Delete the formula
+    if (!formulaToDelete) return
+    // Delete first: hiding the column before a failed delete would drop a column whose
+    // formula is still in .folder.md.
+    try {
       await onFormulaDelete?.(formulaToDelete)
-      setFormulaToDelete(null)
+    } catch (err) {
+      log.error('Failed to delete formula', { name: formulaToDelete, err })
+      toast.error(extractErrorMessage(err, tErrors('generic.operationFailed')))
+      return
     }
-  }, [formulaToDelete, isColumnVisible, columns, onColumnsChange, onFormulaDelete])
+    const formulaColumnId = `formula.${formulaToDelete}`
+    if (isColumnVisible(formulaColumnId)) {
+      onColumnsChange(columns.filter((col) => col.id !== formulaColumnId))
+    }
+    setFormulaToDelete(null)
+  }, [formulaToDelete, isColumnVisible, columns, onColumnsChange, onFormulaDelete, tErrors])
 
   // Existing formula names for validation
   const existingFormulaNames = useMemo(() => formulas.map((f) => f.id), [formulas])
@@ -333,6 +347,7 @@ export function ColumnSelector({
                 variant="ghost"
                 size="sm"
                 className={cn('gap-1.5 px-2 text-muted-foreground', className)}
+                aria-label={tPhaseF('phaseF.componentsFolderViewColumnSelector.properties')}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </Button>
@@ -503,7 +518,11 @@ export function ColumnSelector({
               {tPhaseF('phaseF.componentsFolderViewColumnSelector.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => void handleConfirmDelete()}
+              onClick={(event) => {
+                // The dialog closes once the delete went through; a failed delete keeps it open.
+                event.preventDefault()
+                void handleConfirmDelete()
+              }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {tPhaseF('phaseF.componentsFolderViewColumnSelector.delete')}
@@ -709,9 +728,9 @@ function FormulaItem({
           {formula.expression}
         </span>
       </label>
-      {/* Action buttons (visible on hover) */}
+      {/* Action buttons (visible on hover or keyboard focus) */}
       {(onEdit || onDelete) && (
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           {onEdit && (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
@@ -720,6 +739,7 @@ function FormulaItem({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={tPhaseF('phaseF.componentsFolderViewColumnSelector.edit')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onEdit()
@@ -742,6 +762,7 @@ function FormulaItem({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6 text-destructive hover:text-destructive"
+                    aria-label={tPhaseF('phaseF.componentsFolderViewColumnSelector.delete2')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onDelete()

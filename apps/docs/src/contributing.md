@@ -39,7 +39,7 @@ Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:
 - TypeScript strict mode
 - Small, direct changes
 - Tests for new behavior and regressions
-- Renderer ↔ Rust goes through the generated `commands.*` functions in `apps/desktop-tauri/src/generated/bindings.ts`. Regenerate the file with `pnpm ipc:generate`; never edit it by hand ([Add a command](/contribute/desktop-tauri#add-a-command))
+- Renderer ↔ Rust goes through the generated `commands.*` functions in `apps/desktop/src/generated/bindings.ts`. Regenerate the file with `pnpm ipc:generate`; never edit it by hand ([Add a command](/contribute/desktop-tauri#add-a-command))
 - User-facing renderer errors via `extractErrorMessage(err, fallback)` from `@/lib/ipc-error`
 - Logging via `createLogger('Scope')` from `@/lib/logger`, which also forwards each record to the Rust `log_write` command and so to `main.log` — never `console.*`
 
@@ -49,7 +49,7 @@ Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm --filter @memry/desktop-tauri test
+pnpm --filter @memry/desktop test
 pnpm ipc:check     # if you touched a command or the IPC bindings
 ```
 

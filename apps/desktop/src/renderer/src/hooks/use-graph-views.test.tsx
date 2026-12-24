@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -16,20 +17,16 @@ const setGraphViews = vi.fn(async (patch: GraphViewsSettingsPatch) => {
   return stored
 })
 
-const originalApi = window.api
-
 beforeEach(() => {
   stored = { views: [], lastState: null }
   getGraphViews.mockClear()
   setGraphViews.mockClear()
-  window.api = {
-    ...originalApi,
-    settings: { ...originalApi?.settings, getGraphViews, setGraphViews }
-  }
+  vi.spyOn(settingsService, 'getGraphViews').mockImplementation(getGraphViews)
+  vi.spyOn(settingsService, 'setGraphViews').mockImplementation(setGraphViews)
 })
 
 afterEach(() => {
-  window.api = originalApi
+  vi.restoreAllMocks()
 })
 
 function renderGraphViews() {

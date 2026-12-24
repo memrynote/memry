@@ -25,12 +25,11 @@ function check(source) {
 const violations = {
   'a static import': "import { notes } from '@memry/db-schema'\n",
   'a type-only import': "import type { Note } from '@memry/db-schema/notes'\n",
-  'a side-effect import': "import '../../../apps/desktop/src/main/x'\n",
+  'a side-effect import': "import '../../../apps/desktop/src/renderer/x'\n",
   'a dynamic import': "export const load = () => import('@memry/desktop/foo')\n",
   'a require': "const schema = require('@memry/db-schema')\n",
   'an export star': "export * from '@memry/sync-server/routes'\n",
-  'the legacy @shared alias': "import { x } from '@shared/db/schema/notes'\n",
-  'a Tauri renderer path': "import { y } from '../../../apps/desktop-tauri/src/renderer/y'\n"
+  'a desktop renderer path': "import { y } from '../../../apps/desktop/src/renderer/y'\n"
 }
 
 describe('check-contract-boundaries', () => {

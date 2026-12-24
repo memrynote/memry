@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { FilterRow } from './filter-row'
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: (ns: string) => ({ t: (key: string) => (key.includes(':') ? key : `${ns}:${key}`) })
 }))
 
 vi.mock('@/components/ui/select', () => ({
@@ -59,5 +59,20 @@ describe('FilterRow property icons', () => {
     )
 
     expect(itemIcon(container, 'stage')).toBe(itemIcon(container, 'unknownType'))
+  })
+})
+
+describe('FilterRow date value', () => {
+  it('shows the translated placeholder when no date is picked', () => {
+    const { getByRole } = render(
+      <FilterRow
+        condition={{ id: 'c1', property: 'due', operator: 'is', value: '' }}
+        availableProperties={[{ id: 'due', name: 'Due', type: 'date' }]}
+        onChange={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    )
+
+    expect(getByRole('button', { name: 'calendar:time.pick-a-date' })).toBeTruthy()
   })
 })

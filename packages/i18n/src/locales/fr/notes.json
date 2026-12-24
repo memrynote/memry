@@ -203,9 +203,7 @@
     "bodySyncPending": "Synchronisation en cours – le contenu de cette note n'est peut-être pas encore arrivé",
     "databaseReadOnly": "Lecture seule. Cet appareil ne peut pas enregistrer les modifications.",
     "remoteBodyStuck": "En attente de synchronisation — lecture seule jusqu'à l'arrivée du contenu synchronisé de cette note",
-    "remoteBodyOffline": "Hors ligne — lecture seule jusqu'à la synchronisation de cette note",
     "remoteBodySignedOut": "Déconnecté — lecture seule jusqu'à ce que vous vous connectiez et que cette note se synchronise",
-    "remoteBodyVaultLocked": "Impossible de lire la clé de chiffrement de ce coffre — lecture seule jusqu'à la synchronisation de cette note",
     "taskRemoval": {
       "title": "{count, plural, one {Tâche retirée de cette note} other {# tâches retirées de cette note}}",
       "description": "{count, plural, one {La conserver dans Tâches ou la supprimer partout ?} other {Les conserver dans Tâches ou les supprimer partout ?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Déplacer {count} éléments"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Supprimer ",
-      "notes": "notes",
       "open": "Ouvrir",
       "openInExternalEditor": "Ouvrir dans un éditeur externe",
       "revealInSidebar": "Afficher dans la barre latérale",
@@ -1354,12 +1350,6 @@
       "taskName": "Nom de la tâche…",
       "taskDeleted": "Tâche supprimée",
       "loading": "Chargement…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projet",
-      "priority": "Priorité",
-      "dueDate": "Date d'échéance",
-      "cancel": "Annuler"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Aucune URL de vidéo"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Impossible d'ajouter ou de retirer le favori",
       "failedToRemoveBookmark": "Impossible de retirer le favori",
       "failedToReorderBookmarks": "Impossible de réorganiser les favoris",
-      "failedToSave": "Impossible d'enregistrer",
-      "failedToRename": "Impossible de renommer",
-      "failedToUpdateEmoji": "Impossible de modifier l'émoji",
-      "failedToUpdateTags": "Impossible de modifier les tags",
       "failedToSnoozeReminder": "Impossible de reporter le rappel",
       "failedToCreateFolder": "Impossible de créer le dossier",
       "failedToLoadProperties": "Impossible de charger les propriétés",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} sera retiré de chaque note qui l'a dans ses tags.",
         "statNotes": "notes gardent leur texte",
         "statValues": "valeurs restent comme propriétés",
-        "plainText": "Les notes qui mentionnent #{tag} dans leur texte le gardent comme texte brut.",
         "alsoTasks": "{tasks, plural, one {# tâche perd} other {# tâches perdent}} aussi #{tag}.",
         "bodyTagsStay": "#{tag} écrit dans le texte des notes reste, ces notes apparaissent donc toujours sous le tag.",
         "confirm": "Supprimer le tag",

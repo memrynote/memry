@@ -46,7 +46,6 @@ concurrency:
 env:
   CI: true
   HUSKY: 0
-  SKIP_ELECTRON_REBUILD: 1
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:

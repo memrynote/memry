@@ -12,7 +12,7 @@
  *   pnpm embed:golden:image [--check]                    # pixel-tensors.json only
  *   pnpm embed:golden:image --model-dir <dir> [--check]  # both files
  *
- * Inputs are the repo's sample photos (`apps/cli/src/sandbox/assets`, by path and sha256) and
+ * Inputs are the repo's sample photos (`crates/memry-desktop/tests/fixtures/sandbox-assets`, by path and sha256) and
  * small images this script encodes with sharp, stored as base64 so the Rust test reads the same
  * bytes. With `--check`, the synthesized inputs are the committed ones, so the check compares
  * the preprocessing, not sharp's encoder. JPEG decoding and ICC conversion are a known divergence
@@ -46,7 +46,7 @@ import {
   writeOrCheck
 } from './common.mjs'
 
-const ASSETS = 'apps/cli/src/sandbox/assets'
+const ASSETS = 'crates/memry-desktop/tests/fixtures/sandbox-assets'
 
 /** `image_processor` of the model's `processor_config.json` (the worker overrides the budget). */
 const IMAGE_PROCESSOR = {

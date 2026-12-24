@@ -23,11 +23,12 @@ import { useTasksOptional } from '@/contexts/tasks'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { tasksService } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
-import { extractErrorMessage } from '@/lib/ipc-error'
 import { formatDateKey } from '@/lib/task-utils'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import type { SnoozeTarget } from '@/lib/snooze-options'
 import type { AnchorRect } from './types'
 import type { RepeatConfig } from '@/services/tasks-service'
+import { notesService } from '@/services/notes-service'
 
 const log = createLogger('CalendarTaskPopover')
 
@@ -35,16 +36,20 @@ const TASK_POPOVER_WIDTH = 320
 
 export interface CalendarTaskPopoverProps {
   taskId: string
-  /** The day of the future occurrence the popover opened on (`YYYY-MM-DD`), if any. */
-  occurrenceDate?: string | null
   anchorRect: AnchorRect
+  /**
+   * Local day ('YYYY-MM-DD') of a future occurrence of this repeating task.
+   * The popover then shows that day, and only the time can be edited: it is
+   * written to the series task.
+   */
+  occurrenceDate?: string | null
   onDismiss: () => void
 }
 
 export function CalendarTaskPopover({
   taskId,
-  occurrenceDate = null,
   anchorRect,
+  occurrenceDate = null,
   onDismiss
 }: CalendarTaskPopoverProps): React.JSX.Element | null {
   const { data: task } = useTask(taskId)
@@ -104,12 +109,13 @@ export function CalendarTaskPopover({
       const promise = sub.completedAt
         ? tasksService.uncomplete(subtaskId)
         : tasksService.complete({ id: subtaskId })
-      promise.catch((err: unknown) => {
-        log.error(
-          'subtask toggle failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-save'))
-        )
-      })
+      promise
+        .then((result) => landed(result, t('task-popover.errors.could-not-save')))
+        .catch((err: unknown) => {
+          const message = extractErrorMessage(err, t('task-popover.errors.could-not-save'))
+          log.error('subtask toggle failed:', message)
+          toast.error(message)
+        })
     },
     [subtasks, t]
   )
@@ -119,12 +125,13 @@ export function CalendarTaskPopover({
       if (!task) return
       tasksService
         .update({ id: task.id, dueDate: target.dueDate, dueTime: target.dueTime })
-        .then(() => onDismiss())
+        .then((result) => {
+          if (landed(result, t('task-popover.errors.could-not-reschedule'))) onDismiss()
+        })
         .catch((err: unknown) => {
-          log.error(
-            'snooze failed:',
-            extractErrorMessage(err, t('task-popover.errors.could-not-reschedule'))
-          )
+          const message = extractErrorMessage(err, t('task-popover.errors.could-not-reschedule'))
+          log.error('snooze failed:', message)
+          toast.error(message)
         })
     },
     [task, onDismiss, t]
@@ -134,22 +141,31 @@ export function CalendarTaskPopover({
     if (!task) return
     const currentTaskId = task.id
     if (task.completedAt) {
-      tasksService.uncomplete(currentTaskId).catch((err: unknown) => {
-        toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-save')))
-      })
+      tasksService
+        .uncomplete(currentTaskId)
+        .then((result) => landed(result, t('task-popover.errors.could-not-save')))
+        .catch((err: unknown) => {
+          toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-save')))
+        })
       return
     }
     tasksService
       .complete({ id: currentTaskId })
-      .then(() => {
+      .then((result) => {
+        if (!landed(result, t('task-popover.errors.could-not-save'))) return
         onDismiss()
         toast(t('chip.task-completed'), {
           action: {
             label: tCommon('action.undo'),
             onClick: () => {
-              tasksService.uncomplete(currentTaskId).catch((err: unknown) => {
-                log.error('undo complete failed:', err)
-              })
+              tasksService
+                .uncomplete(currentTaskId)
+                .then((undo) => landed(undo, t('task-popover.errors.could-not-save')))
+                .catch((err: unknown) => {
+                  const message = extractErrorMessage(err, t('task-popover.errors.could-not-save'))
+                  log.error('undo complete failed:', message)
+                  toast.error(message)
+                })
             }
           }
         })
@@ -163,25 +179,27 @@ export function CalendarTaskPopover({
     if (!task) return
     tasksService
       .update({ id: task.id, dueDate: null, dueTime: null })
-      .then(() => onDismiss())
+      .then((result) => {
+        if (landed(result, t('task-popover.errors.could-not-remove-due-date'))) onDismiss()
+      })
       .catch((err: unknown) => {
-        log.error(
-          'remove due date failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-remove-due-date'))
-        )
+        const message = extractErrorMessage(err, t('task-popover.errors.could-not-remove-due-date'))
+        log.error('remove due date failed:', message)
+        toast.error(message)
       })
   }, [task, onDismiss, t])
 
-  const updateDue = useCallback(
-    (changes: { dueDate?: string; dueTime?: string | null }): void => {
+  const handleDueChange = useCallback(
+    (patch: { dueDate: string } | { dueTime: string | null }): void => {
       if (!task) return
+      const fallback = t('task-popover.errors.could-not-reschedule')
       tasksService
-        .update({ id: task.id, ...changes })
-        .then((result) => {
-          if (!result.success) throw new Error(result.error)
-        })
+        .update({ id: task.id, ...patch })
+        .then((result) => landed(result, fallback))
         .catch((err: unknown) => {
-          toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-reschedule')))
+          const message = extractErrorMessage(err, fallback)
+          log.error('due change failed:', message)
+          toast.error(message)
         })
     },
     [task, t]
@@ -210,7 +228,7 @@ export function CalendarTaskPopover({
 
   const handleOpenSourceNote = useCallback((): void => {
     if (!task?.sourceNoteId) return
-    window.api.notes
+    notesService
       .get(task.sourceNoteId)
       .then((note) => {
         if (!note) return
@@ -228,10 +246,9 @@ export function CalendarTaskPopover({
         onDismiss()
       })
       .catch((err: unknown) => {
-        log.error(
-          'open source note failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-open-note'))
-        )
+        const message = extractErrorMessage(err, t('task-popover.errors.could-not-open-note'))
+        log.error('open source note failed:', message)
+        toast.error(message)
       })
   }, [task, openTab, onDismiss, t])
 
@@ -345,21 +362,22 @@ export function CalendarTaskPopover({
             }
           />
           <CalendarTaskPopoverMeta
-            task={task}
+            task={occurrenceDate ? { ...task, dueDate: occurrenceDate } : task}
             statuses={taskProject?.statuses ?? []}
             tags={taskTags}
             repeatSummary={summarizeRepeat(task.repeatConfig, t)}
             description={task.description}
             isCompleted={isCompleted}
             onTagClick={handleTagClick}
-            occurrenceDate={occurrenceDate}
-            onDateChange={
-              occurrenceDate
-                ? null
-                : (date) =>
-                    date ? updateDue({ dueDate: formatDateKey(date) }) : handleRemoveDueDate()
+            dueEditor={
+              isCompleted
+                ? undefined
+                : {
+                    timeOnly: occurrenceDate !== null,
+                    onDateChange: (date) => handleDueChange({ dueDate: formatDateKey(date) }),
+                    onTimeChange: (dueTime) => handleDueChange({ dueTime })
+                  }
             }
-            onTimeChange={(dueTime) => updateDue({ dueTime })}
           />
           <CalendarTaskPopoverSubtasks subtasks={subtasks} onToggleSubtask={handleToggleSubtask} />
           {!isCompleted && (
@@ -374,6 +392,12 @@ export function CalendarTaskPopover({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
+}
+
+/** A task write answers a refusal as `{ success: false, error }` and never rejects for it. */
+function landed(result: { success: boolean; error?: string }, fallback: string): boolean {
+  if (!result.success) toast.error(result.error ?? fallback)
+  return result.success
 }
 
 function summarizeRepeat(cfg: RepeatConfig | null, t: (key: string) => string): string | null {

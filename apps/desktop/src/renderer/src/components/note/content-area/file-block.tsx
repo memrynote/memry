@@ -12,7 +12,8 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import type { PDFDocumentProxy as PdfDocumentProxy } from 'pdfjs-dist'
 import { createReactBlockSpec } from '@blocknote/react'
 import { fileBlockConfig } from '@memry/editor-schema/blocks'
-import { Document, Page, pdfjs } from 'react-pdf'
+import { Document, Page } from 'react-pdf'
+import '@/lib/pdfjs-worker'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import {
@@ -28,6 +29,7 @@ import {
   RightToLeftBlockQuote
 } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
+import { toMediaUrl } from '@/lib/memry-file-url'
 import { cn } from '@/lib/utils'
 import { useSync } from '@/contexts/sync-context'
 import { useT } from '@memry/i18n/renderer'
@@ -40,12 +42,6 @@ import { PdfLink } from './pdf-link'
 
 export { parseFileBlockMarker, serializeFileBlock } from './file-block-markers'
 export type { FileBlockProps } from './file-block-markers'
-
-// Configure PDF.js worker
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString()
 
 // ============================================================================
 // Utility Functions
@@ -418,7 +414,9 @@ function PdfPreview({ url, name, width, height, align, onResize, onAlign, menu }
         >
           <div className="bg-white dark:bg-zinc-900">
             <Document
-              file={url}
+              // Streamed by the loopback server: the scheme caps a whole-file answer, and pdf.js
+              // asks for the whole file first.
+              file={toMediaUrl(url)}
               onLoadSuccess={handleLoadSuccess}
               onLoadError={handleLoadError}
               loading={PDF_LOADING_INDICATOR}
@@ -555,15 +553,23 @@ function SyncProgressOverlay({
   status,
   direction
 }: SyncProgressOverlayProps): React.ReactNode {
-  const Icon = direction === 'upload' ? Upload : Download
+  const { t } = useT('notes')
+  const upload = direction === 'upload'
+  const Icon = upload ? Upload : Download
   const label =
     status === 'completed'
-      ? direction === 'upload'
-        ? 'Uploaded'
-        : 'Downloaded'
+      ? upload
+        ? t('phaseF.componentsNoteContentAreaFileBlock.uploadDone')
+        : t('phaseF.componentsNoteContentAreaFileBlock.downloadDone')
       : status === 'failed'
-        ? 'Failed'
-        : `${direction === 'upload' ? 'Uploading' : 'Downloading'}...`
+        ? t('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
+        : upload
+          ? status === 'encrypting'
+            ? t('phaseF.componentsNoteContentAreaFileBlock.encryptProgress', { percent: progress })
+            : status === 'hashing'
+              ? t('phaseF.componentsNoteContentAreaFileBlock.hashProgress', { percent: progress })
+              : t('phaseF.componentsNoteContentAreaFileBlock.uploadProgress', { percent: progress })
+          : t('phaseF.componentsNoteContentAreaFileBlock.downloadProgress', { percent: progress })
 
   return (
     <div className="absolute inset-x-0 bottom-0 bg-background/80 backdrop-blur-sm px-3 py-1.5 border-t border-border">
@@ -582,29 +588,32 @@ function SyncProgressOverlay({
             />
           </div>
         </div>
-        <span className="tabular-nums text-muted-foreground whitespace-nowrap">
-          {label} {status !== 'completed' && status !== 'failed' ? `${progress}%` : ''}
-        </span>
+        <span className="tabular-nums text-muted-foreground whitespace-nowrap">{label}</span>
       </div>
     </div>
   )
 }
 
-/** The sync transfer currently moving this attachment, matched by file name. */
-function useAttachmentTransfer(name: string) {
+/**
+ * The entry whose key, the vault-relative file main names on a progress event
+ * (`attachments/<noteId>/<storedFilename>`), is the end of `filePath`.
+ */
+function findTransfer<T>(entries: Record<string, T> | null, filePath: string | null) {
+  if (!entries || !filePath) return undefined
+  const path = filePath.replaceAll('\\', '/')
+  return Object.entries(entries).find(([key]) => path.endsWith(`/${key}`))?.[1]
+}
+
+/** The sync transfer currently moving the attachment at `filePath`, this device's path of it. */
+function useAttachmentTransfer(filePath: string | null) {
   const { state } = useSync()
-
-  const uploadEntry = state.uploadProgress
-    ? Object.entries(state.uploadProgress).find(([key]) => name && key.includes(name))?.[1]
-    : null
-
-  const downloadEntry = state.downloadProgress
-    ? Object.entries(state.downloadProgress).find(([key]) => name && key.includes(name))?.[1]
-    : null
-
+  const uploadEntry = findTransfer(state.uploadProgress, filePath)
+  const downloadEntry = findTransfer(state.downloadProgress, filePath)
   const transferDirection: 'upload' | 'download' = uploadEntry ? 'upload' : 'download'
   return { activeTransfer: uploadEntry ?? downloadEntry, transferDirection }
 }
+
+type AttachmentTransfer = ReturnType<typeof useAttachmentTransfer>
 
 // ============================================================================
 // Generic File Preview Component
@@ -617,11 +626,12 @@ interface FilePreviewProps {
   mimeType: string
   /** The attachment "⋯" menu button. */
   menu?: React.ReactNode
+  transfer: AttachmentTransfer
 }
 
-function FilePreview({ url, name, size, mimeType, menu }: FilePreviewProps) {
+function FilePreview({ url, name, size, mimeType, menu, transfer }: FilePreviewProps) {
   const { t: tPhaseF } = useT('notes')
-  const { activeTransfer, transferDirection } = useAttachmentTransfer(name)
+  const { activeTransfer, transferDirection } = transfer
 
   return (
     <div className="file-attachment relative flex items-center gap-3 rounded-md border border-border bg-muted/30 p-3">
@@ -649,8 +659,8 @@ function FilePreview({ url, name, size, mimeType, menu }: FilePreviewProps) {
   )
 }
 
-function AudioPreview({ url, name, menu }: FilePreviewProps) {
-  const { activeTransfer, transferDirection } = useAttachmentTransfer(name)
+function AudioPreview({ url, name, menu, transfer }: FilePreviewProps) {
+  const { activeTransfer, transferDirection } = transfer
 
   return (
     <div className="file-audio relative rounded-md border border-border bg-muted/30 p-3">
@@ -664,7 +674,7 @@ function AudioPreview({ url, name, menu }: FilePreviewProps) {
         <audio
           controls
           preload="metadata"
-          src={url}
+          src={toMediaUrl(url)}
           aria-label={name}
           className="h-9 w-full min-w-0 sm:max-w-xs"
         >
@@ -693,20 +703,20 @@ function AudioPreview({ url, name, menu }: FilePreviewProps) {
  * `preload="metadata"` on purpose: a note with several videos should cost a few
  * header reads on open, not a full download of each.
  */
-function VideoPreview({ url, name, mimeType, menu }: FilePreviewProps) {
-  const { activeTransfer, transferDirection } = useAttachmentTransfer(name)
+function VideoPreview({ url, name, mimeType, menu, transfer }: FilePreviewProps) {
+  const { activeTransfer, transferDirection } = transfer
 
   return (
     <div className="file-video relative rounded-md border border-border bg-muted/30 p-2">
       <video
         controls
         preload="metadata"
-        src={url}
+        src={toMediaUrl(url)}
         data-testid="video-embed"
         aria-label={name}
         className="max-h-[60vh] w-full rounded bg-black"
       >
-        <source src={url} type={mimeType} />
+        <source src={toMediaUrl(url)} type={mimeType} />
         <track kind="captions" />
       </video>
       <div className="mt-2 flex items-center gap-2">
@@ -784,6 +794,8 @@ function FileBlockRender({
   // machine's vault path into the note's markdown.
   const resolvedUrl = useResolvedFileUrl(url)
   const presence = useAttachmentPresence(url)
+  const transfer = useAttachmentTransfer(presence.absolutePath)
+  const { activeTransfer } = transfer
 
   // Persist the user-chosen PDF width + crop height to the block props
   // (round-trips to the vault marker via serializeFileBlock). Declared before
@@ -857,12 +869,20 @@ function FileBlockRender({
         onRenamed={handleRenamed}
         pdfDisplay={pdfDisplay}
       >
-        <div className="file-block my-2" contentEditable={false}>
+        {/* A file not on this device yet may be downloading: its progress goes over the card. */}
+        <div className="file-block relative my-2" contentEditable={false}>
           <MissingAttachmentCard
             name={name}
             expectedFilename={presence.expectedFilename}
             menu={menuButton}
           />
+          {activeTransfer && activeTransfer.status !== 'completed' && (
+            <SyncProgressOverlay
+              progress={activeTransfer.progress}
+              status={activeTransfer.status}
+              direction={transfer.transferDirection}
+            />
+          )}
         </div>
       </AttachmentBlockContextMenu>
     )
@@ -921,6 +941,7 @@ function FileBlockRender({
             size={size}
             mimeType={mimeType}
             menu={menuButton}
+            transfer={transfer}
           />
         ) : isAudio ? (
           <AudioPreview
@@ -929,6 +950,7 @@ function FileBlockRender({
             size={size}
             mimeType={mimeType}
             menu={menuButton}
+            transfer={transfer}
           />
         ) : (
           <FilePreview
@@ -937,6 +959,7 @@ function FileBlockRender({
             size={size}
             mimeType={mimeType}
             menu={menuButton}
+            transfer={transfer}
           />
         )}
       </div>
@@ -949,7 +972,7 @@ function FileBlockRender({
  * as file-block material.
  *
  * Mirrors `ALLOWED_IMAGE_EXTENSIONS` + `ALLOWED_FILE_EXTENSIONS` in
- * `apps/desktop/src/main/vault/attachments.ts`, which is the source of truth —
+ * `electron-final:src/main/vault/attachments.ts`, which is the source of truth —
  * the renderer cannot import from main, so the list is restated here. Without
  * it BlockNote's picker accepts every file type and lets the user choose
  * something the main process then rejects.

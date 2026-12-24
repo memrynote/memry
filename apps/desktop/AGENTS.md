@@ -1,97 +1,96 @@
 # Desktop guide
 
-This directory owns the Electron app (`@memry/desktop`), the reference implementation until the cutover. Most shared packages in `packages/` run their tests here too, so read this guide before changing them.
-
-**Frozen.** This app is being replaced by `apps/desktop-tauri`. Only critical bug fixes land here. A critical fix that touches the renderer lands in both `apps/desktop/src/renderer` and `apps/desktop-tauri/src/renderer` in the same PR, and the PR body names both paths, until the cutover step deletes this app. A new feature, refactor or dependency bump goes to the Tauri app or to a shared package, not here.
+This directory owns the Tauri v2 desktop app (`@memry/desktop`). Read [crates/AGENTS.md](../../crates/AGENTS.md) before changing Rust.
 
 ## Ownership
 
-- `src/main` is the main process. It owns the vault files, both SQLite databases, every Y.Doc, sync, the keychain, the [capture server](#capture-server), the [Agent MCP server](#agent-chat), and the bundled `memrynote` CLI (`src/main/cli/headless.ts`, see [apps/cli](../cli/AGENTS.md)).
-- `src/preload` is the context bridge and holds no logic.
-- `src/renderer/src` is the React UI. It reaches main only through preload APIs typed by `packages/contracts`, and `check:architecture` rejects any import of main code.
-- `src/test/helpers` holds shared test helpers. `tests/e2e` holds the Playwright specs.
-- `apps/docs/src/architecture/` explains each subsystem, including local storage, IPC, CRDT, sync handlers, cryptography, calendar providers, and vault packs. Read the page for the subsystem you change.
+- `src/renderer` uses the generated `commands` and `events` in `src/generated/bindings.ts`. Reuse the services in `src/renderer/src/services/` for shared calls and subscriptions. Use `src/renderer/src/lib/ipc-binary.ts` for raw bytes.
+- `src-tauri` is the `memry-tauri` bin crate, the Tauri adapters only. A command parses its arguments, calls one service method and maps the error. Domain decisions live in `crates/memry-core` and `crates/memry-desktop`.
+- `crates/memry-desktop` owns launch environment (`LaunchEnv`), app paths, logging, the HTTP client and the command failure throttle. It never depends on `tauri`. `memry-desktop-kernel/src/seams/` holds the desktop implementations of the core seams: `secure_store`, `transport`, `tls` and `reachability`. The renderer never requests a memry host: sync, telemetry and feedback go through Tauri commands to the pinned transport, and `node scripts/check-renderer-no-sync-host.mjs` enforces it. The `FileProtection` seam stays unimplemented on desktop: the core has no consumer, and the session passes `<vault>/.memry/core/` to `Vault::open`. `LaunchEnv` is the only reader of the process environment for launch switches; nothing else calls `std::env::var` for one.
 
-## Notes and the index
+## Commands
 
-- A note's identity is its vault-relative path. Its id and dates live in the data DB's `note_metadata`, keyed by path. Memry writes no managed keys into frontmatter. It reads only `tags` and `aliases`, and treats every other key, legacy `id`, `title`, `created`, and `modified` included, as a user property it never rewrites.
-- Write paths persist canonical data (the file and `note_metadata`), then publish a projection event. Projectors build the index DB from those events, each from the event payload, never from another projector's output.
-- Index reads are eventually consistent. Code that must read its own write back from the index awaits `flushProjectionEvents()`.
-- Main owns every Y.Doc, and the renderer edits through the IPC provider. Tag updates with `sourceWindowId`, or an update echoes back to its own window and loops.
-- Renderer and main build their BlockNote schema from `packages/editor-schema`. When only one process can build a node or mark, main's y-prosemirror conversion deletes it from the Y.Doc, and the deletion syncs to every device. Change the schema only in that package, and read its README first.
+- Name a command `<domain>_<verb>` in snake_case. Its module lives in `src-tauri/src/commands/<domain>.rs`, and its path goes in its area's `src-tauri/src/registry/<area>.rs`, one fully qualified path per line. A new area adds its module to `registry.rs` and its name to the `areas!` chain there. `registry.rs` and `events/mod.rs` list no command or event (`tests/registration_layout.rs`).
+- Command types derive `Serialize`, `Deserialize` and `specta::Type` with `#[serde(rename_all = "camelCase")]`.
+- No 64-bit integer that needs more than 53 bits crosses IPC. Ids and hashes travel as strings. The builder casts `i64` to a JavaScript number because every `i64` that crosses is an epoch-millisecond timestamp, a count or a size.
+- A command returns `Result<T, CommandError>`. A rejected call throws the serialized `CommandError { kind, code, message }`, which `extractErrorMessage` reads. Call `log_failure(command, &error)` in the `map_err`. Messages never carry secrets.
+- Raw payloads (file bytes, Yjs updates) use the helpers in `src-tauri/src/binary.rs` and `lib/ipc-binary.ts`. Binary commands are plain `#[tauri::command]` functions listed in `binary::COMMANDS`, not specta commands.
+- Blocking work runs in `tauri::async_runtime::spawn_blocking`.
+- After a change, run `pnpm ipc:generate` and commit `src/generated/bindings.ts` and `src-tauri/permissions/app-all.json`. `pnpm ipc:check` fails with that command when either file is stale. Never edit them by hand.
+- A window calls only the app commands its capability grants (`src-tauri/permissions/`, `src-tauri/tests/acl.rs`). `capabilities/main.json` grants `app-all`, every registered command. Another window's capability grants `boot` (the commands `index.html` calls at startup) and a hand-written permission listing that window's own commands; a window with no capability (preboot, startup-error, `pdf-print-*`) calls none. A new capability file is also listed in `tauri.conf.json`.
 
-## Databases
+## Events
 
-- `data.db` holds durable data that no vault file can rebuild, such as tasks, projects, inbox, settings, calendar, sync state, agent conversations, and note metadata. Its schema is `packages/db-schema/src/data-schema.ts`.
-- `index.db` derives from the vault and can be dropped and rebuilt. It holds the note cache, FTS, links, tags, extracted text, and the `vec_notes` embeddings. Its schema is `packages/db-schema/src/index-schema.ts`.
-- Write migrations by hand for both. Drizzle's snapshots stop at 0021 for data and 0020 for index, so `db:generate` proposes unrelated renames. Update the schema, add `src/main/database/drizzle-data/NNNN_name.sql` (or the `drizzle-index/` equivalent), and append its entry to that folder's `meta/_journal.json`.
-- A new journal entry's `when` must exceed every earlier `when`, or existing installs skip the migration silently. `migrate-journal.test.ts` checks this.
-- Data DB migrations only add. They keep existing rows valid, and they never drop, rename, or rewrite a table or column that holds user data.
-- Drizzle's `.values()` omits a column whose value is `undefined`. Pass `null` for a nullable JSON column.
+- An event is a struct deriving `tauri_specta::Event`, named `<Domain><Noun><Verb>Event` (`CalendarChangedEvent`, `SyncStatusChangedEvent`). The wire name is the one tauri-specta derives. Legacy channel strings are not used.
+- Define it in `src-tauri/src/events/<area>.rs`, list it in `registry/<area>.rs`, and emit it after commit with `events::broadcast` or `events::send_to`. Both log a failed delivery and return, so they are safe inside a transaction. Do not call `emit` directly.
 
-## IPC and main-process code
+## Sync
 
-- Define a channel in `packages/contracts` and register its handler with `registerCommand` (`src/main/ipc/lib/register-command.ts`) or `createValidatedHandler` (`src/main/ipc/validate.ts`), so the contract schema validates input. Then run `pnpm ipc:generate` and `pnpm ipc:check`.
-- Handlers call feature services. `check:architecture` rejects handler imports of `database/queries`, `sync/`, the projection publisher, and the canonical note write path, and it names the rule a file breaks.
-- Sync handlers are per item type in `src/main/sync/item-handlers/`, looked up with `getHandler(type)`. Add a handler instead of branching in the caller.
-- Built `out/main/index.js` must not statically import `jsdom`, `ai`, `@ai-sdk/*`, or `@blocknote/*`, because they slow startup. Load them with `await import()`. `pnpm --filter @memry/desktop check:main-startup-set` checks a built `out/main`.
-- `src/main/index.ts` loads `.env.<mode>` with dotenv after the other modules import, so read env values at call time. A module-level constant freezes the fallback. `resolveSyncServerUrl()` in `packages/sync-client/src/sync-server-url.ts` is the one policy for the sync server URL.
-- Log with `createLogger('Scope')` from `src/main/lib/logger.ts`.
-
-## Renderer and UI
-
-- Read `DESIGN.md` before a UI change. Live token values are in `src/renderer/src/assets/base.css`.
-- Every user-visible string goes through i18n. Add keys to `packages/i18n/src/locales/en/<namespace>.json`, and other locales fall back to English. The oxlint i18n plugin (`scripts/i18n/oxlint/`) rejects literal JSX text, user-facing attribute strings, toast strings, and `extractErrorMessage` fallbacks. `pnpm --filter @memry/desktop i18n:check` must pass.
-- Show errors with `extractErrorMessage(err, fallback)` from `@/lib/ipc-error`, using a translated fallback.
-- Log with `createLogger('Scope')` from `@/lib/logger`.
-- Pre-commit scans each staged renderer file in full and rejects raw `console.*` calls and physical direction classes anywhere in it. Clean up a file you touch in the same commit.
-- A submit button that sets its own `disabled` state synchronously in `onClick` loses the click, because the browser suppresses `click` once the button turns disabled after `pointerdown`. Fire submit from `onPointerDown` and keep `onClick` as the keyboard fallback, as `calendar-quick-create-dialog.tsx` does.
-- React Doctor comments on PRs without failing them. Run `npx -y react-doctor@latest .` in this directory to reproduce its findings.
+`memry_desktop::sync::supervisor::SyncSupervisor` runs the open vault's sync: one task on the Tauri tokio runtime, one per open vault (`Session::attach_sync`, rebuilt on a vault switch, stopped by `stop-sync-runtime`). Desktop never uses `memry_core::api::runtime`, `BackgroundExec`, `LifecycleObserver` or `RuntimeHost`; those are the iOS runtime. `memry-desktop`'s `no_core_runtime_in_desktop` test fails on a use of them.
 
 ## Capture server
 
-`src/main/capture/` serves the browser extension over HTTP on `127.0.0.1`, on the first free port from 7849 to 7856. The extension finds the port with `/ping`, and every other route requires the `X-Memry-Capture: 1` header. It pairs through `/pair/request` and `/pair/claim`, captures through `/capture`, and unpairs through `/pair/revoke`. `ArticleCaptureSchema` in `packages/contracts/src/capture-api.ts` validates the capture body. Extensions and desktop update on separate schedules, so every route and field stays readable by older and newer builds of both. Update [apps/extension](../extension/AGENTS.md) in the same change.
+`memry_desktop::services::capture` serves the browser extension over HTTP on `127.0.0.1` only, on the first free port from 7849 to 7856. Its routes, status codes, error codes, headers, port range and 25 MiB body cap are a shipped contract (originally ported from `electron-final`): the extension (`apps/extension/src/lib/capture-client.ts`) updates on its own schedule. `src-tauri/src/shell/capture.rs` starts it in the `Schedulers` stage, stops it in the `stop-capture-server` shutdown step, shows the pairing consent dialog, and routes the `pair` deep link to `Pairing::open_window` after Step 11's confirm dialog.
 
-## Agent Chat
+- The server is app-scoped: it survives vault switches and answers `503 vault-closed` while no vault is open. `/capture` hands the row to the inbox owner (`memry_core::api::inbox::Inbox`); the server stores only the screenshot and PDF files.
+- `pairing.rs` owns the token (keychain service `com.memrynote.memry.capture`, account `pairing-token`, unsuffixed under `MEMRY_DEVICE` as in Electron) and the allowlist (`captureAllowedOrigins` in `memry-config.json`, written through `AppConfig::update`, which keeps every other key). Step 37 imports both from Electron unchanged.
+- Stricter than Electron, on purpose: the `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding); a window opened by consent or `already-paired` admits only that origin; a keychain read that fails mints no token and answers `500`. Do not relax them.
+- The serve loop is its own (`capture/mod.rs` `accept`), with Node's timeouts (headers 60 s, whole request 300 s, then `408`), at most 32 connections, and every connection closed when the server is dropped. A refused body is discarded frame by frame, never collected.
+- `crates/memry-desktop/tests/capture_server.rs`, `capture_pairing.rs` and `capture_requests.rs` drive the real socket with raw bytes, including the extension's own request shapes. A change to a route, header or code updates them and `apps/extension` in the same PR.
 
-- Agent Chat is MCP-first. One localhost Vault MCP server in main (`src/main/agent/mcp/`) serves every backend in `src/main/agent/backends/`: the Claude, Codex, and Antigravity CLIs and local OpenAI-compatible providers.
-- External MCP clients get the read tools only. Every vault write needs a turn that Memry runs, which holds a single-use write capability, and passes through the approval UI. `apps/docs/src/user-guide/ai/agent-mcp.md` describes the flow.
-- Codex is a first-class backend, used through its CLI. Reach for the OpenAI API only when Kaan asks.
-- Provider, model, and reasoning changes persist as conversation settings, not one-shot composer state.
+## Dev tools
 
-## Tests
+- `tauri dev` builds the `memry-ml-worker` sidecar first (`pnpm dev:worker`, `scripts/dev-worker.mjs`) and fetches pdfium. The worker links ONNX Runtime, which needs `ORT_LIB_LOCATION` on every target but macOS arm64 (commands in `crates/.cargo/config.toml`). Without it the script builds the worker without its `embed` feature and says so: PDFs work, and the embedding model shows as failed. Set `ORT_LIB_LOCATION` to run embeddings in dev. The worker also builds Tesseract from pinned sources with cmake and a C++ compiler (crates/AGENTS.md, PDF worker); the first build downloads the sources (`scripts/fetch-tesseract-sources.mjs`). Without cmake on `PATH` the script builds the worker without its `ocr` feature and says so: images and scanned pages fail with the reason. Local transcription (whisper.cpp, the `transcribe` feature) needs ONNX Runtime and cmake as above, plus libclang, which bindgen loads to generate whisper.cpp's bindings: the Xcode Command Line Tools ship it on macOS; install `libclang-dev` on Linux or LLVM on Windows, or set `LIBCLANG_PATH` (crates/AGENTS.md, whisper.cpp). Without it the script builds the worker without `transcribe` and says so: voice memos fail with the reason.
 
-- `config/vitest.config.ts` defines five projects. `shared` runs the shared packages' tests, `main` and `preload` run in Node, `renderer` runs in jsdom, and `main-integration` runs `*.integration.test.ts` against the real sync-server Worker in miniflare through `tests/sync-harness`. Run one file with `pnpm --filter @memry/desktop test <path>`, or one project with `test:main`, `test:renderer`, `test:shared`, or `test:main-integration`.
-- Every `typecheck` script runs `scripts/typecheck.mjs`: `oxlint --type-check` (TypeScript 7) over the files each tsconfig covers. oxlint ignores a tsconfig `exclude`, so the script lists files with `tsc --listFilesOnly`. oxlint finds a file's program through `tsconfig.json` and its `references`, so a new tsconfig for checked files must be listed there. TypeScript 7 has no compiler API, so scripts and tests that need one import `typescript-6`.
-- `typecheck:test` compiles test files through `tsconfig.test.node.json` and `tsconfig.test.web.json`. Their `exclude` lists name 284 test files that failed to compile when the gate landed, and the lists only shrink. A new or touched test file compiles and stays off them.
-- `test:e2e` runs Playwright against `out/main/index.js` and does not build it. Run `pnpm --filter @memry/desktop exec electron-vite build` after your last code change, then `pnpm --filter @memry/desktop test:e2e <spec>`, once. A fresh worktree has no `out/` and fails with `Cannot find module .../out/main/index.js`, and an existing `out/` may be stale.
-- Run `pnpm test:desktop` before calling a broad change done.
-- `apps/docs/src/contribute/testing.md` covers seed vaults, E2E keychain cleanup, test hooks, and CI divergence.
+- Release and rehearsal builds run `node apps/desktop/scripts/build-sidecars.mjs --target <triple>` (release-profile sidecars in `src-tauri/binaries/`, pdfium in `src-tauri/binaries/pdfium/`), then `tauri build --config src-tauri/tauri.release.conf.json`, then `node scripts/release/assert-payload.mjs <payload-dir> <windows|macos|linux>`. `bundle.resources` and `externalBin` live only in that overlay: tauri-build copies both on every build, clippy and tests included, and fails on a missing path. A new sidecar or resource goes in the overlay, in `build-sidecars.mjs` `SIDECARS` and in `scripts/release/payload-manifest.json`; `assert-payload.test.mjs` fails while they disagree.
+- The web inspector exists in debug builds only: View > Toggle Developer Tools, F12, and Tauri's Cmd+Opt+I or Ctrl+Shift+I. Release builds compile none of it, so the `tauri` dependency carries no `devtools` feature (Rust CI fails when a crate turns it on) and inspector code sits behind `cfg(debug_assertions)`.
+- Cmd/Ctrl+R and F5 reload the page in debug builds only (`windows/scripts/dev-keys.js`). In a release build View > Reload is the only reload.
+- React DevTools, which the Electron app loaded as an extension, has no counterpart here. Read component state through the inspector.
+- `pnpm seed1k` (`cargo xtask seed bench [--vault <dir>] [--count 1000] [--seed 42]`, from `crates/`) wipes `~/MemryBenchVault` and writes the benchmark vault in Rust (`crates/xtask`). `pnpm seed`, `pnpm seed:rich`, `pnpm seed:1`, and `pnpm seed:2` likewise run through `cargo xtask seed`.
+- `pnpm bench:memory -- --app <build> --vault <dir>` (`cargo xtask measure-memory`) measures the app and its web view processes on a temp profile under `MEMRY_DEVICE=memory-bench`; `pnpm bench:queries` runs `crates/memry-desktop/benches/vault_queries.rs`. Both are described in `apps/docs/src/contribute/testing.md`.
+
+## Startup
+
+- `startup::register(stage, name, f)` adds work to a boot stage (`Paths`, `Logging`, `Guards`, ... `Schedulers`). `run()` executes stages in enum order. A failing stage exits with code 2. Do not edit `run()` to add boot work.
+- A registration can pause the boot with `startup::suspend_boot()`: the stages after it wait while the event loop runs, until `startup::resume_boot(app)` runs them on the main thread. The first-launch migration (`src-tauri/src/migration/`, `Stage::Migration`) is the one user: no telemetry, account, vault or sync stage may sort before it (`tests/startup.rs`).
+- `StartupState` is the one startup type. Rust publishes it as `window.__MEMRY_STARTUP__` through the main window's init script, and `src/renderer/src/lib/startup/` applies it before first paint.
+
+## E2E
+
+WebdriverIO drives a built app. `pnpm build:e2e` builds it (cargo feature `e2e`, `VITE_MEMRY_E2E=1`, `src-tauri/tauri.e2e.conf.json`). `pnpm test:e2e` runs `e2e/specs/**` (one app per worker, 2 workers unless `MEMRY_E2E_WORKERS` says otherwise) and `pnpm test:e2e:multi` runs `e2e/specs/two-device/**` (instances A and B). `MEMRY_E2E_BINARY` overrides the binary path.
+
+- The driver exists only in an `e2e` build and starts only with `MEMRY_E2E=1` (`E2eGate`). A release build links none of it, and `scripts/smoke-launch.mjs --expect-no-driver` proves that.
+- Specs import `test` and `expect` from `e2e/harness/test.ts`, a Playwright-shaped layer (`page`, `locator`, `expect`, fixtures) over mocha and WebDriver. A fresh app per test; `restart(app)` relaunches it on the same data.
+- Per-instance state travels in `<temp>/memry-e2e/control-<port>.json` (`harness/tauri-lifecycle.ts`, `memry_desktop::e2e::control`). The webview profile is isolated per instance, so two instances need macOS 14 or later.
+- No main-process eval, for specs and for `agent-app.mjs eval` (which runs in the renderer only). A spec calls a named `e2e_*` command through `invokeTest(app, name, args)`. A domain step adds its commands under `src-tauri/src/e2e/<domain>.rs` and one line in `e2e/commands.rs` and `src-tauri/permissions/e2e/e2e.json` (read only by an `e2e` build), and updates `e2e/HOOKS.md`.
+- A native dialog is never opened by a spec. The dialog queue is in `e2e/HOOKS.md` (`e2e_dialog_queue_push`, `MEMRY_TEST_DIALOG_RESULT`). `fresh()` registers `testVaultPath` as the current vault of the app's `memry-config.json` (`harness/seed-registry.mjs`), and `invoke(page, 'vault_*')` in `harness/vault-commands.ts` calls the vault commands as the renderer does.
+- On Linux, give the run one Xvfb started with `-noreset` (`xvfb-run -a -s '-screen 0 1920x1080x24 -noreset'`, as CI does). Without it, Xvfb resets each time its last app is killed, and an app connecting at that moment exits 101 with `Failed to initialize gtk backend!` (#3947).
+- With `MEMRY_E2E_DISPLAY_PER_APP=1` (the Linux CI step), `spawnApp` starts an Xvfb for each app (`harness/x-display.ts`: its own `-noreset` server, pointer parked, and a small X client that gives each mapped window the input focus, as a window manager does). A bare Xvfb focuses no window, `document.hasFocus()` is false, and WebKitGTK collapses a `contenteditable` selection 0.25 to 1.5 s after it is set (#3967). Focus is per X server, so apps cannot share a display.
+- Specs never leave keychain items: `e2e-` device ids are purged on completion, `pnpm keychain:purge-e2e` sweeps leaks.
 
 ## Live app verification
 
-Verify in the running app when a change affects what the user sees or does, such as UI, an IPC flow, or main-process behavior behind a UI action, and one window can exercise the flow. Skip it for pure refactors, tests, docs, sync-server-only changes, and flows that need two synced devices.
+Verify a change in the running app when it touches what a user sees or does: UI, startup, windows, anything a spec cannot show. A passing test is not that proof. The sandbox never opens a real profile or vault.
 
-1. Build with `pnpm --filter @memry/desktop exec electron-vite build`. Native modules must be built for Electron, and `agent-app.mjs start` fails fast when they are not.
-2. Start with `node apps/desktop/scripts/agent-app.mjs start`. It opens a copy of the E2E test vault and adds the portal example notes from `scripts/agent-vault-portals.mjs` (or opens a copy of `MEMRY_AGENT_VAULT_TEMPLATE`, without them) with a temp profile and an `e2e-agent-*` keychain device, never real data. One instance runs at a time, on CDP port 9222 and inspector port 9229.
-3. Drive the flow with the `playwright-memry` MCP server from `.pi/mcp.json`. Snapshot, click, type, and take screenshots.
-4. When the change writes data, check it from main with `node apps/desktop/scripts/agent-app.mjs eval "__memryDebug.query('SELECT ...')"`. That SQL is read-only. Seed through the UI or `__memryTestHooks`.
-5. Stop with `node apps/desktop/scripts/agent-app.mjs stop`, which removes the temp directories and keychain items.
+1. `pnpm --filter @memry/desktop build:e2e` after each code change (a build without the `e2e` feature cannot be driven).
+2. `node apps/desktop/scripts/agent-app.mjs start` prints the pid, the WebDriver URL, the vault path and the log path. It copies the test vault into a temp dir, adds the portal examples of `scripts/agent-vault-portals.mjs` through the app, and runs as device `e2e-agent-<uuid>`.
+3. Drive the app with the `webdriver-memry` MCP server (`.pi/mcp.json`): `browser_snapshot`, `browser_click`, `browser_type`, `browser_take_screenshot`, `browser_evaluate`. `agent-app.mjs eval "<javascript>"` and `shot <file.png>` do the same from a shell. Read a screenshot before you call a visual change done.
+4. `node apps/desktop/scripts/agent-app.mjs stop` removes the temp dirs, the control file and the device's keychain items.
 
-Report what you exercised and what you observed.
+Options for `start`: `MEMRY_AGENT_VAULT_TEMPLATE=<dir>` opens a copy of another vault without the portal examples, `MEMRY_AGENT_FIRST_RUN=1` opens no vault, `MEMRY_AGENT_SCALE=2` renders at 2x on Windows and Linux, `MEMRY_AGENT_BINARY=<path>` replaces the debug build, `TAURI_WEBDRIVER_PORT=<port>` replaces 9222. One instance at a time. `agent-app.mjs query "<sql>"` and `index-query "<sql>"` run one read-only statement against the open vault's `data.db` or `index.db` and print the rows as JSON; a write exits 1 with `read-only`. `start` registers the vault copy as the current vault.
 
-## Native modules
+Report what you exercised and what you observed, not that it works.
 
-- When Node tests or scripts fail to load `better-sqlite3`, `classic-level`, or `keytar` with `ERR_DLOPEN_FAILED` or a `NODE_MODULE_VERSION` mismatch, run `pnpm --filter @memry/desktop rebuild:node`.
-- When Electron dev, E2E, or a build fails to load a native module, run `pnpm --filter @memry/desktop rebuild:electron`.
-- Each rebuild proves only its own runtime. `pretest` and `predev` already run the matching one.
-- In a fresh worktree, `pnpm install` starts a detached Electron rebuild (the root `scripts/warm-native.mjs`), and a long quiet period there is not a hang. Watch it with `pnpm warm:log`, or run it in the foreground with `pnpm warm`.
-- The macOS calendar bridge in `native/eventkit` is a Swift helper executable, not a Node module, and neither rebuild touches it. `predev` builds it on macOS when it can, and `build:eventkit` builds it on demand. Both need the Xcode command line tools. Without it, This Mac reports unavailable and nothing else changes. Unit tests use a fake helper. See `native/eventkit/README.md`.
-- `apps/docs/src/contribute/gotchas.md` lists more native pitfalls, such as `electron-rebuild -o classic-level` doing nothing.
+## Validation
 
-## Environments and commands
+```bash
+pnpm lint && pnpm typecheck && pnpm format:check && git diff --check
+pnpm --filter @memry/desktop test
+cd crates && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+cd crates && cargo test -p memry-desktop -p memry-desktop-kernel -p memry-tauri
+node scripts/check-line-ceilings.mjs
+pnpm --filter @memry/desktop test:scripts && pnpm --filter @memry/desktop test:e2e:harness
+```
 
-- `pnpm dev` from the repo root runs against the local sync server, and `pnpm staging` runs against staging. To test sync between desktops, `pnpm --filter @memry/desktop dev:a` runs a separate device profile, and so do `dev:b`, `dev:c`, and the `:staging` forms such as `dev:a:staging`.
-- `.env.staging` is gitignored. Without it, staging mode quietly talks to `http://localhost:8787`, so run `pnpm env:link` in a worktree that lacks it.
-- `typecheck:node`, `typecheck:web`, and `typecheck:test` are the fast slices of `typecheck`, which runs `check:contracts`, `check:architecture`, and `ipc:check` first.
-- Run `build:release`, `build:mac:signed:local`, or any signing or notarization command only when Kaan asks.
+- 800 lines per TypeScript file and 600 per Rust file. Split a file at its ceiling before adding behavior.
+- Logs go to `main.log` in the platform log directory of the profile identifier (`com.memrynote.memry`, plus `.<device>` for `MEMRY_DEVICE`). `MEMRY_APP_DATA_DIR` and `MEMRY_TEST_LOG_DIR` replace the data and log directories.

@@ -13,8 +13,8 @@ members = [
     "memrynote-cli",
     "uniffi-bindgen-swift",
     "xtask",
-    "../apps/desktop-tauri/src-tauri",
-    "../apps/desktop-tauri/src-tauri/export-bindings",
+    "../apps/desktop/src-tauri",
+    "../apps/desktop/src-tauri/export-bindings",
 ]
 # cargo-fuzz targets: nightly only, built on their own (`memry-core/fuzz`).
 # `patches/` holds crates that `[patch.crates-io]` replaces; they are not ours to lint or test.
@@ -90,7 +90,7 @@ strip = "symbols"
 # from inlining in the app's glue (tokio and std code inlined into the app crates went from 19.9
 # to 2.7 MiB). The crates below stay at 3. Each one runs a hot path whose time `perf/hot-paths.json`
 # budgets, or builds native code with the opt-level of its package. The worker sidecar builds
-# entirely at 3 (`apps/desktop-tauri/scripts/build-sidecars.mjs`).
+# entirely at 3 (`apps/desktop/scripts/build-sidecars.mjs`).
 opt-level = "s"
 
 # Crypto, storage and the CRDT: every sync record and every keystroke goes through them. The C

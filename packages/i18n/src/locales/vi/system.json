@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Chọn thư mục kho",
-      "button": "Chọn kho"
+      "title": "Chọn thư mục kho"
     },
     "exportPdf": {
       "title": "Xuất dưới dạng PDF",
@@ -65,10 +64,7 @@
       "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
       "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
       "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
-      "allDay": "Sự kiện cả ngày",
-      "started": "In progress",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "Sự kiện cả ngày"
     }
   },
   "error": {

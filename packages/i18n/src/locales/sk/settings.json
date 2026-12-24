@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Predvolený",
       "subscription": "Odber",
       "subscriptionCount": "{count, plural, =0 {Žiadne odbery} one {# odber} few {# odbery} other {# odberov}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Načítavajú sa zariadenia",
     "none": "Ešte nie sú prepojené žiadne zariadenia",
     "linkNew": "Prepojiť nové zariadenie",
-    "linkNeedsPlan": {
-      "title": "Prepojenie vyžaduje plán synchronizácie",
-      "description": "Prepojené zariadenie vidí vaše poznámky, len keď je zapnutá synchronizácia. Bez plánu sa na ňom prihláste obnovovacou frázou a zachová si vlastný trezor."
-    },
     "thisDevice": "Toto zariadenie",
     "lastSeen": "Naposledy videné pred {time}",
     "notSyncedYet": "Prihlásené pred {time}, zatiaľ nesynchronizované",
@@ -1433,11 +1400,7 @@
       "failed": "Posledné spustenie zlyhalo ·",
       "retry": "Skúsiť znova",
       "retryError": "Zhrnutie sa nepodarilo zopakovať",
-      "agentLabel": "Agent, ktorý píše zhrnutia",
-      "agentAuto": "Automaticky",
-      "agentError": "Agenta zhrnutí sa nepodarilo zmeniť",
       "noAgent": "Nenašiel sa žiadny agent ·",
-      "openAgents": "Otvoriť Agentov",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Jazykový model na prepisovanie a zhrnutie textu",
       "selectModel": "Vyberte model",
       "apiKey": "Kľúč API",
-      "apiKeyDescription": "Uložený lokálne, odosiela sa iba poskytovateľovi",
       "apiKeyKeychainDescription": "Uložený v systémovom úložisku kľúčov, odosiela sa iba poskytovateľovi",
       "apiKeyPlaceholder": "Zadajte kľúč API pre {provider}",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Kľúč API (voliteľné)",
       "customModelPlaceholder": "ID modelu",
       "connection": "Pripojenie",
-      "activePort": "Aktívne na porte {port}",
       "notConnected": "Nie je pripojené",
       "test": "Otestovať",
       "connected": "Pripojené! Server beží na porte {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modely",
-      "agents": "Agenti",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Pripojenie"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Odstrániť „{name}“ z {count, plural, one {# položky} few {# položiek} other {# položiek}}? Túto akciu nemožno vrátiť späť.",
       "deleteTasks": "Úlohy so značkou #{tag} o ňu prídu tiež.",
       "mergeTitle": "Zlúčiť značku",
-      "mergeDescription": "Všetky položky so značkou „{source}“ dostanú cieľovú značku. Zdrojová značka bude odstránená.",
       "mergeRetags": "Poznámky, dni a úlohy so značkou „{source}“ dostanú namiesto nej cieľovú značku.",
       "mergeBodyTagsStay": "#{source} napísaná v texte poznámok zostane, takže si ju tieto poznámky ponechajú.",
       "targetPlaceholder": "Vyberte cieľovú značku…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Nepodarilo sa aktualizovať farbu značky",
       "failedToSendVerificationCode": "Nepodarilo sa odoslať overovací kód",
       "invalidVerificationCode": "Neplatný overovací kód",
-      "accountSetupFailed": "Nepodarilo sa nastaviť účet",
       "failedToResendCode": "Nepodarilo sa znova odoslať kód",
       "failedToSetUpDevice": "Nepodarilo sa nastaviť zariadenie",
       "failedToConfirmRecoveryPhrase": "Nepodarilo sa potvrdiť obnovovaciu frázu",

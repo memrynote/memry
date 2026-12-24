@@ -1,5 +1,5 @@
 //! Desktop services of MemryNote. This crate never depends on `tauri`; the Tauri adapters in
-//! `apps/desktop-tauri/src-tauri` call it.
+//! `apps/desktop/src-tauri` call it.
 
 pub mod account;
 pub mod agent;

@@ -29,27 +29,8 @@ on:
       # Every other file the vector generators import (scripts/check-vector-inputs.mjs keeps this
       # list and the include regex below complete), and the lockfile, since a dependency bump can
       # move the vectors too.
-      - 'packages/db-schema/**'
-      - 'packages/domain-notes/**'
       - 'packages/domain-tasks/**'
       - 'packages/shared/**'
-      - 'packages/sync-client/**'
-      - 'packages/sync-core/**'
-      - 'apps/desktop/src/main/agent/storage/encryption.ts'
-      - 'apps/desktop/src/main/calendar/all-day-date.ts'
-      - 'apps/desktop/src/main/calendar/event-recurrence.ts'
-      - 'apps/desktop/src/main/calendar/google/mappers.ts'
-      - 'apps/desktop/src/main/calendar/ical/ical-events.ts'
-      - 'apps/desktop/src/main/calendar/ical/ical-time.ts'
-      - 'apps/desktop/src/main/calendar/ical/ical-timezone.ts'
-      - 'apps/desktop/src/main/calendar/ical/ical-write.ts'
-      - 'apps/desktop/src/main/calendar/ics/ics-feed.ts'
-      - 'apps/desktop/src/main/canvas/assets/chunk-holds.ts'
-      - 'apps/desktop/src/main/crypto/crypto-errors.ts'
-      - 'apps/desktop/src/main/crypto/encryption.ts'
-      - 'apps/desktop/src/main/lib/embedding-input.ts'
-      - 'apps/desktop/src/main/lib/logger.ts'
-      - 'apps/desktop/src/main/sync/vault-name-crypto.ts'
       - 'pnpm-lock.yaml'
       - 'crates/**'
       - 'scripts/check-architecture-boundaries.js'
@@ -68,7 +49,6 @@ concurrency:
 env:
   CI: true
   HUSKY: 0
-  SKIP_ELECTRON_REBUILD: 1
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -98,7 +78,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|db-schema|domain-notes|domain-tasks|editor-schema|i18n|shared|sync-client|sync-core)/|apps/desktop/src/main/(agent/storage/encryption\.ts|calendar/all-day-date\.ts|calendar/event-recurrence\.ts|calendar/google/mappers\.ts|calendar/ical/ical-events\.ts|calendar/ical/ical-time\.ts|calendar/ical/ical-timezone\.ts|calendar/ical/ical-write\.ts|calendar/ics/ics-feed\.ts|canvas/assets/chunk-holds\.ts|crypto/crypto-errors\.ts|crypto/encryption\.ts|lib/embedding-input\.ts|lib/logger\.ts|sync/vault-name-crypto\.ts)$|pnpm-lock\.yaml$|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|scripts/check-vector-inputs\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
+          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|domain-tasks|editor-schema|i18n|shared)/|pnpm-lock\.yaml$|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|scripts/check-vector-inputs\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
 
       - name: Checkout
         if: steps.paths.outputs.changed == 'true'

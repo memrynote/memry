@@ -15,6 +15,7 @@ import { noteRelativeRef } from '@/lib/resolve-note-relative-url'
 import { MEMRY_NOTE_DRAG_MIME, readTabDragData } from '@/lib/drag-mime'
 import { createWikiLinkInlineContent } from '../wiki-link'
 import { DEFAULT_IMAGE_PREVIEW_WIDTH } from '@memry/editor-schema/blocks'
+import { commands } from '../../../../../../generated/bindings'
 
 const log = createLogger('Hook:EditorFileUpload')
 
@@ -63,6 +64,16 @@ interface EditorFileUploadResult {
   uploadFile: (file: File) => Promise<string>
   handleNonImageDrop: (e: React.DragEvent) => Promise<boolean>
   handleInternalItemDrop: (dataTransfer: DataTransfer) => Promise<void>
+  pasteClipboardFiles: () => Promise<void>
+}
+
+/** A file saved to the note's attachments folder, as its block shows it. */
+interface InsertedFile {
+  path: string
+  name: string
+  size: number
+  mimeType: string
+  type?: 'image' | 'file'
 }
 
 export function useEditorFileUpload({
@@ -92,6 +103,45 @@ export function useEditorFileUpload({
       return result.path
     },
     [noteIdRef]
+  )
+
+  /** Inserts the block of a saved file next to `referenceBlockId` and returns the block's id. */
+  const insertFileBlock = useCallback(
+    (file: InsertedFile, referenceBlockId: string, placement: 'before' | 'after'): string => {
+      if (file.type === 'image') {
+        const [inserted] = editor.insertBlocks(
+          [
+            {
+              type: 'image',
+              props: {
+                url: file.path,
+                caption: file.name,
+                previewWidth: DEFAULT_IMAGE_PREVIEW_WIDTH
+              }
+            }
+          ],
+          referenceBlockId,
+          placement
+        )
+        return inserted.id
+      }
+      const [inserted] = editor.insertBlocks(
+        [
+          createFileBlockContent({
+            url: file.path,
+            name: file.name,
+            size: file.size,
+            mimeType: file.mimeType,
+            ...newFileDisplayProps(file.mimeType, pdfDisplay)
+          })
+        ],
+        referenceBlockId,
+        placement
+      )
+      if (file.mimeType === 'application/pdf') onPdfInserted?.(inserted.id)
+      return inserted.id
+    },
+    [editor, pdfDisplay, onPdfInserted]
   )
 
   const handleNonImageDrop = useCallback(
@@ -140,37 +190,18 @@ export function useEditorFileUpload({
             continue
           }
 
-          if (result.type === 'image' && result.path) {
-            editor.insertBlocks(
-              [
-                {
-                  type: 'image',
-                  props: {
-                    url: result.path,
-                    caption: result.name || file.name,
-                    previewWidth: DEFAULT_IMAGE_PREVIEW_WIDTH
-                  }
-                }
-              ],
+          if (result.path) {
+            insertFileBlock(
+              {
+                path: result.path,
+                name: result.name || file.name,
+                size: result.size || file.size,
+                mimeType: result.mimeType || file.type,
+                type: result.type
+              },
               referenceBlockId,
               placement
             )
-          } else if (result.path) {
-            const mimeType = result.mimeType || file.type
-            const [inserted] = editor.insertBlocks(
-              [
-                createFileBlockContent({
-                  url: result.path,
-                  name: result.name || file.name,
-                  size: result.size || file.size,
-                  mimeType,
-                  ...newFileDisplayProps(mimeType, pdfDisplay)
-                })
-              ],
-              referenceBlockId,
-              placement
-            )
-            if (mimeType === 'application/pdf') onPdfInserted?.(inserted.id)
           }
 
           placement = 'after'
@@ -183,8 +214,38 @@ export function useEditorFileUpload({
 
       return true
     },
-    [noteId, editable, editor, dropTarget, onDragReset, pdfDisplay, onPdfInserted]
+    [noteId, editable, editor, dropTarget, onDragReset, insertFileBlock]
   )
+
+  // WebKitGTK hands the page no file a Linux file manager copied (`hidesOsFiles`), so the shell
+  // reads the clipboard and saves the files. They go after the cursor's block, in clipboard order,
+  // and take the place of an empty paragraph as BlockNote's own file paste does.
+  const pasteClipboardFiles = useCallback(async (): Promise<void> => {
+    const currentNoteId = noteIdRef.current
+    if (!currentNoteId || !editable) return
+    try {
+      const { saved, failed } = await commands.notesPasteClipboardFiles(currentNoteId)
+      for (const message of failed) reportUploadFailure(message)
+      if (saved.length === 0 && failed.length === 0) {
+        log.warn('the pasted clipboard names no file the app can read')
+        toast.error(getI18n().getFixedT(null, 'notes')('editor.paste.filesUnreadable'))
+        return
+      }
+      const cursorBlock = editor.getTextCursorPosition().block
+      let referenceBlockId: string = cursorBlock.id
+      for (const file of saved) {
+        referenceBlockId = insertFileBlock(file, referenceBlockId, 'after')
+      }
+      const isEmptyParagraph =
+        cursorBlock.type === 'paragraph' &&
+        (!Array.isArray(cursorBlock.content) || cursorBlock.content.length === 0)
+      if (saved.length > 0 && isEmptyParagraph) editor.removeBlocks([cursorBlock.id])
+    } catch (error) {
+      log.error('Failed to paste the copied files', error)
+      trackRendererError('editor_attachment_upload', error)
+      reportUploadFailure(error)
+    }
+  }, [noteIdRef, editable, editor, insertFileBlock])
 
   // Embed a file-type item dragged out of the left sidebar. Unlike an OS file
   // drop, the bytes already live in the vault, so we reference the item where it
@@ -321,5 +382,5 @@ export function useEditorFileUpload({
     }
   }, [handleNonImageDrop, handleInternalItemDrop, containerRef])
 
-  return { uploadFile, handleNonImageDrop, handleInternalItemDrop }
+  return { uploadFile, handleNonImageDrop, handleInternalItemDrop, pasteClipboardFiles }
 }

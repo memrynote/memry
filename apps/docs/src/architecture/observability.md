@@ -10,10 +10,10 @@ The desktop app has one log file, `main.log`, and both halves of the app write t
 - **Rust code** logs with the `tracing` macros and names its area in a `scope` field:
   `tracing::warn!(scope = "Sync", "pull failed: {error}")`. `memry_desktop::logging::init`
   (`crates/memry-desktop-kernel/src/logging/mod.rs`) installs the one subscriber at startup, from
-  `init_logging` in `apps/desktop-tauri/src-tauri/src/lib.rs`.
-- **Renderer code** uses `createLogger(scope)` from `apps/desktop-tauri/src/renderer/src/lib/logger.ts`.
+  `init_logging` in `apps/desktop/src-tauri/src/lib.rs`.
+- **Renderer code** uses `createLogger(scope)` from `apps/desktop/src/renderer/src/lib/logger.ts`.
   Each record prints to the webview console and is also sent to the `log_write` command
-  (`apps/desktop-tauri/src-tauri/src/commands/logging.rs`), which writes it into `main.log` as a
+  (`apps/desktop/src-tauri/src/commands/logging.rs`), which writes it into `main.log` as a
   `tracing` event with the same scope, `origin = "renderer"`, and structured `fields_json`
   (carrying `Error` metadata and object properties). The command caps the scope at 64 characters,
   the text and serialized fields at 4,000 characters, and maps `verbose` to `debug`. From there a
@@ -64,8 +64,8 @@ folder names.
 ### Log Locations
 
 The app has one identity, the bundle identifier `com.memrynote.memry`
-(`apps/desktop-tauri/src-tauri/tauri.conf.json`). Tauri derives both directories from it, and
-`resolve_paths` in `apps/desktop-tauri/src-tauri/src/lib.rs` reads them with `app_log_dir()` and
+(`apps/desktop/src-tauri/tauri.conf.json`). Tauri derives both directories from it, and
+`resolve_paths` in `apps/desktop/src-tauri/src/lib.rs` reads them with `app_log_dir()` and
 `app_data_dir()`:
 
 | Platform | Log file                                           |
@@ -110,7 +110,7 @@ not write to any of these paths.
 process start. When the main window is revealed, it logs them as **one** block, `launch timeline {`,
 which `scripts/launch-bench.mjs` parses. Each phase is also sent as an
 `app_launch_phase_completed` telemetry event. A phase stamped before the telemetry service starts
-is sent as soon as it does (`apps/desktop-tauri/src-tauri/src/shell/services.rs`).
+is sent as soon as it does (`apps/desktop/src-tauri/src/shell/services.rs`).
 
 | Field                                   | Meaning                                                                     |
 | --------------------------------------- | --------------------------------------------------------------------------- |
@@ -126,7 +126,7 @@ is sent as soon as it does (`apps/desktop-tauri/src-tauri/src/shell/services.rs`
 
 Tauri has no `ready-to-show` event. The renderer calls `shell_first_paint` from the first
 animation frame after React mounted, and a 10 s timer reveals the window anyway so a page that
-never paints cannot leave it invisible (`apps/desktop-tauri/src-tauri/src/windows/reveal.rs`).
+never paints cannot leave it invisible (`apps/desktop/src-tauri/src/windows/reveal.rs`).
 A phase can repeat, for example when a macOS dock reopen re-creates the window; the first mark
 wins.
 
@@ -141,7 +141,7 @@ launches stay local.
 ### Main-Thread Stalls and Renderer Hangs
 
 The timeline only reports at reveal, so a launch that blocks the main thread never writes it.
-`apps/desktop-tauri/src-tauri/src/guards/stall.rs` asks the main thread to acknowledge a tick
+`apps/desktop/src-tauri/src/guards/stall.rs` asks the main thread to acknowledge a tick
 every second. A separate watchdog thread, which a blocked main thread cannot stop, checks how old
 the last acknowledgement is (`crates/memry-desktop-kernel/src/shell/stall.rs`). An acknowledgement 3 s
 old or more means the main thread has been blocked about two seconds past its tick. The watchdog
@@ -161,7 +161,7 @@ frozen window was the main thread or the renderer.
 
 ### Post-Reveal Startup Queue
 
-`apps/desktop-tauri/src-tauri/src/post_reveal.rs` holds startup work the first frame does not
+`apps/desktop/src-tauri/src/post_reveal.rs` holds startup work the first frame does not
 depend on, so it cannot sit between window creation and the reveal and inflate `shownMs`. Register
 with `once_window_shown(name, task)`. The reveal arms the drain, which runs one second later
 (`POST_REVEAL_DELAY_MS`). The delay is deliberate: the first paint means the page can draw, not
@@ -265,7 +265,7 @@ renderer through the `telemetry_track` command. `admit` drops an event whose nam
 contract and runs `sanitize_dimensions` and `sanitize_failure`
 (`crates/memry-desktop-kernel/src/telemetry/events.rs`, a port of the contract's sanitizers). A new call
 site cannot opt out by skipping a helper. The renderer wrapper
-(`apps/desktop-tauri/src/renderer/src/lib/telemetry.ts`) applies the contract's
+(`apps/desktop/src/renderer/src/lib/telemetry.ts`) applies the contract's
 `sanitizeTelemetryDimensions` too, so the UI drops rejected dimensions before the command call.
 
 **Adding a key is the review gate.** If the value cannot be enumerated ahead of time, it does not
@@ -337,7 +337,7 @@ The `void` makes the call non-blocking and unfailable from the UI's point of vie
 ### WebGL Availability
 
 Every Sigma graph surface (`graph-page`, `graph-canvas`, `local-graph-panel`) probes
-`hasWebGLSupport()` (`apps/desktop-tauri/src/renderer/src/lib/webgl-support.ts`) before mounting.
+`hasWebGLSupport()` (`apps/desktop/src/renderer/src/lib/webgl-support.ts`) before mounting.
 When the webview has no WebGL, the graph shows the "Graph isn't available on this device"
 fallback, and the probe records one `app_log_recorded` `warn` per session
 (`source: WebGLSupport`, `log_action: webgl_unavailable`) so affected installs can be counted in
@@ -345,7 +345,7 @@ PostHog. The fallback is an expected device condition, never an `app_error_seen`
 
 The GPU crash guard can cause this. After a launch saw the GPU process die, the next launch of the
 same version renders in software (`crates/memry-desktop-kernel/src/shell/gpu_guard.rs`, marker
-`gpu-crash-guard.json`). `apps/desktop-tauri/src-tauri/src/guards/gpu.rs` applies it before any
+`gpu-crash-guard.json`). `apps/desktop/src-tauri/src/guards/gpu.rs` applies it before any
 webview exists: WebView2 browser arguments on Windows, the WebKitGTK compositing and DMA-BUF
 switches on Linux. macOS has no switch, so the guard never disables acceleration there. There is
 no software WebGL fallback.
@@ -355,18 +355,18 @@ detached 0px container during teardown does not throw `Sigma: Container has no w
 `useRepaintSigmaWhenContainerRegainsWidth` repaints once when the container gets its width back.
 The renderer also ignores the benign `ResizeObserver loop completed with undelivered
 notifications` window error (exact message only,
-`apps/desktop-tauri/src/renderer/src/lib/telemetry-diagnostics.ts`).
+`apps/desktop/src/renderer/src/lib/telemetry-diagnostics.ts`).
 
 ### Events Before the Runtime Exists
 
 The telemetry service starts in the `Telemetry` startup stage (`start_telemetry` in
-`apps/desktop-tauri/src-tauri/src/shell/services.rs`), after the `Logging`, `Guards`, `Migration`
-and `Menu` stages (`apps/desktop-tauri/src-tauri/src/startup.rs`). Two kinds of early facts still reach it:
+`apps/desktop/src-tauri/src/shell/services.rs`), after the `Logging`, `Guards`, `Migration`
+and `Menu` stages (`apps/desktop/src-tauri/src/startup.rs`). Two kinds of early facts still reach it:
 
 - Launch phases stamped before the service existed are kept by the process-wide timeline and sent
   as `app_launch_phase_completed` once the service starts.
 - The Windows WebView2 runtime check runs in `main`, before the Tauri runtime and logging exist
-  (`apps/desktop-tauri/src-tauri/src/updater/webview2.rs`). A launch that ends there, with no
+  (`apps/desktop/src-tauri/src/updater/webview2.rs`). A launch that ends there, with no
   runtime and no window, cannot start the service. `Service::queue_for_next_launch`
   (`crates/memry-desktop-kernel/src/telemetry/service.rs`) appends its event to the queue mirror, and the
   next launch restores and sends it.
@@ -378,7 +378,7 @@ destination (`crates/memry-desktop-kernel/src/telemetry/logship.rs`).
 ### Shutdown Drain
 
 `flush-telemetry` is the last step of the quit sequence
-(`apps/desktop-tauri/src-tauri/src/shutdown/steps.rs`). It sends one event batch (at most 50
+(`apps/desktop/src-tauri/src/shutdown/steps.rs`). It sends one event batch (at most 50
 events) and one log batch concurrently via `tokio::join!`, all under `TELEMETRY_FLUSH` (1 s,
 clamped to what is left of the shared budget), with optional cached bearer token lookup capped at
 200 ms so keychain reads never consume the shutdown budget. If the cap expires, it logs
@@ -473,7 +473,7 @@ mechanisms fix that: a marker file that notices the crash, and a durable queue t
 resulting event alive long enough to send.
 
 The marker (`crates/memry-desktop-kernel/src/telemetry/crash.rs`, wired in
-`apps/desktop-tauri/src-tauri/src/shell/services.rs`):
+`apps/desktop/src-tauri/src/shell/services.rs`):
 
 - `session-marker.json` is written into the app data directory at startup with `sessionId`,
   `startedAt`, `lastAliveAt` and `appVersion`, then refreshed every 60 s while the app is alive.
@@ -525,8 +525,8 @@ batch of unrelated events.
 
 A quit runs as an ordered list of named steps under **one shared deadline**
 (`crates/memry-desktop-kernel/src/shell/shutdown/mod.rs`). `RunEvent::ExitRequested`, Cmd+Q and the other
-macOS quit paths (`apps/desktop-tauri/src-tauri/src/shutdown/mac_quit.rs`), and SIGINT/SIGTERM
-(`shutdown/signals.rs`) all start the same sequence (`apps/desktop-tauri/src-tauri/src/shutdown/mod.rs`).
+macOS quit paths (`apps/desktop/src-tauri/src/shutdown/mac_quit.rs`), and SIGINT/SIGTERM
+(`shutdown/signals.rs`) all start the same sequence (`apps/desktop/src-tauri/src/shutdown/mod.rs`).
 
 | Constant             | Value     | Role                                                         |
 | -------------------- | --------- | ------------------------------------------------------------ |
@@ -601,7 +601,7 @@ ships them, so an event resurrected from a dead session is attributed to the lau
 ### Native Crash Dumps
 
 A native crash, such as a segfault in a native library, kills the process before Rust can log it.
-`apps/desktop-tauri/src-tauri/src/guards/crash_dump.rs` attaches an in-process crash handler at
+`apps/desktop/src-tauri/src/guards/crash_dump.rs` attaches an in-process crash handler at
 boot. The handler asks an out-of-process monitor, the same binary started with `--crash-monitor`,
 to write the minidump, because the crashed process cannot be trusted to write its own memory to
 disk. Dumps go to `crash-dumps/` in the app data directory
@@ -749,7 +749,7 @@ No raw identifiers are stored: the install ID is HMAC-hashed server-side (`TELEM
 A client may attach its access token to `/telemetry/batch`, `/telemetry/logs`, and
 `/diagnostics/report` as an **optional** bearer. The iOS core attaches it to its batches
 (`crates/memry-core/src/api/telemetry.rs`), and the desktop app attaches it via
-`AccountBearerProvider` (`apps/desktop-tauri/src-tauri/src/shell/services.rs`, wired onto
+`AccountBearerProvider` (`apps/desktop/src-tauri/src/shell/services.rs`, wired onto
 `Service`, `LogShip`, and `diagnostics_send_report`) with a bounded lookup timeout (2 s normally,
 200 ms during shutdown) that degrades silently to anonymous delivery on timeout or sign-out. None
 of the three routes run the auth middleware: `resolveTelemetryAccount` /
@@ -1012,7 +1012,7 @@ Errors come from two places.
 
 **Renderer errors** are built in the webview by `buildErrorDetail`, `normalizeRejectionReason`
 and `normalizeWindowError` from `@memry/contracts/telemetry-api`, wired in
-`apps/desktop-tauri/src/renderer/src/lib/telemetry-diagnostics.ts`, and sent as `app_error_seen`.
+`apps/desktop/src/renderer/src/lib/telemetry-diagnostics.ts`, and sent as `app_error_seen`.
 
 `errorCode` prefers a **typed code the error carries** over its class name: a `telemetryCode`,
 then a plain `.code`, walking the `cause`/`AggregateError.errors` chain to a bounded depth so a
@@ -1082,7 +1082,7 @@ of the world, such as a user cancel) is not reported at all.
 The renderer calls Rust through Tauri commands. A command that fails returns a `CommandError` with
 a fixed `kind` (`storage`, `crypto`, `auth`, `api`, `sync`, `crdt`, `recovery`, `propertyWrite`,
 `secureStore`, `transport`, `locked`, `notFound`, `invalid`, `internal`), a code, and a message
-(`apps/desktop-tauri/src-tauri/src/commands/error.rs`). The renderer branches on `kind`, never on
+(`apps/desktop/src-tauri/src/commands/error.rs`). The renderer branches on `kind`, never on
 the message text.
 
 A command adapter reports its failure with `log_failure(command, &error)` in its `map_err`. The
@@ -1206,7 +1206,7 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   and manual redacted incident reporting. Manual "Send diagnostic report" (Settings and error
   boundary fallbacks) uses explicit per-incident consent independent of the telemetry toggle.
   Automatic reporting routes through one owner, `autoSendDiagnosticReport`
-  (`apps/desktop-tauri/src/renderer/src/lib/auto-diagnostics.ts`), wired into `TabErrorBoundary`,
+  (`apps/desktop/src/renderer/src/lib/auto-diagnostics.ts`), wired into `TabErrorBoundary`,
   `EditorErrorBoundary`, `JournalErrorBoundary`, and global `window.onerror` /
   `unhandledrejection` handlers (`lib/telemetry-diagnostics.ts`). Automatic reports require **both**
   product telemetry and `autoSendDiagnostics` (`telemetry.enabled && autoSendDiagnostics !== false`;
@@ -1214,7 +1214,7 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   (60 s per source+code key, 15 s global cooldown, 5 per session, in-flight deduplication). When
   automatic reporting is off or fails, error boundaries show the manual Send button and consent
   dialog instead. The `diagnostics_preview_report` and `diagnostics_send_report` commands
-  (`apps/desktop-tauri/src-tauri/src/commands/diagnostics.rs`) build a `DiagnosticReport` with the
+  (`apps/desktop/src-tauri/src/commands/diagnostics.rs`) build a `DiagnosticReport` with the
   same `build_incident_report` function (`crates/memry-desktop-kernel/src/telemetry/report.rs`): a
   generated `incidentId` (`MEMRY-XXXXXXXX`, random base32), the last ≤200 chronological redacted
   lines from the Path A ring (including `info` breadcrumbs), a redacted device/sync snapshot (app
@@ -1239,11 +1239,11 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   `durationMs`/`itemCount`) ships verbatim; most other field values run through the same redaction as
   the message.
 - **Updater backend**: Velopack is the only update source
-  (`apps/desktop-tauri/src-tauri/src/updater/velopack_backend.rs`). It reads the GitHub releases
+  (`apps/desktop/src-tauri/src/updater/velopack_backend.rs`). It reads the GitHub releases
   feed itself (`releases.<channel>.json` plus the `.nupkg` assets) and hands a downloaded release
   to Velopack's updater, which waits for the app to exit. An install that is not a Velopack
   install, or a `MEMRY_DEVICE` dev profile, runs with updates off and logs why at `info`
-  (`choose` in `apps/desktop-tauri/src-tauri/src/updater.rs`). The state machine, the severity
+  (`choose` in `apps/desktop/src-tauri/src/updater.rs`). The state machine, the severity
   classification, the install marker and the install-health streak live in
   `crates/memry-desktop/src/updater/`, with no Tauri or Velopack dependency. Updater lines use the
   scopes `Updater`, `UpdaterGuard`, `UpdateInstallMarker` and `NsisLeftover`.
@@ -1289,12 +1289,12 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
 - **Webview process death**: when a window's web content process dies, the app logs
   `webview process gone: <reason>` at `error` under the `Shell` scope and sends an error-level
   `app_log_recorded` with `log_action: render_process_gone` and the reason as `errorCode`, never
-  anything about the page (`apps/desktop-tauri/src-tauri/src/guards/process_gone.rs`). A dead page
+  anything about the page (`apps/desktop/src-tauri/src/guards/process_gone.rs`). A dead page
   is frozen (WebKit) or blank (WebView2), so the app reloads it. After three reloads within a
   minute it gives up and shows the startup-error window instead
   (`crates/memry-desktop-kernel/src/shell/web_crash.rs`). No reload happens while the app is quitting.
 - **ML worker**: PDF text extraction and the embedding model run in the `memry-ml-worker`
-  sidecar, out of process (`apps/desktop-tauri/src-tauri/src/ml_worker.rs`). Its failures are
+  sidecar, out of process (`apps/desktop/src-tauri/src/ml_worker.rs`). Its failures are
   logged under the `MlWorker` and `Embeddings` scopes.
 - **Command failures**: every failed Tauri command that its adapter reports becomes a warn-level
   `app_log_recorded`, throttled to one per command and code per minute; see
@@ -1314,11 +1314,11 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
 - **User-visible failures that would otherwise leave no trail**: a `memry-file:` serve failure (a
   broken image, PDF or video embed) logs `serve failed` at `warn` under the `MemryFile` scope and a
   `serve_failed` breadcrumb with the error code
-  (`apps/desktop-tauri/src-tauri/src/protocols/mod.rs`); a window-close flush failure (the window
+  (`apps/desktop/src-tauri/src/protocols/mod.rs`); a window-close flush failure (the window
   refuses to close, edits possibly unsaved) reports through `track_main_error` as
-  `window_close_flush_failed` (`apps/desktop-tauri/src-tauri/src/windows/close.rs`); and quick
+  `window_close_flush_failed` (`apps/desktop/src-tauri/src/windows/close.rs`); and quick
   capture sends a `QuickCapture` / `global_shortcut_register_failed` warning when it is left with
-  no global shortcut at all (`apps/desktop-tauri/src-tauri/src/shortcuts/mod.rs`).
+  no global shortcut at all (`apps/desktop/src-tauri/src/shortcuts/mod.rs`).
 - **Expected conditions**: some failures are normal states, not faults. A Rust failure the caller
   marks as an expected condition is not reported, and a network-environment failure is demoted to
   a warning; see [Error Reporting](#error-reporting).
@@ -1437,19 +1437,19 @@ identity comes only from the verified bearer. `/telemetry/batch` is unchanged by
 
 Tracking an event never blocks the caller. `Service::track` validates the event and appends it to
 the in-memory queue and its journal; a timer flushes the queue every 30 s
-(`FLUSH_INTERVAL`, `apps/desktop-tauri/src-tauri/src/shell/services.rs`). The renderer's
+(`FLUSH_INTERVAL`, `apps/desktop/src-tauri/src/shell/services.rs`). The renderer's
 `trackTelemetry` is fire-and-forget and catches every error. On the sync server, PostHog event
 capture and PostHog Logs pushes both run in `waitUntil` so neither can block the
 `/telemetry/batch` response.
 
 ## Launch: note-readable mark
 
-`apps/desktop-tauri/src/renderer/src/lib/launch-restore.ts` stamps a `performance.mark('memry:note-readable')`
+`apps/desktop/src/renderer/src/lib/launch-restore.ts` stamps a `performance.mark('memry:note-readable')`
 when the note a launch restored has actually rendered its block tree, hooked to
 BlockNote's `onEditorReady` rather than to component mount, because mount only proves the
-CRDT binding started. `apps/desktop-tauri/src/renderer/src/lib/launch-marks.ts` sends it with the paint and
+CRDT binding started. `apps/desktop/src/renderer/src/lib/launch-marks.ts` sends it with the paint and
 navigation timings to the `launch_report_renderer_marks` command
-(`apps/desktop-tauri/src-tauri/src/commands/launch.rs`), which logs one
+(`apps/desktop/src-tauri/src/commands/launch.rs`), which logs one
 `renderer launch marks {json}` line to `main.log`. `scripts/launch-bench.mjs` reads that line
 and reports the mark as `renderer_note_readable_ms`.
 
@@ -1459,9 +1459,9 @@ by ordinary navigation.
 
 The restored tab is read from `localStorage` before React renders, from the tab-state key
 of the vault the window was created for. Rust records that vault when it creates the main
-window (`StartupVault` in `apps/desktop-tauri/src-tauri/src/shell/vault_boot.rs`) and puts it
+window (`StartupVault` in `apps/desktop/src-tauri/src/shell/vault_boot.rs`) and puts it
 into the startup state the window receives before any page script runs, as
-`window.__MEMRY_STARTUP__.startupVault` (`apps/desktop-tauri/src-tauri/src/startup.rs`).
+`window.__MEMRY_STARTUP__.startupVault` (`apps/desktop/src-tauri/src/startup.rs`).
 `vaultService.getStartupPath()` reads it there. Reading the path costs no command round trip, so
 it never waits behind the vault open. With several vaults, another vault's newer tab state cannot
 be picked by mistake.

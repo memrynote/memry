@@ -1,5 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { getI18n } from 'react-i18next'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 
 import { InteractiveDueDateBadge } from './interactive-due-date-badge'
 
@@ -25,7 +28,7 @@ const openPopover = (): HTMLElement => {
       onTimeChange={vi.fn()}
     />
   )
-  fireEvent.click(screen.getByRole('button', { name: /Click to change/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Change due date/ }))
   const content = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper] > *')
   expect(content).not.toBeNull()
   return content!
@@ -57,5 +60,41 @@ describe('InteractiveDueDateBadge popover height', () => {
 
     expect(content.className).toContain('flex')
     expect(content.className).toContain('flex-col')
+  })
+})
+
+describe('InteractiveDueDateBadge language', () => {
+  afterEach(async () => {
+    setActiveLocale(FALLBACK_LOCALE)
+    await getI18n().changeLanguage(FALLBACK_LOCALE)
+  })
+
+  it('names an empty due date in the app language', async () => {
+    await getI18n().changeLanguage('tr')
+    setActiveLocale('tr')
+
+    render(<InteractiveDueDateBadge dueDate={null} dueTime={null} onDateChange={vi.fn()} />)
+
+    const badge = screen.getByRole('button', {
+      name: 'Son tarih: Tarih yok. Son tarihi değiştir'
+    })
+    expect(badge).toHaveTextContent('Tarih yok')
+  })
+
+  it('reads a set due date to screen readers in the app language', async () => {
+    await getI18n().changeLanguage('tr')
+    setActiveLocale('tr')
+
+    render(
+      <InteractiveDueDateBadge
+        dueDate={new Date(2026, 2, 16)}
+        dueTime={null}
+        onDateChange={vi.fn()}
+      />
+    )
+
+    expect(
+      screen.getByRole('button', { name: /^Son tarih: .+\. Son tarihi değiştir$/ })
+    ).toBeInTheDocument()
   })
 })

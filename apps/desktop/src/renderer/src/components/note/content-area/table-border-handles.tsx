@@ -1,6 +1,8 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -22,11 +24,23 @@ import {
   useEditorSelectionChange,
   useExtension
 } from '@blocknote/react'
+import { ShadCNDefaultComponents } from '@blocknote/shadcn'
 import { useT } from '@memry/i18n/renderer'
 
 import { getLiveProseMirrorView } from './live-prosemirror-view'
+import {
+  BAR_THICKNESS,
+  CELL_SELECTOR,
+  measure,
+  measureFocus,
+  type FocusRing,
+  type Geometry
+} from './table-handle-geometry'
 import { isTableMenuShortcut } from './table-keyboard-menu'
 import { TableLineActions } from './table-line-actions'
+import { hasLogicalTableOrder } from './table-reorder'
+import { TableReorderActions } from './table-reorder-actions'
+import { useTableReorderGesture } from './use-table-reorder-gesture'
 
 /**
  * Table row/column/cell handles that sit ON the table's own border lines.
@@ -80,28 +94,6 @@ import { TableLineActions } from './table-line-actions'
  */
 
 /**
- * `@blocknote/core/dist/style.css`:
- * `.bn-editor [data-content-type=table] th, td { border: 1px solid #ddd }`.
- * The table is `border-collapse: collapse`, so this 1px line is the whole
- * border between two cells and the bar has to cover it, not sit beside it.
- */
-const CELL_BORDER = 1
-
-/**
- * Resting bar thickness. Matching the border's own 1px was tried and rejected
- * as too faint to find; the nub is a control, so it reads as a thickening of
- * the line rather than as the line. Kept in step with `base.css`.
- */
-const BAR_THICKNESS = 3
-
-/**
- * How much of a border segment the resting nub covers, centred on it. Clamped
- * to the segment so a short row or a narrow column never grows a bar longer
- * than the line it sits on.
- */
-const BAR_LENGTH = 18
-
-/**
  * How wide the resize shield is, centred on the focused cell's inline-end
  * border. Wide enough to cover prosemirror-tables' own grab zone around that
  * line, narrow enough that clicking into the next cell still works.
@@ -137,110 +129,14 @@ const SHIELD_ATTR = 'data-memry-table-resize-shield'
 /** Marks a menu that was moved out of the wrapper, for its layer in base.css. */
 const MENU_CLASS = 'memry-table-menu'
 
-/** The `openBarRef` pin for the keyboard's menu, which belongs to no bar. */
+const { DropdownMenu: HandleMenuRoot, DropdownMenuTrigger: HandleMenuTrigger } =
+  ShadCNDefaultComponents.DropdownMenu
+
+/** The popup `Generic.Menu.Dropdown` renders, for the keyboard menu's `finalFocus`. */
+const KeyboardMenuPopup = ShadCNDefaultComponents.DropdownMenu.DropdownMenuContent
+
+/** The pin for the keyboard's menu, which belongs to no bar. */
 const KEYBOARD_MENU_KEY = 'keyboard'
-
-const CELL_SELECTOR = '[data-content-type="table"] td, [data-content-type="table"] th'
-
-type HandleKind = 'row' | 'column' | 'cell'
-
-interface HandleBar {
-  key: string
-  kind: HandleKind
-  orientation: 'vertical' | 'horizontal'
-  /** Offset from the wrapper's inline-start padding edge, table content px. */
-  inlineStart: number
-  /** Offset from the wrapper's block-start padding edge, table content px. */
-  blockStart: number
-  /** How much of the border line the bar covers. */
-  length: number
-  /** Seam identity. -1 where the axis does not apply (a row bar has no column). */
-  rowIndex: number
-  colIndex: number
-}
-
-interface Geometry {
-  wrapper: HTMLElement
-  /** The one cell all three bars are placed from — the menus' target. */
-  cell: HTMLTableCellElement
-  bars: HandleBar[]
-}
-
-/** The caret's cell, as a box in its wrapper's content coordinates. */
-interface FocusRing {
-  wrapper: HTMLElement
-  cell: HTMLTableCellElement
-  inlineStart: number
-  blockStart: number
-  inlineSize: number
-  blockSize: number
-  rowIndex: number
-  colIndex: number
-}
-
-/**
- * Maps viewport rects into one wrapper's content coordinates.
- *
- * Logical, not left/top, so an RTL table needs no second code path: Chromium
- * reports RTL scroll as <= 0 with 0 at the inline-start (right) edge, so the
- * magnitude is the logical scroll distance in both directions.
- */
-function wrapperCoords(wrapper: HTMLElement): {
-  inlineStartOf: (rect: DOMRect) => number
-  blockStartOf: (rect: DOMRect) => number
-} {
-  const wrapperRect = wrapper.getBoundingClientRect()
-  const scrollInline = Math.abs(wrapper.scrollLeft)
-  const scrollBlock = wrapper.scrollTop
-  const rtl = getComputedStyle(wrapper).direction === 'rtl'
-  return {
-    inlineStartOf: (rect) =>
-      (rtl ? wrapperRect.right - rect.right : rect.left - wrapperRect.left) + scrollInline,
-    blockStartOf: (rect) => rect.top - wrapperRect.top + scrollBlock
-  }
-}
-
-/** A cell's seam identity inside its table, or null if it has none. */
-function locate(
-  cell: HTMLTableCellElement
-): { wrapper: HTMLElement; table: HTMLTableElement; rowIndex: number; colIndex: number } | null {
-  const wrapper = cell.closest<HTMLElement>('.tableWrapper')
-  const table = cell.closest('table')
-  const row = cell.closest('tr')
-  if (!wrapper || !table || !row || row.cells.length === 0) return null
-
-  const rowIndex = Array.prototype.indexOf.call(table.rows, row)
-  const colIndex = Array.prototype.indexOf.call(row.cells, cell)
-  if (rowIndex < 0 || colIndex < 0) return null
-  return { wrapper, table, rowIndex, colIndex }
-}
-
-/**
- * The ring drawn over the cell the caret is in.
- *
- * Drawn rather than set as an attribute on the `<td>`: ProseMirror's DOM
- * observer treats an attribute it did not write as a mutation, marks the cell
- * dirty and redraws it, which takes the attribute straight back off. The
- * wrapper is outside prosemirror-tables' `ignoreMutation` boundary, so a box
- * painted there is invisible to it — the same reason the bars live there.
- */
-function measureFocus(cell: HTMLTableCellElement): FocusRing | null {
-  const seam = locate(cell)
-  if (!seam) return null
-
-  const { inlineStartOf, blockStartOf } = wrapperCoords(seam.wrapper)
-  const rect = cell.getBoundingClientRect()
-  return {
-    wrapper: seam.wrapper,
-    cell,
-    inlineStart: inlineStartOf(rect),
-    blockStart: blockStartOf(rect),
-    inlineSize: rect.width,
-    blockSize: rect.height,
-    rowIndex: seam.rowIndex,
-    colIndex: seam.colIndex
-  }
-}
 
 /**
  * Point BlockNote's table-handle state at `cell` before a menu reads it.
@@ -257,11 +153,6 @@ function measureFocus(cell: HTMLTableCellElement): FocusRing | null {
  * follows the menu's own edit still names this cell. `freezeHandles()` then
  * pins it for as long as the menu is open.
  *
- * It has to be replayed on POINTERDOWN, not from the menu's `onOpenChange`.
- * Once the view's own `mousedown` listener has marked the mouse down it reads
- * any move over a cell as the start of a cell SELECTION: it drops `show`,
- * keeps the stale indices and ignores the rest. `onOpenChange` lands after
- * `mousedown`; `pointerdown` lands before it.
  */
 function pointExtensionAtCell(cell: HTMLTableCellElement): void {
   const rect = cell.getBoundingClientRect()
@@ -275,85 +166,34 @@ function pointExtensionAtCell(cell: HTMLTableCellElement): void {
   )
 }
 
-/** Centre a bar on the border line that STARTS at `edge`. */
-const onLineFrom = (edge: number): number => edge - (BAR_THICKNESS - CELL_BORDER) / 2
-/** Centre a bar on the border line that ENDS at `edge`. */
-const onLineTo = (edge: number): number => onLineFrom(edge - CELL_BORDER)
-
-/** The nub's own extent, and where it starts, for a segment of `span`. */
-const nub = (segmentStart: number, span: number): { start: number; length: number } => {
-  const length = Math.min(BAR_LENGTH, span)
-  return { start: segmentStart + (span - length) / 2, length }
-}
-
-/**
- * Measure the bars for one hovered cell, in the wrapper's content coordinates.
- *
- * Everything is expressed inline-start / block-start rather than left / top so
- * an RTL table puts the row bar on the other side without a second code path.
- */
-function measure(cell: HTMLTableCellElement): Geometry | null {
-  const seam = locate(cell)
-  if (!seam) return null
-  const { wrapper, table, rowIndex, colIndex } = seam
-
-  const { inlineStartOf, blockStartOf } = wrapperCoords(wrapper)
-
-  const tableRect = table.getBoundingClientRect()
-  const cellRect = cell.getBoundingClientRect()
-
-  const alongCell = nub(blockStartOf(cellRect), cellRect.height)
-  const acrossCell = nub(inlineStartOf(cellRect), cellRect.width)
-
-  const bars: HandleBar[] = [
-    {
-      key: `row-${rowIndex}`,
-      kind: 'row',
-      orientation: 'vertical',
-      // The TABLE's outer edge, not the cell's own inline-start border: that
-      // interior line is shared with the previous cell, so a handle on it
-      // points at two cells at once. Only the block extent comes from the
-      // hovered cell, which is what names the row.
-      inlineStart: onLineFrom(inlineStartOf(tableRect)),
-      blockStart: alongCell.start,
-      length: alongCell.length,
-      rowIndex,
-      colIndex: -1
-    },
-    {
-      key: `column-${colIndex}`,
-      kind: 'column',
-      orientation: 'horizontal',
-      // Centred over the hovered cell's own inline extent, not a lookup into
-      // row 0: with a colspan there is no single "column width", and this stays
-      // over the cell the pointer is actually in.
-      inlineStart: acrossCell.start,
-      blockStart: onLineFrom(blockStartOf(tableRect)),
-      length: acrossCell.length,
-      rowIndex: -1,
-      colIndex
-    },
-    {
-      key: `cell-${rowIndex}-${colIndex}`,
-      kind: 'cell',
-      orientation: 'vertical',
-      inlineStart: onLineTo(inlineStartOf(cellRect) + cellRect.width),
-      blockStart: alongCell.start,
-      length: alongCell.length,
-      rowIndex,
-      colIndex
-    }
-  ]
-
-  return { wrapper, cell, bars }
-}
-
 /** The six-dot drag glyph. Vertical bars use it upright, column bars rotate it. */
 const DragDots: FC = () => (
   <svg viewBox="0 0 20 20" className="memry-table-handle-icon" aria-hidden="true" focusable="false">
     <path d="M6.25 4a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 0 0-2.5 0m5 0a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 0 0-2.5 0m1.25 7.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5M6.25 10a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 0 0-2.5 0m6.25 7.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5M6.25 16a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 0 0-2.5 0" />
   </svg>
 )
+
+function useTableHandleInput(
+  container: HTMLElement | null,
+  onKeyDown: (event: KeyboardEvent) => void,
+  onPointerMotion: (event: PointerEvent) => void,
+  onPointerLeave: () => void
+): void {
+  const keyDown = useEffectEvent(onKeyDown)
+  const pointerMotion = useEffectEvent(onPointerMotion)
+  const pointerLeave = useEffectEvent(onPointerLeave)
+
+  useEffect(() => {
+    if (!container) return undefined
+    const listeners = new AbortController()
+    const { signal } = listeners
+    container.addEventListener('keydown', keyDown, { capture: true, signal })
+    container.addEventListener('pointerover', pointerMotion, { signal })
+    container.addEventListener('pointermove', pointerMotion, { signal })
+    container.addEventListener('pointerleave', pointerLeave, { signal })
+    return () => listeners.abort()
+  }, [container])
+}
 
 interface TableBorderHandlesProps {
   /** The `.bn-container` the editor renders into. */
@@ -378,15 +218,19 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const [focusRing, setFocusRing] = useState<FocusRing | null>(null)
   const keyboardTriggerRef = useRef<HTMLButtonElement | null>(null)
-  /** Whether the keyboard menu is up, for the anchor's own focus handler. */
-  const keyboardMenuOpenRef = useRef(false)
   /**
    * The bar whose menu is open, or null. While a menu is open the bars are
    * pinned to the cell it was opened from: the pointer is over the menu, which
    * is portalled outside the editor, so the plain hover bookkeeping would tear
    * the overlay down and take the open menu with it.
    */
-  const openBarRef = useRef<string | null>(null)
+  const [openBar, setOpenBar] = useState<string | null>(null)
+  const handleId = useId()
+  const { begin: beginReorder, drag, isPressed } = useTableReorderGesture()
+  const clearHover = useCallback((): void => {
+    hoveredCellRef.current = null
+    setGeometry(null)
+  }, [])
 
   /**
    * BlockNote's components, with the menu dropdown moved out of the table.
@@ -462,36 +306,23 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
   useEditorChange(resolveFocus, editor)
   useEffect(resolveFocus, [resolveFocus])
 
-  /**
-   * Aim the extension at this nub's cell, from the nub's own `pointerdown`.
-   * That handler runs before the dropdown opens — `asChild` composes the
-   * child's handler ahead of the trigger's — and before `mousedown`.
-   */
-  const handleAim = useCallback(
-    (cell: HTMLTableCellElement): void => {
-      pointExtensionAtCell(cell)
-      tableHandles.freezeHandles()
-    },
-    [tableHandles]
-  )
-
   const handleOpenChange = useCallback(
     (barKey: string, open: boolean): void => {
       if (open) {
         tableHandles.freezeHandles()
-        openBarRef.current = barKey
+        setOpenBar(barKey)
         return
       }
 
+      if (openBar !== barKey) return
       tableHandles.unfreezeHandles()
-      openBarRef.current = null
+      setOpenBar(null)
       // Drop the pin rather than hold bars up over a cell the pointer may have
       // left while the menu was covering it; the next hover raises them again.
-      hoveredCellRef.current = null
-      setGeometry(null)
+      clearHover()
       editor.focus()
     },
-    [editor, tableHandles]
+    [clearHover, editor, openBar, tableHandles]
   )
 
   /**
@@ -531,40 +362,47 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
 
   const handleKeyboardOpenChange = useCallback(
     (open: boolean): void => {
-      keyboardMenuOpenRef.current = open
       if (open) {
         // Same pin as a nub's menu: hover bookkeeping must not tear anything
         // down while this menu, portalled outside the editor, holds the pointer.
-        openBarRef.current = KEYBOARD_MENU_KEY
+        setOpenBar(KEYBOARD_MENU_KEY)
         return
       }
 
       tableHandles.unfreezeHandles()
-      openBarRef.current = null
-      // Focus is handed back by `handleAnchorFocus`, not from here: Radix
-      // restores it to the trigger on its own schedule, and a `focus()` racing
-      // that lands nowhere.
+      setOpenBar(null)
+      // Focus is handed back by `handBackFocus`, not from here: Base UI
+      // restores it on its own schedule, and a `focus()` racing that lands
+      // nowhere.
     },
     [tableHandles]
   )
 
   /**
-   * Hand focus on from the anchor to the editor.
+   * Where the focus goes when the keyboard menu closes: the keyboard menu's
+   * `finalFocus`, which Base UI calls in its own focus-return step.
    *
-   * Radix focuses the trigger when the menu closes, however it was closed —
-   * `Escape`, an item, or a click outside. The trigger is a box over a cell, not
-   * a place a caret can live, so it passes focus straight on: the ProseMirror
-   * selection never moved, so the caret lands back in the cell the menu was
-   * opened from, which is what `Escape` has to do.
+   * By default Base UI returns the focus to the trigger, a box over a cell that
+   * no caret can live in. Passing it on from that box's `focus` event failed
+   * whenever the window did not hold the OS focus: Chromium (WebView2) holds a
+   * page's focus events until its window is focused, so the focus stayed on the
+   * box (#4213, the Windows e2e). This focuses the editor itself instead, and
+   * ProseMirror puts its caret back where the menu was opened, since the
+   * selection never moved; that is what `Escape` has to do.
    *
-   * Only while the menu is CLOSED. Radix's focus scope pulls focus back into an
-   * open menu, so bouncing it out from here turns every arrow key into a fight:
-   * focus leaves for the editor, the scope hauls it back to the menu's own box,
-   * and the highlight starts again from the first item.
+   * Only when the focus is still in the menu, on the box, or nowhere: a click
+   * that closed the menu by focusing something else keeps that focus. Returns
+   * false so Base UI focuses nothing after it.
    */
-  const handleAnchorFocus = useCallback((): void => {
-    if (keyboardMenuOpenRef.current) return
-    editor.focus()
+  const handBackFocus = useCallback((): boolean => {
+    const active = document.activeElement
+    const stranded =
+      !active ||
+      active === document.body ||
+      active === keyboardTriggerRef.current ||
+      active.closest('.memry-table-keyboard-menu') !== null
+    if (stranded) editor.focus()
+    return false
   }, [editor])
 
   /**
@@ -578,41 +416,22 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
    * this editor.
    */
   const isMenuPinned = useCallback((): boolean => {
-    const pinned = openBarRef.current
+    const pinned = openBar
     if (!pinned) return false
     const anchor =
       pinned === KEYBOARD_MENU_KEY ? keyboardTriggerRef.current : hoveredCellRef.current
     if (anchor?.isConnected) return true
-    openBarRef.current = null
-    keyboardMenuOpenRef.current = false
+    setOpenBar(null)
     tableHandles.unfreezeHandles()
     return false
-  }, [tableHandles])
+  }, [openBar, tableHandles])
 
-  useEffect(() => {
-    if (!containerEl) return undefined
-
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (isMenuPinned()) return
-      if (!isTableMenuShortcut(event)) return
-      if (!openKeyboardMenu()) return
-      // Capture phase, so this lands before ProseMirror's own handler on
-      // `view.dom` — `Mod+Shift+Enter` must not also split the cell.
-      event.preventDefault()
-      event.stopPropagation()
-    }
-
-    containerEl.addEventListener('keydown', handleKeyDown, true)
-    return () => containerEl.removeEventListener('keydown', handleKeyDown, true)
-  }, [containerEl, openKeyboardMenu, isMenuPinned])
-
-  useEffect(() => {
-    if (!containerEl) return undefined
-
-    const handlePointerOver = (event: PointerEvent): void => {
-      if (isMenuPinned()) return
-      const target = event.target
-      if (!(target instanceof Element)) return
+  const updateHover = useCallback(
+    (target: Element | null): void => {
+      if (!target || !containerEl?.contains(target)) {
+        clearHover()
+        return
+      }
       // A bar sits on a border line, which is outside every cell — a pointer
       // that reaches one must not read as "the table was left".
       if (target.closest(`[${OVERLAY_ATTR}]`)) return
@@ -633,21 +452,28 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
       if (cell === hoveredCellRef.current) return
       hoveredCellRef.current = cell
       setGeometry(cell ? measure(cell) : null)
-    }
+    },
+    [clearHover, containerEl]
+  )
 
-    const handlePointerLeave = (): void => {
-      if (isMenuPinned()) return
-      hoveredCellRef.current = null
-      setGeometry(null)
+  useTableHandleInput(
+    containerEl,
+    (event) => {
+      if (isPressed() || isMenuPinned() || !isTableMenuShortcut(event)) return
+      if (!openKeyboardMenu()) return
+      // Capture before ProseMirror so Mod+Shift+Enter doesn't also split the cell.
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    (event) => {
+      if (isPressed() || isMenuPinned()) return
+      if (event.target instanceof Element) updateHover(event.target)
+    },
+    () => {
+      if (isPressed() || isMenuPinned()) return
+      clearHover()
     }
-
-    containerEl.addEventListener('pointerover', handlePointerOver)
-    containerEl.addEventListener('pointerleave', handlePointerLeave)
-    return () => {
-      containerEl.removeEventListener('pointerover', handlePointerOver)
-      containerEl.removeEventListener('pointerleave', handlePointerLeave)
-    }
-  }, [containerEl, isMenuPinned])
+  )
 
   // A column drag-resize, a window resize or a row growing under typing all
   // move the border lines the bars and the ring are pinned to.
@@ -671,11 +497,15 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
   if (geometry && menuComponents) {
     const { Root, Trigger, Divider } = menuComponents.Generic.Menu
     const targetCell = geometry.cell
+    const view = getLiveProseMirrorView(editor)
+    const reorderView = hasLogicalTableOrder(view) ? view : null
     handles = createPortal(
       <ComponentsContext.Provider value={menuComponents}>
         <div
           data-memry-table-handles=""
           className="memry-table-handles"
+          data-table-reorder={reorderView ? '' : undefined}
+          data-reordering={reorderView ? drag?.axis : undefined}
           contentEditable={false}
           suppressContentEditableWarning
           // Pointer-only, by design: the bars are raised by hover and are not
@@ -684,68 +514,104 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
           // actions — see `keyboardMenu` below.
           aria-hidden="true"
         >
-          {geometry.bars.map((bar) => (
-            <div
-              key={bar.key}
-              className="memry-table-handle"
-              data-memry-table-bar={bar.kind}
-              data-orientation={bar.orientation}
-              style={
-                {
-                  insetInlineStart: `${bar.inlineStart}px`,
-                  insetBlockStart: `${bar.blockStart}px`,
-                  '--memry-table-handle-length': `${bar.length}px`,
-                  '--memry-table-handle-thickness': `${BAR_THICKNESS}px`
-                } as CSSProperties
-              }
-            >
-              <Root onOpenChange={(open) => handleOpenChange(bar.key, open)}>
-                <Trigger>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className="memry-table-handle-control"
-                    data-memry-table-handle={bar.kind}
-                    data-row-index={bar.rowIndex}
-                    data-col-index={bar.colIndex}
-                    onPointerDown={(event) => {
-                      if (event.button !== 0) return
-                      handleAim(targetCell)
-                    }}
-                    // Keep the caret where the user left it; the click is the
-                    // handle's.
-                    onMouseDown={(event) => event.preventDefault()}
+          {reorderView && drag?.line && (
+            <div className="memry-table-drop-line" data-axis={drag.axis} style={drag.line} />
+          )}
+          {geometry.bars.map((bar) => {
+            const draggable = reorderView && bar.kind !== 'cell'
+            const id = `${handleId}-${bar.kind}`
+            const onOpenChange = (open: boolean) => handleOpenChange(bar.key, open)
+            const button = (
+              <button
+                type="button"
+                tabIndex={-1}
+                className="memry-table-handle-control"
+                data-memry-table-handle={bar.kind}
+                data-row-index={bar.rowIndex}
+                data-col-index={bar.colIndex}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !reorderView || bar.kind === 'cell') return
+                  if (isMenuPinned()) return
+                  beginReorder({
+                    event,
+                    view: reorderView,
+                    writer: editor,
+                    axis: bar.kind,
+                    cell: targetCell,
+                    openMenu: () => {
+                      pointExtensionAtCell(targetCell)
+                      onOpenChange(true)
+                    },
+                    updateHover
+                  })
+                }}
+                onMouseDownCapture={(event) => {
+                  if (draggable && isPressed()) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                  }
+                }}
+                onClickCapture={(event) => {
+                  if (draggable || !targetCell.isConnected) event.stopPropagation()
+                  else pointExtensionAtCell(targetCell)
+                }}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  if (draggable) event.stopPropagation()
+                }}
+              >
+                <span className="memry-table-handle-pill">
+                  <DragDots />
+                </span>
+              </button>
+            )
+            const items =
+              bar.kind === 'cell' ? (
+                <TableCellMenu>
+                  <SplitButton />
+                  <ColorPickerButton />
+                  <Divider />
+                  <TableLineActions cell={targetCell} axis="row" />
+                  <Divider />
+                  <TableLineActions cell={targetCell} axis="column" />
+                </TableCellMenu>
+              ) : (
+                <TableHandleMenu orientation={bar.kind} />
+              )
+            return (
+              <div
+                key={bar.key}
+                className="memry-table-handle"
+                data-memry-table-bar={bar.kind}
+                data-orientation={bar.orientation}
+                style={
+                  {
+                    insetInlineStart: `${bar.inlineStart}px`,
+                    insetBlockStart: `${bar.blockStart}px`,
+                    '--memry-table-handle-length': `${bar.length}px`,
+                    '--memry-table-handle-thickness': `${BAR_THICKNESS}px`
+                  } as CSSProperties
+                }
+              >
+                {draggable ? (
+                  <HandleMenuRoot
+                    modal={false}
+                    open={openBar === bar.key}
+                    triggerId={id}
+                    onOpenChange={onOpenChange}
                   >
-                    {/*
-                      The button is the hit target and the pill is the paint:
-                      the button is padded out across the bar's thin axis so
-                      the pointer does not have to land on a 3px line, while
-                      what the user sees stays exactly the line's width.
-                    */}
-                    <span className="memry-table-handle-pill">
-                      <DragDots />
-                    </span>
-                  </button>
-                </Trigger>
-                {bar.kind === 'cell' ? (
-                  // BlockNote's two cell items, then the row and column
-                  // actions: the cell nub is the pointer's one way to them
-                  // that honours a multi-row or multi-column selection, since
-                  // the row and column menus keep BlockNote's single-line items.
-                  <TableCellMenu>
-                    <SplitButton />
-                    <ColorPickerButton />
-                    <Divider />
-                    <TableLineActions cell={targetCell} axis="row" />
-                    <Divider />
-                    <TableLineActions cell={targetCell} axis="column" />
-                  </TableCellMenu>
+                    <HandleMenuTrigger id={id} render={button} />
+                    {items}
+                  </HandleMenuRoot>
                 ) : (
-                  <TableHandleMenu orientation={bar.kind} />
+                  <Root onOpenChange={onOpenChange}>
+                    <Trigger>{button}</Trigger>
+                    {items}
+                  </Root>
                 )}
-              </Root>
-            </div>
-          ))}
+              </div>
+            )
+          })}
         </div>
       </ComponentsContext.Provider>,
       geometry.wrapper
@@ -769,7 +635,7 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
    */
   let keyboardMenu: ReactNode = null
   if (focusRing && menuComponents) {
-    const { Root, Trigger, Dropdown, Divider, Label } = menuComponents.Generic.Menu
+    const { Root, Trigger, Divider, Label } = menuComponents.Generic.Menu
     // 1-based: the row and column a person counts, not the array index.
     const position = { row: focusRing.rowIndex + 1, column: focusRing.colIndex + 1 }
     keyboardMenu = createPortal(
@@ -786,7 +652,6 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
               data-col-index={focusRing.colIndex}
               contentEditable={false}
               suppressContentEditableWarning
-              onFocus={handleAnchorFocus}
               // Radix names the dropdown after its trigger, so the row and
               // column reach a screen reader as the menu's own name.
               aria-label={t('editor.table.keyboardMenuAria', position)}
@@ -798,14 +663,20 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
               }}
             />
           </Trigger>
-          {/* `@blocknote/shadcn`'s dropdown forwards className and nothing
-            else, so the class is also what names this menu in the E2E. */}
-          <Dropdown className="bn-table-handle-menu memry-table-keyboard-menu">
+          {/* The shadcn popup itself, not BlockNote's `Generic.Menu.Dropdown`,
+            which forwards className and nothing else: `finalFocus` has to
+            reach Base UI. The class also names this menu in the E2E. */}
+          <KeyboardMenuPopup
+            container={editor.portalElement}
+            className={`bn-table-handle-menu memry-table-keyboard-menu ${MENU_CLASS}`}
+            finalFocus={handBackFocus}
+          >
             <Label>{t('editor.table.keyboardMenuTitle', position)}</Label>
             <TableLineActions cell={focusRing.cell} axis="row" />
             <Divider />
             <TableLineActions cell={focusRing.cell} axis="column" />
-          </Dropdown>
+            <TableReorderActions cell={focusRing.cell} />
+          </KeyboardMenuPopup>
         </Root>
       </ComponentsContext.Provider>,
       focusRing.wrapper

@@ -19,7 +19,6 @@ vi.mock('./use-project-widget-handlers', () => ({
     onGoToTab: vi.fn(),
     onOpenTask: vi.fn(),
     onStatusChange: vi.fn(),
-    onToggleComplete: vi.fn(),
     onPriorityChange: vi.fn(),
     onOpenNote: vi.fn(),
     onNoteIconChange: vi.fn(),

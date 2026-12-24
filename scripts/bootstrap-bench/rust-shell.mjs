@@ -167,6 +167,55 @@ export function catchUpHeadMs(requests, afterMs) {
 const TAURI_LINE =
   /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3}) .*bootstrap window opened/
 
+/**
+ * Follows main.log across the logger's renames (main.log -> main.1.log at
+ * 5 MB, four archives kept), so a long run keeps its first lines. Each call
+ * reads what was appended since the last one and returns the lines whose
+ * message starts with one of `prefixes`.
+ */
+export function followLog(logPath, fsModule, prefixes = ['bootstrap window']) {
+  const archivePath = logPath.replace(/\.log$/, '.1.log')
+  let inode = null
+  let offset = 0
+  let partial = ''
+  const lines = []
+
+  const readFrom = (file, from) => {
+    const fd = fsModule.openSync(file, 'r')
+    try {
+      const size = fsModule.fstatSync(fd).size
+      if (size <= from) return ''
+      const buffer = Buffer.alloc(size - from)
+      fsModule.readSync(fd, buffer, 0, buffer.length, from)
+      return buffer.toString('utf8')
+    } finally {
+      fsModule.closeSync(fd)
+    }
+  }
+
+  return () => {
+    if (!fsModule.existsSync(logPath)) return lines
+    let text = ''
+    const current = fsModule.statSync(logPath).ino
+    if (inode !== null && current !== inode) {
+      if (fsModule.existsSync(archivePath) && fsModule.statSync(archivePath).ino === inode) {
+        text += readFrom(archivePath, offset)
+      }
+      offset = 0
+    }
+    inode = current
+    const fresh = readFrom(logPath, offset)
+    offset += Buffer.byteLength(fresh)
+    text = partial + text + fresh
+    const split = text.split('\n')
+    partial = split.pop() ?? ''
+    for (const line of split) {
+      if (prefixes.some((prefix) => line.includes(`] ${prefix}`))) lines.push(line)
+    }
+    return lines
+  }
+}
+
 /** When Tauri's main.log (local time) opened the bootstrap window, or null. */
 export function tauriStartMs(lines) {
   for (const line of lines) {

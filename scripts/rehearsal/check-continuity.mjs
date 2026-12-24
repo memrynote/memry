@@ -31,7 +31,7 @@
 //
 // The app must not run: it writes the profile and the vault. Electron and the Tauri build share
 // one process name per OS (`apps/desktop/config/electron-builder.yml:2,46,85`, the
-// `mainBinaryName` of `apps/desktop-tauri/src-tauri/tauri.*.conf.json`), `--process` names
+// `mainBinaryName` of `apps/desktop/src-tauri/tauri.*.conf.json`), `--process` names
 // another. A snapshot refuses to start while it runs (`--wait-exit` waits instead) and fails when
 // it runs again at the end, so a race lost to the hand-off fails the row instead of passing it.
 // The copies of the databases and the store hold vault data, so they go to a directory beside

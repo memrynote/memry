@@ -64,7 +64,7 @@ fn pdfium_dir() -> PathBuf {
     let dir = std::env::var_os("MEMRY_PDFIUM_DIR").map_or_else(
         || {
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/desktop-tauri/src-tauri/resources/pdfium")
+                .join("../../apps/desktop/src-tauri/resources/pdfium")
         },
         PathBuf::from,
     );
@@ -264,7 +264,7 @@ fn ocr_fixture() -> Vec<u8> {
 fn real_ocr(worker: &Arc<WorkerHandle>, data: &Path) -> Ocr {
     let engine = OcrEngine::new(
         worker.clone(),
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop-tauri/src-tauri/resources"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/resources"),
     );
     let data = data.to_path_buf();
     Ocr::Real(Arc::new(move |image| {

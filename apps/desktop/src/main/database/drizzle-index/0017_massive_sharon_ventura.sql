@@ -1,1 +1,0 @@
-ALTER TABLE `note_cache` ADD `attachment_id` text;

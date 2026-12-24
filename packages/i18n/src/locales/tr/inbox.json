@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Önce bir şey yaz.",
-      "taskFailed": "Görev oluşturulamadı.",
       "tasksOff": "Görevler Ayarlar’da kapalı.",
       "journalOff": "Günlük Ayarlar’da kapalı.",
       "sendFailed": "Sticky gönderilemedi.",

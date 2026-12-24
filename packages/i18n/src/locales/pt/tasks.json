@@ -552,9 +552,6 @@
       "moreTask": "tarefa",
       "task": "tarefa"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Solte aqui"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioridade: "
     },
@@ -648,10 +645,6 @@
       "is": "são",
       "search": "Pesquisar…",
       "selected": "selecionada(s)"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrar por prioridade",
-      "priority": "Prioridade"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtros rápidos:"
@@ -905,8 +898,7 @@
       "placeholder": "Escreva uma visão geral deste projeto…",
       "createError": "Não foi possível criar a nota de visão geral",
       "clearError": "Não foi possível limpar a nota de visão geral",
-      "loadError": "Não foi possível carregar a nota de visão geral",
-      "saveError": "Não foi possível salvar a nota de visão geral"
+      "loadError": "Não foi possível carregar a nota de visão geral"
     }
   },
   "itemProjects": {

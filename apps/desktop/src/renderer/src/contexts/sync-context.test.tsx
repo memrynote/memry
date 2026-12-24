@@ -1,3 +1,4 @@
+import { commands, events } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -12,19 +13,37 @@ let syncStatusListeners: EventCallback[] = []
 let uploadProgressListeners: EventCallback[] = []
 let downloadProgressListeners: EventCallback[] = []
 let attachmentUploadFailedListeners: EventCallback[] = []
-let linkingRequestListeners: EventCallback[] = []
-let linkingApprovedListeners: EventCallback[] = []
-let itemSyncedListeners: EventCallback[] = []
+type SyncedRecordsCallback = (items: Array<Record<string, unknown>>) => void
+let syncedRecordsListeners: SyncedRecordsCallback[] = []
+const pulledTask = (itemId: string) => ({ itemId, type: 'task', itemOperation: 'update' })
 let initialSyncProgressListeners: EventCallback[] = []
 let queueClearedListeners: VoidCallback[] = []
 let clockSkewWarningListeners: VoidCallback[] = []
-let sessionExpiredListeners: EventCallback[] = []
-let deviceRevokedListeners: EventCallback[] = []
 let securityWarningListeners: EventCallback[] = []
 let certificatePinFailedListeners: VoidCallback[] = []
-let vaultRecoveryNeededListeners: EventCallback[] = []
-let vaultStatusListeners: EventCallback[] = []
-let vaultBindingListeners: EventCallback[] = []
+let revision = 0
+
+function vaultStatus(path: string | null, indexProgress = 0) {
+  return {
+    path,
+    revision: ++revision,
+    isOpen: path !== null,
+    isIndexing: indexProgress > 0,
+    indexProgress,
+    error: null
+  }
+}
+
+function emitVaultStatus(path: string, indexProgress = 0): void {
+  const [[listener]] = vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls
+  listener({
+    event: 'vault-status-changed-event',
+    id: 1,
+    payload: vaultStatus(path, indexProgress)
+  })
+}
+
+let statusListening: (() => void) | undefined
 let i18n: I18nInstance
 
 const toastMock = vi.hoisted(() => ({
@@ -33,11 +52,17 @@ const toastMock = vi.hoisted(() => ({
 }))
 
 const logoutMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const openEncryptionPromptMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./auth-context', () => ({
   useAuth: vi.fn().mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
   })
 }))
 
@@ -70,22 +95,117 @@ vi.mock('sonner', () => ({
   toast: toastMock
 }))
 
-const mockSyncOps = {
-  getStatus: vi.fn().mockResolvedValue({
-    status: 'idle',
-    lastSyncAt: null,
-    pendingCount: 0,
-    error: undefined
-  }),
-  triggerSync: vi.fn().mockResolvedValue({ success: true }),
-  pause: vi.fn().mockResolvedValue({ success: true, wasPaused: false }),
-  resume: vi.fn().mockResolvedValue({ success: true, pendingCount: 0 }),
-  getVaultBinding: vi.fn().mockResolvedValue({ status: 'bound' }),
+// The account's events, keyed by the service function that subscribes to them.
+const accountEvents = vi.hoisted(() => new Map<string, Array<(event: never) => void>>())
+// The `onListening` callbacks, run when a test makes the event live on the page.
+const accountListening = vi.hoisted(() => new Map<string, Array<() => void>>())
+const mockAccount = vi.hoisted(() => ({
+  getVaultBinding: vi.fn(),
   resolveVaultBinding: vi.fn()
-}
+}))
+
+vi.mock('@/services/sync-account-service', () => {
+  const subscribe =
+    (name: string) =>
+    (cb: (event: never) => void, onListening?: () => void): (() => void) => {
+      accountEvents.set(name, [...(accountEvents.get(name) ?? []), cb])
+      if (onListening) {
+        accountListening.set(name, [...(accountListening.get(name) ?? []), onListening])
+      }
+      return () =>
+        accountEvents.set(
+          name,
+          (accountEvents.get(name) ?? []).filter((l) => l !== cb)
+        )
+    }
+  return {
+    syncAccountService: mockAccount,
+    onSessionExpired: subscribe('sessionExpired'),
+    onDeviceRevoked: subscribe('deviceRevoked'),
+    onVaultBindingChanged: subscribe('vaultBinding'),
+    onVaultRecoveryNeeded: subscribe('vaultRecovery')
+  }
+})
+
+vi.mock('@/services/attachment-events', () => ({
+  onAttachmentUploadFailed: (cb: EventCallback): (() => void) => {
+    attachmentUploadFailedListeners.push(cb)
+    return () => {
+      attachmentUploadFailedListeners = attachmentUploadFailedListeners.filter((l) => l !== cb)
+    }
+  },
+  onUploadProgress: (cb: EventCallback): (() => void) => {
+    uploadProgressListeners.push(cb)
+    return () => {
+      uploadProgressListeners = uploadProgressListeners.filter((l) => l !== cb)
+    }
+  },
+  onDownloadProgress: (cb: EventCallback): (() => void) => {
+    downloadProgressListeners.push(cb)
+    return () => {
+      downloadProgressListeners = downloadProgressListeners.filter((l) => l !== cb)
+    }
+  }
+}))
+
+const listenersOf = (name: string): EventCallback[] =>
+  (accountEvents.get(name) ?? []) as unknown as EventCallback[]
+
+const mockSyncOps = vi.hoisted(() => ({
+  getStatus: vi.fn(),
+  triggerSync: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn()
+}))
+
+// Each subscribe reads its listener list when the provider calls it, after the lists exist.
+vi.mock('@/services/sync-service', () => {
+  const subscribe =
+    <T,>(list: () => T[], set: (next: T[]) => void) =>
+    (cb: T): (() => void) => {
+      set([...list(), cb])
+      return () => set(list().filter((l) => l !== cb))
+    }
+  return {
+    syncService: mockSyncOps,
+    onSyncStatusChanged: (cb: EventCallback, onListening?: () => void): (() => void) => {
+      statusListening = onListening
+      return subscribe(
+        () => syncStatusListeners,
+        (next) => (syncStatusListeners = next)
+      )(cb)
+    },
+    onSyncedRecords: (_types: unknown, cb: SyncedRecordsCallback): (() => void) =>
+      subscribe(
+        () => syncedRecordsListeners,
+        (next) => (syncedRecordsListeners = next)
+      )(cb),
+    onInitialSyncProgress: subscribe(
+      () => initialSyncProgressListeners,
+      (next) => (initialSyncProgressListeners = next)
+    ),
+    onQueueCleared: subscribe(
+      () => queueClearedListeners,
+      (next) => (queueClearedListeners = next)
+    ),
+    onClockSkewWarning: subscribe(
+      () => clockSkewWarningListeners,
+      (next) => (clockSkewWarningListeners = next)
+    ),
+    onSecurityWarning: subscribe(
+      () => securityWarningListeners,
+      (next) => (securityWarningListeners = next)
+    ),
+    onCertificatePinFailed: subscribe(
+      () => certificatePinFailedListeners,
+      (next) => (certificatePinFailedListeners = next)
+    )
+  }
+})
 
 beforeEach(async () => {
   i18n = await createRendererI18n({ locale: 'en' })
+  vi.mocked(commands.vaultGetStatus).mockImplementation(async () => vaultStatus(null))
   toastMock.error.mockClear()
   toastMock.info.mockClear()
   mockSyncOps.getStatus.mockResolvedValue({
@@ -97,136 +217,34 @@ beforeEach(async () => {
   mockSyncOps.triggerSync.mockResolvedValue({ success: true })
   mockSyncOps.pause.mockResolvedValue({ success: true, wasPaused: false })
   mockSyncOps.resume.mockResolvedValue({ success: true, pendingCount: 0 })
-  mockSyncOps.getVaultBinding.mockResolvedValue({ status: 'bound' })
-  mockSyncOps.resolveVaultBinding.mockReset()
+  mockAccount.getVaultBinding.mockResolvedValue({ status: 'bound' })
+  mockAccount.resolveVaultBinding.mockReset()
+  accountEvents.clear()
+  accountListening.clear()
 
   syncStatusListeners = []
+  statusListening = undefined
   uploadProgressListeners = []
   downloadProgressListeners = []
   attachmentUploadFailedListeners = []
-  linkingRequestListeners = []
-  linkingApprovedListeners = []
-  itemSyncedListeners = []
+  syncedRecordsListeners = []
   initialSyncProgressListeners = []
   queueClearedListeners = []
   clockSkewWarningListeners = []
-  sessionExpiredListeners = []
-  deviceRevokedListeners = []
   securityWarningListeners = []
   certificatePinFailedListeners = []
-  vaultRecoveryNeededListeners = []
-  vaultStatusListeners = []
-  vaultBindingListeners = []
-  logoutMock.mockClear()
-  vi.mocked(useAuth).mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
-  } as never)
 
-  const api = (window as unknown as { api: Record<string, unknown> }).api
-  api.syncOps = mockSyncOps
-  api.onSyncStatusChanged = vi.fn((cb: EventCallback) => {
-    syncStatusListeners.push(cb)
-    return () => {
-      syncStatusListeners = syncStatusListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onUploadProgress = vi.fn((cb: EventCallback) => {
-    uploadProgressListeners.push(cb)
-    return () => {
-      uploadProgressListeners = uploadProgressListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onDownloadProgress = vi.fn((cb: EventCallback) => {
-    downloadProgressListeners.push(cb)
-    return () => {
-      downloadProgressListeners = downloadProgressListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onAttachmentUploadFailed = vi.fn((cb: EventCallback) => {
-    attachmentUploadFailedListeners.push(cb)
-    return () => {
-      attachmentUploadFailedListeners = attachmentUploadFailedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onLinkingRequest = vi.fn((cb: EventCallback) => {
-    linkingRequestListeners.push(cb)
-    return () => {
-      linkingRequestListeners = linkingRequestListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onLinkingApproved = vi.fn((cb: EventCallback) => {
-    linkingApprovedListeners.push(cb)
-    return () => {
-      linkingApprovedListeners = linkingApprovedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onSessionExpired = vi.fn((cb: VoidCallback) => {
-    sessionExpiredListeners.push(cb)
-    return () => {
-      sessionExpiredListeners = sessionExpiredListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onDeviceRevoked = vi.fn((cb: EventCallback) => {
-    deviceRevokedListeners.push(cb)
-    return () => {
-      deviceRevokedListeners = deviceRevokedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onQueueCleared = vi.fn((cb: VoidCallback) => {
-    queueClearedListeners.push(cb)
-    return () => {
-      queueClearedListeners = queueClearedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onClockSkewWarning = vi.fn((cb: VoidCallback) => {
-    clockSkewWarningListeners.push(cb)
-    return () => {
-      clockSkewWarningListeners = clockSkewWarningListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onItemSynced = vi.fn((cb: EventCallback) => {
-    itemSyncedListeners.push(cb)
-    return () => {
-      itemSyncedListeners = itemSyncedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onInitialSyncProgress = vi.fn((cb: EventCallback) => {
-    initialSyncProgressListeners.push(cb)
-    return () => {
-      initialSyncProgressListeners = initialSyncProgressListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onSecurityWarning = vi.fn((cb: EventCallback) => {
-    securityWarningListeners.push(cb)
-    return () => {
-      securityWarningListeners = securityWarningListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onCertificatePinFailed = vi.fn((cb: VoidCallback) => {
-    certificatePinFailedListeners.push(cb)
-    return () => {
-      certificatePinFailedListeners = certificatePinFailedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onVaultRecoveryNeeded = vi.fn((cb: EventCallback) => {
-    vaultRecoveryNeededListeners.push(cb)
-    return () => {
-      vaultRecoveryNeededListeners = vaultRecoveryNeededListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onVaultBindingChanged = vi.fn((cb: EventCallback) => {
-    vaultBindingListeners.push(cb)
-    return () => {
-      vaultBindingListeners = vaultBindingListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onVaultStatusChanged = vi.fn((cb: EventCallback) => {
-    vaultStatusListeners.push(cb)
-    return () => {
-      vaultStatusListeners = vaultStatusListeners.filter((l) => l !== cb)
-    }
-  })
+  logoutMock.mockClear()
+  openEncryptionPromptMock.mockClear()
+  vi.mocked(useAuth).mockReturnValue({
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
+  } as never)
 })
 
 import { useAuth } from './auth-context'
@@ -254,6 +272,21 @@ describe('SyncProvider', () => {
       const { result } = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
     })
+
+    // #4270: a Tauri listener goes live only when main answers `listen`; a status sent between
+    // the first read and then reaches nobody, so the provider reads again once it listens.
+    it('#then reads the status again once the status listener is live', async () => {
+      mockSyncOps.getStatus
+        .mockResolvedValueOnce({ status: 'syncing', pendingCount: 2 })
+        .mockResolvedValue({ status: 'idle', pendingCount: 0 })
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('syncing'))
+
+      act(() => statusListening?.())
+
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+      expect(result.current.state.pendingCount).toBe(0)
+    })
   })
 
   describe('#given the open vault needs a sync decision', () => {
@@ -264,7 +297,7 @@ describe('SyncProvider', () => {
     }
 
     it('#then asks at mount when main decided before the window listened', async () => {
-      mockSyncOps.getVaultBinding.mockResolvedValue(needsDecision)
+      mockAccount.getVaultBinding.mockResolvedValue(needsDecision)
       const { result } = renderHook(() => useSync(), { wrapper })
 
       await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
@@ -272,8 +305,62 @@ describe('SyncProvider', () => {
       expect(screen.getByRole('button', { name: 'Merge into “Main”' })).toBeTruthy()
     })
 
+    it('#then suppresses the vault binding prompt on free and unconfigured accounts', async () => {
+      mockAccount.getVaultBinding.mockResolvedValue(needsDecision)
+      for (const encryptionState of ['not-required', 'setup-needed', 'unlock-needed'] as const) {
+        vi.mocked(useAuth).mockReturnValue({
+          state: {
+            status: 'authenticated',
+            encryptionState,
+            encryptionPromptOpen: false
+          },
+          logout: logoutMock,
+          openEncryptionPrompt: openEncryptionPromptMock
+        } as never)
+        const { result, unmount } = renderHook(() => useSync(), { wrapper })
+        await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
+        expect(screen.queryByText('Sync this vault to your account?')).toBeNull()
+        unmount()
+      }
+    })
+
+    it('#then asks when main decided after the first read but before the listener went live', async () => {
+      mockAccount.getVaultBinding
+        .mockResolvedValueOnce({ status: 'bound' })
+        .mockResolvedValue(needsDecision)
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+      await vi.waitFor(() => expect(result.current.vaultBinding).toEqual({ status: 'bound' }))
+
+      // The decision's event went out before the listener was live and reached nobody.
+      act(() => {
+        for (const live of accountListening.get('vaultBinding') ?? []) live()
+      })
+
+      await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
+      expect(screen.getByText('Sync this vault to your account?')).toBeTruthy()
+    })
+
+    it('#then keeps an event newer than a read still in flight', async () => {
+      let answerRead: (state: unknown) => void = () => undefined
+      mockAccount.getVaultBinding.mockReturnValue(
+        new Promise((resolve) => {
+          answerRead = resolve
+        })
+      )
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of listenersOf('vaultBinding')) cb(needsDecision)
+      })
+      await act(async () => answerRead({ status: 'bound' }))
+
+      expect(result.current.vaultBinding).toEqual(needsDecision)
+    })
+
     it('#then sends the choice and takes the state main answers with', async () => {
-      mockSyncOps.resolveVaultBinding.mockResolvedValue({
+      mockAccount.resolveVaultBinding.mockResolvedValue({
         success: true,
         state: { status: 'local-only' }
       })
@@ -281,23 +368,23 @@ describe('SyncProvider', () => {
       await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
 
       act(() => {
-        for (const cb of vaultBindingListeners) cb(needsDecision)
+        for (const cb of listenersOf('vaultBinding')) cb(needsDecision)
       })
       act(() => {
         screen.getByRole('button', { name: 'Keep on this device' }).click()
       })
 
       await vi.waitFor(() => expect(result.current.vaultBinding).toEqual({ status: 'local-only' }))
-      expect(mockSyncOps.resolveVaultBinding).toHaveBeenCalledWith('local')
+      expect(mockAccount.resolveVaultBinding).toHaveBeenCalledWith('local')
       expect(screen.queryByText('Sync this vault to your account?')).toBeNull()
     })
 
     it('#then keeps the current state and reports when main refuses', async () => {
-      mockSyncOps.resolveVaultBinding.mockResolvedValue({ success: false, error: 'nope' })
+      mockAccount.resolveVaultBinding.mockResolvedValue({ success: false, error: 'nope' })
       const { result } = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
       act(() => {
-        for (const cb of vaultBindingListeners) cb(needsDecision)
+        for (const cb of listenersOf('vaultBinding')) cb(needsDecision)
       })
 
       await act(async () => {
@@ -370,6 +457,27 @@ describe('SyncProvider', () => {
       expect(toastMock.error).not.toHaveBeenCalled()
       expect(toastMock.info).not.toHaveBeenCalled()
     })
+
+    it('#then redirects triggerSync to openEncryptionPrompt when encryption setup or unlock is needed', async () => {
+      vi.mocked(useAuth).mockReturnValue({
+        state: {
+          status: 'authenticated',
+          encryptionState: 'setup-needed',
+          encryptionPromptOpen: false
+        },
+        logout: logoutMock,
+        openEncryptionPrompt: openEncryptionPromptMock
+      } as never)
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      await act(async () => {
+        await result.current.triggerSync()
+      })
+
+      expect(openEncryptionPromptMock).toHaveBeenCalledTimes(1)
+      expect(mockSyncOps.triggerSync).not.toHaveBeenCalled()
+    })
   })
 
   describe('#given upload progress event #when listening', () => {
@@ -386,6 +494,52 @@ describe('SyncProvider', () => {
       expect(result.current.state.uploadProgress).toEqual({
         'att-1': { progress: 50, status: 'uploading' }
       })
+    })
+
+    it('#then keys the entry by the file main names (#3535)', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of uploadProgressListeners) {
+          cb({
+            attachmentId: 'att-1',
+            diskPath: 'attachments/n1/report.pdf',
+            progress: 50,
+            status: 'uploading'
+          })
+        }
+        for (const cb of downloadProgressListeners) {
+          cb({
+            attachmentId: 'att-2',
+            diskPath: 'attachments/n1/photo.png',
+            progress: 75,
+            status: 'decrypting'
+          })
+        }
+      })
+
+      expect(result.current.state.uploadProgress).toEqual({
+        'attachments/n1/report.pdf': { progress: 50, status: 'uploading' }
+      })
+      expect(result.current.state.downloadProgress).toEqual({
+        'attachments/n1/photo.png': { progress: 75, status: 'decrypting' }
+      })
+    })
+  })
+
+  describe('#given the vault recovery event #when listening', () => {
+    it('#then holds the event for the recovery dialog until it is dismissed', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(listenersOf('vaultRecovery').length).toBeGreaterThan(0))
+
+      act(() => {
+        for (const cb of listenersOf('vaultRecovery')) cb({ reason: 'master-key-missing' })
+      })
+      expect(result.current.vaultRecovery).toEqual({ reason: 'master-key-missing' })
+
+      act(() => result.current.clearVaultRecovery())
+      expect(result.current.vaultRecovery).toBeNull()
     })
   })
 
@@ -412,7 +566,9 @@ describe('SyncProvider', () => {
       )
     })
 
-    it('#then says why when main sends a reason', async () => {
+    it('#then says the download failed when the file was coming to this device', async () => {
+      // "It stays on this device" is the upload sentence: a failed download means this device
+      // is the one missing the bytes (#3535).
       const { result } = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
 
@@ -420,8 +576,33 @@ describe('SyncProvider', () => {
         for (const cb of attachmentUploadFailedListeners) {
           cb({
             noteId: 'note-1',
-            diskPath: '/vault/attachments/sunset.png',
-            error: 'Holds text',
+            diskPath: '/vault/attachments/lock2.wav',
+            error: 'attachment file: os error 32',
+            direction: 'download'
+          })
+        }
+      })
+
+      expect(toastMock.error).toHaveBeenCalledWith(
+        i18n.t('errors:sync.attachmentDownloadFailed', { filename: 'lock2.wav' }),
+        expect.objectContaining({ duration: 10000, action: expect.anything() })
+      )
+      expect(toastMock.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('stays on this device'),
+        expect.anything()
+      )
+    })
+
+    it('#then says why when Rust sends a reason', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of attachmentUploadFailedListeners) {
+          cb({
+            noteId: 'note-1',
+            diskPath: 'attachments/note-1/sunset.png',
+            error: 'errors:attachment.textInMediaFile',
             reason: 'Holds text'
           })
         }
@@ -620,19 +801,19 @@ describe('SyncProvider', () => {
 
     it('#then translates session and device revoked state errors', async () => {
       const { result } = renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(sessionExpiredListeners.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(listenersOf('sessionExpired').length).toBeGreaterThan(0))
 
       // #2612: an advisory keeps the session, so nothing may tell the user to
       // sign in again.
       act(() => {
-        for (const cb of sessionExpiredListeners) cb({ reason: 'token_expired' })
+        for (const cb of listenersOf('sessionExpired')) cb({ reason: 'token_expired' })
       })
       expect(toastMock.error).not.toHaveBeenCalled()
       expect(result.current.state.sessionExpired).toBe(false)
       expect(screen.queryByText('Your session has ended')).toBeNull()
 
       act(() => {
-        for (const cb of deviceRevokedListeners) cb({ unsyncedCount: 2 })
+        for (const cb of listenersOf('deviceRevoked')) cb({ unsyncedCount: 2 })
       })
       await vi.waitFor(() =>
         expect(result.current.state.error).toBe('This device has been removed from your account.')
@@ -641,10 +822,10 @@ describe('SyncProvider', () => {
 
     it('#then prompts for re-auth instead of a toast when the refresh token is rejected', async () => {
       renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(sessionExpiredListeners.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(listenersOf('sessionExpired').length).toBeGreaterThan(0))
 
       act(() => {
-        for (const cb of sessionExpiredListeners) cb({ reason: 'refresh_rejected' })
+        for (const cb of listenersOf('sessionExpired')) cb({ reason: 'refresh_rejected' })
       })
 
       await screen.findByText('Your session has ended')
@@ -658,12 +839,12 @@ describe('SyncProvider', () => {
     // next sign-in always asked for the recovery phrase.
     it('#then signs in again from the re-auth prompt without deleting the device keys', async () => {
       renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(sessionExpiredListeners.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(listenersOf('sessionExpired').length).toBeGreaterThan(0))
       const opened = vi.fn()
       const unsubscribe = onOpenSettingsRequested(opened)
 
       act(() => {
-        for (const cb of sessionExpiredListeners) cb({ reason: 'refresh_rejected' })
+        for (const cb of listenersOf('sessionExpired')) cb({ reason: 'refresh_rejected' })
       })
       const signIn = await screen.findByRole('button', { name: 'Sign in again' })
       act(() => {
@@ -682,14 +863,13 @@ describe('SyncProvider', () => {
 
       act(() => {
         for (const cb of syncStatusListeners) cb({ status: 'syncing', pendingCount: 4 })
-        for (const cb of itemSyncedListeners) cb({ operation: 'push' })
-        for (const cb of itemSyncedListeners) cb({ operation: 'pull' })
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t1'), pulledTask('t2')])
         for (const cb of initialSyncProgressListeners) {
           cb({ phase: 'notes', processedItems: 2, totalItems: 5 })
         }
       })
 
-      expect(result.current.state.syncActivity).toEqual({ pushCount: 1, pullCount: 1 })
+      expect(result.current.state.syncActivity).toEqual({ pushCount: 0, pullCount: 2 })
       expect(result.current.state.initialSyncProgress).toEqual({
         phase: 'notes',
         current: 2,
@@ -708,39 +888,46 @@ describe('SyncProvider', () => {
       expect(result.current.state.pendingCount).toBe(9)
       expect(result.current.state.clockSkewDetected).toBe(true)
       expect(result.current.state.initialSyncProgress).toBeNull()
+
+      act(() => {
+        for (const cb of syncStatusListeners) cb({ status: 'syncing', pendingCount: 9 })
+      })
       expect(result.current.state.syncActivity).toEqual({ pushCount: 0, pullCount: 0 })
     })
 
-    it('#then handles linking lifecycle, key-rotation errors, and clear/dismiss actions', async () => {
+    // Main sends one event per committed page and the renderer coalesces them for 150 ms, so the
+    // last page's count lands after the status already left `syncing`. It belongs to the finished
+    // cycle and must not show in the next one's "N pulled".
+    it('#then keeps a count that lands after a cycle ended out of the next cycle', async () => {
       const { result } = renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(linkingRequestListeners.length).toBeGreaterThan(0))
-
-      const laptop = { sessionId: 's1', newDeviceName: 'Laptop', newDevicePlatform: 'macos' }
-      const announce = (event: Record<string, unknown>): void =>
-        act(() => {
-          for (const cb of linkingRequestListeners) cb(event)
-        })
-
-      announce(laptop)
-      expect(result.current.linkingRequest).toEqual(laptop)
-
-      act(() => result.current.clearLinkingRequest())
-      expect(result.current.linkingRequest).toBeNull()
-
-      // Main's session poll repeats a scan the socket already announced: a
-      // rejected request must not come back.
-      announce(laptop)
-      expect(result.current.linkingRequest).toBeNull()
+      await vi.waitFor(() => expect(syncStatusListeners.length).toBeGreaterThan(0))
 
       act(() => {
-        for (const cb of linkingRequestListeners)
-          cb({ sessionId: 's2', newDeviceName: 'Phone', newDevicePlatform: 'ios' })
-        for (const cb of linkingApprovedListeners) cb({})
+        for (const cb of syncStatusListeners) cb({ status: 'syncing', pendingCount: 0 })
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t1')])
+        for (const cb of syncStatusListeners) cb({ status: 'idle', pendingCount: 0 })
       })
-      expect(result.current.linkingRequest).toBeNull()
+      act(() => {
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t2'), pulledTask('t3')])
+      })
+      act(() => {
+        for (const cb of syncStatusListeners) cb({ status: 'syncing', pendingCount: 0 })
+      })
+
+      expect(result.current.state.syncActivity).toEqual({ pushCount: 0, pullCount: 0 })
 
       act(() => {
-        for (const cb of deviceRevokedListeners) cb({ unsyncedCount: 7 })
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t4')])
+      })
+      expect(result.current.state.syncActivity).toEqual({ pushCount: 0, pullCount: 1 })
+    })
+
+    it('#then clears a dismissed device revocation', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(listenersOf('deviceRevoked').length).toBeGreaterThan(0))
+
+      act(() => {
+        for (const cb of listenersOf('deviceRevoked')) cb({ unsyncedCount: 7 })
       })
       expect(result.current.state.deviceRevoked).toEqual({ unsyncedCount: 7 })
 
@@ -801,10 +988,10 @@ describe('SyncProvider', () => {
 
     it('#then exposes device revoked export and sign-out actions through the dialog', async () => {
       renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(deviceRevokedListeners.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(listenersOf('deviceRevoked').length).toBeGreaterThan(0))
 
       act(() => {
-        for (const cb of deviceRevokedListeners) cb({ unsyncedCount: 3 })
+        for (const cb of listenersOf('deviceRevoked')) cb({ unsyncedCount: 3 })
       })
 
       await vi.waitFor(() => expect(document.body).toHaveTextContent('revoked:3'))
@@ -831,23 +1018,28 @@ describe('SyncProvider', () => {
       )
     })
 
-    it('#then uses errors namespace messages for certificate pin pause toasts', async () => {
+    // The shared transport reports every failed handshake; sonner replaces a toast with the same id.
+    it('#then shows one certificate pin toast for repeated pin failures', async () => {
       renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(certificatePinFailedListeners.length).toBeGreaterThan(0))
 
       act(() => {
-        for (const cb of certificatePinFailedListeners) cb()
+        for (let i = 0; i < 3; i += 1) for (const cb of certificatePinFailedListeners) cb()
       })
 
-      expect(toastMock.error).toHaveBeenCalledWith(
-        'Secure connection to sync server could not be verified. Syncing has been paused for your protection.',
-        { duration: 15000 }
-      )
+      expect(toastMock.error).toHaveBeenCalledTimes(3)
+      for (const call of toastMock.error.mock.calls) {
+        expect(call).toEqual([
+          'Secure connection to sync server could not be verified. Syncing has been paused for your protection.',
+          { id: 'sync-certificate-pin-failed', duration: 15000 }
+        ])
+      }
     })
   })
 
   describe('#given initial-sync progress on screen #when its transfer ends without a complete event', () => {
     const mountWithProgress = async () => {
+      vi.mocked(commands.vaultGetStatus).mockImplementation(async () => vaultStatus('/vaults/a'))
       const rendered = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => {
         expect(initialSyncProgressListeners.length).toBeGreaterThan(0)
@@ -912,13 +1104,8 @@ describe('SyncProvider', () => {
 
     it('#then a vault switch resets so stale progress is never shown for the next vault', async () => {
       const { result } = await mountWithProgress()
-      await vi.waitFor(() => expect(vaultStatusListeners.length).toBeGreaterThan(0))
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/a' })
-      })
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/b' })
-      })
+      act(() => emitVaultStatus('/vaults/a'))
+      act(() => emitVaultStatus('/vaults/b'))
 
       expect(result.current.state.initialSyncProgress).toBeNull()
       expect(result.current.state.status).toBe('unknown')
@@ -926,15 +1113,8 @@ describe('SyncProvider', () => {
 
     it('#then vault status events that keep the same path reset nothing', async () => {
       const { result } = await mountWithProgress()
-      await vi.waitFor(() => expect(vaultStatusListeners.length).toBeGreaterThan(0))
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/a' })
-      })
-      act(() => {
-        for (const cb of vaultStatusListeners) {
-          cb({ isOpen: true, path: '/vaults/a', isIndexing: true, indexProgress: 40 })
-        }
-      })
+      act(() => emitVaultStatus('/vaults/a'))
+      act(() => emitVaultStatus('/vaults/a', 40))
 
       expect(result.current.state.initialSyncProgress).toEqual({
         phase: 'notes',
@@ -952,27 +1132,16 @@ describe('SyncProvider', () => {
         () => ({ lastSyncAt: useSync().state.lastSyncAt, seedAllowed: useHomeSeedGate() }),
         { wrapper }
       )
-      await vi.waitFor(() => expect(itemSyncedListeners.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(syncedRecordsListeners.length).toBeGreaterThan(0))
       return rendered
     }
-
-    it('#then a push-only item-synced event keeps the gate closed', async () => {
-      const { result } = await mountGate()
-
-      act(() => {
-        for (const cb of itemSyncedListeners) cb({ operation: 'push' })
-        for (const cb of syncStatusListeners) cb({ status: 'idle', pendingCount: 0 })
-      })
-
-      expect(result.current).toEqual({ lastSyncAt: null, seedAllowed: false })
-    })
 
     it('#then items applied mid-pull keep it closed until the pull completes', async () => {
       const { result } = await mountGate()
 
       act(() => {
         for (const cb of syncStatusListeners) cb({ status: 'syncing', pendingCount: 0 })
-        for (const cb of itemSyncedListeners) cb({ operation: 'pull' })
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t1')])
       })
       expect(result.current).toEqual({ lastSyncAt: null, seedAllowed: false })
 
@@ -985,7 +1154,7 @@ describe('SyncProvider', () => {
 
       vi.spyOn(Date, 'now').mockReturnValue(1_790_432_510_000)
       act(() => {
-        for (const cb of itemSyncedListeners) cb({ operation: 'push' })
+        for (const cb of syncedRecordsListeners) cb([pulledTask('t2')])
       })
       vi.mocked(Date.now).mockRestore()
       expect(result.current).toEqual({ lastSyncAt: 1_790_432_510_000, seedAllowed: true })
@@ -995,9 +1164,9 @@ describe('SyncProvider', () => {
 
 describe('syncReducer', () => {
   const uploadEvent = (id: string, progress: number) =>
-    ({ type: 'UPLOAD_PROGRESS', attachmentId: id, progress, status: 'uploading' }) as const
+    ({ type: 'UPLOAD_PROGRESS', key: id, progress, status: 'uploading' }) as const
   const downloadEvent = (id: string, progress: number) =>
-    ({ type: 'DOWNLOAD_PROGRESS', attachmentId: id, progress, status: 'decrypting' }) as const
+    ({ type: 'DOWNLOAD_PROGRESS', key: id, progress, status: 'decrypting' }) as const
 
   describe('#given many attachments finished transferring #when the sweep runs', () => {
     it('#then retains no completed progress entries', () => {
@@ -1040,13 +1209,13 @@ describe('syncReducer', () => {
       // survive the sweep — the reason this cannot be an age heuristic.
       state = syncReducer(state, {
         type: 'UPLOAD_PROGRESS',
-        attachmentId: 'att-waiting',
+        key: 'att-waiting',
         progress: 40,
         status: 'waiting_network'
       })
       state = syncReducer(state, {
         type: 'UPLOAD_PROGRESS',
-        attachmentId: 'att-dead',
+        key: 'att-dead',
         progress: 40,
         status: 'failed'
       })
@@ -1065,7 +1234,7 @@ describe('syncReducer', () => {
       let state = syncReducer(initialState, downloadEvent('dl-x', 60))
       state = syncReducer(state, {
         type: 'DOWNLOAD_PROGRESS',
-        attachmentId: 'dl-x',
+        key: 'dl-x',
         progress: 60,
         status: 'completed'
       })

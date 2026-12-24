@@ -20,7 +20,6 @@ test-index.db
 .env*
 !.env.example
 !**/.env.example
-electron-builder.env
 .dev.vars
 private.pem
 public.pem

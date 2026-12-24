@@ -37,7 +37,6 @@ export const OverviewTab = ({ project, hub, handlers }: OverviewTabProps): React
             project={project}
             onOpen={handlers.onOpenTask}
             onStatusChange={handlers.onStatusChange}
-            onToggleComplete={handlers.onToggleComplete}
             onPriorityChange={handlers.onPriorityChange}
           />
         ))}

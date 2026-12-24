@@ -7,6 +7,7 @@ import {
   addLocalYears,
   dateFromDayIndex,
   dayIndexFromDate,
+  getWeekViewStart,
   isMultiDaySpan,
   localInputToIso,
   spanCoversDate,
@@ -157,6 +158,32 @@ describe('addLocalMonths / addLocalYears', () => {
   it('moves Feb 29 to Feb 28 in a non-leap year', () => {
     expect(addLocalYears('2028-02-29', 1)).toBe('2029-02-28')
     expect(addLocalYears('2028-02-29', -4)).toBe('2024-02-29')
+  })
+})
+
+describe('getWeekViewStart', () => {
+  // 2026-05-13 is a Wednesday; 2026-05-10 the Sunday and 2026-05-11 the Monday before it.
+  const farToday = '2026-09-01'
+
+  it('starts the week on the configured day of the anchor week', () => {
+    expect(getWeekViewStart('2026-05-13', 1, farToday)).toBe('2026-05-11')
+    expect(getWeekViewStart('2026-05-13', 0, farToday)).toBe('2026-05-10')
+  })
+
+  it('keeps an anchor that already sits on the week start', () => {
+    expect(getWeekViewStart('2026-05-11', 1, farToday)).toBe('2026-05-11')
+    expect(getWeekViewStart('2026-05-10', 0, farToday)).toBe('2026-05-10')
+  })
+
+  it("moves a Sunday anchor into the previous Monday's week", () => {
+    expect(getWeekViewStart('2026-05-17', 1, farToday)).toBe('2026-05-11')
+  })
+
+  it('keeps today on screen when the days shown hold it but its week starts later', () => {
+    // Monday-first week May 11-17 holds Sunday May 17; flipped to Sunday-first, May 11's own
+    // week (May 10-16) would drop today, so the week of today (May 17-23) is shown.
+    expect(getWeekViewStart('2026-05-11', 0, '2026-05-17')).toBe('2026-05-17')
+    expect(getWeekViewStart('2026-05-11', 0, '2026-05-16')).toBe('2026-05-10')
   })
 })
 

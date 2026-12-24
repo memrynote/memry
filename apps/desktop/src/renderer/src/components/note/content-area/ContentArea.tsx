@@ -16,6 +16,7 @@ import {
 import { SuggestionMenu } from '@blocknote/core/extensions'
 import { insertOrUpdateBlockForSlashMenu, type BlockNoteEditor } from '@blocknote/core'
 import { withCollaborationIfLive } from './collaboration-options'
+import { withShortcutLabels } from './editor-shortcut-labels'
 import { removeFailedUploadBlock } from './failed-upload-block'
 import { MENTION_MENU_FLOATING_OPTIONS } from './mention-menu-placement'
 import { Paperclip } from '@/lib/icons'
@@ -56,7 +57,9 @@ import {
 import { cn } from '@/lib/utils'
 import { blockNoteShadCNComponents } from '@/lib/blocknote-shadcn-components'
 import { notesService, onNoteMoved, onNoteRenamed } from '@/services/notes-service'
+import { subscribeToEvents } from '@/services/tauri-event'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
+import { typingHoldOf } from '@/sync/typing-hold'
 import { isLocalCrdtDocLive } from '@/sync/collaboration-status'
 import { useWikiLinkHover } from '@/hooks/use-wiki-link-hover'
 import { useLinkMentionHover } from '@/hooks/use-link-mention-hover'
@@ -66,13 +69,13 @@ import type { ContentAreaProps } from './types'
 import { WikiLinkMenu } from './wiki-link-menu'
 import { AddNameDialog } from '../names/add-name-dialog'
 import { useAddNameFlow } from '../names/use-add-name-flow'
+import { BodyNotPulledNotice, DatabaseReadOnlyNotice } from '../locked-note-notice'
 import { TagSuggestionPopover } from './tag-suggestion-popover'
 import { WikiLinkPreviewCard } from './wiki-link-preview-card'
 import { FootnoteHoverCard, useFootnotes } from './footnote-hover-card'
 import { LinkMentionPreviewCard } from './link-mention-preview-card'
 import { BlockDropIndicator, EmptyDocumentDropIndicator } from './block-drop-indicator'
 import { BodySyncPendingHint } from './body-sync-pending-hint'
-import { RemoteBodyWaitNotice, useRemoteBodyReadOnly } from './remote-body-wait-notice'
 import { getCalloutSlashMenuItem, getCustomCalloutSlashMenuItems } from './callout-block'
 import { convertCurrentBlockOnPick } from './slash-menu-convert'
 import { useCalloutTypes } from './callout-types-store'
@@ -91,6 +94,7 @@ import {
   type SlashMenuItem
 } from './slash-menu-model'
 import { SlashMenu, SlashMenuFallbackContext, type SlashMenuFallbacks } from './slash-menu'
+import { SlashMenuController } from './slash-menu-controller'
 import { getTaskSlashMenuItem } from './task-block'
 import { TaskPrefetchProvider, useTaskPrefetch } from './task-block/task-prefetch-context'
 import { tasksService } from '@/services/tasks-service'
@@ -108,6 +112,7 @@ import { useEditorTeardown } from '@/hooks/use-editor-teardown'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { vaultService } from '@/services/vault-service'
 import { createNoteFileUrlResolver } from '@/lib/create-note-file-url-resolver'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import { getAttachmentRevision, subscribeToAttachmentRevisions } from '@/lib/attachment-revision'
 import { NoteFileUrlProvider } from './note-file-url-context'
 import {
@@ -120,11 +125,11 @@ import { Plugin } from 'prosemirror-state'
 import { isMac } from '@/lib/shortcut-catalog'
 import { checkboxLineMarkdown } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
-import { createBlockDirectionPlugin } from './block-direction-plugin'
-import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
-import { createPortalTrailingParagraphPlugin } from './portal/portal-trailing-paragraph-plugin'
+import { createTypingHoldPlugin } from './typing-hold-plugin'
+import { createWindowFocusPlugin } from './window-focus-plugin'
+import { registerNotePlugins } from './register-note-plugins'
 import { BlockSideMenuController, duplicateBlock } from './block-side-menu'
-import { LinkAddressToolbarController, openLinkAddress } from './link-address-toolbar'
+import { LinkAddressToolbarController } from './link-address-toolbar'
 import { registerBlockSelection } from './marquee-block-registry'
 import { MoveBlockDialog } from './move-block-dialog'
 import { moveBlockToJournalDay, moveBlockToNote } from './move-block'
@@ -148,6 +153,10 @@ import { TemplateSelector } from '@/components/note/template-selector'
 import { useTemplates } from '@/hooks/use-templates'
 import { createMultiBlockIndentPlugin } from './multi-block-indent-plugin'
 import { createBulletCollapsePlugin, BULLET_FOLD_GUTTER } from './bullet-collapse-plugin'
+import {
+  createCollapsedHeadingShiftPlugin,
+  withCollapsedSectionDropCursor
+} from './collapsed-heading-drag'
 
 import {
   useBlockNoteSetup,
@@ -188,7 +197,6 @@ import {
 } from './wiki-link-context-menu'
 import { wikiLinkToText } from './wiki-link'
 import { setWikiLinkDisplayAt, wikiLinkDisplayAt } from './wiki-link-display'
-import { createWikiLinkCardPlugin } from './wiki-link-card-plugin'
 import { createInlineCheckboxPlugin } from './inline-checkbox-plugin'
 import { createDateMentionContent, createInlineCheckboxContent } from '@memry/editor-schema/inline'
 import { useFiredDatePillAnchors, useTriggeredDatePills } from './use-triggered-date-pills'
@@ -217,15 +225,10 @@ import {
   isStashableRange,
   type EditorMenuAction
 } from '../writing-tools'
+import { editorMenuSelection } from '../writing-tools/editor-menu-selection'
 import { writingToolsService } from '@/services/writing-tools-service'
 
 const log = createLogger('ContentArea')
-
-/**
- * How long a claimed context menu waits for main to forward the spelling data
- * before it opens without it. The forward normally lands within a frame.
- */
-const EDITOR_MENU_SPELLING_WAIT_MS = 400
 
 /** The editor's own right-click menu, as captured when it opened. */
 interface EditorMenuTarget {
@@ -462,7 +465,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const editorTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
   const { openSidebarItem } = useSidebarNavigation()
   const { enabled: aiEnabled } = useAISettingsContext()
-  const { port: aiPort, error: aiError, retry: retryAI } = useAIInlineContext()
+  const { ready: aiInlineReady, error: aiError, retry: retryAI } = useAIInlineContext()
   const { isEnabled: isFeatureEnabled } = useFeatureFlags()
   const resolvedPlaceholder = placeholder ?? t('editor.content.placeholder')
 
@@ -513,35 +516,47 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const reviewMarksRef = useRef(review?.marks ?? [])
   const reviewPlainMarkdownRef = useRef(review?.plainMarkdown ?? '')
   const reviewMarkdownToEditorOffsetRef = useRef(review?.getEditorOffsetForMarkdownSourceOffset)
+  // This editor's writes of review marks to the Y.Doc. The observer skips their
+  // echo by this origin; a sibling editor on the same doc still sees them.
+  const criticMarkupYjsOriginRef = useRef({})
   const isReviewEnabled = Boolean(review)
   const onReviewEditorReady = review?.onEditorReady
   const onReplaceMarksFromYjs = review?.onReplaceMarksFromYjs
-  const onDocBindingChange = review?.onDocBindingChange
+  const onMarksDocBound = review?.onMarksDocBound
 
   // Keep noteIdRef in sync (used by uploadFile closure)
   useEffect(() => {
     noteIdRef.current = noteId
   }, [noteId])
 
-  // BlockNote resolves an image block's URL once, while building the block's
-  // DOM, and keeps whatever came back — so unlike Memry's own file block there
-  // is no React state a fresh request can be re-rendered out of. When an
-  // attachment for this note lands, re-point the editor's vault-served images
-  // at the revisioned URL so they ask for the file again; a note that was open
-  // while its images synced in otherwise showed nothing until the app was
-  // restarted. This only ever touches the DOM: block props, and therefore the
-  // note's markdown on disk, are left exactly as they were.
+  // BlockNote resolves an image, video or audio block's URL once, while building
+  // the block's DOM, and keeps whatever came back — so unlike Memry's own file
+  // block there is no React state a fresh request can be re-rendered out of.
+  // When an attachment for this note lands, re-point the editor's vault-served
+  // media at the revisioned URL so they ask for the file again; a note that was
+  // open while its media synced in otherwise showed nothing until the app was
+  // restarted, and a video kept its MediaError (a changed `src` reruns the media
+  // load algorithm, which clears it). This only ever touches the DOM: block
+  // props, and therefore the note's markdown on disk, are left exactly as they
+  // were.
   useEffect(() => {
     return subscribeToAttachmentRevisions(() => {
       const revision = getAttachmentRevision(noteId)
       if (revision <= 0) return
       const root = containerRef.current
       if (!root) return
-      for (const img of root.querySelectorAll<HTMLImageElement>('img[src^="memry-file:"]')) {
+      for (const media of root.querySelectorAll<HTMLImageElement | HTMLMediaElement>(
+        ['img', 'video', 'audio']
+          .flatMap((tag) => [
+            `${tag}[src^="memry-file:"]`,
+            `${tag}[src^="https://memry-file.localhost/"]`
+          ])
+          .join(', ')
+      )) {
         try {
-          const next = new URL(img.src)
+          const next = new URL(media.src)
           next.searchParams.set('v', String(revision))
-          img.src = next.toString()
+          media.src = next.toString()
         } catch {
           // An unparseable src is not ours to rewrite.
         }
@@ -562,6 +577,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // creation-time problem: the default and the menu opener come in by ref.
   const pdfDisplayModeRef = useRef(editorSettings.pdfDisplayMode)
   const openPdfDisplayMenuRef = useRef<(blockId: string) => void>(() => {})
+  // The paste handler is handed to BlockNote at creation too; it reaches the file upload's paste
+  // of a Linux file manager's copy, which needs the editor, through this ref.
+  const pasteOsFilesRef = useRef<() => Promise<void>>(async () => {})
   useEffect(() => {
     pdfDisplayModeRef.current = editorSettings.pdfDisplayMode
   }, [editorSettings.pdfDisplayMode])
@@ -670,8 +688,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     const forget = (event: { id: string }): void => {
       if (noteLookupRef.current?.noteId === event.id) noteLookupRef.current = null
     }
-    const offs = [onNoteMoved(forget), onNoteRenamed(forget)]
-    return () => offs.forEach((off) => off())
+    // A lookup made before these listen may hold a path or title changed before they went live.
+    return subscribeToEvents(
+      [(live) => onNoteMoved(forget, live), (live) => onNoteRenamed(forget, live)],
+      () => {
+        noteLookupRef.current = null
+      }
+    )
   }, [])
 
   // oxlint-disable-next-line react/refs -- latest-value ref written during render so stable callbacks read current props; an effect would leave a stale window
@@ -686,6 +709,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       () => noteIdRef.current
     )
   ).current
+
+  // The editor's own image blocks load the URL as an element source. File blocks take the
+  // canonical URL through `NoteFileUrlProvider` and convert at their viewer.
+  const resolveEditorFileUrl = useCallback(
+    async (url: string): Promise<string> => toWebviewUrl(await resolveFileUrl(url)),
+    [resolveFileUrl]
+  )
 
   // Create the BlockNote editor instance. `withCollaborationIfLive` is what
   // binds it to the Y.Doc — see that module for why a bare `collaboration`
@@ -707,11 +737,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // unreachable (#1639). What the cell holds is written back through the
       // `<!-- table-colors:… -->` marker, so the colour survives the save.
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true },
-      // With `onLinkClick` the click listener in `useBlockNoteSetup` opens the
-      // link; BlockNote's own opener would open it a second time (BBF-112).
-      links: { onClick: onLinkClick ? () => true : openLinkAddress },
+      // `EDITOR_LINKS` (editor-links.tsx), written out: the click listener in
+      // `useBlockNoteSetup` opens a link, BlockNote's mouseup opener never does. The
+      // constant here makes react/refs flag this whole call, a finding an inline
+      // function in the object has always hidden.
+      links: { onClick: () => true },
       uploadFile,
-      resolveFileUrl,
+      resolveFileUrl: resolveEditorFileUrl,
       placeholders: {
         default: resolvedPlaceholder,
         heading: t('editor.content.headingPlaceholder'),
@@ -720,16 +752,14 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         checkListItem: t('editor.content.todoPlaceholder')
       },
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-      dictionary: { ...coreEn, ai: aiEn } as any,
-      // Dropping a block on another block's left or right edge puts the two
-      // side by side, the way Notion does; anywhere else is BlockNote's own
-      // drop cursor.
-      dropCursor: multiColumnDropCursor,
+      dictionary: withShortcutLabels({ ...coreEn, ai: aiEn }) as any,
+      dropCursor: withCollapsedSectionDropCursor(multiColumnDropCursor),
       pasteHandler: (context) =>
         handleEditorPaste({
           ...context,
           resolveNotePath: fetchNotePath,
-          getNoteId: () => noteIdRef.current
+          getNoteId: () => noteIdRef.current,
+          pasteOsFiles: () => void pasteOsFilesRef.current()
         })
     })
   )
@@ -745,7 +775,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // Hook #1: Editor setup (AI extension, spellcheck, links, highlight scroll)
   const { aiReady } = useBlockNoteSetup({
     editor,
-    aiPort: aiEnabled ? aiPort : null,
+    aiEnabled: aiEnabled && aiInlineReady,
     spellCheck,
     focusAtEndRef,
     editorContainerRef,
@@ -771,6 +801,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     onMarkdownChange: onMarkdownChange
       ? (markdown) => onMarkdownChange(review?.onPlainMarkdownChange?.(markdown) ?? markdown)
       : undefined,
+    onLiveMarkdownChange: review?.onLivePlainMarkdownChange,
     onHeadingsChange,
     onInlineTagsChange
   })
@@ -808,47 +839,47 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     tiptap.view.dispatch(tiptap.state.tr.setMeta('criticMarkupDecorations', true))
   }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks, review?.plainMarkdown])
 
-  // Bound to the doc, the doc owns the marks: the review state shows what the
-  // doc holds, from the first render on and after every change to it, whoever
-  // made it. It never writes its own copy back; the binding below takes only
-  // the user's own changes.
   useEffect(() => {
-    if (!isReviewEnabled || !yjsDoc) return undefined
+    if (!isReviewEnabled || !yjsDoc || !yjsFragment) return undefined
 
+    const origin = criticMarkupYjsOriginRef.current
     const unbindUndo = yjsFragment && bindSuggestionUndo(Y, yjsFragment)
     const array = yjsDoc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
     const remaps = yjsDoc.getMap(CRITIC_UNDO_ANCHORS)
     const applyYjsMarks = (): void => {
       onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc, Y))
     }
+    const onArrayChange = (event: Y.YArrayEvent<unknown>): void => {
+      if (event.transaction.origin !== origin) applyYjsMarks()
+    }
+
     applyYjsMarks()
+
     remaps.observe(applyYjsMarks)
-    array.observe(applyYjsMarks)
+    array.observe(onArrayChange)
+    // A review action writes its change here at once: a remote change of the
+    // marks between the action and the render after it would otherwise replace
+    // the window's marks with the doc's, which lack the change.
+    onMarksDocBound?.({
+      writeMarks: (change) =>
+        yjsDoc.transact(
+          () =>
+            updateCriticMarkupMarksInYDoc(
+              yjsDoc,
+              change,
+              anchorNewSuggestions(Y, yjsFragment, reviewPlainMarkdownRef.current)
+            ),
+          origin
+        ),
+      readBody: readMarkdown
+    })
     return () => {
       remaps.unobserve(applyYjsMarks)
       unbindUndo?.()
-      array.unobserve(applyYjsMarks)
+      array.unobserve(onArrayChange)
+      onMarksDocBound?.(null)
     }
-  }, [isReviewEnabled, onReplaceMarksFromYjs, yjsDoc, yjsFragment])
-
-  // Bound to the doc, the editor saves no markdown (`useEditorSync`). The review
-  // state then saves no body either: it reads the editor's text when it needs
-  // it, and writes its own changes to the doc's marks.
-  useEffect(() => {
-    if (!onDocBindingChange || !yjsFragment || !yjsDoc) return undefined
-    onDocBindingChange({
-      readBody: readMarkdown,
-      // Another device's changes too: they move the text under the offsets.
-      onBodyChange: (listener) => editor.onChange(() => listener()),
-      updateMarks: (changes) =>
-        updateCriticMarkupMarksInYDoc(
-          yjsDoc,
-          changes,
-          anchorNewSuggestions(Y, yjsFragment, reviewPlainMarkdownRef.current)
-        )
-    })
-    return () => onDocBindingChange(null)
-  }, [editor, onDocBindingChange, readMarkdown, yjsDoc, yjsFragment])
+  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc, yjsFragment])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined
@@ -872,11 +903,15 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // Hook #3b: Broken wiki-link styling — one batch resolve per mount, kept
   // live by note created/renamed/deleted events (#1716).
   useWikiLinkBroken(editor, useObjectIdentityLookup())
-  useEffect(() => registerEditorPlugin(editor, createWikiLinkCardPlugin()), [editor])
-  // The trailing ` ^anchor` of a portal-addressable block is markdown, not prose.
-  useEffect(() => registerEditorPlugin(editor, createAnchorVisibilityPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createBlockDirectionPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createPortalTrailingParagraphPlugin()), [editor])
+  useEffect(() => registerNotePlugins(editor), [editor])
+  // While the host applies an outside edit of the note, typing waits for the edit's frame.
+  useEffect(
+    () =>
+      yjsDoc
+        ? registerEditorPlugin(editor, createTypingHoldPlugin(typingHoldOf(yjsDoc)))
+        : undefined,
+    [editor, yjsDoc]
+  )
 
   const footnoteHover = useFootnotes(editor)
 
@@ -909,7 +944,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     openPdfDisplayMenuRef.current = openPdfDisplayMenu
   }, [openPdfDisplayMenu])
-  useEditorFileUpload({
+  const { pasteClipboardFiles } = useEditorFileUpload({
     editor,
     noteId,
     editable,
@@ -921,6 +956,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     pdfDisplay: editorSettings.pdfDisplayMode,
     onPdfInserted: openPdfDisplayMenu
   })
+  useEffect(() => {
+    pasteOsFilesRef.current = pasteClipboardFiles
+  }, [pasteClipboardFiles])
 
   // Hook #6b: `/image`, paste and drop inside a table cell → inline image (#1640)
   const { pickImageForCell } = useTableCellImage({ editor, editable, containerRef, noteIdRef })
@@ -1186,6 +1224,14 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     return registerEditorPlugin(editor, plugin, (p, plugins) => [p, ...plugins])
   }, [editor])
 
+  // A window switch is not an editor blur: keeps the `/` menu and the other
+  // suggestion menus open across alt-tab (#3967). Prepended so it runs before
+  // TipTap's focusEvents plugin.
+  useEffect(
+    () => registerEditorPlugin(editor, createWindowFocusPlugin(), (p, plugins) => [p, ...plugins]),
+    [editor]
+  )
+
   // Inline `@`-date ghost text + Tab completion. Prepend the plugin so its Tab
   // handler wins over block-indent keymaps while a date mention is active.
   useEffect(() => {
@@ -1239,8 +1285,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // A chevron beside every bullet that has nested blocks and every heading
   // that has a section, folding them away.
-  // Appended, not prepended: it handles mousedown on its own button only, so
-  // no other plugin's key or pointer handling is in its way.
+  // Appended, not prepended: it handles mousedown on its own button only, and
+  // its `handleDrop` must run after `MultiColumnDropHandlerExtension` so
+  // left/right edge drops still form columns from the full section slice.
   useEffect(() => {
     return registerEditorPlugin(
       editor,
@@ -1252,6 +1299,17 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       })
     )
   }, [editor, t])
+
+  // Prepended so it intercepts Shift+Mod+ArrowUp/Down before BlockNote's
+  // default block-move keymap.
+  useEffect(
+    () =>
+      registerEditorPlugin(editor, createCollapsedHeadingShiftPlugin(), (p, plugins) => [
+        p,
+        ...plugins
+      ]),
+    [editor]
+  )
 
   // `[ ] ` typed at the head of a table cell becomes an inline checkbox.
   // BlockNote's own input rules own that gesture everywhere else and cannot
@@ -2415,12 +2473,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     return writingTools.attach({ editor, doc: yjsDoc, container })
   }, [editor, writingTools, yjsDoc])
 
-  // The editor's own right-click menu for text. Only the note page has one
-  // (it needs the writing tools session); every other surface keeps the
-  // native menu. Spelling suggestions only exist in main's `context-menu`
-  // event, so the menu claims that event and opens once main forwards them.
+  // The editor's own right-click menu for text. Only the note page has one (it needs the writing
+  // tools session); every other surface keeps the native menu. The misspelled word under the
+  // pointer is looked up first, so the menu opens with its suggestions already in it.
   const [editorMenu, setEditorMenu] = useState<EditorMenuTarget | null>(null)
-  const pendingEditorMenuRef = useRef<{ x: number; y: number; timer: number } | null>(null)
+  const editorMenuRequestRef = useRef(0)
 
   // Read at open time, not at the click: on macOS the right-click selects the
   // word under the pointer, and the editor may not have caught up with that
@@ -2429,7 +2486,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     (x: number, y: number, spelling: EditorContextMenuSpelling | null): EditorMenuTarget | null => {
       const view = getLiveProseMirrorView(editor)
       if (!view || !writingTools) return null
-      const { from, to, empty } = view.state.selection
+      const { from, to, empty } = editorMenuSelection(view)
       const clickPos = view.posAtCoords({ left: x, top: y })?.pos ?? null
       const hasSelection =
         !empty && view.state.doc.textBetween(from, to, '\n', '\ufffc').trim().length > 0
@@ -2468,29 +2525,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     [editor, review?.onAddComment, writingTools]
   )
 
-  const openPendingEditorMenu = useCallback(
-    (spelling: EditorContextMenuSpelling | null) => {
-      const pending = pendingEditorMenuRef.current
-      if (!pending) return
-      pendingEditorMenuRef.current = null
-      window.clearTimeout(pending.timer)
-      setEditorMenu(describeEditorMenu(pending.x, pending.y, spelling))
-    },
-    [describeEditorMenu]
-  )
-
-  useEffect(
-    () => writingToolsService.onEditorContextMenu((spelling) => openPendingEditorMenu(spelling)),
-    [openPendingEditorMenu]
-  )
-  useEffect(
-    () => () => {
-      const pending = pendingEditorMenuRef.current
-      if (pending) window.clearTimeout(pending.timer)
-    },
-    []
-  )
-
   const openEditorMenu = useCallback(
     (e: React.MouseEvent) => {
       if (!writingTools || !editable) return
@@ -2502,23 +2536,25 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // embeds, widgets) keep their own menu.
       if (target.closest('input, textarea, select, [contenteditable="false"]')) return
 
-      if (pendingEditorMenuRef.current) window.clearTimeout(pendingEditorMenuRef.current.timer)
-      const { clientX: x, clientY: y } = e
-      if (writingToolsService.claimEditorContextMenu()) {
-        // Not prevented: Chromium must still send `context-menu` to main,
-        // which answers with the spelling data instead of a native popup.
-        pendingEditorMenuRef.current = {
-          x,
-          y,
-          timer: window.setTimeout(() => openPendingEditorMenu(null), EDITOR_MENU_SPELLING_WAIT_MS)
-        }
-        return
-      }
       e.preventDefault()
-      pendingEditorMenuRef.current = null
+      const { clientX: x, clientY: y } = e
+      // The menu opens at once; the spelling lookup is a round trip to the platform checker and
+      // fills in its suggestions when it lands. A newer right-click replaces a lookup in flight.
+      const request = ++editorMenuRequestRef.current
       setEditorMenu(describeEditorMenu(x, y, null))
+      // On macOS the right-click selects the word after this handler ran, so the selection the
+      // menu was described with is the old one: describe it again on the next frame and when
+      // the lookup lands, keeping the suggestions already in.
+      const refresh = (spelling: EditorContextMenuSpelling | null) => {
+        if (request !== editorMenuRequestRef.current) return
+        setEditorMenu((open) =>
+          open ? (describeEditorMenu(x, y, spelling ?? open.spelling) ?? open) : open
+        )
+      }
+      requestAnimationFrame(() => refresh(null))
+      void writingToolsService.spellingAt(x, y).then(refresh)
     },
-    [describeEditorMenu, editable, editor, openPendingEditorMenu, writingTools]
+    [describeEditorMenu, editable, editor, writingTools]
   )
 
   const replaceSpelling = useCallback(
@@ -2797,21 +2833,22 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // Turns the editor's block tree into task side effects: checkbox → task
   // conversion, draft taskBlock creation, subtask re-parenting and deletes.
-  // A non-owner editor (a sibling on the same note in this window, R17) must
-  // not run it — exactly one editor owns task auto-conversion.
-  const applyTaskIntents = (
-    changes?: ReadonlyArray<{ type: string; block: { id: string } }>
-  ): void => {
+  // Only one editor per note in this window owns task auto-conversion (R17).
+  const applyTaskIntents = (context?: {
+    getChanges(): ReadonlyArray<{ type: string; block: { id: string } }>
+  }): void => {
     if (!runSideEffects) return
 
-    // A remote change carries edits another editor made and will act on
-    // itself: record which blocks it touched, keep the task-id baseline
-    // current so its deletes are not replayed here, and do nothing else.
-    if (isRemoteUpdateRef?.current) {
-      for (const change of changes ?? []) {
-        if (change.type === 'delete') remoteAuthoredBlocksRef.current.delete(change.block.id)
-        else remoteAuthoredBlocksRef.current.add(change.block.id)
+    const remote = isRemoteUpdateRef?.current
+    const authored = remoteAuthoredBlocksRef.current
+    if (context && (remote || authored.size > 0)) {
+      for (const change of context.getChanges()) {
+        if (remote && change.type !== 'delete') authored.add(change.block.id)
+        else authored.delete(change.block.id)
       }
+    }
+    // Advance the baseline without replaying another editor's task changes.
+    if (remote) {
       knownTaskBlockIdsRef.current = analyzeTaskIntents(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
         editor.document as any[],
@@ -2819,7 +2856,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       ).currentTaskIds
       return
     }
-    for (const change of changes ?? []) remoteAuthoredBlocksRef.current.delete(change.block.id)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const intents = analyzeTaskIntents(editor.document as any[], taskIntentExclusions(), {
@@ -3067,12 +3103,12 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // oxlint-disable-next-line react/refs -- latest-value ref written during render so stable callbacks read current props; an effect would leave a stale window
   reportAIUnavailableRef.current = reportAIUnavailable
 
-  // Cmd/Ctrl+J is the AI shortcut. Once the AI server failed to start no
-  // extension handles it, so say why instead of doing nothing.
+  // Cmd/Ctrl+J is the AI shortcut. When the inline AI settings could not be
+  // read no extension handles it, so say why instead of doing nothing.
   useEffect(() => {
     if (!aiEnabled || !aiError) return undefined
     const onKeyDown = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === 'j') {
         e.preventDefault()
         reportAIUnavailableRef.current()
       }
@@ -3295,7 +3331,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             editable={editable}
             onChange={(_editor, context): void => {
               handleChange()
-              applyTaskIntents(context.getChanges())
+              applyTaskIntents(context)
             }}
             theme={editorTheme}
             shadCNComponents={blockNoteShadCNComponents}
@@ -3308,12 +3344,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             // Left on, BlockNote renders its own on top and the default
             // AddBlockButton's icon intercepts clicks meant for our drag handle.
             sideMenu={false}
-            // BlockNote anchors its row/column handles with floating-ui beside
-            // the table, never on it. `TableBorderHandles` below draws ours on
-            // the cell borders instead and opens the same menus from them.
-            // Turning this off also removes the add/remove row+column extend
-            // buttons and row/column drag-to-reorder, which the bars do not
-            // carry yet.
+            // TableBorderHandles moves the row and column controls onto the
+            // borders. Disable BlockNote's floating handles and extend buttons.
             tableHandles={false}
           >
             {/* Memry's toolbar on every surface, review or not: BlockNote's stock
@@ -3366,8 +3398,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             />
             <LinkAddressToolbarController />
             <SlashMenuFallbackContext value={slashMenuFallbacks}>
-              <SuggestionMenuController<(query: string) => Promise<SlashMenuItem[]>>
-                triggerCharacter="/"
+              <SlashMenuController<SlashMenuItem>
                 suggestionMenuComponent={SlashMenu}
                 onItemClick={(item: SlashMenuItem) => {
                   recordSlashMenuRecent(item.id)
@@ -3493,8 +3524,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
                         }
                       ]
                     : []
-                  // The AI server failed to start (bad key, Ollama down). The error is
-                  // shown only once the user reaches for AI, never on a plain note.
+                  // The inline AI settings could not be read. The error is shown
+                  // only once the user reaches for AI, never on a plain note.
                   const aiItems =
                     aiEnabled && aiReady
                       ? getAISlashMenuItems(editor)
@@ -3898,16 +3929,17 @@ export const ContentArea = memo(function ContentArea(props: ContentAreaProps) {
   // An editor mounted with no note (an empty journal day) stays unbound for its
   // lifetime. Its first save creates the note and hands in the id mid-typing;
   // binding then would unmount the editor being typed in and drop keystrokes.
-  // Its markdown saves still reach the doc (main's updateJournalEntry), and
+  // Its markdown saves still reach the doc (main's feedJournalBodyToCrdt), and
   // the next mount binds.
   const [mountedWithoutNote] = useState(!props.noteId)
   const localDocLive = !mountedWithoutNote && isLocalCrdtDocLive(props.noteId)
-  const { fragment, doc, isReady, isRemoteUpdateRef, isSideEffectOwner, remoteWait } =
+  const { fragment, doc, isReady, readOnly, isRemoteUpdateRef, isSideEffectOwner } =
     useYjsCollaboration({
       noteId: props.noteId,
       enabled: localDocLive
     })
-  const readOnlyReason = useRemoteBodyReadOnly(remoteWait)
+  const { onReadOnlyChange } = props
+  useEffect(() => onReadOnlyChange?.(readOnly), [onReadOnlyChange, readOnly])
   // Standalone/non-canvas callers pass no runSideEffects → own their effects.
   // A second editor on the same note in this window (R17) is a non-owner.
   const runSideEffects = props.runSideEffects ?? isSideEffectOwner
@@ -3915,35 +3947,21 @@ export const ContentArea = memo(function ContentArea(props: ContentAreaProps) {
   // Hold the render until the binding has settled. `useCreateBlockNote` builds
   // its collaboration extension once and never rebuilds it, so the fragment has
   // to be there at editor-creation time or it can never attach — which is why
-  // this is a wait rather than a fail-open. A doc main opened empty to wait
-  // for the server body (#5290) can wait as long as the device is offline or
-  // the body cannot be merged; then the vault file shows read-only, with no
-  // CRDT binding and no saves, until crdt:doc-loaded.
+  // this is a wait rather than a fail-open. It is bounded: connect() settles
+  // either way, and crdt:open-doc waits on the store instead of rejecting.
   if (localDocLive && !isReady) {
-    if (!readOnlyReason) return <ContentAreaPending className={props.className} />
-    return (
-      <div className={cn('content-area h-full flex flex-col', props.className)}>
-        <RemoteBodyWaitNotice reason={readOnlyReason} />
-        <ContentAreaEditor
-          {...props}
-          className="flex-1"
-          editable={false}
-          runSideEffects={false}
-          onContentChange={undefined}
-          onMarkdownChange={undefined}
-          onInlineTagsChange={undefined}
-          flushMarkdownRef={undefined}
-          openTemplateInsertRef={undefined}
-          focusAtEndRef={undefined}
-        />
-      </div>
-    )
+    return <ContentAreaPending className={props.className} />
   }
 
   return (
     <TaskPrefetchProvider noteId={props.noteId}>
+      {readOnly === 'database-read-only' && <DatabaseReadOnlyNotice className="mb-2" />}
+      {readOnly === 'body-not-pulled' && <BodyNotPulledNotice className="mb-2" />}
       <ContentAreaEditor
         {...props}
+        // The host refuses this window's edits of a locked or large-file note: the editor takes
+        // none, whatever the page knows of it.
+        editable={props.editable !== false && !readOnly}
         runSideEffects={runSideEffects}
         yjsFragment={isReady && fragment ? fragment : undefined}
         yjsDoc={isReady && doc ? doc : undefined}

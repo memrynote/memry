@@ -201,17 +201,7 @@
       "tooMany": "Забагато файлів очікують імпорту. Перетягніть менше файлів і спробуйте ще раз.",
       "notAFile": "Сюди не можна перетягувати папки. Перетягніть натомість файли з них.",
       "unreadable": "Не вдалося прочитати перетягнуті файли. Спробуйте перетягнути їх ще раз."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Сьогодні",
@@ -448,7 +438,6 @@
         "label": "Пошук в інтернеті"
       },
       "models": {
-        "default": "За замовчуванням",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Модель",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Надіслати відгук",
       "feedbackDescription": "Розкажіть, що працює, що зламалося або чого вам бракує в MemryNote. Ми читаємо кожне повідомлення.",
       "feedbackPlaceholder": "Ваш відгук…",
-      "feedbackEmailHint": "Ми відповідаємо на кожне повідомлення. Додайте свою електронну адресу, щоб отримати відповідь.",
       "feedbackEmailLabel": "Електронна адреса (необов’язково)",
       "feedbackReplyExplanation": "Ми відповідаємо на кожне повідомлення. Додайте свою електронну адресу, щоб отримати відповідь.",
       "feedbackPrivacyTitle": "Що надсилається",

@@ -7,7 +7,7 @@ description: >-
 
   A tiered PR runs the fast tier unless it carries the `full-ci` label. The PR run is the only gate
   before a merge (#7681); the 6-hourly scheduled run of feat/tauri-v2 runs the full matrix on HEAD,
-  every leg a fast-tier PR skips. The fast tier runs no Linux or Windows Desktop Tauri e2e leg unless
+  every leg a fast-tier PR skips. The fast tier runs no Linux or Windows Desktop e2e leg unless
   the diff is e2e-only (`e2e_only`): the schedule runs them. Apple Silicon e2e still runs when
   `tauri_macos` is `tests` (#7001). The path outputs say
   whether the diff can change what a gate protects, and the `rust_*` and `tauri_*` outputs add the
@@ -15,9 +15,7 @@ description: >-
   the run is full (so is a list of 3000 files, where the API stops); if the patches or the Rust
   sources cannot be read the OS legs fail open (`tests`).
 
-  `electron` says whether the diff touches what the Electron Desktop CI heavy jobs protect; it is
-  detected for tiered PRs (even with `full-ci`) and pushes to feat/tauri-v2, and is true everywhere
-  else. `intel` says whether Intel macOS legs run: false on tiered PRs and on a push or scheduled run
+  `intel` says whether Intel macOS legs run: false on tiered PRs and on a push or scheduled run
   of feat/tauri-v2; true everywhere else (main, workflow_dispatch), so main keeps them and a dispatch
   is the way to run them for feat/tauri-v2. `macos` says whether the Apple Silicon macOS jobs run:
   false only on a `covered` run, which runs no leg.
@@ -27,7 +25,7 @@ inputs:
     required: true
   source:
     description: >-
-      Checkout holding the PR's Rust sources (crates/ and apps/desktop-tauri/src-tauri/), whose
+      Checkout holding the PR's Rust sources (crates/ and apps/desktop/src-tauri/), whose
       `#[cfg(<os>)] mod` declarations the OS legs read. Empty: the OS legs fail open (`tests`).
     default: ''
   post-merge:
@@ -64,9 +62,6 @@ outputs:
   swift:
     description: The diff can change the UniFFI surface or the iOS app, so the Swift bindings check runs
     value: ${{ steps.tier.outputs.swift }}
-  electron:
-    description: The diff can change Electron desktop behavior, so the Electron Desktop CI heavy jobs run
-    value: ${{ steps.tier.outputs.electron }}
   intel:
     description: Intel macOS legs run (false on tiered PRs and on a push or scheduled run of feat/tauri-v2)
     value: ${{ steps.tier.outputs.intel }}
@@ -97,12 +92,12 @@ outputs:
   e2e_only:
     description: >-
       True on a tiered PR (without full-ci) when every changed file is under
-      apps/desktop-tauri/e2e/ or apps/desktop/tests/e2e/ (skips the debug and renderer jobs). A
+      apps/desktop/e2e/ (skips the debug and renderer jobs). A
       fast-tier PR runs its e2e legs only when it is true.
     value: ${{ steps.tier.outputs.e2e_only }}
   e2e_models:
     description: >-
-      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): on a
+      The Desktop e2e model leg runs (the specs that need the embedding and Whisper models): on a
       fast-tier PR whose e2e-only diff can change search, embeddings or voice, on the scheduled
       post-merge run, and on every other full run
     value: ${{ steps.tier.outputs.e2e_models }}

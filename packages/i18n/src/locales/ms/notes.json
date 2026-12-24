@@ -203,9 +203,7 @@
     "bodySyncPending": "Menyegerakkan — kandungan nota ini mungkin masih dalam perjalanan",
     "databaseReadOnly": "Baca sahaja. Peranti ini tidak dapat menyimpan perubahan.",
     "remoteBodyStuck": "Menunggu penyegerakan — baca sahaja sehingga kandungan nota yang disegerakkan tiba",
-    "remoteBodyOffline": "Luar talian — baca sahaja sehingga nota ini disegerakkan",
     "remoteBodySignedOut": "Telah log keluar — baca sahaja sehingga anda log masuk dan nota ini disegerakkan",
-    "remoteBodyVaultLocked": "Kunci penyulitan bilik kebal ini tidak dapat dibaca — baca sahaja sehingga nota ini disegerakkan",
     "taskRemoval": {
       "title": "{count, plural, one {Tugas dialih keluar daripada nota ini} other {# tugas dialih keluar daripada nota ini}}",
       "description": "{count, plural, one {Kekalkan tugas ini dalam Tugas, atau padamkannya di semua tempat?} other {Kekalkan tugas ini dalam Tugas, atau padamkannya di semua tempat?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Alih {count} item"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Padam ",
-      "notes": "nota",
       "open": "Buka",
       "openInExternalEditor": "Buka dalam editor luaran",
       "revealInSidebar": "Tunjukkan dalam bar sisi",
@@ -1354,12 +1350,6 @@
       "taskName": "Nama tugas…",
       "taskDeleted": "Tugas dipadam",
       "loading": "Memuatkan…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projek",
-      "priority": "Keutamaan",
-      "dueDate": "Tarikh akhir",
-      "cancel": "Batal"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Tiada URL video"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Gagal menogol penanda halaman",
       "failedToRemoveBookmark": "Gagal mengalih keluar penanda halaman",
       "failedToReorderBookmarks": "Gagal menyusun semula penanda halaman",
-      "failedToSave": "Gagal menyimpan",
-      "failedToRename": "Gagal menamakan semula",
-      "failedToUpdateEmoji": "Gagal mengemas kini emoji",
-      "failedToUpdateTags": "Gagal mengemas kini teg",
       "failedToSnoozeReminder": "Gagal menunda peringatan",
       "failedToCreateFolder": "Gagal membuat folder",
       "failedToLoadProperties": "Gagal memuatkan sifat",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} akan dibuang daripada setiap nota yang mempunyai teg ini.",
         "statNotes": "nota mengekalkan teksnya",
         "statValues": "nilai kekal sebagai sifat",
-        "plainText": "Nota yang menyebut #{tag} dalam teksnya mengekalkannya sebagai teks biasa.",
         "alsoTasks": "#{tag} juga dibuang daripada {tasks, plural, other {# tugas}}.",
         "bodyTagsStay": "#{tag} yang ditulis dalam teks nota kekal, jadi nota itu masih dipaparkan di bawah teg.",
         "confirm": "Padam teg",

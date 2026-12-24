@@ -3,7 +3,7 @@
 Per-type handlers encapsulate how each sync item is encoded, decoded, and merged into the local data DB.
 
 The sections up to [Tauri app](#tauri-app) describe the Electron app (`apps/desktop`) and the
-shared `@memry/sync-client` package. The Tauri app (`apps/desktop-tauri`) and the iPhone app have no
+shared `@memry/sync-client` package. The Tauri app (`apps/desktop`) and the iPhone app have no
 handler objects: they apply sync items in the Rust core, and [Tauri app](#tauri-app) names the files
 that own each rule there.
 

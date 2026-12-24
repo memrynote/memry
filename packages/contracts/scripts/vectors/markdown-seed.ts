@@ -214,7 +214,7 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
       fragmentName: 'prosemirror',
       authoredBy:
         "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeWikiLinks, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
-      provenAgainst: 'apps/desktop/src/main/sync/markdown-seed-vectors.test.ts',
+      provenAgainst: 'electron-final:src/main/sync/markdown-seed-vectors.test.ts',
       blockIds: 'removed from every blockContainer line: BlockNote mints them at random',
       caseCount: cases.length
     }),

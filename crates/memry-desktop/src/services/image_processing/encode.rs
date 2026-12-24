@@ -34,7 +34,7 @@ const VIEW_IMAGE_PNG_MAX_BYTES: usize = 1024 * 1024;
 const VIEW_IMAGE_JPEG_QUALITY: u8 = 85;
 
 /// `generatePdfPlaceholder` (`operations.ts:162-184`), rendered once by
-/// `apps/desktop-tauri/scripts/generate-pdf-badge.mjs`.
+/// `apps/desktop/scripts/generate-pdf-badge.mjs`.
 pub(super) const PDF_BADGE: &[u8] = include_bytes!("../../../assets/pdf-badge.webp");
 pub(super) const PDF_BADGE_SIZE: (u32, u32) = (160, 200);
 

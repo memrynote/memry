@@ -2,8 +2,28 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mocked } from 'vitest'
 
 import type { AgentEvent } from '@memry/contracts/ipc-agent'
+
+import type { agentService } from '@/services/agent-service'
+
+const agent = vi.hoisted(
+  () =>
+    ({
+      listConversations: vi.fn(),
+      getWindowId: vi.fn(),
+      getBackendStatuses: vi.fn(),
+      getDisclosureState: vi.fn(),
+      sendTurn: vi.fn(),
+      cancelTurn: vi.fn(),
+      setStreamTarget: vi.fn(),
+      onEvent: vi.fn(),
+      onConversationsChanged: vi.fn()
+    }) as unknown as Mocked<typeof agentService>
+)
+
+vi.mock('@/services/agent-service', () => ({ agentService: agent }))
 
 vi.mock('@/contexts/tabs', () => ({
   useTabActionsOptional: () => null,
@@ -47,7 +67,7 @@ function endTurn(): void {
 
 function deferredSend(): (value: { ok: true; turnId: string }) => void {
   let answer: (value: { ok: true; turnId: string }) => void = () => {}
-  vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+  vi.mocked(agent.sendTurn).mockReturnValueOnce(
     new Promise((resolve) => {
       answer = resolve
     })
@@ -56,7 +76,7 @@ function deferredSend(): (value: { ok: true; turnId: string }) => void {
 }
 
 function sentTexts(): string[] {
-  return vi.mocked(window.api.agent.sendTurn).mock.calls.map(([input]) => input.text)
+  return vi.mocked(agent.sendTurn).mock.calls.map(([input]) => input.text)
 }
 
 function queuedTexts(): string[] {
@@ -77,12 +97,16 @@ async function startTurn(): Promise<void> {
 describe('queued agent messages', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(window.api.agent.sendTurn).mockReset()
-    vi.mocked(window.api.agent.sendTurn).mockResolvedValue({ ok: true })
-    vi.mocked(window.api.agent.cancelTurn).mockReset()
-    vi.mocked(window.api.agent.cancelTurn).mockResolvedValue({ ok: true })
-    vi.mocked(window.api.agent.getWindowId).mockResolvedValue({ windowId: 'window-1' })
-    vi.mocked(window.api.agent.getBackendStatuses).mockResolvedValue({
+    vi.mocked(agent.sendTurn).mockReset()
+    vi.mocked(agent.sendTurn).mockResolvedValue({ ok: true })
+    vi.mocked(agent.cancelTurn).mockReset()
+    vi.mocked(agent.cancelTurn).mockResolvedValue({ ok: true })
+    agent.listConversations.mockResolvedValue([])
+    agent.getDisclosureState.mockResolvedValue({ accepted: true })
+    agent.setStreamTarget.mockResolvedValue({ ok: true })
+    agent.onConversationsChanged.mockReturnValue(() => {})
+    vi.mocked(agent.getWindowId).mockResolvedValue({ windowId: 'window-1' })
+    vi.mocked(agent.getBackendStatuses).mockResolvedValue({
       claude_cli: {
         backend: 'claude_cli',
         available: true,
@@ -114,7 +138,7 @@ describe('queued agent messages', () => {
         detail: null
       }
     })
-    vi.mocked(window.api.agent.onEvent).mockImplementation((callback) => {
+    vi.mocked(agent.onEvent).mockImplementation((callback) => {
       emit = callback
       return () => {}
     })
@@ -165,7 +189,7 @@ describe('queued agent messages', () => {
   it('retries a queued message while main still holds the finished turn', async () => {
     await startTurn()
     await send('second')
-    vi.mocked(window.api.agent.sendTurn)
+    vi.mocked(agent.sendTurn)
       .mockResolvedValueOnce({
         ok: false,
         error: 'There is already a turn in flight',
@@ -186,7 +210,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     await send('third')
-    vi.mocked(window.api.agent.sendTurn).mockRejectedValueOnce(new Error('IPC closed'))
+    vi.mocked(agent.sendTurn).mockRejectedValueOnce(new Error('IPC closed'))
 
     endTurn()
 
@@ -204,7 +228,7 @@ describe('queued agent messages', () => {
   it('queues a new message behind one that was not sent', async () => {
     await startTurn()
     await send('second')
-    vi.mocked(window.api.agent.sendTurn).mockRejectedValueOnce(new Error('IPC closed'))
+    vi.mocked(agent.sendTurn).mockRejectedValueOnce(new Error('IPC closed'))
     endTurn()
     await screen.findByText('Not sent. Edit to send again, or remove it.')
 
@@ -217,7 +241,7 @@ describe('queued agent messages', () => {
   it('does not retry a refusal that is not a running turn', async () => {
     await startTurn()
     await send('second')
-    vi.mocked(window.api.agent.sendTurn).mockResolvedValueOnce({
+    vi.mocked(agent.sendTurn).mockResolvedValueOnce({
       ok: false,
       error: 'Model is not installed'
     })
@@ -235,7 +259,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let answer: (value: { ok: true; turnId: string }) => void = () => {}
-    vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+    vi.mocked(agent.sendTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -256,7 +280,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let answer: (value: { ok: true; turnId: string }) => void = () => {}
-    vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+    vi.mocked(agent.sendTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -277,7 +301,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let answer: (value: { ok: true; turnId: string }) => void = () => {}
-    vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+    vi.mocked(agent.sendTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -286,10 +310,10 @@ describe('queued agent messages', () => {
     await waitFor(() => expect(sentTexts()).toEqual(['first', 'second']))
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(1))
     await act(async () => answer({ ok: true, turnId: 'turn-b' }))
 
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(queuedTexts()).toEqual([]))
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
   })
@@ -298,7 +322,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let answer: (value: { ok: false; error: string }) => void = () => {}
-    vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+    vi.mocked(agent.sendTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -306,7 +330,7 @@ describe('queued agent messages', () => {
     endTurn()
     await waitFor(() => expect(sentTexts()).toEqual(['first', 'second']))
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(1))
     await act(async () => answer({ ok: false, error: 'Model is not installed' }))
     await screen.findByText('Not sent. Edit to send again, or remove it.')
 
@@ -316,7 +340,7 @@ describe('queued agent messages', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
     })
-    expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1)
+    expect(agent.cancelTurn).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
   })
 
@@ -345,7 +369,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let answer: (value: { ok: true; turnId: string }) => void = () => {}
-    vi.mocked(window.api.agent.sendTurn).mockReturnValueOnce(
+    vi.mocked(agent.sendTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         answer = resolve
       })
@@ -353,12 +377,12 @@ describe('queued agent messages', () => {
     endTurn()
     await waitFor(() => expect(sentTexts()).toEqual(['first', 'second']))
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(1))
 
     expect(screen.queryByRole('button', { name: 'Edit queued message' })).not.toBeInTheDocument()
 
     await act(async () => answer({ ok: true, turnId: 'turn-b' }))
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(2))
     expect(sentTexts()).toEqual(['first', 'second'])
     expect(queuedTexts()).toEqual([])
   })
@@ -409,7 +433,7 @@ describe('queued agent messages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     await waitFor(() => expect(sentTexts()).toEqual(['first', 'after stop']))
-    expect(window.api.agent.cancelTurn).toHaveBeenCalledWith({ conversationId: CONVERSATION_ID })
+    expect(agent.cancelTurn).toHaveBeenCalledWith({ conversationId: CONVERSATION_ID })
   })
 
   it('keeps Stop and shows the error when cancelling a late queued turn fails', async () => {
@@ -419,12 +443,12 @@ describe('queued agent messages', () => {
     endTurn()
     await waitFor(() => expect(sentTexts()).toEqual(['first', 'second']))
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1))
-    vi.mocked(window.api.agent.cancelTurn).mockRejectedValueOnce(new Error('IPC closed'))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(1))
+    vi.mocked(agent.cancelTurn).mockRejectedValueOnce(new Error('IPC closed'))
 
     await act(async () => answer({ ok: true, turnId: 'turn-b' }))
 
-    await waitFor(() => expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(agent.cancelTurn).toHaveBeenCalledTimes(2))
     expect(await screen.findByRole('alert')).toHaveTextContent('IPC closed')
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
     expect(queuedTexts()).toEqual([])
@@ -434,7 +458,7 @@ describe('queued agent messages', () => {
     await startTurn()
     await send('second')
     let cancelled: (value: { ok: boolean }) => void = () => {}
-    vi.mocked(window.api.agent.cancelTurn).mockReturnValueOnce(
+    vi.mocked(agent.cancelTurn).mockReturnValueOnce(
       new Promise((resolve) => {
         cancelled = resolve
       })
@@ -448,7 +472,7 @@ describe('queued agent messages', () => {
     await act(async () => answer({ ok: true, turnId: 'turn-b' }))
 
     await waitFor(() => expect(queuedTexts()).toEqual([]))
-    expect(window.api.agent.cancelTurn).toHaveBeenCalledTimes(1)
+    expect(agent.cancelTurn).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
   })
 

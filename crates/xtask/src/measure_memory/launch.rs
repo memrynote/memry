@@ -3,7 +3,7 @@
 //! Isolation: a `MEMRY_DEVICE` of its own keeps the run off the user's keychain accounts, log
 //! and single-instance lock (`memry_desktop::paths::profile_identifier`); `MEMRY_APP_DATA_DIR`
 //! and `MEMRY_TEST_LOG_DIR` put the profile and `main.log` in a temp folder of the run, which
-//! names the vault the way `apps/desktop-tauri/e2e/harness/seed-registry.mjs` does and turns
+//! names the vault the way `apps/desktop/e2e/harness/seed-registry.mjs` does and turns
 //! telemetry off. macOS 13 has no per-instance WKWebView store (`AppPaths::webview_store_id`),
 //! so there the run shares web storage with an installed app of the same bundle id.
 

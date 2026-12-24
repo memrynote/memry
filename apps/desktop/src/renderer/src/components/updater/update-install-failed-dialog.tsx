@@ -7,10 +7,12 @@ import { Download } from '@/lib/icons'
 import { useAppUpdater } from '@/hooks/use-app-updater'
 import { createLogger } from '@/lib/logger'
 import { dismissInstallFailed, useInstallFailedDismissed } from './install-failed-dismissal'
+import { openLink } from '@/lib/external-link-guard'
+import { memrynoteUrl } from '@/lib/memrynote-url'
 
 const log = createLogger('Component:UpdateInstallFailedDialog')
 
-const DOWNLOAD_URL = 'https://memrynote.com/download/desktop'
+const DOWNLOAD_URL = memrynoteUrl('/download/desktop', 'update_failed')
 
 /**
  * Only surfaces for an install that was attempted and never applied — the flag is
@@ -42,8 +44,7 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
   const retrying = retryPending || state.status === 'checking' || state.status === 'downloading'
 
   const handleDownload = useCallback(() => {
-    // Routed to the OS browser by the main-process openExternal allowlist.
-    window.open(DOWNLOAD_URL, '_blank', 'noopener,noreferrer')
+    openLink(DOWNLOAD_URL)
     dismissInstallFailed()
   }, [])
 

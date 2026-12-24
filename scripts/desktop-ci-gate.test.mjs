@@ -4,16 +4,20 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-// `Desktop CI gate` is the one check the feat/tauri-v2 ruleset requires for this workflow, so a job it
-// does not need can fail unseen. The unit tests run on N shards whose blobs `unit-merge` combines: a
-// shard missing from the merge drops its tests from the coverage report without failing anything.
+// `Desktop CI gate` is the one check the feat/tauri-v2 ruleset requires for this workflow, so a
+// job it does not need can fail unseen. The IPC bindings drift check (cargo builds memry-tauri-bindings
+// and diffs src/generated/bindings.ts) runs in its own `IPC bindings` job, beside Static checks (#7701):
+// a stale generated binding must still fail the PR there, through the gate.
 const repo = new URL('..', import.meta.url).pathname
 const workflow = readFileSync(join(repo, '.github/workflows/desktop-ci.yml'), 'utf8')
 const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
 const ids = [...jobs.matchAll(/^ {2}([a-z0-9-]+):\n/gm)].map((m) => m[1])
+const desktopPackage = JSON.parse(readFileSync(join(repo, 'apps/desktop/package.json'), 'utf8'))
+const rootPackage = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))
 
-const ifLine = (text) => text.match(/^ {4}if: (.*)$/m)?.[1]
 const byName = (a, b) => a.localeCompare(b)
+const ifLine = (text) => text.match(/^ {4}if: (.*)$/m)?.[1]
+const withoutComments = (text) => text.replace(/^\s*#.*$/gm, '')
 
 function job(id) {
   const start = jobs.indexOf(`\n  ${id}:\n`)
@@ -30,76 +34,114 @@ describe('Desktop CI gate', () => {
     .map((id) => id.trim())
     .filter(Boolean)
 
-  it('needs every other job', () => {
-    assert.deepEqual(needs.toSorted(byName), ids.filter((id) => id !== 'gate').toSorted(byName))
+  it('needs every job that runs for the PR, the report job excepted', () => {
+    assert.deepEqual(
+      needs.toSorted(byName),
+      ids.filter((id) => id !== 'gate' && id !== 'report').toSorted(byName)
+    )
+    assert.ok(needs.includes('ipc-bindings'))
   })
 
   const script = gate.match(/ {8}run: \|\n((?: {10}.*\n|\n)+)/)[1].replace(/^ {10}/gm, '')
-  const run = (results, detect = 'success') =>
+  const run = (results, { detect = 'success', paths = 'true', postMerge = 'false' } = {}) =>
     spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
       cwd: repo,
       env: {
         PATH: process.env.PATH,
         MIRROR: 'false',
         DETECT_RESULT: detect,
-        RESULTS: results.join(' ')
+        PATHS: paths,
+        POST_MERGE: postMerge,
+        RESULTS: needs.map((id) => results[id] ?? 'success').join(' '),
+        IPC_BINDINGS_RESULT: results['ipc-bindings'] ?? 'success',
+        E2E_BUILD_LINUX_RESULT: 'skipped',
+        E2E_LINUX_RESULT: 'skipped',
+        E2E_BUILD_WINDOWS_RESULT: 'skipped',
+        E2E_WINDOWS_RESULT: 'skipped',
+        E2E_BUILD_WINDOWS_ARM64_RESULT: 'skipped',
+        E2E_WINDOWS_ARM64_RESULT: 'skipped',
+        E2E_BUILD_MACOS_RESULT: 'skipped',
+        E2E_MACOS_RESULT: 'skipped'
       },
       encoding: 'utf8'
     }).status
 
-  it('passes when every needed job succeeded or was skipped', () => {
-    assert.equal(run(needs.map(() => 'success')), 0)
-    assert.equal(run(needs.map((id) => (id === 'coverage' ? 'skipped' : 'success'))), 0)
+  it('passes when every needed job succeeded', () => {
+    assert.equal(run({}), 0)
   })
 
   for (const result of ['failure', 'cancelled']) {
     it(`fails when any one needed job ${result === 'failure' ? 'failed' : 'was cancelled'}`, () => {
       for (const id of needs) {
-        assert.equal(run(needs.map((n) => (n === id ? result : 'success'))), 1, id)
+        if (id.startsWith('e2e-')) continue // the e2e rule has its own cases in scripts/ci-tier.test.mjs
+        assert.equal(run({ [id]: result }), 1, id)
       }
     })
   }
 
+  it('does not pass when IPC bindings was skipped on a PR that changed desktop paths', () => {
+    assert.equal(run({ 'ipc-bindings': 'skipped' }), 1)
+  })
+
+  it('lets IPC bindings be skipped where its job has nothing to check', () => {
+    assert.equal(run({ 'ipc-bindings': 'skipped' }, { paths: 'false' }), 0)
+    assert.equal(run({ 'ipc-bindings': 'skipped' }, { postMerge: 'covered' }), 0)
+  })
+
   it('fails when the detection job did not succeed', () => {
-    assert.equal(
-      run(
-        needs.map(() => 'success'),
-        'skipped'
-      ),
-      1
-    )
+    assert.equal(run({}, { detect: 'skipped' }), 1)
   })
 })
 
-describe('Desktop CI unit shards', () => {
-  const unit = job('unit')
-  const shards = unit
-    .match(/^ {8}shard: \[([^\]]+)\]$/m)[1]
-    .split(',')
-    .map((n) => Number(n.trim()))
+describe('IPC bindings job', () => {
+  const ipc = job('ipc-bindings')
+  const code = withoutComments(ipc)
 
-  it('runs 8 shards, each told the same total', () => {
-    assert.deepEqual(shards, [1, 2, 3, 4, 5, 6, 7, 8])
-    assert.ok(unit.includes(`(\${{ matrix.shard }}/${shards.length})`))
-    assert.ok(unit.includes(`--shard=\${{ matrix.shard }}/${shards.length}`))
-    assert.ok(!/\/4\b/.test(unit), 'a stale /4 shard count')
+  it('is named for the gate and runs the full drift check beside Static checks', () => {
+    assert.match(ipc, /^ {4}name: IPC bindings$/m)
+    assert.deepEqual(
+      [...code.matchAll(/^\s+run: (.*)$/gm)].map((m) => m[1]).filter((r) => /ipc/.test(r)),
+      ['pnpm --filter @memry/desktop ipc:check']
+    )
+    assert.match(code, /uses: \.\/\.github\/actions\/sccache$/m)
+    assert.doesNotMatch(code, /^\s+needs: .*static/m)
   })
 
-  it('uploads one blob per shard and the merge downloads them all', () => {
-    assert.match(unit, /^ {10}name: desktop-vitest-blob-\$\{\{ matrix\.shard \}\}$/m)
-    assert.match(unit, /--outputFile\.blob=\.vitest-reports\/blob-\$\{\{ matrix\.shard \}\}\.json/)
-    assert.match(job('unit-merge'), /^ {10}pattern: desktop-vitest-blob-\*$/m)
+  it('cannot be turned off from inside the job: the check step has no if and no continue-on-error', () => {
+    const step = code.match(/^ {6}- name: IPC bindings are current\n((?: {8}.*\n)+)/m)?.[1]
+    assert.ok(step, 'no `IPC bindings are current` step')
+    assert.match(step, /^ {8}run: pnpm --filter @memry\/desktop ipc:check$/m)
+    assert.doesNotMatch(step, /^ {8}(if|continue-on-error):/m)
   })
 
-  it('leaves the CLI tests and goldens to their own job', () => {
-    const cli = job('cli-tests')
-    assert.match(cli, /^ {4}name: CLI tests$/m)
-    assert.ok(ifLine(cli), 'cli-tests has no if:')
-    assert.equal(ifLine(cli), ifLine(unit))
-    assert.match(cli, /run: pnpm test:cli$/m)
-    assert.match(cli, /generate\.mjs --manifest --check/)
-    assert.match(cli, /generate\.mjs --check/)
-    assert.match(cli, /ensure-native\.sh node/)
-    assert.doesNotMatch(unit.replace(/^\s*#.*$/gm, ''), /test:cli|golden/)
+  it('starts for every run that starts Static checks, and on the push that writes sccache', () => {
+    const condition = ifLine(ipc)
+    assert.ok(condition)
+    const covered = "needs.plan.outputs.post_merge != 'covered'"
+    assert.equal(
+      condition,
+      ifLine(job('static')).replace(covered, `(${covered} || github.event_name == 'push')`)
+    )
+  })
+
+  it('is the one job that builds the bindings: Static checks only checks the tables', () => {
+    const staticChecks = withoutComments(job('static'))
+    assert.doesNotMatch(staticChecks, /cargo|sccache|ipc:check(?!:tables)/)
+    assert.doesNotMatch(withoutComments(job('renderer-tests')), /cargo|ipc:check/)
+  })
+})
+
+describe('IPC bindings scripts', () => {
+  const { scripts } = desktopPackage
+
+  it('keeps ipc:check the whole check: the tables, then the exporter diffed against the committed file', () => {
+    assert.equal(scripts['ipc:check'], 'pnpm ipc:check:tables && node scripts/check-bindings.mjs')
+    assert.equal(rootPackage.scripts['ipc:check'], 'pnpm --filter @memry/desktop ipc:check')
+  })
+
+  it('typechecks without building the bindings; the tables check stays', () => {
+    assert.match(scripts.pretypecheck, /&& pnpm ipc:check:tables$/)
+    assert.doesNotMatch(scripts.pretypecheck, /cargo|ipc:check(?!:tables)/)
+    assert.ok(rootPackage.scripts.typecheck.includes('--filter=@memry/desktop '))
   })
 })

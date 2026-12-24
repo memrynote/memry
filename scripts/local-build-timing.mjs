@@ -58,12 +58,12 @@ class UsageError extends Error {}
 /** The standard command set (#7763). Units of epic #7762 quote these ids for before and after. */
 export const COMMANDS = {
   tauri: 'cargo build -p memry-tauri',
-  'ipc-check': 'pnpm --filter @memry/desktop-tauri ipc:check',
+  'ipc-check': 'pnpm --filter @memry/desktop ipc:check',
   'desktop-tests': 'cargo test -p memry-desktop --test integration --no-run',
   'tauri-tests': 'cargo test -p memry-tauri --test integration --no-run',
   clippy: 'cargo clippy --workspace --all-targets -- -D warnings',
-  'build-e2e': 'pnpm --filter @memry/desktop-tauri build:e2e',
-  'dev-worker': 'pnpm --filter @memry/desktop-tauri dev:worker',
+  'build-e2e': 'pnpm --filter @memry/desktop build:e2e',
+  'dev-worker': 'pnpm --filter @memry/desktop dev:worker',
   xcframework: 'crates/memry-core/build-xcframework.sh'
 }
 

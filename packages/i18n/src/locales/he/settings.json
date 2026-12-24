@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "ברירת מחדל",
       "subscription": "מינוי",
       "subscriptionCount": "{count, plural, =0 {אין מינויים} one {מינוי אחד} other {# מינויים}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "טוען מכשירים",
     "none": "אין מכשירים מקושרים עדיין",
     "linkNew": "קישור מכשיר חדש",
-    "linkNeedsPlan": {
-      "title": "קישור מחייב תוכנית סנכרון",
-      "description": "מכשיר מקושר רואה את הפתקים שלך רק כשהסנכרון פועל. ללא תוכנית, היכנסו בו עם ביטוי השחזור שלך והוא ישמור על כספת משלו."
-    },
     "thisDevice": "המכשיר הזה",
     "lastSeen": "נראה לאחרונה לפני {time}",
     "notSyncedYet": "התחבר לפני {time}, עדיין לא סונכרן",
@@ -1433,11 +1400,7 @@
       "failed": "ההרצה האחרונה נכשלה ·",
       "retry": "ניסיון חוזר",
       "retryError": "לא ניתן לנסות שוב את הסיכום",
-      "agentLabel": "הסוכן שכותב סיכומים",
-      "agentAuto": "אוטומטי",
-      "agentError": "שינוי סוכן הסיכום נכשל",
       "noAgent": "לא נמצא סוכן ·",
-      "openAgents": "פתיחת הסוכנים",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "מודל שפה לשכתוב וסיכום",
       "selectModel": "בחירת מודל",
       "apiKey": "מפתח API",
-      "apiKeyDescription": "מאוחסן באופן מקומי, נשלח רק לספק",
       "apiKeyKeychainDescription": "מאוחסן במחזיק מפתחות מערכת ההפעלה שלך, נשלח רק לספק",
       "apiKeyPlaceholder": "הזנת מפתח API של {provider}",
       "ollamaUrl": "כתובת URL של Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "מפתח API (אופציונלי)",
       "customModelPlaceholder": "מזהה מודל",
       "connection": "חיבור",
-      "activePort": "פעיל ביציאה {port}",
       "notConnected": "לא מחובר",
       "test": "בדיקה",
       "connected": "החיבור הצליח! השרת פועל ביציאה {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "מודלים",
-      "agents": "סוכנים",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "חיבור"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "להסיר את \"{name}\" {count, plural, one {מפריט אחד} other {מ-# פריטים}}? אי אפשר לבטל את הפעולה.",
       "deleteTasks": "גם משימות עם #{tag} יאבדו אותה.",
       "mergeTitle": "מיזוג תגית",
-      "mergeDescription": "כל הפריטים שמתויגים ב-\"{source}\" יתויגו מחדש בתגית היעד. תגית המקור תימחק.",
       "mergeRetags": "פתקים, ימים ומשימות שמתויגים ב-\"{source}\" יקבלו במקומה את תגית היעד.",
       "mergeBodyTagsStay": "#{source} שכתובה בטקסט של פתקים נשארת, ולכן הפתקים האלה שומרים עליה.",
       "targetPlaceholder": "בחירת תגית יעד…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "עדכון צבע התגית נכשל",
       "failedToSendVerificationCode": "שליחת קוד האימות נכשלה",
       "invalidVerificationCode": "קוד אימות לא חוקי",
-      "accountSetupFailed": "הגדרת החשבון נכשלה",
       "failedToResendCode": "השליחה מחדש של הקוד נכשלה",
       "failedToSetUpDevice": "הגדרת המכשיר נכשלה",
       "failedToConfirmRecoveryPhrase": "אימות ביטוי השחזור נכשל",

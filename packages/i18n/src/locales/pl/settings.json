@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Domyślny",
       "subscription": "Subskrypcja",
       "subscriptionCount": "{count, plural, =0 {Brak subskrypcji} one {# subskrypcja} few {# subskrypcje} many {# subskrypcji} other {# subskrypcji}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Ładowanie urządzeń",
     "none": "Żadne urządzenia nie są jeszcze połączone",
     "linkNew": "Połącz nowe urządzenie",
-    "linkNeedsPlan": {
-      "title": "Połączenie wymaga planu synchronizacji",
-      "description": "Połączone urządzenie widzi Twoje notatki tylko wtedy, gdy synchronizacja jest włączona. Bez planu zaloguj się na nim frazą odzyskiwania, a zachowa ono własny sejf."
-    },
     "thisDevice": "To urządzenie",
     "lastSeen": "Ostatnia aktywność {time} temu",
     "notSyncedYet": "Zalogowano {time} temu, jeszcze nie zsynchronizowano",
@@ -1433,11 +1400,7 @@
       "failed": "Ostatnie uruchomienie nie powiodło się ·",
       "retry": "Spróbuj ponownie",
       "retryError": "Nie udało się ponowić streszczania",
-      "agentLabel": "Agent tworzący streszczenia",
-      "agentAuto": "Automatycznie",
-      "agentError": "Nie udało się zmienić agenta streszczeń",
       "noAgent": "Nie znaleziono agenta ·",
-      "openAgents": "Otwórz agentów",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Model językowy do przepisywania i podsumowywania",
       "selectModel": "Wybierz model",
       "apiKey": "Klucz API",
-      "apiKeyDescription": "Przechowywany lokalnie, wysyłany tylko do dostawcy",
       "apiKeyKeychainDescription": "Przechowywany w pęku kluczy systemu, wysyłany tylko do dostawcy",
       "apiKeyPlaceholder": "Wprowadź klucz API {provider}",
       "ollamaUrl": "Adres URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Klucz API (opcjonalnie)",
       "customModelPlaceholder": "ID modelu",
       "connection": "Połączenie",
-      "activePort": "Aktywny na porcie {port}",
       "notConnected": "Nie połączono",
       "test": "Testuj",
       "connected": "Połączono! Serwer działa na porcie {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modele",
-      "agents": "Agenci",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Połączenia"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Usunąć „{name}” z {count, plural, one {# elementu} few {# elementów} many {# elementów} other {# elementu}}? Tej operacji nie można cofnąć.",
       "deleteTasks": "Zadania z tagiem #{tag} również go stracą.",
       "mergeTitle": "Scal tag",
-      "mergeDescription": "Wszystkie elementy oznaczone tagiem „{source}” zostaną oznaczone tagiem docelowym. Tag źródłowy zostanie usunięty.",
       "mergeRetags": "Notatki, dni i zadania oznaczone tagiem „{source}” otrzymają zamiast niego tag docelowy.",
       "mergeBodyTagsStay": "#{source} wpisany w treści notatek zostaje, więc te notatki go zachowają.",
       "targetPlaceholder": "Wybierz tag docelowy…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Nie udało się zaktualizować koloru tagu",
       "failedToSendVerificationCode": "Nie udało się wysłać kodu weryfikacyjnego",
       "invalidVerificationCode": "Nieprawidłowy kod weryfikacyjny",
-      "accountSetupFailed": "Konfiguracja konta nie powiodła się",
       "failedToResendCode": "Nie udało się ponownie wysłać kodu",
       "failedToSetUpDevice": "Nie udało się skonfigurować urządzenia",
       "failedToConfirmRecoveryPhrase": "Nie udało się potwierdzić frazy odzyskiwania",

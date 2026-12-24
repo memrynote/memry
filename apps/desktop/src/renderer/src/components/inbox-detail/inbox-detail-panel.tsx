@@ -32,10 +32,11 @@ import { TypeSelector } from './type-selector'
 import { NOTE_ONLY_TYPES, type ConvertType } from './convert-types'
 import { InboxTitleInput } from './inbox-title-input'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { inboxService } from '@/services/inbox-service'
 import { useRetryTranscription, useUpdateInboxItem } from '@/hooks/use-inbox'
 import { isMac, isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import type { InboxItem, InboxItemListItem, Folder } from '@/types'
-import type { FilingTarget, ImageFilingMode } from '@memry/domain-inbox'
+import type { FilingTarget, ImageFilingMode } from '@/lib/inbox-client'
 import { useInboxPreferences } from '@/hooks/use-inbox-preferences'
 import { createLogger } from '@/lib/logger'
 
@@ -150,7 +151,7 @@ export const InboxDetailPanel = ({
     queryFn: async () => {
       if (!item?.id) return []
       try {
-        const response = await window.api.inbox.getSuggestions(item.id)
+        const response = await inboxService.getSuggestions(item.id)
         return response.suggestions || []
       } catch {
         return []
@@ -163,8 +164,9 @@ export const InboxDetailPanel = ({
   // Get suggested folders for number shortcuts
   const suggestedFoldersForShortcut = useMemo(() => {
     if (aiEnabled && aiSuggestions.length > 0) {
+      // The vault root is a folder suggestion too, with the path "".
       return aiSuggestions
-        .filter((s) => s.destination.type === 'folder' && s.destination.path)
+        .filter((s) => s.destination.type === 'folder' && s.destination.path !== undefined)
         .slice(0, 5)
         .map((s) => {
           const path = s.destination.path || ''
@@ -247,7 +249,7 @@ export const InboxDetailPanel = ({
       const topSuggestion = aiSuggestions[0]
       const suggestedPath = topSuggestion?.destination?.path || ''
 
-      window.api.inbox
+      inboxService
         .trackSuggestion({
           itemId: item.id,
           itemType: item.type,
@@ -379,9 +381,30 @@ export const InboxDetailPanel = ({
     }
   }, [item, retryTranscriptionMutation])
 
-  // Debounce timer for content changes
+  // Debounce timer for content changes, and the edit it will save. The edit is
+  // kept here so closing the panel or switching item inside the debounce window
+  // saves it instead of dropping it.
   const contentChangeTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const pendingUpdateRef = useRef<{ id: string; content: string; title?: string } | null>(null)
   const pendingTitleRef = useRef<string | null>(null)
+  const { mutate: updateItem } = updateItemMutation
+
+  const flushPendingUpdate = useCallback((): void => {
+    if (contentChangeTimerRef.current) {
+      clearTimeout(contentChangeTimerRef.current)
+      contentChangeTimerRef.current = null
+    }
+    const update = pendingUpdateRef.current
+    if (!update) return
+    pendingUpdateRef.current = null
+    updateItem(update, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({
+          queryKey: ['inbox', 'suggestions', update.id]
+        })
+      }
+    })
+  }, [updateItem, queryClient])
 
   const handleTitleChange = useCallback((title: string): void => {
     pendingTitleRef.current = title
@@ -402,36 +425,30 @@ export const InboxDetailPanel = ({
     (content: string): void => {
       if (!item) return
 
+      const update: { id: string; content: string; title?: string } = { id: item.id, content }
+      const pending = pendingUpdateRef.current
+      const title = pendingTitleRef.current ?? (pending?.id === item.id ? pending.title : undefined)
+      pendingTitleRef.current = null
+      if (title !== undefined) update.title = title
+      pendingUpdateRef.current = update
+
       if (contentChangeTimerRef.current) {
         clearTimeout(contentChangeTimerRef.current)
       }
-
-      contentChangeTimerRef.current = setTimeout(() => {
-        const update: { id: string; content: string; title?: string } = { id: item.id, content }
-        if (pendingTitleRef.current !== null) {
-          update.title = pendingTitleRef.current
-          pendingTitleRef.current = null
-        }
-        updateItemMutation.mutate(update, {
-          onSuccess: () => {
-            void queryClient.invalidateQueries({
-              queryKey: ['inbox', 'suggestions', item.id]
-            })
-          }
-        })
-      }, 1500)
+      contentChangeTimerRef.current = setTimeout(flushPendingUpdate, 1500)
     },
-    [item, updateItemMutation, queryClient]
+    [item, flushPendingUpdate]
   )
 
-  // Cleanup timer on unmount
+  // Save the pending edit when the item changes or the panel unmounts.
+  const itemId = item?.id
   useEffect(() => {
-    return () => {
-      if (contentChangeTimerRef.current) {
-        clearTimeout(contentChangeTimerRef.current)
-      }
+    pendingTitleRef.current = null
+    if (pendingUpdateRef.current && pendingUpdateRef.current.id !== itemId) {
+      flushPendingUpdate()
     }
-  }, [])
+  }, [itemId, flushPendingUpdate])
+  useEffect(() => flushPendingUpdate, [flushPendingUpdate])
 
   // Handle folder selection
   const handleFolderSelect = useCallback(

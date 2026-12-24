@@ -210,12 +210,7 @@
         "options": {
           "off": "Kapalı",
           "minutes": "Her {minutes} dakikada bir",
-          "hour": "Her saat başı",
-          "5": "Her 5 dakikada bir",
-          "10": "Her 10 dakikada bir",
-          "15": "Her 15 dakikada bir",
-          "30": "Her 30 dakikada bir",
-          "60": "Her 1 saatte bir"
+          "hour": "Her saat başı"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "Görmediyseniz sistem bildirim ayarlarınızı kontrol edin.",
         "unsupported": "Bu sistemde masaüstü bildirimleri desteklenmiyor."
       },
-      "error": "Bildirim ayarları güncellenemedi",
-      "loadError": "Bildirim ayarları yüklenemedi"
+      "error": "Bildirim ayarları güncellenemedi"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Varsayılan",
       "subscription": "Abonelik",
       "subscriptionCount": "{count, plural, =0 {Abonelik yok} one {# abonelik} other {# abonelik}}"
-    },
-    "notifications": {
-      "group": "Bildirimler",
-      "defaultReminder": {
-        "label": "Varsayılan etkinlik hatırlatıcısı",
-        "description": "Yeni takvim etkinliklerine otomatik olarak uygulanır.",
-        "error": "Varsayılan etkinlik hatırlatıcısı güncellenemedi",
-        "options": {
-          "0": "Etkinlik zamanında",
-          "5": "5 dakika önce",
-          "10": "10 dakika önce",
-          "15": "15 dakika önce",
-          "30": "30 dakika önce",
-          "60": "1 saat önce",
-          "1440": "1 gün önce",
-          "none": "Yok"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "Harici takvim hatırlatıcıları",
-        "description": "Google Calendar, CalDAV ve Apple Takvim'den eşitlenen etkinlikler için bildirim gönder.",
-        "error": "Harici takvim hatırlatıcıları güncellenemedi"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Cihazlar yükleniyor",
     "none": "Henüz bağlı cihaz yok",
     "linkNew": "Yeni cihaz bağla",
-    "linkNeedsPlan": {
-      "title": "Bağlamak için Eşitleme planı gerekir",
-      "description": "Bağlı bir cihaz notlarınızı yalnızca eşitleme açıkken görür. Plan olmadan orada kurtarma ifadenizle oturum açın; cihaz kendi kasasını korur."
-    },
     "thisDevice": "Bu cihaz",
     "lastSeen": "Son görülme: {time} önce",
     "notSyncedYet": "{time} önce oturum açıldı, henüz eşitlenmedi",
@@ -1433,11 +1400,7 @@
       "failed": "Son çalıştırma başarısız oldu ·",
       "retry": "Yeniden dene",
       "retryError": "Özetleme yeniden denenemedi",
-      "agentLabel": "Özetleri yazan ajan",
-      "agentAuto": "Otomatik",
-      "agentError": "Özet ajanı değiştirilemedi",
       "noAgent": "Ajan bulunamadı ·",
-      "openAgents": "Ajanları aç",
       "openProviders": "Sağlayıcıları aç"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Yeniden yazma ve özetleme için dil modeli",
       "selectModel": "Bir model seçin",
       "apiKey": "API anahtarı",
-      "apiKeyDescription": "Yerel olarak depolanır, yalnızca sağlayıcıya gönderilir",
       "apiKeyKeychainDescription": "İşletim sistemi anahtarlığınızda saklanır, yalnızca sağlayıcıya gönderilir",
       "apiKeyPlaceholder": "{provider} API anahtarını girin",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API anahtarı (isteğe bağlı)",
       "customModelPlaceholder": "Model kimliği",
       "connection": "Bağlantı",
-      "activePort": "{port} bağlantı noktasında etkin",
       "notConnected": "Bağlı değil",
       "test": "Test et",
       "connected": "Bağlandı! Sunucu {port} bağlantı noktasında çalışıyor",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Yerel uç nokta kopyalandı — sunucu gerektiriyorsa API anahtarını buraya ekleyin"
     },
     "tabs": {
-      "models": "Modeller",
-      "agents": "Ajanlar",
       "providers": "Sağlayıcılar",
       "onDevice": "Cihaz içi",
       "connect": "Bağlan"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "“{name}” etiketi {count, plural, one {# öğeden} other {# öğeden}} kaldırılsın mı? Bu işlem geri alınamaz.",
       "deleteTasks": "#{tag} etiketli görevler de bu etiketi kaybeder.",
       "mergeTitle": "Etiketi birleştir",
-      "mergeDescription": "“{source}” etiketli tüm öğeler hedef etiketle yeniden etiketlenecek. Kaynak etiket silinecek.",
       "mergeRetags": "“{source}” etiketli notlar, günler ve görevler bunun yerine hedef etiketi alır.",
       "mergeBodyTagsStay": "Not metnine yazılan #{source} kalır, bu yüzden o notlar onu korur.",
       "targetPlaceholder": "Hedef etiketi seçin…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Etiket rengi güncellenemedi",
       "failedToSendVerificationCode": "Doğrulama kodu gönderilemedi",
       "invalidVerificationCode": "Geçersiz doğrulama kodu",
-      "accountSetupFailed": "Hesap kurulamadı",
       "failedToResendCode": "Kod yeniden gönderilemedi",
       "failedToSetUpDevice": "Cihaz kurulamadı",
       "failedToConfirmRecoveryPhrase": "Kurtarma ifadesi onaylanamadı",

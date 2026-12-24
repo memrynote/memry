@@ -10,12 +10,6 @@
  *
  * This runs at render time only: the markdown on disk keeps its relative path,
  * so the vault stays readable by the app that wrote it.
- *
- * The URL's path is where the file usually sits; its query carries the note id
- * and the raw ref, and main serves the file `resolveVaultRef` names, the rule uploads use
- * (`main/vault/attachment-ref.ts`). That rule also checks the disk, which the
- * renderer cannot do here: a nested note's `attachments/…` ref with nothing
- * beside the note falls back to the vault root's `attachments/` (#6703).
  */
 
 import { toMemryFileUrl } from './memry-file-url'
@@ -90,9 +84,12 @@ export function resolveNoteRelativeUrl(
   if (!resolved) return url
 
   const fileUrl = toMemryFileUrl(`${vaultPath.replace(/[/\\]+$/, '')}/${resolved}`)
-  return noteId === undefined
-    ? fileUrl
-    : `${fileUrl}?${new URLSearchParams({ id: noteId, ref: url })}`
+  // Only refs that might name the shared folder need the note context. The
+  // native resolver checks disk before deciding whether the local file shadows it.
+  const first = normalized.split('/').find((segment) => segment && segment !== '.')
+  return noteId && noteDir && first === 'attachments' && !isRootRelativeAttachmentRef
+    ? `${fileUrl}?${new URLSearchParams({ id: noteId, ref: url })}`
+    : fileUrl
 }
 
 /**

@@ -26,5 +26,5 @@ xtask = "run -p xtask --"
 
 # Shared Cargo `[env]` (`MACOSX_DEPLOYMENT_TARGET`, `GGML_NATIVE`, `CMAKE_*`, `TMPDIR`) lives in
 # the repo-root `.cargo/config.toml`, which Cargo reads from both `crates/` and
-# `apps/desktop-tauri/src-tauri` (#7799). Keep `[env]` out of this file so the two entry points
+# `apps/desktop/src-tauri` (#7799). Keep `[env]` out of this file so the two entry points
 # never diverge.

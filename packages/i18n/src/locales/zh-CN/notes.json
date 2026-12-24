@@ -203,9 +203,7 @@
     "bodySyncPending": "正在同步——此笔记的内容可能仍在传输中",
     "databaseReadOnly": "只读。此设备无法保存更改。",
     "remoteBodyStuck": "等待同步 — 在此笔记的同步内容到达前为只读",
-    "remoteBodyOffline": "离线 — 在此笔记同步前为只读",
     "remoteBodySignedOut": "已退出登录 — 在你登录且此笔记同步前为只读",
-    "remoteBodyVaultLocked": "无法读取此保险库的加密密钥 — 在此笔记同步前为只读",
     "taskRemoval": {
       "title": "{count, plural, other {已从此笔记中移除 # 个任务}}",
       "description": "{count, plural, other {保留在任务中，还是从所有位置删除？}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "移动 {count} 项"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "删除 ",
-      "notes": "篇笔记",
       "open": "打开",
       "openInExternalEditor": "在外部编辑器中打开",
       "revealInSidebar": "在侧边栏中显示",
@@ -1354,12 +1350,6 @@
       "taskName": "任务名称…",
       "taskDeleted": "任务已删除",
       "loading": "正在加载…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "项目",
-      "priority": "优先级",
-      "dueDate": "截止日期",
-      "cancel": "取消"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "无视频 URL"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "无法更改书签",
       "failedToRemoveBookmark": "无法移除书签",
       "failedToReorderBookmarks": "无法调整书签顺序",
-      "failedToSave": "保存失败",
-      "failedToRename": "重命名失败",
-      "failedToUpdateEmoji": "无法更新表情符号",
-      "failedToUpdateTags": "无法更新标签",
       "failedToSnoozeReminder": "无法延后提醒",
       "failedToCreateFolder": "无法创建文件夹",
       "failedToLoadProperties": "无法加载属性",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} 将从所有在标签中包含它的笔记中移除。",
         "statNotes": "笔记保留其文本",
         "statValues": "值保留为属性",
-        "plainText": "正文中提到 #{tag} 的笔记会将其保留为纯文本。",
         "alsoTasks": "#{tag} 也会从{tasks, plural, other {# 个任务}}中移除。",
         "bodyTagsStay": "笔记正文中写的 #{tag} 会保留，因此这些笔记仍会显示在该标签下。",
         "confirm": "删除标签",

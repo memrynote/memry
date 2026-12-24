@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import {
   REMINDER_SETTINGS_DEFAULTS,
   type ReminderSettings
@@ -23,14 +24,14 @@ export function useReminderPreferences(): UseReminderPreferencesReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getReminderSettings()
+        const result = await settingsService.getReminderSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted) {
           setError(
             extractErrorMessage(
               err,
-              getI18n().getFixedT(null, 'settings')('general.notifications.loadError')
+              getI18n().getFixedT(null, 'settings')('general.notifications.error')
             )
           )
         }
@@ -45,9 +46,9 @@ export function useReminderPreferences(): UseReminderPreferencesReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'reminders') {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed event value is unknown; the patch shape is fixed by the settings key this listener filtered on
         setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<ReminderSettings>))
       }
     })
@@ -57,7 +58,7 @@ export function useReminderPreferences(): UseReminderPreferencesReturn {
   const updateSettings = useCallback(
     async (updates: Partial<ReminderSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setReminderSettings(updates)
+        const result = await settingsService.setReminderSettings(updates)
         if (result.success) {
           setSettings((prev) => ({ ...prev, ...updates }))
           return true

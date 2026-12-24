@@ -9,9 +9,11 @@
  */
 
 import { useEffect } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 import { buildMindMap } from './build-mind-map'
 import { MindMapView } from './mind-map-view'
 import type { MindMapSourceBlock } from './mind-map-types'
@@ -306,6 +308,32 @@ describe('MindMapView toolbar', () => {
     }>
     const root = elements.find((element) => element.id === 'mm-root')!
     expect(root.label?.text.split('\n')[1]).toMatch(/^Snapshot · .+/)
+  })
+
+  describe('in a language other than the OS one', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+      setActiveLocale(FALLBACK_LOCALE)
+    })
+
+    it('dates the snapshot in the language the user picked, not the OS one', async () => {
+      const now = new Date(2026, 11, 4, 12)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(now)
+      setActiveLocale('tr')
+      await renderMap()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save as canvas' }))
+      await waitFor(() => expect(mocks.toCanvasScene).toHaveBeenCalledTimes(1))
+
+      const elements = mocks.toCanvasScene.mock.calls[0][0] as Array<{
+        id: string
+        label?: { text: string }
+      }>
+      const root = elements.find((element) => element.id === 'mm-root')!
+      const turkish = new Intl.DateTimeFormat('tr', { dateStyle: 'medium' }).format(now)
+      expect(root.label?.text.split('\n')[1]).toBe(`Snapshot · ${turkish}`)
+    })
   })
 
   it('says a save failed rather than failing quietly', async () => {

@@ -14,8 +14,8 @@ interface InlineStatusPopoverProps {
   statusId: string
   statuses: Status[]
   isCompleted: boolean
+  /** The one write: completing or reopening on a status that crosses done is the host's. */
   onStatusChange: (statusId: string) => void
-  onToggleComplete: () => void
   disabled?: boolean
   size?: 'sm' | 'md' | 'lg'
   /** Controlled open state, for a host that opens the picker from the keyboard. */
@@ -28,7 +28,6 @@ export const InlineStatusPopover = ({
   statuses,
   isCompleted,
   onStatusChange,
-  onToggleComplete,
   disabled = false,
   size = 'lg',
   open,
@@ -41,17 +40,9 @@ export const InlineStatusPopover = ({
   const handleSelect = React.useCallback(
     (newStatusId: string) => {
       if (newStatusId === statusId) return
-
-      const newStatus = statuses.find((s) => s.id === newStatusId)
       onStatusChange(newStatusId)
-
-      if (newStatus?.type === 'done' && !isCompleted) {
-        onToggleComplete()
-      } else if (newStatus?.type !== 'done' && isCompleted) {
-        onToggleComplete()
-      }
     },
-    [statusId, statuses, onStatusChange, isCompleted, onToggleComplete]
+    [statusId, onStatusChange]
   )
 
   return (

@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Výchozí",
       "subscription": "Odběr",
       "subscriptionCount": "{count, plural, =0 {Žádné odběry} one {# odběr} few {# odběry} other {# odběrů}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Načítání zařízení",
     "none": "Zatím nejsou propojena žádná zařízení",
     "linkNew": "Propojit nové zařízení",
-    "linkNeedsPlan": {
-      "title": "Propojení vyžaduje plán synchronizace",
-      "description": "Propojené zařízení vidí vaše poznámky, jen když je zapnutá synchronizace. Bez plánu se na něm přihlaste frází pro obnovení a zachová si vlastní trezor."
-    },
     "thisDevice": "Toto zařízení",
     "lastSeen": "Naposledy aktivní před {time}",
     "notSyncedYet": "Přihlášeno před {time}, zatím nesynchronizováno",
@@ -1433,11 +1400,7 @@
       "failed": "Poslední spuštění selhalo ·",
       "retry": "Zkusit znovu",
       "retryError": "Shrnutí se nepodařilo zopakovat",
-      "agentLabel": "Agent, který píše shrnutí",
-      "agentAuto": "Automaticky",
-      "agentError": "Agenta pro shrnutí se nepodařilo změnit",
       "noAgent": "Nenalezen žádný agent ·",
-      "openAgents": "Otevřít agenty",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Jazykový model pro přepsání a shrnutí",
       "selectModel": "Vyberte model",
       "apiKey": "Klíč API",
-      "apiKeyDescription": "Uložen místně, odesílán pouze poskytovateli",
       "apiKeyKeychainDescription": "Uložen v úložišti klíčů systému, odesílán pouze poskytovateli",
       "apiKeyPlaceholder": "Zadejte klíč API pro {provider}",
       "ollamaUrl": "URL serveru Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Klíč API (volitelné)",
       "customModelPlaceholder": "ID modelu",
       "connection": "Připojení",
-      "activePort": "Aktivní na portu {port}",
       "notConnected": "Nepřipojeno",
       "test": "Otestovat",
       "connected": "Připojeno! Server běží na portu {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modely",
-      "agents": "Agenti",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Připojení"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Odebrat štítek „{name}“ z {count, plural, one {# položky} few {# položek} other {# položek}}? Tuto akci nelze vrátit zpět.",
       "deleteTasks": "Úkoly se štítkem #{tag} o něj přijdou také.",
       "mergeTitle": "Sloučit štítek",
-      "mergeDescription": "Všechny položky označené štítkem „{source}“ dostanou cílový štítek. Zdrojový štítek bude smazán.",
       "mergeRetags": "Poznámky, dny a úkoly se štítkem „{source}“ dostanou místo něj cílový štítek.",
       "mergeBodyTagsStay": "#{source} napsaný v textu poznámek zůstane, takže si ho tyto poznámky ponechají.",
       "targetPlaceholder": "Vyberte cílový štítek…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Barvu štítku se nepodařilo aktualizovat",
       "failedToSendVerificationCode": "Ověřovací kód se nepodařilo odeslat",
       "invalidVerificationCode": "Neplatný ověřovací kód",
-      "accountSetupFailed": "Účet se nepodařilo nastavit",
       "failedToResendCode": "Kód se nepodařilo znovu odeslat",
       "failedToSetUpDevice": "Zařízení se nepodařilo nastavit",
       "failedToConfirmRecoveryPhrase": "Frázi pro obnovení se nepodařilo potvrdit",

@@ -29,6 +29,7 @@ export function TagRenameDialog({
 }: TagRenameDialogProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('common')
+  const { t: tErrors } = useT('errors')
   const [value, setValue] = useState(tag)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,12 +53,11 @@ export function TagRenameDialog({
     onOpenChange(false)
   }
 
+  const isBlank = value.trim() === ''
+
   const handleSave = async (): Promise<void> => {
     const next = value.trim()
-    if (!next) {
-      setError('Tag name cannot be empty')
-      return
-    }
+    if (!next) return
     if (next === tag) {
       onOpenChange(false)
       return
@@ -68,7 +68,7 @@ export function TagRenameDialog({
       await onSubmit(next)
       onOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Rename failed')
+      setError(err instanceof Error ? err.message : tErrors('tag.renameFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -122,7 +122,7 @@ export function TagRenameDialog({
           <Button variant="outline" onClick={close} disabled={submitting}>
             {tPhaseF('phaseF.componentsSidebarTagRenameDialog.cancel')}
           </Button>
-          <Button onClick={() => void handleSave()} disabled={submitting}>
+          <Button onClick={() => void handleSave()} disabled={submitting || isBlank}>
             {submitting ? t('state.saving') : t('button.save')}
           </Button>
         </DialogFooter>

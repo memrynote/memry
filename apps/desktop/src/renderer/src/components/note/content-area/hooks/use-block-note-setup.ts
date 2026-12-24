@@ -2,19 +2,22 @@
 
 import { useEffect, useState } from 'react'
 import { AIExtension } from '@blocknote/xl-ai'
-import { linkDestination } from '@memry/editor-schema/inline'
-import { DefaultChatTransport } from 'ai'
+import { usePortalAncestry } from '../portal/portal-context'
 import type { HighlightInfo } from '../types'
 import { scrollToAnchor } from '../scroll-to-anchor'
-import { isFromWhiteboard } from '../whiteboard-events'
+import { openClickedLink } from '../editor-links'
+import { openLink } from '@/lib/external-link-guard'
+import { TauriChatTransport } from '@/lib/ai/tauri-chat-transport'
 import { useEditorTarget } from '@/commands'
 import { createLogger } from '@/lib/logger'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 
 const _log = createLogger('Hook:BlockNoteSetup')
 
 interface BlockNoteSetupParams {
   editor: any
-  aiPort?: number | null
+  /** Inline AI is on: the AI extension is registered. */
+  aiEnabled?: boolean
   spellCheck?: boolean
   focusAtEndRef?: React.RefObject<((clickY?: number) => void) | null>
   editorContainerRef: React.RefObject<HTMLDivElement | null>
@@ -30,7 +33,7 @@ interface BlockNoteSetupResult {
 
 export function useBlockNoteSetup({
   editor,
-  aiPort,
+  aiEnabled = false,
   spellCheck,
   focusAtEndRef,
   editorContainerRef,
@@ -39,16 +42,14 @@ export function useBlockNoteSetup({
   initialAnchorId
 }: BlockNoteSetupParams): BlockNoteSetupResult {
   const [aiReady, setAiReady] = useState(false)
+  const portal = usePortalAncestry().frames.some((frame) => frame.kind === 'window')
 
   // AI extension registration
   useEffect(() => {
-    if (!aiPort) return undefined
+    if (!aiEnabled) return undefined
 
     if (!editor.getExtension('ai')) {
-      const transport = new DefaultChatTransport({
-        api: `http://127.0.0.1:${aiPort}/api/ai/chat`
-      })
-      const aiExtension = AIExtension({ transport })
+      const aiExtension = AIExtension({ transport: new TauriChatTransport() })
       editor.registerExtension(aiExtension)
     }
 
@@ -57,7 +58,7 @@ export function useBlockNoteSetup({
     }, 0)
 
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === 'j') {
         e.preventDefault()
         const ai = editor.getExtension('ai')
         if (!ai?.openAIMenuAtBlock) return
@@ -80,11 +81,12 @@ export function useBlockNoteSetup({
       // renders the AI menu again.
       setAiReady(false)
     }
-  }, [aiPort, editor])
+  }, [aiEnabled, editor])
 
   // Offer the editable editor to the Edit, Insert and Format commands of the
-  // tab it renders in. Read-only instances (template preview) never are one.
-  useEditorTarget(editor.isEditable ? editor : null)
+  // tab it renders in. A portal may still take commands with focus, but it edits
+  // the source note and must never replace the host as the tab's default.
+  useEditorTarget(editor.isEditable ? editor : null, { focusOnly: portal })
 
   // SpellCheck DOM sync
   useEffect(() => {
@@ -160,26 +162,10 @@ export function useBlockNoteSetup({
   // `createWikiLinkEditPlugin`, which claims the press at MOUSEDOWN so the
   // caret is never parked beside the chip and that paint never appears. Do not
   // restore a branch here: with both in place a click opens the note twice.
+  // The editor's one link opener (editor-links.tsx); without `onLinkClick` it opens in the OS.
   useEffect(() => {
-    if (!onLinkClick) return undefined
-
-    const handleClick = (e: Event): void => {
-      // A link on a whiteboard is opened by the board's own handler; answering
-      // it here too opened every such link twice.
-      if (isFromWhiteboard(e)) return
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the listener is registered for mouse events only
-      const mouseEvent = e as globalThis.MouseEvent
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM event targets are typed EventTarget; this handler is bound to elements, so the target is the Element/Node
-      const target = mouseEvent.target as HTMLElement
-      const link = target.closest('a')
-      if (link) {
-        const href = link.getAttribute('href')
-        if (href && !href.startsWith('#')) {
-          mouseEvent.preventDefault()
-          onLinkClick?.(linkDestination(href))
-        }
-      }
-    }
+    const handleClick = (e: globalThis.MouseEvent): void =>
+      openClickedLink(e, onLinkClick ?? openLink)
 
     // Scope the lookup to this instance's own container. `document.querySelector`
     // returns whichever `.bn-editor` is first in the document, so with more than
@@ -187,7 +173,7 @@ export function useBlockNoteSetup({
     // description editors) every instance bound to the same element: clicks in
     // the first pane fired every pane's callbacks, and clicks in any later pane
     // fired none.
-    const editorElement = editorContainerRef.current?.querySelector('.bn-editor')
+    const editorElement = editorContainerRef.current?.querySelector<HTMLElement>('.bn-editor')
     editorElement?.addEventListener('click', handleClick)
 
     return () => {
@@ -215,7 +201,7 @@ export function useBlockNoteSetup({
         if (index !== -1) {
           const parentElement = node.parentElement
           if (parentElement) {
-            parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            parentElement.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
 
             const originalBg = parentElement.style.backgroundColor
             parentElement.style.backgroundColor = 'rgba(251, 191, 36, 0.4)'
@@ -258,5 +244,5 @@ export function useBlockNoteSetup({
   // registration is checked too: the AI components throw without the extension,
   // and a hidden workspace can render between the cleanup that unregisters it
   // and the state update that follows.
-  return { aiReady: aiPort ? aiReady && Boolean(editor.getExtension('ai')) : false }
+  return { aiReady: aiEnabled ? aiReady && Boolean(editor.getExtension('ai')) : false }
 }

@@ -189,6 +189,18 @@ describe('viewer components', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the icon-only play/pause button by the action it performs', async () => {
+    const user = userEvent.setup()
+    render(<AudioPlayer src="memry-file://named.mp3" fileName="Named" />)
+
+    await user.click(screen.getByRole('button', { name: 'content.play' }))
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'content.pause' }))
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'content.play' })).toBeInTheDocument()
+  })
+
   it('tracks playback in the scrubber without re-rendering the rest of the player', async () => {
     const user = userEvent.setup()
     const { container } = render(<AudioPlayer src="memry-file://voice.mp3" fileName="Voice" />)
@@ -318,6 +330,16 @@ describe('viewer components', () => {
     expect(
       screen.getByText('phaseF.componentsViewersImageViewer.failedToLoadImage')
     ).toBeInTheDocument()
+  })
+
+  it('names the icon-only zoom buttons', async () => {
+    const user = userEvent.setup()
+    render(<ImageViewer src="memry-file://named.png" alt="Named" />)
+
+    await user.click(screen.getByRole('button', { name: 'editor.imageLightbox.zoomIn' }))
+    expect(screen.getByText('125%')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'editor.imageLightbox.zoomOut' }))
+    expect(screen.getByText('100%')).toBeInTheDocument()
   })
 
   it('pans an image without re-rendering per mousemove and commits the final offset', async () => {

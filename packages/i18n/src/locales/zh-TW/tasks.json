@@ -552,9 +552,6 @@
       "moreTask": "項其他任務",
       "task": "項任務"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "拖放到此處"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "優先順序："
     },
@@ -648,10 +645,6 @@
       "is": "是",
       "search": "搜尋…",
       "selected": "個已選取"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "依優先順序篩選",
-      "priority": "優先順序"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "快速篩選："
@@ -905,8 +898,7 @@
       "placeholder": "為這個專案寫一段總覽…",
       "createError": "無法建立總覽筆記",
       "clearError": "無法清除總覽筆記",
-      "loadError": "無法載入總覽筆記",
-      "saveError": "無法儲存總覽筆記"
+      "loadError": "無法載入總覽筆記"
     }
   },
   "itemProjects": {

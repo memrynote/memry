@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Kasa klasörünü seçin",
-      "button": "Kasayı seç"
+      "title": "Kasa klasörünü seçin"
     },
     "exportPdf": {
       "title": "PDF olarak dışa aktar",
@@ -65,10 +64,7 @@
       "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
       "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
       "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
-      "allDay": "Tüm gün süren etkinlik",
-      "started": "Devam ediyor",
-      "allDayToday": "Bugün tüm gün",
-      "allDayUpcoming": "Tüm gün süren etkinlik"
+      "allDay": "Tüm gün süren etkinlik"
     }
   },
   "error": {

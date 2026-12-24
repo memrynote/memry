@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { getApplications } from "@raycast/api";
 
-/** The app's bundle identifier (`apps/desktop-tauri/src-tauri/tauri.conf.json`). */
+/** The app's bundle identifier (`apps/desktop/src-tauri/tauri.conf.json`). */
 export const BUNDLE_ID = "com.memrynote.memry";
 
 /** The first line after the shebang of every shim the app installs (`crates/memrynote-cli/src/shim.rs`). */
@@ -29,7 +29,7 @@ export type Located =
 /**
  * Finds the command line, first hit wins: the `CLI Path` preference, the app found by bundle id,
  * then a `memrynote` shim. The app runs the CLI as `<app>/Contents/MacOS/MemryNote --cli <args>`
- * (`apps/desktop-tauri/src-tauri/src/main.rs`), so a user never has to install the terminal command.
+ * (`apps/desktop/src-tauri/src/main.rs`), so a user never has to install the terminal command.
  */
 export async function locate(cliPath: string | undefined, shimDirs = SHIM_DIRS): Promise<Located> {
   if (cliPath) {

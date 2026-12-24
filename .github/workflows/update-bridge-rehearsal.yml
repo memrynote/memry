@@ -51,7 +51,7 @@ env:
   MACOSX_DEPLOYMENT_TARGET: '13.0'
   MEMRY_UPDATE_FEED_URL: https://github.com/${{ inputs.feed_repo }}
   # A rehearsal build is not a production one: without this, a release build requires the
-  # production sync and calendar values (`apps/desktop-tauri/src-tauri/build_env.rs`).
+  # production sync and calendar values (`apps/desktop/src-tauri/build_env.rs`).
   MEMRY_ENV: staging
   # Inputs reach scripts through the environment, never by interpolation into the script text.
   # The `validate` job rejects anything that is not a rehearsal value.
@@ -124,7 +124,7 @@ jobs:
         if: matrix.target == 'win-arm64'
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 50
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
+        run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build
         timeout-minutes: 75
         env:
@@ -133,7 +133,7 @@ jobs:
           ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}
         run: |
           node scripts/release/version-config.mjs $env:VERSION "$env:RUNNER_TEMP/version.conf.json"
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} --config src-tauri/tauri.release.conf.json --config "$env:RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop exec tauri build --no-bundle --target ${{ matrix.triple }} --config src-tauri/tauri.release.conf.json --config "$env:RUNNER_TEMP/version.conf.json"
       - name: Stage pack dir
         run: node scripts/release/stage-payload.mjs win ${{ matrix.triple }} pack
       - name: Check the exe needs no VC++ redistributable
@@ -199,7 +199,7 @@ jobs:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 110
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
+        run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build bundle (unsigned)
         timeout-minutes: 100
         env:
@@ -209,7 +209,7 @@ jobs:
         run: |
           node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
           set -o pipefail
-          pnpm --filter @memry/desktop-tauri exec tauri build --target ${{ matrix.triple }} --bundles app --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.macos.conf.json --config "$RUNNER_TEMP/version.conf.json" 2>&1 | node scripts/release/macos-build-timings.mjs
+          pnpm --filter @memry/desktop exec tauri build --target ${{ matrix.triple }} --bundles app --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.macos.conf.json --config "$RUNNER_TEMP/version.conf.json" 2>&1 | node scripts/release/macos-build-timings.mjs
       - name: Import signing identity
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -237,7 +237,7 @@ jobs:
         run: |
           app="$(ls -d crates/target/${{ matrix.triple }}/release/bundle/macos/*.app)"
           scripts/release/stage-squirrel-relaunch-shim.sh "$app" "${{ matrix.triple }}"
-          scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop-tauri/src-tauri/entitlements.mac.plist "$KEYCHAIN"
+          scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop/src-tauri/entitlements.mac.plist "$KEYCHAIN"
           mkdir -p pack && rm -rf pack/MemryNote.app && cp -R "$app" pack/MemryNote.app
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs pack/MemryNote.app macos
@@ -270,7 +270,7 @@ jobs:
           mkdir -p out
           delta=BestSpeed; [ -z "$PREVIOUS_TAG" ] && delta=None
           # vpk only accepts a .entitlements extension.
-          cp apps/desktop-tauri/src-tauri/entitlements.mac.plist "$RUNNER_TEMP/MemryNote.entitlements"
+          cp apps/desktop/src-tauri/entitlements.mac.plist "$RUNNER_TEMP/MemryNote.entitlements"
           # Notarization is Accepted before `stapler staple` runs. Staple fetches the ticket from
           # api.apple-cloudkit.com, and a dropped connection there (Error 68, NSURLErrorDomain
           # -1005, run 40194565979 osx-x64) fails the whole pack although the build is fine.
@@ -350,7 +350,7 @@ jobs:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 40
-        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
+        run: node apps/desktop/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
       - name: Build AppImage
         timeout-minutes: 60
         env:
@@ -359,7 +359,7 @@ jobs:
           ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}
         run: |
           node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
-          pnpm --filter @memry/desktop-tauri exec tauri build --bundles appimage --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop exec tauri build --bundles appimage --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/version.conf.json"
       - name: Extract AppDir
         run: |
           appimage="$(ls crates/target/release/bundle/appimage/*.AppImage)"

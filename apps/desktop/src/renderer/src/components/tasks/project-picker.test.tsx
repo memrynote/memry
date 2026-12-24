@@ -153,7 +153,7 @@ describe('ProjectPicker — create footer', () => {
 
     await user.click(screen.getByRole('combobox'))
     await user.click(screen.getByRole('button', { name: 'Create project' }))
-    expect(screen.getByRole('heading', { name: 'Create Project' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Create project' })).toBeInTheDocument()
 
     await user.type(screen.getByPlaceholderText('Project name'), 'Roadmap')
     await user.click(screen.getByRole('button', { name: 'Create' }))

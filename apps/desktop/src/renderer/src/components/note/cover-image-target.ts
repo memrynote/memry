@@ -9,8 +9,10 @@
  * @module components/note/cover-image-target
  */
 
-import type { VaultAttachmentEntry } from '@memry/rpc/notes'
-import type { DownloadAttachmentFromUrlFailure } from '@memry/contracts/notes-api'
+import type {
+  DownloadAttachmentFromUrlFailure,
+  VaultAttachmentEntry
+} from '@memry/contracts/notes-api'
 import type {
   UnsplashCredit,
   UnsplashDownloadFailureReason,

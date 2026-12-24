@@ -123,6 +123,18 @@ describe('useCreateNewNote', () => {
     expect(mocks.openPage).not.toHaveBeenCalled()
   })
 
+  it('tells the user and opens nothing when main answers the create with a failure', async () => {
+    mocks.create.mockResolvedValue({ success: false, error: 'x' })
+    const revealed = recordReveals()
+    const { result } = renderHook(() => useCreateNewNote())
+
+    await act(() => result.current())
+
+    expect(toast.error).toHaveBeenCalledWith('x')
+    expect(mocks.openPage).not.toHaveBeenCalled()
+    expect(revealed).toEqual([])
+  })
+
   it('creates nothing while a vault switch is in flight', async () => {
     beginVaultSwitch({ path: '/b', name: 'B' }, null)
     const { result } = renderHook(() => useCreateNewNote())

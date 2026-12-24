@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Skriv något först.",
-      "taskFailed": "Det gick inte att skapa uppgiften.",
       "tasksOff": "Uppgifter är avstängda i Inställningar.",
       "journalOff": "Dagbok är avstängd i Inställningar.",
       "sendFailed": "Det gick inte att skicka stickyn.",

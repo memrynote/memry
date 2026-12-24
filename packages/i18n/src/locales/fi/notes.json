@@ -203,9 +203,7 @@
     "bodySyncPending": "Synkronoidaan – muistiinpanon sisältö voi olla vielä tulossa",
     "databaseReadOnly": "Vain luku. Tämä laite ei voi tallentaa muutoksia.",
     "remoteBodyStuck": "Odotetaan synkronointia — vain luku, kunnes muistiinpanon synkronoitu sisältö saapuu",
-    "remoteBodyOffline": "Offline-tilassa — vain luku, kunnes muistiinpano synkronoituu",
     "remoteBodySignedOut": "Uloskirjautunut — vain luku, kunnes kirjaudut sisään ja muistiinpano synkronoituu",
-    "remoteBodyVaultLocked": "Holvin salausavainta ei voi lukea — vain luku, kunnes muistiinpano synkronoituu",
     "taskRemoval": {
       "title": "{count, plural, one {Tehtävä poistettu tästä muistiinpanosta} other {# tehtävää poistettu tästä muistiinpanosta}}",
       "description": "{count, plural, one {Säilytetäänkö se Tehtävissä vai poistetaanko se kaikkialta?} other {Säilytetäänkö ne Tehtävissä vai poistetaanko ne kaikkialta?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Siirrä {count} kohdetta"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Poista ",
-      "notes": "muistiinpanoa",
       "open": "Avaa",
       "openInExternalEditor": "Avaa ulkoisessa editorissa",
       "revealInSidebar": "Näytä sivupalkissa",
@@ -1354,12 +1350,6 @@
       "taskName": "Tehtävän nimi…",
       "taskDeleted": "Tehtävä poistettu",
       "loading": "Ladataan…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekti",
-      "priority": "Prioriteetti",
-      "dueDate": "Eräpäivä",
-      "cancel": "Peruuta"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ei videon URL-osoitetta"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Kirjanmerkin lisääminen tai poistaminen epäonnistui",
       "failedToRemoveBookmark": "Kirjanmerkin poistaminen epäonnistui",
       "failedToReorderBookmarks": "Kirjanmerkkien uudelleenjärjestäminen epäonnistui",
-      "failedToSave": "Tallentaminen epäonnistui",
-      "failedToRename": "Uudelleennimeäminen epäonnistui",
-      "failedToUpdateEmoji": "Emojin päivittäminen epäonnistui",
-      "failedToUpdateTags": "Tunnisteiden päivittäminen epäonnistui",
       "failedToSnoozeReminder": "Muistutuksen torkuttaminen epäonnistui",
       "failedToCreateFolder": "Kansion luominen epäonnistui",
       "failedToLoadProperties": "Ominaisuuksien lataaminen epäonnistui",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "Tunniste #{tag} poistetaan jokaisesta muistiinpanosta, jonka tunnisteissa se on.",
         "statNotes": "muistiinpanot säilyttävät tekstinsä",
         "statValues": "arvot säilyvät ominaisuuksina",
-        "plainText": "Muistiinpanot, jotka mainitsevat #{tag} tekstissään, säilyttävät sen tavallisena tekstinä.",
         "alsoTasks": "{tasks, plural, one {# tehtävä menettää} other {# tehtävää menettää}} myös tunnisteen #{tag}.",
         "bodyTagsStay": "Muistiinpanojen tekstiin kirjoitettu #{tag} säilyy, joten ne muistiinpanot näkyvät yhä tunnisteen alla.",
         "confirm": "Poista tunniste",

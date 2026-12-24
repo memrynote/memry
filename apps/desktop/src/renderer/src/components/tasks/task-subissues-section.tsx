@@ -123,7 +123,7 @@ export const TaskSubissuesSection = ({
               {progress && progress.total > 0 && (
                 <span className="ms-auto flex shrink-0 items-center gap-1 text-[11px] text-text-tertiary tabular-nums">
                   {progress.completed}/{progress.total}
-                  <ChevronRight className="size-3" aria-hidden="true" />
+                  <ChevronRight className="size-3 rtl:rotate-180" aria-hidden="true" />
                 </span>
               )}
             </button>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FileMetadata, Note } from '@memry/rpc/notes'
+import type { FileMetadata, Note } from '@/services/notes-service'
 
 const { toast } = vi.hoisted(() => ({
   toast: { error: vi.fn() }

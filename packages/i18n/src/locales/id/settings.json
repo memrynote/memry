@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Default",
       "subscription": "Langganan",
       "subscriptionCount": "{count, plural, =0 {Tidak ada langganan} other {# langganan}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Memuat perangkat",
     "none": "Belum ada perangkat yang ditautkan",
     "linkNew": "Tautkan perangkat baru",
-    "linkNeedsPlan": {
-      "title": "Menautkan perangkat memerlukan paket sinkronisasi",
-      "description": "Perangkat yang ditautkan hanya melihat catatan Anda saat sinkronisasi aktif. Tanpa paket, masuk di perangkat itu dengan frasa pemulihan Anda dan perangkat tersebut akan menyimpan brankasnya sendiri."
-    },
     "thisDevice": "Perangkat ini",
     "lastSeen": "Terakhir terlihat {time} yang lalu",
     "notSyncedYet": "Masuk {time} yang lalu, belum disinkronkan",
@@ -1433,11 +1400,7 @@
       "failed": "Proses terakhir gagal ·",
       "retry": "Coba lagi",
       "retryError": "Tidak dapat mencoba meringkas lagi",
-      "agentLabel": "Agen yang menulis ringkasan",
-      "agentAuto": "Otomatis",
-      "agentError": "Gagal mengganti agen ringkasan",
       "noAgent": "Agen tidak ditemukan ·",
-      "openAgents": "Buka Agen",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Model bahasa untuk menulis ulang dan meringkas",
       "selectModel": "Pilih model",
       "apiKey": "Kunci API",
-      "apiKeyDescription": "Disimpan secara lokal, dikirim hanya ke penyedia",
       "apiKeyKeychainDescription": "Disimpan di rantai kunci OS Anda, dikirim hanya ke penyedia",
       "apiKeyPlaceholder": "Masukkan kunci API {provider}",
       "ollamaUrl": "URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Kunci API (opsional)",
       "customModelPlaceholder": "ID model",
       "connection": "Koneksi",
-      "activePort": "Aktif pada port {port}",
       "notConnected": "Tidak terhubung",
       "test": "Uji",
       "connected": "Terhubung! Server berjalan pada port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Model",
-      "agents": "Agen",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Hubungkan"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Hapus “{name}” dari {count, plural, other {# item}}? Tindakan ini tidak dapat dibatalkan.",
       "deleteTasks": "Tugas yang bertag #{tag} juga kehilangan tag itu.",
       "mergeTitle": "Gabungkan tag",
-      "mergeDescription": "Semua item yang diberi tag “{source}” akan diberi tag ulang dengan tag target. Tag sumber akan dihapus.",
       "mergeRetags": "Catatan, hari, dan tugas yang diberi tag “{source}” mendapat tag target sebagai gantinya.",
       "mergeBodyTagsStay": "#{source} yang tertulis di teks catatan tetap ada, jadi catatan itu tetap memilikinya.",
       "targetPlaceholder": "Pilih tag target…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Gagal memperbarui warna tag",
       "failedToSendVerificationCode": "Gagal mengirim kode verifikasi",
       "invalidVerificationCode": "Kode verifikasi tidak valid",
-      "accountSetupFailed": "Penyiapan akun gagal",
       "failedToResendCode": "Gagal mengirim ulang kode",
       "failedToSetUpDevice": "Gagal menyiapkan perangkat",
       "failedToConfirmRecoveryPhrase": "Gagal mengonfirmasi frasa pemulihan",

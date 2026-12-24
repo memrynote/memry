@@ -203,9 +203,7 @@
     "bodySyncPending": "Sincronizando — o conteúdo desta nota ainda pode estar a caminho",
     "databaseReadOnly": "Somente leitura. Este dispositivo não consegue salvar alterações.",
     "remoteBodyStuck": "Aguardando sincronização — somente leitura até o conteúdo sincronizado desta nota chegar",
-    "remoteBodyOffline": "Offline — somente leitura até esta nota sincronizar",
     "remoteBodySignedOut": "Sessão encerrada — somente leitura até você entrar e esta nota sincronizar",
-    "remoteBodyVaultLocked": "Não é possível ler a chave de criptografia deste cofre — somente leitura até esta nota sincronizar",
     "taskRemoval": {
       "title": "{count, plural, one {Tarefa removida desta nota} other {# tarefas removidas desta nota}}",
       "description": "{count, plural, one {Mantê-la em Tarefas ou excluí-la de todos os lugares?} other {Mantê-las em Tarefas ou excluí-las de todos os lugares?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "Mover {count} itens"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Excluir ",
-      "notes": "notas",
       "open": "Abrir",
       "openInExternalEditor": "Abrir no editor externo",
       "revealInSidebar": "Mostrar na barra lateral",
@@ -1354,12 +1350,6 @@
       "taskName": "Nome da tarefa…",
       "taskDeleted": "Tarefa excluída",
       "loading": "Carregando…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projeto",
-      "priority": "Prioridade",
-      "dueDate": "Prazo",
-      "cancel": "Cancelar"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Nenhuma URL de vídeo"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "Não foi possível atualizar os favoritos",
       "failedToRemoveBookmark": "Não foi possível remover dos favoritos",
       "failedToReorderBookmarks": "Não foi possível reordenar os favoritos",
-      "failedToSave": "Não foi possível salvar",
-      "failedToRename": "Não foi possível renomear",
-      "failedToUpdateEmoji": "Não foi possível atualizar o emoji",
-      "failedToUpdateTags": "Não foi possível atualizar as tags",
       "failedToSnoozeReminder": "Não foi possível adiar o lembrete",
       "failedToCreateFolder": "Não foi possível criar a pasta",
       "failedToLoadProperties": "Não foi possível carregar as propriedades",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} será removida de todas as notas que a têm em suas tags.",
         "statNotes": "notas mantêm o texto",
         "statValues": "valores permanecem como propriedades",
-        "plainText": "As notas que mencionam #{tag} no texto o mantêm como texto simples.",
         "alsoTasks": "{tasks, plural, one {# tarefa também perde} other {# tarefas também perdem}} #{tag}.",
         "bodyTagsStay": "#{tag} escrita no texto das notas permanece, então essas notas continuam aparecendo sob a tag.",
         "confirm": "Excluir tag",

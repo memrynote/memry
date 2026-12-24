@@ -238,15 +238,16 @@ export const createDefaultTab = (): Tab => ({
 /**
  * "New/create" intent delivered as tab viewState when opening Calendar / Inbox /
  * Tasks from a create entry point (the New menu, the new-tab +). Calendar shows
- * its new-event popover; Inbox focuses the capture field; Tasks opens the default
- * project's All list with the quick-add focused. A fresh timestamp re-fires the
- * intent on every click, even when the singleton tab already exists.
+ * its new-event popover; Inbox focuses the capture field; Tasks focuses the
+ * quick-add. Tasks sets no view: the tab keeps the one picked in it, else falls back
+ * to Settings > Tasks > Default View. A fresh timestamp re-fires the intent on every
+ * click, even when the singleton tab already exists.
  */
 export const newItemViewState = (type: 'calendar' | 'inbox' | 'tasks'): Record<string, unknown> => {
   const at = Date.now()
   if (type === 'calendar') return { createEventAt: at }
   if (type === 'inbox') return { focusCaptureAt: at }
-  return { activeInternalTab: 'all', focusQuickAddAt: at }
+  return { focusQuickAddAt: at }
 }
 
 export const createTabFromSidebarItem = (

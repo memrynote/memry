@@ -43,23 +43,11 @@
     "deleteFailed": "Tämän muistiinpanon poistaminen epäonnistui. Tarkista tiedostojen käyttöoikeudet.",
     "invalidPath": "Muistiinpanon polku on virheellinen.",
     "createFailed": "Muistiinpanon luominen epäonnistui",
-    "updateFailed": "Muistiinpanon päivittäminen epäonnistui",
     "renameFailed": "Muistiinpanon uudelleennimeäminen epäonnistui",
-    "moveFailed": "Muistiinpanon siirtäminen epäonnistui",
-    "applyTemplateFailed": "Pohjan käyttäminen epäonnistui",
-    "appendBlocksFailed": "Lohkon siirtäminen kyseiseen muistiinpanoon epäonnistui",
-    "appendIntoCaseTwin": "Muistiinpano jakaa tiedostonsa sellaisen muistiinpanon kanssa, jonka nimi eroaa vain kirjainkoon osalta. Nimeä toinen niistä uudelleen ja siirrä lohko sitten uudelleen.",
-    "appendIntoBinary": "Lohkon voi siirtää vain muistiinpanoon, ei kuvaan, PDF-tiedostoon tai ääni- tai videotiedostoon.",
     "appendToJournalFailed": "Lohkoa ei voitu siirtää tähän päiväkirjan päivään",
     "appendToSameJournalDay": "Lohko on jo tässä päivässä.",
-    "caseTwinMoveRefused": "Tämä muistiinpano jakaa tiedostonsa sellaisen muistiinpanon kanssa, jonka nimi eroaa vain kirjainkoon osalta, joten sitä ei voi siirtää näin. Nimeä toinen muistiinpano uudelleen tai siirrä se, tai poista kopio, jota et tarvitse.",
     "exportPdfFailed": "PDF-tiedoston vieminen epäonnistui",
-    "exportHtmlFailed": "HTML-tiedoston vieminen epäonnistui",
-    "restoreVersionFailed": "Version palauttaminen epäonnistui",
-    "deleteVersionFailed": "Version poistaminen epäonnistui",
     "reorderFailed": "Muistiinpanojen järjestäminen epäonnistui",
-    "importFilesFailed": "Tiedostojen tuominen epäonnistui",
-    "setLocalOnlyFailed": "Vain paikallinen -asetuksen tallentaminen epäonnistui",
     "tooLargeToSync": "Tämä muistiinpano on liian suuri synkronoitavaksi, joten se pysyy tällä laitteella. Jaa se pienempiin muistiinpanoihin, niin ongelma korjaantuu."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Liitteen tallentaminen epäonnistui. Tarkista levytila.",
     "diskFull": "Levytilaa ei ole tarpeeksi tämän liitteen tallentamiseen. Vapauta tilaa, niin lataus valmistuu.",
     "deleteFailed": "Liitteen poistaminen epäonnistui.",
-    "uploadFailed": "Liitteen lähettäminen epäonnistui",
-    "uploadProgressFailed": "Lähetyksen edistymisen hakeminen epäonnistui",
-    "downloadFailed": "Liitteen lataaminen epäonnistui",
     "downloadGone": "Tätä tiedostoa ei ole enää synkronointipalvelimella. Jos se on vielä toisella laitteella, lisää se uudelleen siltä laitteelta.",
     "downloadMissing": "Tätä tiedostoa ei ole vielä synkronointipalvelimella. Avaa se uudelleen huomenna tarkistaaksesi.",
     "downloadNeedsSync": "Synkronointi ei ole käynnissä, joten tätä tiedostoa ei voi ladata. Se latautuu itsestään, kun synkronointi on käynnissä.",
-    "downloadProgressFailed": "Latauksen edistymisen hakeminen epäonnistui",
     "exceedsMaxSize": "Tiedosto on liian suuri: {size} ylittää rajan {limit}",
-    "exceedsPlanLimit": "Tiedosto on suurempi kuin tilauksesi sallii: {size} ylittää rajan {limit}",
     "emptyFile": "Tyhjää tiedostoa ei voi lähettää",
-    "emptyNotAttached": "Tämä tiedosto on tyhjä, joten sitä ei liitetty. Jos liitit kuvan, kopioi se uudelleen ja liitä se.",
     "textInMediaFile": "Tämä tiedosto sisältää tekstiä nimensä mukaisen median sijaan"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Muokkaushistoriaa ei säilytetä tällä laitteella",
-    "persistenceDegradedBody": "Muistiinpanosi ovat turvassa – ne ovat holvissasi tavallisina tiedostoina, ja ne avautuvat ja tallentuvat edelleen normaalisti. Vain tämän laitteen paikallista muokkaushistoriaa ja yhdistämistilaa pidetään muistissa, joten ne alkavat alusta aina, kun memrynote avataan.",
     "databaseReadOnlyTitle": "Tämä laite ei voi tallentaa muutoksia",
     "databaseReadOnlyBody": "memrynote ei voi kirjoittaa tämän holvin .memry-kansioon eikä sen tiedostoihin, joten muistiinpanot avautuvat vain luku -tilassa. Salli niihin kirjoittaminen ja käynnistä memrynote uudelleen.",
     "editsNotSavedTitle": "Viimeisimpiä muutoksiasi tähän muistiinpanoon ei voitu tallentaa",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Synkronointikohteen vahvistaminen epäonnistui, joten se on asetettu karanteeniin turvallisuussyistä.",
     "securityQuarantineRetry": "Synkronointikohteen allekirjoituksen vahvistaminen epäonnistui, ja sitä yritetään uudelleen.",
     "certificatePinPaused": "Synkronointipalvelimen suojatun yhteyden vahvistaminen epäonnistui. Synkronointi on keskeytetty turvallisuutesi vuoksi.",
-    "vaultRecovered": "Holvin avain palautettu. Synkronointi jatkuu.",
-    "serverUnreachable": "Yhteyden muodostaminen synkronointipalvelimeen epäonnistui. Tarkista internetyhteytesi.",
-    "keyPersistenceFailed": "Salausavaimen tallentaminen turvallisesti epäonnistui. Laitteen rekisteröinti on peruttu. Yritä uudelleen.",
-    "historyFetchFailed": "Synkronointihistorian hakeminen epäonnistui",
-    "updateSyncedSettingFailed": "Synkronoidun asetuksen päivittäminen epäonnistui",
-    "requestTimedOut": "Synkronointipyyntö aikakatkaistiin. Tarkista internetyhteytesi."
+    "vaultRecovered": "Holvin avain palautettu. Synkronointi jatkuu."
   },
   "googleCalendar": {
     "requestRejected": "Google hylkäsi tämän kohteen. Tarkista sen päivämäärä ja kellonaika ja yritä uudelleen.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar ei ole tilapäisesti käytettävissä. Yritä pian uudelleen."
   },
   "agent": {
-    "runtimeStarting": "Agentin suoritusympäristö käynnistyy. Yritä uudelleen.",
-    "conversationBusy": "Keskustelu on varattu"
+    "runtimeStarting": "Agentin suoritusympäristö käynnistyy. Yritä uudelleen."
   },
   "ai": {
     "inlineDisabled": "Tekoälyn tekstinsisäinen muokkaus on poistettu käytöstä",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Tämä linkityskoodi ei ole enää voimassa. Se on käytetty, peruttu tai korvattu uudemmalla. Näytä uusi koodi toisella laitteellasi ja skannaa se.",
     "recoveryPhraseMismatch": "Palautuslause ei täsmää. Yritä uudelleen.",
     "cannotRemoveCurrentDevice": "Nykyistä laitetta ei voi poistaa",
-    "requestOtpFailed": "Kertakäyttökoodin pyytäminen epäonnistui",
-    "verifyOtpFailed": "Kertakäyttökoodin vahvistaminen epäonnistui",
-    "resendOtpFailed": "Kertakäyttökoodin lähettäminen uudelleen epäonnistui",
-    "linkDeviceQrFailed": "Laitteen linkittäminen QR-koodilla epäonnistui",
-    "completeLinkingFailed": "Linkityksen viimeisteleminen epäonnistui",
-    "finalizeVaultChoiceFailed": "Holvivalinnan viimeisteleminen epäonnistui",
-    "pickFolderFailed": "Kansion valitseminen epäonnistui",
-    "linkRecoveryPhraseFailed": "Linkittäminen palautuslauseella epäonnistui",
-    "approveLinkingFailed": "Linkityksen hyväksyminen epäonnistui",
-    "fetchSasCodeFailed": "SAS-koodin hakeminen epäonnistui",
-    "removeDeviceFailed": "Laitteen poistaminen epäonnistui",
-    "renameDeviceFailed": "Laitteen uudelleennimeäminen epäonnistui",
     "initiateOAuthFailed": "OAuth-kirjautumisen aloittaminen epäonnistui",
     "retryOAuthFailed": "Kirjautumisselaimen avaaminen uudelleen epäonnistui. Aloita kirjautuminen alusta.",
     "oauthExpired": "Kirjautuminen vanheni. Yritä uudelleen.",
     "oauthInvalidResponse": "Kelvollisen kirjautumislinkin hakeminen epäonnistui. Yritä uudelleen.",
     "oauthCancelled": "Googlella kirjautuminen peruutettiin. Yritä uudelleen.",
-    "setupFirstDeviceOAuthFailed": "Ensimmäisen laitteen määrittäminen OAuth-kirjautumisella epäonnistui",
-    "confirmRecoveryPhraseFailed": "Palautuslauseen vahvistaminen epäonnistui"
+    "setupFirstDeviceOAuthFailed": "Ensimmäisen laitteen määrittäminen OAuth-kirjautumisella epäonnistui"
   },
   "bookmark": {
     "alreadyBookmarked": "Kohde on jo kirjanmerkeissä",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Vain kalenterilähteitä voi valita",
     "onlyGoogleSourcesRetryable": "Vain Google-kalenterilähteitä voi yrittää uudelleen",
     "googleNotConnected": "Google Calendar ei ole yhdistettynä tällä laitteella",
-    "syncFailed": "Synkronointi epäonnistui",
-    "createEventFailed": "Kalenteritapahtuman luominen epäonnistui",
-    "updateEventFailed": "Kalenteritapahtuman päivittäminen epäonnistui",
-    "deleteEventFailed": "Kalenteritapahtuman poistaminen epäonnistui",
-    "updateSourceSelectionFailed": "Kalenterilähteiden valinnan päivittäminen epäonnistui",
-    "updateSubscriptionFailed": "Tilatun kalenterin päivittäminen epäonnistui",
-    "connectProviderFailed": "Kalenteripalvelun yhdistäminen epäonnistui",
-    "disconnectProviderFailed": "Kalenteripalvelun yhteyden katkaiseminen epäonnistui",
-    "refreshProviderFailed": "Kalenteripalvelun päivittäminen epäonnistui",
-    "listGoogleCalendarsFailed": "Google-kalenterien luetteloiminen epäonnistui",
-    "setDefaultGoogleCalendarFailed": "Oletusarvoisen Google-kalenterin asettaminen epäonnistui",
-    "retryGoogleSourceSyncFailed": "Google Calendar -lähteen synkronoinnin yrittäminen uudelleen epäonnistui",
-    "promoteExternalEventFailed": "Ulkoisen kalenteritapahtuman muuntaminen epäonnistui",
-    "onlyCalendarSourcesRetryable": "Vain kalenterilähteitä voi yrittää uudelleen",
-    "invalidProviderSettings": "Virheelliset kalenteripalvelun asetukset",
-    "getExternalEventFailed": "Tämän tapahtuman lataaminen epäonnistui. Se on yhä kalenterissasi; yritä avata se uudelleen.",
-    "listLinkedNotesFailed": "Tähän tapahtumaan linkitettyjä muistiinpanoja ei voitu ladata.",
-    "getSeriesScopesFailed": "Ei voitu tarkistaa, mihin esiintymiin muutos voi vaikuttaa. Tapahtumasi on ennallaan."
+    "onlyCalendarSourcesRetryable": "Vain kalenterilähteitä voi yrittää uudelleen"
   },
   "canvasFolder": {
     "exists": "Tässä sijainnissa on jo samanniminen taulukansio.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Kansion luominen epäonnistui",
-    "renameFailed": "Kansion uudelleennimeäminen epäonnistui",
-    "renameCaseTwins": "Tässä kansiossa on muistiinpanoja, jotka jakavat tiedoston sellaisen muistiinpanon kanssa, jonka kansion nimi eroaa vain kirjainkoon osalta. Nimeä nämä muistiinpanot uudelleen tai siirrä ne ensin ja nimeä sitten kansio uudelleen.",
     "deleteFailed": "Kansion poistaminen epäonnistui",
     "keptNotPulled": "Tässä kansiossa on muistiinpano, jonka tiedosto poistettiin memrynote-sovelluksen ulkopuolella, eikä sen tekstiä ole vielä synkronoitu tähän laitteeseen, joten sitä ei voi siirtää roskakoriin. Mitään ei poistettu. Odota, että se synkronoituu, tai poista ensin se muistiinpano erikseen.",
     "keptUnwritable": "Tässä kansiossa on muistiinpano, jonka tiedosto poistettiin memrynote-sovelluksen ulkopuolella, eikä sen tekstiä voi tallentaa tiedostoon roskakoria varten. Mitään ei poistettu. Poista ensin se muistiinpano erikseen.",
     "trashUnavailable": "Tätä kansiota ei voitu siirtää roskakoriin. Mitään siinä vielä olevaa ei poistettu.",
     "deleteCaseTwins": "Tämä kansio ja kansio, jonka nimi on sama mutta kirjoitettu eri tavalla, esimerkiksi eri kirjainkoolla, ovat levyllä sama kansio, joten sen poistaminen poistaisi molempien muistiinpanot. Poista sen sijaan tarpeettomat muistiinpanot yksi kerrallaan.",
-    "deleteWindowsName": "Tämän kansion nimi päättyy pisteeseen tai välilyöntiin, jonka Windows jättää huomiotta, joten sen poistaminen voisi poistaa myös toisen kansion. Poista sen sijaan sen muistiinpanot yksi kerrallaan.",
-    "setConfigFailed": "Kansion asetusten tallentaminen epäonnistui",
     "recoveryUnresolved": "Tätä kansiota ei voitu varmistaa sen palautussijainnissa. Mitään ei poistettu.",
     "recoveryExpired": "Tämä kansion palautusvahvistus ei ole enää voimassa. Yritä poistaa kansio uudelleen."
   },
-  "folderView": {
-    "setConfigFailed": "Asetusten tallentaminen epäonnistui",
-    "setViewFailed": "Näkymän asettaminen epäonnistui",
-    "deleteViewFailed": "Näkymän poistaminen epäonnistui"
-  },
   "importer": {
-    "fileSelectionFailed": "Tiedoston valitseminen epäonnistui",
-    "importFailed": "Tuonti epäonnistui",
-    "cancelFailed": "Peruutus epäonnistui",
-    "previewFailed": "Esikatselu epäonnistui",
-    "listFailed": "Tuontityökalujen luetteloiminen epäonnistui",
-    "appleNotesFoldersFailed": "Apple Notes -kansioidesi lukeminen epäonnistui",
-    "appleNotesPasswordFailed": "Notes-salasanaa ei voitu tarkistaa.",
-    "onenoteStatusFailed": "OneNote-yhteyden tilan lukeminen epäonnistui",
-    "onenoteConnectFailed": "Microsoft-kirjautuminen epäonnistui",
-    "onenoteDisconnectFailed": "Microsoft-tilin yhteyden katkaiseminen epäonnistui",
-    "onenoteNotebooksFailed": "OneNote-muistikirjojen lataaminen epäonnistui",
-    "readwiseStatusFailed": "Readwise-yhteyden tilaa ei voitu lukea",
-    "readwiseConnectFailed": "Readwiseen ei voitu yhdistää",
     "readwiseInvalidToken": "Readwise ei hyväksynyt tätä tunnusta. Kopioi se uudelleen osoitteesta readwise.io/access_token.",
     "readwiseRateLimited": "Readwise rajoittaa pyyntöjä juuri nyt. Yritä minuutin kuluttua uudelleen.",
     "readwiseUnreachable": "Readwiseen ei saatu yhteyttä. Tarkista yhteytesi ja yritä uudelleen.",
-    "readwiseDisconnectFailed": "Readwisen yhteyttä ei voitu katkaista",
-    "readwiseSyncFailed": "Readwise-synkronointia ei voitu käynnistää",
     "readwiseRunUnavailable": "Readwise ei synkronoidu tällä laitteella.",
     "readwiseRunInProgress": "Readwise-tuonti on jo käynnissä. Yritä uudelleen, kun se on valmis.",
-    "readwiseOptionsFailed": "Readwise-asetuksia ei voitu tallentaa",
     "readwiseNotConnected": "Readwisea ei ole yhdistetty. Liitä ensin käyttöoikeustunnuksesi.",
     "readwiseSyncsElsewhere": "Readwise synkronoidaan toisella laitteella. Suorita tämä komento siellä.",
     "readwiseBookCommandFailed": "Readwise-komentoa ei voitu suorittaa loppuun",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "toinen laite",
     "readwiseNotReady": "Memry ei ole vielä saanut synkronointia valmiiksi muiden laitteidesi kanssa. Yritä hetken kuluttua uudelleen.",
     "readwiseNeedsSync": "Ota synkronointi käyttöön siirtääksesi Readwisen laitteiden välillä.",
-    "readwiseClaimNotDelivered": "Muille laitteillesi ei voitu vielä ilmoittaa. Tarkista yhteytesi ja yritä uudelleen.",
-    "readwiseTakeOverFailed": "Readwisea ei voitu siirtää tälle laitteelle",
-    "readwiseCancelFailed": "Readwise-synkronointia ei voitu peruuttaa"
+    "readwiseClaimNotDelivered": "Muille laitteillesi ei voitu vielä ilmoittaa. Tarkista yhteytesi ja yritä uudelleen."
   },
   "project": {
     "createFailed": "Projektin luominen epäonnistui",
-    "updateFailed": "Projektin päivittäminen epäonnistui",
-    "deleteFailed": "Projektin poistaminen epäonnistui",
-    "archiveFailed": "Projektin arkistoiminen epäonnistui",
-    "reorderFailed": "Projektien järjestäminen epäonnistui",
-    "linkItemFailed": "Kohteen linkittäminen epäonnistui",
-    "unlinkItemFailed": "Kohteen linkityksen poistaminen epäonnistui",
-    "captureLinkFailed": "Linkin kirjaaminen epäonnistui",
-    "importFilesFailed": "Tiedostojen tuominen epäonnistui",
-    "updatePinnedFailed": "Kiinnitystilan päivittäminen epäonnistui",
-    "setHomeNoteFailed": "Projektin päämuistiinpanon asettaminen epäonnistui",
-    "listForItemFailed": "Kohteen projektien luetteloiminen epäonnistui"
+    "reorderFailed": "Projektien järjestäminen epäonnistui"
   },
   "property": {
-    "entityNotFound": "Kohdetta ei löytynyt",
     "notFound": "Ominaisuutta ”{name}” ei löytynyt",
     "alreadyExists": "Ominaisuus ”{name}” on jo olemassa",
     "setFailed": "Ominaisuuksien asettaminen epäonnistui",
     "renameFailed": "Ominaisuuden uudelleennimeäminen epäonnistui",
-    "createDefinitionFailed": "Ominaisuuden määrityksen luominen epäonnistui",
-    "updateDefinitionFailed": "Ominaisuuden määrityksen päivittäminen epäonnistui",
-    "setCalendarVisibilityFailed": "Kalenteriominaisuuden näkyvyyden asettaminen epäonnistui",
     "definitionsFileUnreadable": "Ominaisuuksien muutoksia ei voi tallentaa, koska tiedostoa .memry/properties.md ei voi lukea. Korjaa tai poista tiedosto ja yritä uudelleen.",
     "definitionsFileWriteFailed": "Ominaisuuksien muutoksia ei voi tallentaa, koska tiedostoon .memry/properties.md ei voi kirjoittaa.",
     "noteChanged": "Tämä muistiinpano muuttui, kun sen ominaisuuksia tallennettiin. Yritä uudelleen.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Muistutusta ei löytynyt",
-    "createFailed": "Muistutuksen luominen epäonnistui",
-    "updateFailed": "Muistutuksen päivittäminen epäonnistui",
-    "dismissFailed": "Muistutuksen hylkääminen epäonnistui",
-    "snoozeFailed": "Muistutuksen torkuttaminen epäonnistui",
-    "dismissAllFailed": "Muistutusten hylkääminen epäonnistui"
+    "createFailed": "Muistutuksen luominen epäonnistui"
   },
   "savedFilter": {
     "notFound": "Tallennettua suodatinta ei löytynyt"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Tuntematon holvi",
     "modelAlreadyLoading": "Mallia otetaan jo käyttöön",
-    "modelLoadFailed": "Mallin ottaminen käyttöön epäonnistui",
-    "voiceModelDownloadFailed": "Puhemallin lataaminen epäonnistui",
-    "terminalCommandInstallFailed": "Terminaalikomennon asentaminen epäonnistui",
-    "terminalCommandUninstallFailed": "Terminaalikomennon asennuksen poistaminen epäonnistui"
+    "modelLoadFailed": "Mallin ottaminen käyttöön epäonnistui"
   },
   "tag": {
     "renameInProgress": "Tunnisteen #{from} uudelleennimeäminen muotoon #{to} on vielä käynnissä. Yritä uudelleen, kun se on valmis.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Muistiinpanon kiinnittäminen epäonnistui",
     "unpinNoteFailed": "Muistiinpanon irrottaminen epäonnistui",
     "renameFailed": "Tunnisteen uudelleennimeäminen epäonnistui",
-    "updateColorFailed": "Tunnisteen värin päivittäminen epäonnistui",
-    "updateIconFailed": "Tunnisteen kuvakkeen päivittäminen epäonnistui",
-    "deleteFailed": "Tunnisteen poistaminen epäonnistui",
-    "removeFromNoteFailed": "Tunnisteen poistaminen muistiinpanosta epäonnistui",
-    "mergeFailed": "Tunnisteiden yhdistäminen epäonnistui",
-    "reorderFailed": "Tunnisteiden järjestäminen epäonnistui",
-    "listCategoriesFailed": "Tunnistekategorioiden luetteloiminen epäonnistui",
-    "createCategoryFailed": "Tunnistekategorian luominen epäonnistui",
-    "renameCategoryFailed": "Tunnistekategorian uudelleennimeäminen epäonnistui",
-    "deleteCategoryFailed": "Tunnistekategorian poistaminen epäonnistui"
+    "deleteFailed": "Tunnisteen poistaminen epäonnistui"
   },
   "task": {
     "createFailed": "Tehtävän luominen epäonnistui",
@@ -386,31 +273,16 @@
     "deleteFailed": "Tehtävän poistaminen epäonnistui",
     "completeFailed": "Tehtävän merkitseminen valmiiksi epäonnistui",
     "uncompleteFailed": "Tehtävän merkitseminen keskeneräiseksi epäonnistui",
-    "archiveFailed": "Tehtävän arkistoiminen epäonnistui",
-    "unarchiveFailed": "Tehtävän palauttaminen arkistosta epäonnistui",
-    "moveFailed": "Tehtävän siirtäminen epäonnistui",
     "reorderFailed": "Tehtävien järjestäminen epäonnistui",
-    "duplicateFailed": "Tehtävän monistaminen epäonnistui",
-    "convertToSubtaskFailed": "Muuntaminen alitehtäväksi epäonnistui",
-    "convertToTaskFailed": "Muuntaminen tehtäväksi epäonnistui",
-    "completeManyFailed": "Tehtävien merkitseminen valmiiksi epäonnistui",
-    "deleteManyFailed": "Tehtävien poistaminen epäonnistui",
     "moveManyFailed": "Tehtävien siirtäminen epäonnistui",
-    "archiveManyFailed": "Tehtävien arkistoiminen epäonnistui",
     "projectMissing": "Projektia ei ole enää olemassa",
     "invalidParent": "Tehtävää ei voi siirtää sinne"
   },
   "taskStatus": {
-    "createFailed": "Tilan luominen epäonnistui",
-    "updateFailed": "Tilan päivittäminen epäonnistui",
-    "deleteFailed": "Tilan poistaminen epäonnistui",
-    "reorderFailed": "Tilojen järjestäminen epäonnistui"
+    "createFailed": "Tilan luominen epäonnistui"
   },
   "template": {
     "createFailed": "Pohjan luominen epäonnistui",
-    "updateFailed": "Pohjan päivittäminen epäonnistui",
-    "deleteFailed": "Pohjan poistaminen epäonnistui",
-    "duplicateFailed": "Pohjan monistaminen epäonnistui",
     "nameTaken": "Pohja nimeltä ”{name}” on jo olemassa. Valitse toinen nimi."
   },
   "customIcon": {

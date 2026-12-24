@@ -25,6 +25,7 @@ import {
   CALENDAR_EVENT_REMINDER_PRESET_MINUTES,
   type CalendarSettings
 } from '@memry/contracts/settings-schemas'
+import { formatEventReminderOffset } from '@/components/calendar/event-reminders-field'
 
 const NO_DEFAULT_REMINDER_VALUE = 'none'
 
@@ -41,6 +42,7 @@ const OVERRIDE_OPTIONS = [
 
 export function CalendarSettingsSection() {
   const { t } = useT('settings')
+  const { t: tCalendar } = useT('calendar')
   const { settings, isLoading, updateSettings } = useCalendarPreferences()
 
   const handleGlobalChange = useCallback(
@@ -82,19 +84,19 @@ export function CalendarSettingsSection() {
     [t, updateSettings]
   )
 
-  const handleDefaultReminderChange = useCallback(
+  const handleDefaultEventReminderChange = useCallback(
     async (value: string) => {
-      const next = value === NO_DEFAULT_REMINDER_VALUE ? null : Number(value)
-      const success = await updateSettings({ defaultEventReminderMinutes: next })
-      if (!success) toast.error(t('calendar.notifications.defaultReminder.error'))
+      const defaultEventReminderMinutes = value === NO_DEFAULT_REMINDER_VALUE ? null : Number(value)
+      const success = await updateSettings({ defaultEventReminderMinutes })
+      if (!success) toast.error(t('calendar.defaultEventReminder.error'))
     },
     [t, updateSettings]
   )
 
-  const handleNotifyExternalChange = useCallback(
+  const handleNotifyExternalEventsChange = useCallback(
     async (checked: boolean) => {
       const success = await updateSettings({ notifyExternalEvents: checked })
-      if (!success) toast.error(t('calendar.notifications.notifyExternalEvents.error'))
+      if (!success) toast.error(t('calendar.notifyExternalEvents.error'))
     },
     [t, updateSettings]
   )
@@ -198,34 +200,33 @@ export function CalendarSettingsSection() {
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup label={t('calendar.notifications.group')}>
+      <SettingsGroup label={t('calendar.v2.groups.notifications')}>
         <SettingRow
-          label={t('calendar.notifications.defaultReminder.label')}
-          description={t('calendar.notifications.defaultReminder.description')}
+          label={t('calendar.defaultEventReminder.label')}
+          description={t('calendar.defaultEventReminder.description')}
         >
           <Select
             value={
-              typeof settings.defaultEventReminderMinutes === 'number' &&
-              Number.isFinite(settings.defaultEventReminderMinutes)
-                ? String(settings.defaultEventReminderMinutes)
-                : NO_DEFAULT_REMINDER_VALUE
+              settings.defaultEventReminderMinutes === null
+                ? NO_DEFAULT_REMINDER_VALUE
+                : String(settings.defaultEventReminderMinutes)
             }
-            onValueChange={(value) => void handleDefaultReminderChange(value)}
+            onValueChange={(value) => void handleDefaultEventReminderChange(value)}
           >
             <SelectTrigger
-              data-testid="calendar-default-reminder-select"
-              aria-label={t('calendar.notifications.defaultReminder.label')}
+              data-testid="calendar-default-event-reminder"
+              aria-label={t('calendar.defaultEventReminder.label')}
               className={COMPACT_SELECT}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
               <SelectItem value={NO_DEFAULT_REMINDER_VALUE}>
-                {t('calendar.notifications.defaultReminder.options.none')}
+                {tCalendar('form.no-reminder')}
               </SelectItem>
               {CALENDAR_EVENT_REMINDER_PRESET_MINUTES.map((minutes) => (
                 <SelectItem key={minutes} value={String(minutes)}>
-                  {t(`calendar.notifications.defaultReminder.options.${minutes}`)}
+                  {formatEventReminderOffset(minutes, tCalendar)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -233,14 +234,14 @@ export function CalendarSettingsSection() {
         </SettingRow>
 
         <SettingRow
-          label={t('calendar.notifications.notifyExternalEvents.label')}
-          description={t('calendar.notifications.notifyExternalEvents.description')}
+          label={t('calendar.notifyExternalEvents.label')}
+          description={t('calendar.notifyExternalEvents.description')}
         >
           <Switch
-            data-testid="calendar-notify-external-toggle"
+            data-testid="calendar-notify-external-events"
             checked={settings.notifyExternalEvents}
-            onCheckedChange={(checked) => void handleNotifyExternalChange(checked)}
-            aria-label={t('calendar.notifications.notifyExternalEvents.label')}
+            onCheckedChange={(checked) => void handleNotifyExternalEventsChange(checked)}
+            aria-label={t('calendar.notifyExternalEvents.label')}
             className={ACCENT_SWITCH}
           />
         </SettingRow>

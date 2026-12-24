@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import { getI18n } from 'react-i18next'
 import type { Priority, RepeatAnchor, RepeatConfig } from '@memry/domain-tasks/parsing'
-import type { TaskFieldValue } from '@memry/rpc/tasks'
+import type { TaskFieldValue } from '@memry/contracts/tasks-api'
 
 const tasksT = (): TFunction<'tasks'> | null => {
   const i18n = getI18n()

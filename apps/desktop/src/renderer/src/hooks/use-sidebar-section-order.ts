@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -12,20 +13,20 @@ const SIDEBAR_RAIL_ORDER_SETTINGS_KEY = 'sidebar.railOrder'
 
 interface OrderSource {
   key: string
-  load: () => Promise<string[]> | undefined
+  load: () => Promise<string[]>
   save: (next: string[]) => Promise<{ success: boolean; error?: string }>
 }
 
 const sectionSource: OrderSource = {
   key: SIDEBAR_SECTION_ORDER_SETTINGS_KEY,
-  load: () => window.api?.settings?.getSidebarSectionOrder?.(),
-  save: (next) => window.api.settings.setSidebarSectionOrder(next)
+  load: () => settingsService.getSidebarSectionOrder(),
+  save: (next) => settingsService.setSidebarSectionOrder(next)
 }
 
 const railSource: OrderSource = {
   key: SIDEBAR_RAIL_ORDER_SETTINGS_KEY,
-  load: () => window.api?.settings?.getSidebarRailOrder?.(),
-  save: (next) => window.api.settings.setSidebarRailOrder(next)
+  load: () => settingsService.getSidebarRailOrder(),
+  save: (next) => settingsService.setSidebarRailOrder(next)
 }
 
 interface UseSidebarSectionOrderResult {
@@ -75,12 +76,11 @@ function useSyncedIdOrder(source: OrderSource): UseSidebarSectionOrderResult {
     // Guarded: a host without the settings channel must leave the sidebar in
     // its default order, not tear it down.
     try {
-      const unsubscribe = window.api?.onSettingsChanged?.((event) => {
+      return onSettingsChanged((event) => {
         if (event.key !== source.key) return
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; guarded by Array.isArray
         if (Array.isArray(event.value)) setOrderState(event.value as string[])
       })
-      return typeof unsubscribe === 'function' ? unsubscribe : undefined
     } catch (err) {
       log.error(`Failed to subscribe to ${source.key} changes`, err)
       return undefined

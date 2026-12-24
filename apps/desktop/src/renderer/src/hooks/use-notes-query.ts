@@ -5,8 +5,16 @@
  * @module hooks/use-notes-query
  */
 
-import { useEffect, useCallback, useMemo } from 'react'
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useEffect, useCallback, useMemo, useRef } from 'react'
+import { getI18n } from 'react-i18next'
+import { toast } from 'sonner'
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey
+} from '@tanstack/react-query'
 import type {
   FolderInfo,
   Note,
@@ -14,8 +22,7 @@ import type {
   NoteListFields,
   NoteListItem,
   NoteListResponse
-} from '@memry/rpc/notes'
-import type { NoteEventSource } from '@memry/contracts/notes-api'
+} from '@/services/notes-service'
 
 // Types are re-exported at the end of this file
 import {
@@ -23,11 +30,10 @@ import {
   onNoteCreated,
   onNoteUpdated,
   onNoteDeleted,
+  onNoteLinksChanged,
   onNoteRenamed,
   onNoteMoved,
-  onNoteExternalChange,
-  onTagsChanged,
-  onFolderConfigUpdated
+  onNoteEventsDropped
 } from '@/services/notes-service'
 import {
   onJournalEntryCreated,
@@ -35,10 +41,13 @@ import {
   onJournalEntryDeleted
 } from '@/services/journal-service'
 import { onVaultIndexProgress } from '@/services/vault-service'
+import { subscribeToEvents } from '@/services/tauri-event'
+import { unwrapIpcResult } from '@/lib/ipc-error'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { tagsService } from '@/services/tags-service'
 import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
+import type { NoteEventSource } from '../../../generated/bindings'
 
 /**
  * Minimum spacing between notes-list refetches driven by background index-build
@@ -48,39 +57,29 @@ import { createLogger } from '@/lib/logger'
 const INDEX_PROGRESS_INVALIDATE_MS = 2000
 
 /**
- * Minimum spacing between notes-list refetches driven by note events. A folder
- * rename or a sync pull sends one event per note, and a refetch per event
- * queued one full `listNotes` per note in main: renaming a 2,500-note folder
- * kept main busy for minutes after the move itself was done.
+ * The burst window: the shortest rest after a refetch, and the longest an urgent request waits
+ * after the last refetch settled. A folder rename or a sync pull sends one event per note.
  */
-const NOTE_EVENT_INVALIDATE_MS = 250
+const REFETCH_BURST_MS = 250
 
 /**
- * How long the lists rest after a refetch, as a multiple of what that refetch
- * took. A bootstrap writes back ~10k bodies about 250 ms apart, so the fixed
- * window above alone let nearly every write-back rerun the whole list
- * (listNotes plus getTagsForNotes: 264 s of SQLite in a 15 min profile,
- * #5398). Resting by cost keeps list refetches to about a tenth of main's time
- * however fast the events come, and leaves a small vault's lists as fast as
- * before.
+ * How long a query rests after a refetch, as a multiple of what that refetch took. A first sync
+ * writes back thousands of bodies a few hundred ms apart, and a refetch per write-back reran the
+ * whole list each time (Electron #5398). Resting by cost keeps refetches to about a tenth of the
+ * time however fast the events come.
  */
-const LIST_REFETCH_REST_FACTOR = 10
+const REFETCH_REST_FACTOR = 10
+
+/** The longest rest: the cost includes IPC queueing, and a slow call must not hold edits back. */
+const REFETCH_REST_MAX_MS = 2500
+
+/**
+ * A refetch that has not settled by then is given up on: the next refetch cancels it, so one
+ * hung call cannot hold the query stale for good.
+ */
+const REFETCH_WATCHDOG_MS = 15_000
 
 const log = createLogger('NotesQuery')
-
-/**
- * The longest rest. The cost includes IPC and main-loop queueing, so a 3 s
- * list call during a bootstrap earned a 30 s rest and a user's own edit
- * reached the list after 36 s.
- */
-const LIST_REFETCH_REST_MAX_MS = 2500
-
-/**
- * A list refetch that has not settled by then is given up on: the next
- * refetch cancels it (`invalidateQueries` cancels an in-flight fetch), so one
- * hung call cannot hold the lists stale for good.
- */
-const LIST_REFETCH_WATCHDOG_MS = 15_000
 
 interface QueryRefresher {
   holders: number
@@ -89,30 +88,32 @@ interface QueryRefresher {
   dispose: () => void
 }
 
-/** Subscribes `request` to the events that change one query's answer. */
-type RefreshTriggers = (request: (urgent: boolean) => void) => Array<() => void>
+/**
+ * Subscribes `request` to the events that change one query's answer and returns the unsubscribe.
+ * It requests once more when its listeners go live (`subscribeToEvents`): a change between the
+ * query's first read and then sent its event to nobody (#3967, #4270).
+ */
+export type RefreshTriggers = (request: (urgent: boolean) => void) => () => void
 
 const queryRefreshers = new WeakMap<QueryClient, Map<string, QueryRefresher>>()
 
 /**
- * The one event subscription per query client and query key that refetches
- * that query, shared by every mounted hook: each hook used to subscribe and
- * invalidate on its own, so N mounted lists refetched N times per event, and
- * the folders refetched (a walk of every vault directory) once per note a
- * bootstrap created (#5390). A request with the lists idle refetches at once, so a single edit
- * shows immediately. A request while a refetch runs or rests is folded into
- * one refetch after the rest, which starts after the last event and so lands
- * the same list an unbatched run would. Only sync write-backs earn the long
- * rest: an urgent request (any non-sync event) refetches at most the burst
- * window after the last refetch settled.
+ * The one event subscription per query client and query key that refetches that query, shared by
+ * every mounted hook: N mounted lists each re-read every list on every note event, and the
+ * folders were read once per note a first sync created. A request while idle refetches at once,
+ * so a single edit shows immediately. A request while a refetch runs or rests is folded into one
+ * refetch after the rest, which starts after the last event and so lands what an unbatched run
+ * would. Only sync write-backs earn the long rest: an urgent request refetches at most the burst
+ * window after the last refetch settled. Port of Electron's `createQueryRefresher`
+ * (`apps/desktop/src/renderer/src/hooks/use-notes-query.ts:108-184`); each refetch is a
+ * `rereadQueries`, so it never folds into a first read that began before the change.
  */
 function createQueryRefresher(
   queryClient: QueryClient,
-  queryKey: readonly unknown[],
+  queryKey: QueryKey,
   triggers: RefreshTriggers
 ): QueryRefresher {
-  // The refetch in flight, 0 when none: a refetch the watchdog gave up on
-  // settles later under a stale id and is ignored.
+  // The refetch in flight, 0 when none: one the watchdog gave up on settles under a stale id.
   let inFlight = 0
   let refetches = 0
   let watchdog: ReturnType<typeof setTimeout> | null = null
@@ -139,26 +140,27 @@ function createQueryRefresher(
       if (inFlight !== id) return
       log.warn('refetch did not settle; refetching anew', {
         queryKey,
-        afterMs: LIST_REFETCH_WATCHDOG_MS
+        afterMs: REFETCH_WATCHDOG_MS
       })
       inFlight = 0
       if (pending) refetch()
-    }, LIST_REFETCH_WATCHDOG_MS)
-    void queryClient.invalidateQueries({ queryKey }).finally(() => {
+    }, REFETCH_WATCHDOG_MS)
+    void reread(queryClient, queryKey).finally(() => {
       if (inFlight !== id || disposed) return
       inFlight = 0
       if (watchdog) clearTimeout(watchdog)
       watchdog = null
       settledAt = Date.now()
-      const earned = (settledAt - startedAt) * LIST_REFETCH_REST_FACTOR
+      const earned = (settledAt - startedAt) * REFETCH_REST_FACTOR
       rest(
         urgentPending
-          ? NOTE_EVENT_INVALIDATE_MS
-          : Math.min(LIST_REFETCH_REST_MAX_MS, Math.max(NOTE_EVENT_INVALIDATE_MS, earned))
+          ? REFETCH_BURST_MS
+          : Math.min(REFETCH_REST_MAX_MS, Math.max(REFETCH_BURST_MS, earned))
       )
     })
   }
   const request = (urgent: boolean): void => {
+    if (disposed) return
     if (!inFlight && !resting) {
       refetch()
       return
@@ -168,10 +170,10 @@ function createQueryRefresher(
     urgentPending = true
     if (resting) {
       clearTimeout(resting)
-      rest(Math.max(0, settledAt + NOTE_EVENT_INVALIDATE_MS - Date.now()))
+      rest(Math.max(0, settledAt + REFETCH_BURST_MS - Date.now()))
     }
   }
-  const unsubscribers = triggers(request)
+  const unsubscribe = triggers(request)
   return {
     holders: 0,
     request,
@@ -179,71 +181,61 @@ function createQueryRefresher(
       disposed = true
       if (resting) clearTimeout(resting)
       if (watchdog) clearTimeout(watchdog)
-      for (const unsubscribe of unsubscribers) unsubscribe()
+      unsubscribe()
     }
   }
 }
 
-function holdQueryRefresher(
+/**
+ * Holds the query client's refresher for `queryKey`, made on the first hold with `triggers`;
+ * `release` drops the hold and the last one disposes it.
+ */
+export function holdQueryRefresher(
   queryClient: QueryClient,
-  queryKey: readonly unknown[],
+  queryKey: QueryKey,
   triggers: RefreshTriggers
-): {
-  request: (urgent: boolean) => void
-  release: () => void
-} {
+): { request: (urgent: boolean) => void; release: () => void } {
   const key = JSON.stringify(queryKey)
   let byKey = queryRefreshers.get(queryClient)
   if (!byKey) {
     byKey = new Map()
     queryRefreshers.set(queryClient, byKey)
   }
-  let refresher = byKey.get(key)
-  if (!refresher) {
-    refresher = createQueryRefresher(queryClient, queryKey, triggers)
-    byKey.set(key, refresher)
-  }
   const refreshers = byKey
-  const held = refresher
-  held.holders++
+  let held = refreshers.get(key)
+  if (!held) {
+    held = createQueryRefresher(queryClient, queryKey, triggers)
+    refreshers.set(key, held)
+  }
+  const refresher = held
+  refresher.holders++
   return {
-    request: held.request,
+    request: refresher.request,
     release: () => {
-      if (--held.holders > 0) return
-      held.dispose()
+      if (--refresher.holders > 0) return
+      refresher.dispose()
       refreshers.delete(key)
     }
   }
 }
 
-// Only a sync write-back waits long. Renames and moves carry no source.
-const bySource =
+/** Only a sync write-back waits long. Renames, moves and dropped events carry no source. */
+export const bySource =
   (request: (urgent: boolean) => void) =>
   (event: { source: NoteEventSource }): void =>
     request(event.source !== 'sync')
 
-const noteListTriggers: RefreshTriggers = (request) => [
-  onNoteCreated(bySource(request)),
-  onNoteDeleted(bySource(request)),
-  onNoteUpdated(bySource(request)),
-  onNoteRenamed(() => request(true)),
-  onNoteMoved(() => request(true))
-]
-
-const folderTriggers: RefreshTriggers = (request) => [
-  onNoteCreated(bySource(request)),
-  onNoteDeleted(bySource(request)),
-  onNoteMoved(() => request(true)),
-  onNoteRenamed(() => request(true)),
-  onFolderConfigUpdated(() => request(true))
-]
-
-function holdNoteListRefresher(queryClient: QueryClient): {
-  request: (urgent: boolean) => void
-  release: () => void
-} {
-  return holdQueryRefresher(queryClient, notesKeys.lists(), noteListTriggers)
-}
+const noteListTriggers: RefreshTriggers = (request) =>
+  subscribeToEvents(
+    [
+      (live) => onNoteCreated(bySource(request), live),
+      (live) => onNoteDeleted(bySource(request), live),
+      (live) => onNoteUpdated(bySource(request), live),
+      (live) => onNoteRenamed(() => request(true), live),
+      (live) => onNoteMoved(() => request(true), live)
+    ],
+    () => request(true)
+  )
 
 // =============================================================================
 // Query Keys
@@ -263,6 +255,7 @@ export const notesKeys = {
   // Related data
   links: (id: string) => [...notesKeys.all, 'links', id] as const,
   tags: () => [...notesKeys.all, 'tags'] as const,
+  tagCategories: () => [...notesKeys.all, 'tag-categories'] as const,
   folders: () => [...notesKeys.all, 'folders'] as const
 }
 
@@ -291,6 +284,11 @@ export interface NoteListInput {
 export interface UseNoteOptions {
   /** Whether to enable the query (default: true) */
   enabled?: boolean
+  /**
+   * Read the note again on every mount and note switch, even from a fresh cache: an open
+   * editor needs the file as it is now, not as it was when the cache was filled.
+   */
+  readOnMount?: boolean
 }
 
 export interface UseNoteResult {
@@ -302,6 +300,8 @@ export interface UseNoteResult {
   isFetching: boolean
   /** Error if query failed */
   error: Error | null
+  /** A read of this note finished since the hook mounted or switched to it. */
+  isFetchedAfterMount: boolean
   /** Refetch the note */
   refetch: () => void
 }
@@ -336,7 +336,7 @@ export interface UseNotesListResult {
 const NOTE_STALE_TIME = 30_000
 
 /** 60 seconds - metadata changes less frequently */
-const METADATA_STALE_TIME = 60_000
+export const METADATA_STALE_TIME = 60_000
 
 /** 5 minutes - keep in cache for quick access */
 const NOTE_GC_TIME = 5 * 60 * 1000
@@ -370,74 +370,91 @@ const EMPTY_LINKS: NoteLinksResponse = { outgoing: [], incoming: [] }
  * Shows cached data immediately, refreshes in background if stale.
  */
 export function useNote(id: string | null, options: UseNoteOptions = {}): UseNoteResult {
-  const { enabled = true } = options
+  const { enabled = true, readOnMount = false } = options
   const queryClient = useQueryClient()
 
   const query = useQuery({
     queryKey: notesKeys.note(id!),
     queryFn: () => notesService.get(id!),
     enabled: enabled && !!id,
-    staleTime: NOTE_STALE_TIME,
+    // `refetchOnMount: 'always'` would miss a note switch, which reads only a stale cache.
+    staleTime: readOnMount ? 0 : NOTE_STALE_TIME,
     gcTime: NOTE_GC_TIME
   })
+  const enabledRef = useRef(enabled)
+  useEffect(() => {
+    enabledRef.current = enabled
+  })
 
-  // Subscribe to note events for cache invalidation
   useEffect(() => {
     if (!id) return undefined
-
-    const unsubUpdated = onNoteUpdated((event) => {
-      if (event.id === id) {
-        // Invalidate this specific note
-        void queryClient.invalidateQueries({ queryKey: notesKeys.note(id) })
+    const key = notesKeys.note(id)
+    // What this mount read before its listeners went live: a read it started, or one under way.
+    // An observer disabled at mount reads once its caller says so (a portal waits for its own
+    // listeners), never before these.
+    const readsAtMount = enabledRef.current
+    const atMount = queryClient.getQueryState(key)
+    const fetchingAtMount = atMount?.fetchStatus === 'fetching'
+    const updatesAtMount = atMount?.dataUpdateCount ?? 0
+    const invalidate = (): void => void queryClient.invalidateQueries({ queryKey: key })
+    return subscribeToEvents(
+      [
+        // A note read as absent may arrive later: a peer's note opened by its title while sync
+        // still writes its file (#3517). Its arrival sends `notes:created` only. A read already
+        // out folds a plain invalidation in, and may answer from before the arrival.
+        (live) =>
+          onNoteCreated((event) => {
+            if (event.note.id === id) rereadQueries(queryClient, key)
+          }, live),
+        (live) =>
+          onNoteUpdated((event) => {
+            if (event.id === id) invalidate()
+          }, live),
+        (live) =>
+          onNoteRenamed((event) => {
+            if (event.id === id) invalidate()
+          }, live),
+        // A folder rename or move sends no rename event for the notes inside it, only this one.
+        (live) =>
+          onNoteMoved((event) => {
+            if (event.id !== id) return
+            queryClient.setQueryData<Note | null>(key, (cached) =>
+              cached ? { ...cached, path: event.newPath } : cached
+            )
+            // A read in flight began before the move and would answer the old path: read again.
+            if (queryClient.isFetching({ queryKey: key }) > 0) rereadQueries(queryClient, key)
+          }, live),
+        (live) =>
+          onNoteDeleted((event) => {
+            if (event.id === id) queryClient.removeQueries({ queryKey: key })
+          }, live),
+        // A dropped event may have been this note's.
+        (live) => onNoteEventsDropped(invalidate, live)
+      ],
+      // A read this mount made may have missed a change between it and these listeners going
+      // live, whose event went to nobody (#4270). A fresh cached answer was read under another
+      // mount's listeners. The note page reads again itself (`useNoteBody`, `startup-gap`): a
+      // second read here would race it and count another `note_opened`.
+      () => {
+        // Absent at a read that answered before these listeners went live: its `notes:created`
+        // may have gone to nobody.
+        if (queryClient.getQueryState(key)?.data === null) return invalidate()
+        if (readOnMount || !readsAtMount) return
+        const state = queryClient.getQueryState(key)
+        const fetching = state?.fetchStatus === 'fetching'
+        if (fetchingAtMount || fetching || (state?.dataUpdateCount ?? 0) > updatesAtMount) {
+          rereadQueries(queryClient, key)
+        }
       }
-    })
-
-    const unsubRenamed = onNoteRenamed((event) => {
-      if (event.id === id) {
-        void queryClient.invalidateQueries({ queryKey: notesKeys.note(id) })
-      }
-    })
-
-    // A folder rename or move sends no rename event for the notes inside it, only this one.
-    const unsubMoved = onNoteMoved((event) => {
-      if (event.id !== id) return
-      const key = notesKeys.note(id)
-      queryClient.setQueryData<Note | null>(key, (cached) =>
-        cached ? { ...cached, path: event.newPath } : cached
-      )
-      // A read in flight began before the move and would answer the old path: read again.
-      if (queryClient.isFetching({ queryKey: key }) > 0) {
-        void queryClient.invalidateQueries({ queryKey: key })
-      }
-    })
-
-    const unsubDeleted = onNoteDeleted((event) => {
-      if (event.id === id) {
-        // Remove from cache
-        queryClient.removeQueries({ queryKey: notesKeys.note(id) })
-      }
-    })
-
-    const unsubExternal = onNoteExternalChange((event) => {
-      if (event.id === id) {
-        void queryClient.invalidateQueries({ queryKey: notesKeys.note(id) })
-      }
-    })
-
-    return () => {
-      unsubUpdated()
-      unsubRenamed()
-      unsubMoved()
-      unsubDeleted()
-      unsubExternal()
-    }
-  }, [id, queryClient])
+    )
+  }, [id, queryClient, readOnMount])
 
   return {
     note: query.data ?? null,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     error: query.error,
+    isFetchedAfterMount: query.isFetchedAfterMount,
     refetch: (...args) => void query.refetch(...args)
   }
 }
@@ -445,6 +462,29 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
 // =============================================================================
 // useNotesList Hook - Notes List with Caching
 // =============================================================================
+
+/**
+ * Reads the queries under `queryKey` again after what they show changed. TanStack folds a refetch
+ * into a read already out while the query has no data yet (`cancelRefetch` applies only once it
+ * has), and that read may have taken its answer before the change: its answer then clears the
+ * invalidation and stays fresh for the stale time, so a note made during the sidebar's first
+ * read stayed out of the tree (#3967). Cancelling that read silently, as TanStack does for a
+ * refetch over data, makes the refetch a new read; only active queries, which the invalidation
+ * refetches at once. A query that already has data needs no help: TanStack restarts its read on
+ * the refetch anyway.
+ */
+export function rereadQueries(queryClient: QueryClient, queryKey: QueryKey): void {
+  void reread(queryClient, queryKey)
+}
+
+/** `rereadQueries`, settling when the refetches it started have. */
+function reread(queryClient: QueryClient, queryKey: QueryKey): Promise<void> {
+  void queryClient.cancelQueries(
+    { queryKey, type: 'active', fetchStatus: 'fetching' },
+    { silent: true, revert: false }
+  )
+  return queryClient.invalidateQueries({ queryKey })
+}
 
 /**
  * Fetch notes list with TanStack Query caching.
@@ -462,9 +502,13 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     gcTime: NOTES_LIST_GC_TIME
   })
 
-  // Subscribe to note events for list invalidation
+  // One shared refresher re-reads every mounted list on note events (`noteListTriggers`).
   useEffect(() => {
-    const { release } = holdNoteListRefresher(queryClient)
+    const { request, release } = holdQueryRefresher(
+      queryClient,
+      notesKeys.lists(),
+      noteListTriggers
+    )
 
     // The background index build (vault open on a not-yet-indexed vault) writes
     // notes straight into the cache without per-note events, so the list would
@@ -478,9 +522,16 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
       void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
     })
 
+    // Dropped events may have been any note's: the lists and the tags may be stale.
+    const unsubDropped = onNoteEventsDropped(() => {
+      request(true)
+      void queryClient.invalidateQueries({ queryKey: notesKeys.tags() })
+    })
+
     return () => {
       release()
       unsubIndexProgress()
+      unsubDropped()
     }
   }, [queryClient])
 
@@ -491,15 +542,22 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
   const includeJournals = listOptions.includeJournals === true
   useEffect(() => {
     if (!includeJournals) return undefined
-    const { request, release } = holdNoteListRefresher(queryClient)
+    const { request, release } = holdQueryRefresher(
+      queryClient,
+      notesKeys.lists(),
+      noteListTriggers
+    )
     const refresh = (): void => request(true)
-    const unsubscribers = [
-      onJournalEntryCreated(refresh),
-      onJournalEntryUpdated(refresh),
-      onJournalEntryDeleted(refresh)
-    ]
+    const unsubJournal = subscribeToEvents(
+      [
+        (live) => onJournalEntryCreated(refresh, live),
+        (live) => onJournalEntryUpdated(refresh, live),
+        (live) => onJournalEntryDeleted(refresh, live)
+      ],
+      refresh
+    )
     return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe()
+      unsubJournal()
       release()
     }
   }, [includeJournals, queryClient])
@@ -523,11 +581,11 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
 // =============================================================================
 
 /**
- * Fetch all tags with TanStack Query caching.
+ * Fetch all tags with TanStack Query caching. `useNoteMetadataEvents` (mounted once in App)
+ * owns the events that refresh it.
  */
 export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
   const { enabled = true } = options
-  const queryClient = useQueryClient()
 
   const query = useQuery({
     queryKey: notesKeys.tags(),
@@ -550,14 +608,6 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
   // Memoize tags to avoid recreating array reference
   const tags = useMemo(() => query.data ?? EMPTY_TAGS, [query.data])
 
-  useEffect(() => {
-    const unsubscribe = onTagsChanged(() => {
-      void queryClient.invalidateQueries({ queryKey: notesKeys.tags() })
-    })
-
-    return unsubscribe
-  }, [queryClient])
-
   return {
     tags,
     isLoading: query.isLoading,
@@ -570,26 +620,30 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
 // useNoteFolders Hook - Folders with Caching
 // =============================================================================
 
-const folderAppearanceWrites = new Map<string, Promise<unknown>>()
+// Serialize per-folder read-modify-write config updates so rapid two-step
+// icon -> color changes never overwrite each other with a stale getFolderConfig read.
+const folderAppearanceQueues = new Map<string, Promise<unknown>>()
 
-function normalizeFolderAppearanceKey(folderPath: string): string {
-  const normalized = folderPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
-  return normalized === '.' ? '' : normalized
-}
-
-function runFolderAppearanceInOrder<T>(folderPath: string, run: () => Promise<T>): Promise<T> {
-  const key = normalizeFolderAppearanceKey(folderPath)
-  const next = (folderAppearanceWrites.get(key) ?? Promise.resolve()).then(run)
-  const settled = next.catch(() => {})
-  folderAppearanceWrites.set(key, settled)
-  void settled.then(() => {
-    if (folderAppearanceWrites.get(key) === settled) folderAppearanceWrites.delete(key)
-  })
+function enqueueFolderAppearance<T>(folderPath: string, task: () => Promise<T>): Promise<T> {
+  const prev = folderAppearanceQueues.get(folderPath) ?? Promise.resolve()
+  const next = prev.then(task)
+  const tracked = next
+    .then(
+      () => undefined,
+      () => undefined
+    )
+    .finally(() => {
+      if (folderAppearanceQueues.get(folderPath) === tracked) {
+        folderAppearanceQueues.delete(folderPath)
+      }
+    })
+  folderAppearanceQueues.set(folderPath, tracked)
   return next
 }
 
 /**
- * Fetch all folders with TanStack Query caching.
+ * Fetch all folders with TanStack Query caching. `useNoteMetadataEvents` (mounted once in App)
+ * owns the events that refresh it.
  */
 export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
   const { enabled = true } = options
@@ -603,11 +657,6 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     staleTime: METADATA_STALE_TIME,
     gcTime: NOTE_GC_TIME
   })
-
-  useEffect(
-    () => holdQueryRefresher(queryClient, notesKeys.folders(), folderTriggers).release,
-    [queryClient]
-  )
 
   const createFolderMutation = useMutation({
     mutationFn: (path: string) => notesService.createFolder(path),
@@ -637,9 +686,10 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
       folderPath: string
       patch: { icon?: string | null; iconColor?: string | null }
     }) =>
-      runFolderAppearanceInOrder(folderPath, async () => {
+      enqueueFolderAppearance(folderPath, async () => {
         const existing = await notesService.getFolderConfig(folderPath)
-        return notesService.setFolderConfig(folderPath, { ...existing, ...patch })
+        const { icon: _icon, iconColor: _iconColor, ...rest } = existing ?? {}
+        return notesService.setFolderConfig(folderPath, { ...rest, ...patch })
       }),
     onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
@@ -652,15 +702,19 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     }
   })
 
+  // Every caller fires and forgets, so the owner tells the user when the icon did not change.
   const setFolderIcon = useCallback(
     async (folderPath: string, icon: string | null): Promise<boolean> => {
       try {
         const patch = icon === null ? { icon: null, iconColor: null } : { icon }
         const result = await updateFolderAppearanceMutation.mutateAsync({ folderPath, patch })
-        return result.success
-      } catch {
-        return false
+        if (result.success) return true
+        log.warn('Folder icon write refused', { folderPath, error: result.error })
+      } catch (err) {
+        log.error('Folder icon write failed', { folderPath, err })
       }
+      toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
+      return false
     },
     [updateFolderAppearanceMutation]
   )
@@ -672,10 +726,13 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
           folderPath,
           patch: { iconColor }
         })
-        return result.success
-      } catch {
-        return false
+        if (result.success) return true
+        log.warn('Folder icon color write refused', { folderPath, error: result.error })
+      } catch (err) {
+        log.error('Folder icon color write failed', { folderPath, err })
       }
+      toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
+      return false
     },
     [updateFolderAppearanceMutation]
   )
@@ -717,25 +774,36 @@ export function useNoteLinksQuery(noteId: string | null, options: { enabled?: bo
   useEffect(() => {
     if (!noteId) return undefined
 
-    const refresh = () => {
-      void queryClient.invalidateQueries({ queryKey: notesKeys.links(noteId) })
-    }
+    const refresh = () => rereadQueries(queryClient, notesKeys.links(noteId))
 
-    // Only refresh on content changes, not all updates
-    const unsubUpdated = onNoteUpdated((event) => {
-      // Refresh if this note or any linked note changed
-      if (
-        event.id === noteId ||
-        event.changes.content !== undefined ||
-        event.changes.properties !== undefined
-      ) {
-        refresh()
-      }
-    })
-
-    // A created note resolves any outgoing link that named its title.
-    const unsubCreated = onNoteCreated(refresh)
-    const unsubDeleted = onNoteDeleted(refresh)
+    // The links were read before these listeners went live, and a change in between sent its
+    // event to nobody: read them again once they listen.
+    const unsubNotes = subscribeToEvents(
+      [
+        // Only refresh on content changes, not all updates
+        (live) =>
+          onNoteUpdated((event) => {
+            // Refresh if this note or any linked note changed
+            if (
+              event.id === noteId ||
+              event.changes.content !== undefined ||
+              event.changes.properties !== undefined
+            ) {
+              refresh()
+            }
+          }, live),
+        // The index wrote links that touch this note. A note event comes before the index has
+        // written the edit's links, so this is what shows them.
+        (live) =>
+          onNoteLinksChanged(({ sourceIds, targetIds }) => {
+            if (sourceIds.includes(noteId) || targetIds.includes(noteId)) refresh()
+          }, live),
+        // A created note resolves any outgoing link that named its title.
+        (live) => onNoteCreated(refresh, live),
+        (live) => onNoteDeleted(refresh, live)
+      ],
+      refresh
+    )
     // An arrow drawn or removed on any canvas can add or drop a connection, and
     // a canvas arriving by sync (or as a conflict copy) can bring its own.
     const unsubCanvasCreated = onCanvasCreated(refresh)
@@ -743,9 +811,7 @@ export function useNoteLinksQuery(noteId: string | null, options: { enabled?: bo
     const unsubCanvasDeleted = onCanvasDeleted(refresh)
 
     return () => {
-      unsubUpdated()
-      unsubCreated()
-      unsubDeleted()
+      unsubNotes()
       unsubCanvasCreated()
       unsubCanvasUpdated()
       unsubCanvasDeleted()
@@ -796,7 +862,9 @@ export function useNoteMutations() {
 
   const deleteNote = useMutation({
     mutationFn: notesService.delete,
-    onSuccess: (_, noteId) => {
+    onSuccess: (result, noteId) => {
+      // A note the delete left (kept, or its file could not go) stays cached.
+      if (!result.success) return
       // Remove from cache
       queryClient.removeQueries({ queryKey: notesKeys.note(noteId) })
       // Invalidate lists
@@ -804,11 +872,13 @@ export function useNoteMutations() {
     }
   })
 
+  // A refused rename rejects with its reason: the title field and the sidebar's inline rename
+  // show a failure only from `catch`, so an envelope would snap the title back unexplained (#4008).
   const renameNote = useMutation({
-    mutationFn: ({ id, newTitle }: { id: string; newTitle: string }) =>
-      notesService.rename(id, newTitle),
+    mutationFn: async ({ id, newTitle }: { id: string; newTitle: string }) =>
+      unwrapIpcResult(await notesService.rename(id, newTitle), 'errors:note.renameFailed'),
     onSuccess: (result, variables) => {
-      if (result.success && result.note) {
+      if (result.note) {
         queryClient.setQueryData(notesKeys.note(variables.id), result.note)
         void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
       }

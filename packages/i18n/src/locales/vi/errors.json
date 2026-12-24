@@ -43,23 +43,11 @@
     "deleteFailed": "Không thể xóa ghi chú này. Kiểm tra quyền của tệp.",
     "invalidPath": "Đường dẫn ghi chú không hợp lệ.",
     "createFailed": "Không thể tạo ghi chú",
-    "updateFailed": "Không thể cập nhật ghi chú",
     "renameFailed": "Không thể đổi tên ghi chú",
-    "moveFailed": "Không thể di chuyển ghi chú",
-    "applyTemplateFailed": "Không thể áp dụng mẫu",
-    "appendBlocksFailed": "Không thể di chuyển khối sang ghi chú đó",
-    "appendIntoCaseTwin": "Ghi chú đó dùng chung tệp với một ghi chú có tên chỉ khác nhau ở chữ hoa và chữ thường. Hãy đổi tên một trong hai ghi chú, rồi di chuyển lại khối.",
-    "appendIntoBinary": "Chỉ có thể di chuyển khối sang ghi chú, không thể di chuyển sang tệp hình ảnh, PDF, âm thanh hoặc video.",
     "appendToJournalFailed": "Không thể chuyển khối đến ngày nhật ký đó",
     "appendToSameJournalDay": "Khối đã ở ngày này rồi.",
-    "caseTwinMoveRefused": "Ghi chú này dùng chung tệp với một ghi chú có tên chỉ khác nhau về chữ hoa và chữ thường, nên không thể di chuyển theo cách này. Hãy đổi tên hoặc di chuyển ghi chú kia, hoặc xóa bản sao bạn không cần.",
     "exportPdfFailed": "Không thể xuất PDF",
-    "exportHtmlFailed": "Không thể xuất HTML",
-    "restoreVersionFailed": "Không thể khôi phục phiên bản",
-    "deleteVersionFailed": "Không thể xóa phiên bản",
     "reorderFailed": "Không thể sắp xếp lại ghi chú",
-    "importFilesFailed": "Không thể nhập tệp",
-    "setLocalOnlyFailed": "Không thể đặt chế độ chỉ lưu cục bộ",
     "tooLargeToSync": "Ghi chú này quá lớn để đồng bộ, nên nó chỉ được lưu trên thiết bị này. Tách ghi chú đó thành các ghi chú nhỏ hơn sẽ khắc phục được lỗi này."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Không thể lưu tệp đính kèm. Kiểm tra dung lượng ổ đĩa.",
     "diskFull": "Không đủ dung lượng ổ đĩa để lưu tệp đính kèm này. Khi bạn giải phóng dung lượng, quá trình tải xuống sẽ tự hoàn tất.",
     "deleteFailed": "Không thể xóa tệp đính kèm.",
-    "uploadFailed": "Không thể tải lên tệp đính kèm",
-    "uploadProgressFailed": "Không thể lấy tiến trình tải lên",
-    "downloadFailed": "Không thể tải xuống tệp đính kèm",
     "downloadGone": "Tệp này không còn trên máy chủ đồng bộ. Nếu thiết bị khác vẫn còn tệp này, hãy thêm lại tệp từ thiết bị đó.",
     "downloadMissing": "Tệp này chưa có trên máy chủ đồng bộ. Hãy mở lại vào ngày mai để kiểm tra.",
     "downloadNeedsSync": "Đồng bộ không chạy nên không thể tải xuống tệp này. Tệp sẽ tự tải xuống khi đồng bộ chạy.",
-    "downloadProgressFailed": "Không thể lấy tiến trình tải xuống",
     "exceedsMaxSize": "Tệp quá lớn: {size} vượt quá giới hạn {limit}",
-    "exceedsPlanLimit": "Tệp lớn hơn mức gói của bạn cho phép: {size} vượt quá {limit}",
     "emptyFile": "Không thể tải lên tệp rỗng",
-    "emptyNotAttached": "Tệp này trống nên không được đính kèm. Nếu bạn đã dán một hình ảnh, hãy sao chép lại rồi dán.",
     "textInMediaFile": "Tệp này chứa văn bản thay vì nội dung đa phương tiện như tên tệp cho biết"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Lịch sử chỉnh sửa không được lưu trên thiết bị này",
-    "persistenceDegradedBody": "Ghi chú của bạn vẫn an toàn — chúng nằm trong kho dưới dạng tệp văn bản thuần, và vẫn mở và lưu bình thường. Chỉ lịch sử chỉnh sửa cục bộ và trạng thái hợp nhất của thiết bị này đang chạy trong bộ nhớ, nên chúng bắt đầu lại từ đầu mỗi khi memrynote mở.",
     "databaseReadOnlyTitle": "Thiết bị này không thể lưu thay đổi",
     "databaseReadOnlyBody": "memrynote không thể ghi vào thư mục .memry của kho này hay các tệp trong đó, nên ghi chú mở ở chế độ chỉ đọc. Hãy cho phép ghi vào chúng, rồi khởi động lại memrynote.",
     "editsNotSavedTitle": "Không thể lưu các chỉnh sửa mới nhất của bạn trong ghi chú này",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Một mục đồng bộ không thể được xác minh và đã bị cách ly vì lý do bảo mật.",
     "securityQuarantineRetry": "Một mục đồng bộ không vượt qua kiểm tra chữ ký và sẽ được thử lại.",
     "certificatePinPaused": "Không thể xác minh kết nối bảo mật tới máy chủ đồng bộ. Đồng bộ đã tạm dừng để bảo vệ bạn.",
-    "vaultRecovered": "Đã khôi phục khóa kho. Đồng bộ sẽ tiếp tục.",
-    "serverUnreachable": "Không thể kết nối tới máy chủ đồng bộ. Vui lòng kiểm tra kết nối internet của bạn.",
-    "keyPersistenceFailed": "Không thể lưu khóa mã hóa một cách an toàn. Việc đăng ký thiết bị đã được hoàn tác. Vui lòng thử lại.",
-    "historyFetchFailed": "Không thể lấy lịch sử đồng bộ",
-    "updateSyncedSettingFailed": "Không thể cập nhật cài đặt đã đồng bộ",
-    "requestTimedOut": "Yêu cầu đồng bộ đã hết thời gian chờ. Vui lòng kiểm tra kết nối internet của bạn."
+    "vaultRecovered": "Đã khôi phục khóa kho. Đồng bộ sẽ tiếp tục."
   },
   "googleCalendar": {
     "requestRejected": "Google đã từ chối mục này. Kiểm tra ngày và giờ của mục đó, rồi thử lại.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar tạm thời không khả dụng. Vui lòng thử lại sau ít phút."
   },
   "agent": {
-    "runtimeStarting": "Môi trường chạy tác nhân đang khởi động. Thử lại.",
-    "conversationBusy": "Cuộc trò chuyện đang bận"
+    "runtimeStarting": "Môi trường chạy tác nhân đang khởi động. Thử lại."
   },
   "ai": {
     "inlineDisabled": "Đã tắt chỉnh sửa nội dòng bằng AI",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Mã liên kết này không còn hiệu lực. Mã đã được dùng, bị hủy hoặc bị thay bằng mã mới hơn. Hãy hiển thị mã mới trên thiết bị kia của bạn và quét mã đó.",
     "recoveryPhraseMismatch": "Cụm từ khôi phục không khớp. Vui lòng thử lại.",
     "cannotRemoveCurrentDevice": "Không thể gỡ thiết bị hiện tại",
-    "requestOtpFailed": "Không thể yêu cầu mã OTP",
-    "verifyOtpFailed": "Không thể xác minh mã OTP",
-    "resendOtpFailed": "Không thể gửi lại mã OTP",
-    "linkDeviceQrFailed": "Không thể liên kết thiết bị qua mã QR",
-    "completeLinkingFailed": "Không thể hoàn tất liên kết",
-    "finalizeVaultChoiceFailed": "Không thể hoàn tất lựa chọn kho",
-    "pickFolderFailed": "Không thể chọn thư mục",
-    "linkRecoveryPhraseFailed": "Không thể liên kết bằng cụm từ khôi phục",
-    "approveLinkingFailed": "Không thể phê duyệt liên kết",
-    "fetchSasCodeFailed": "Không thể lấy mã SAS",
-    "removeDeviceFailed": "Không thể gỡ thiết bị",
-    "renameDeviceFailed": "Không thể đổi tên thiết bị",
     "initiateOAuthFailed": "Không thể bắt đầu OAuth",
     "retryOAuthFailed": "Không thể mở lại trình duyệt đăng nhập. Hãy bắt đầu đăng nhập lại.",
     "oauthExpired": "Phiên đăng nhập đã hết hạn. Vui lòng thử lại.",
     "oauthInvalidResponse": "Không thể nhận liên kết đăng nhập hợp lệ. Vui lòng thử lại.",
     "oauthCancelled": "Đã hủy đăng nhập bằng Google. Vui lòng thử lại.",
-    "setupFirstDeviceOAuthFailed": "Không thể thiết lập thiết bị đầu tiên qua OAuth",
-    "confirmRecoveryPhraseFailed": "Không thể xác nhận cụm từ khôi phục"
+    "setupFirstDeviceOAuthFailed": "Không thể thiết lập thiết bị đầu tiên qua OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Mục này đã được đánh dấu trang",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Chỉ có thể chọn các nguồn lịch",
     "onlyGoogleSourcesRetryable": "Chỉ có thể thử lại các nguồn lịch Google",
     "googleNotConnected": "Google Calendar chưa được kết nối trên thiết bị này",
-    "syncFailed": "Không thể đồng bộ",
-    "createEventFailed": "Không thể tạo sự kiện lịch",
-    "updateEventFailed": "Không thể cập nhật sự kiện lịch",
-    "deleteEventFailed": "Không thể xóa sự kiện lịch",
-    "updateSourceSelectionFailed": "Không thể cập nhật lựa chọn nguồn lịch",
-    "updateSubscriptionFailed": "Không thể cập nhật lịch đã đăng ký",
-    "connectProviderFailed": "Không thể kết nối nhà cung cấp lịch",
-    "disconnectProviderFailed": "Không thể ngắt kết nối nhà cung cấp lịch",
-    "refreshProviderFailed": "Không thể làm mới nhà cung cấp lịch",
-    "listGoogleCalendarsFailed": "Không thể liệt kê các lịch Google",
-    "setDefaultGoogleCalendarFailed": "Không thể đặt lịch Google mặc định",
-    "retryGoogleSourceSyncFailed": "Không thể thử lại đồng bộ nguồn Google Calendar",
-    "promoteExternalEventFailed": "Không thể chuyển sự kiện lịch bên ngoài",
-    "onlyCalendarSourcesRetryable": "Chỉ có thể thử lại các nguồn lịch",
-    "invalidProviderSettings": "Cài đặt nhà cung cấp lịch không hợp lệ",
-    "getExternalEventFailed": "Không thể tải sự kiện này. Sự kiện vẫn còn trong lịch của bạn; thử mở lại.",
-    "listLinkedNotesFailed": "Không thể tải các ghi chú được liên kết với sự kiện này.",
-    "getSeriesScopesFailed": "Không thể kiểm tra thay đổi này áp dụng được cho những lần lặp nào. Sự kiện của bạn không thay đổi."
+    "onlyCalendarSourcesRetryable": "Chỉ có thể thử lại các nguồn lịch"
   },
   "canvasFolder": {
     "exists": "Đã có thư mục bảng trắng trùng tên tại đây.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Không thể tạo thư mục",
-    "renameFailed": "Không thể đổi tên thư mục",
-    "renameCaseTwins": "Thư mục này có các ghi chú dùng chung tệp với một ghi chú có tên thư mục chỉ khác nhau về chữ hoa và chữ thường. Hãy đổi tên hoặc di chuyển các ghi chú đó trước, rồi đổi tên thư mục.",
     "deleteFailed": "Không thể xóa thư mục",
     "keptNotPulled": "Thư mục này có một ghi chú mà tệp của nó đã bị xóa bên ngoài memrynote, và nội dung của ghi chú chưa được đồng bộ về thiết bị này, nên không thể chuyển vào thùng rác. Không có gì bị xóa. Hãy chờ đồng bộ xong, hoặc xóa riêng ghi chú đó trước.",
     "keptUnwritable": "Thư mục này có một ghi chú mà tệp của nó đã bị xóa bên ngoài memrynote, và không thể lưu nội dung của ghi chú vào tệp để đưa vào thùng rác. Không có gì bị xóa. Hãy xóa riêng ghi chú đó trước.",
     "trashUnavailable": "Không thể chuyển thư mục này vào thùng rác. Những gì còn trong thư mục chưa bị xóa.",
     "deleteCaseTwins": "Thư mục này và một thư mục cùng tên nhưng viết khác, ví dụ khác chữ hoa và chữ thường, là cùng một thư mục trên ổ đĩa, nên xóa nó sẽ xóa ghi chú trong cả hai. Thay vào đó, hãy xóa từng ghi chú mà bạn không cần.",
-    "deleteWindowsName": "Tên thư mục này kết thúc bằng dấu chấm hoặc dấu cách, vốn bị Windows bỏ qua, nên xóa nó có thể xóa luôn một thư mục khác. Thay vào đó, hãy xóa từng ghi chú trong thư mục.",
-    "setConfigFailed": "Không thể đặt cấu hình thư mục",
     "recoveryUnresolved": "Không thể xác minh thư mục này tại vị trí khôi phục. Không có gì bị xóa.",
     "recoveryExpired": "Xác nhận khôi phục thư mục này không còn hợp lệ. Hãy thử xóa lại thư mục."
   },
-  "folderView": {
-    "setConfigFailed": "Không thể đặt cấu hình",
-    "setViewFailed": "Không thể đặt chế độ xem",
-    "deleteViewFailed": "Không thể xóa chế độ xem"
-  },
   "importer": {
-    "fileSelectionFailed": "Không thể chọn tệp",
-    "importFailed": "Không thể nhập",
-    "cancelFailed": "Không thể hủy",
-    "previewFailed": "Không thể xem trước",
-    "listFailed": "Không thể liệt kê các trình nhập",
-    "appleNotesFoldersFailed": "Không thể đọc các thư mục Apple Notes",
-    "appleNotesPasswordFailed": "Không thể kiểm tra mật khẩu Notes.",
-    "onenoteStatusFailed": "Không thể đọc trạng thái kết nối OneNote",
-    "onenoteConnectFailed": "Không thể đăng nhập Microsoft",
-    "onenoteDisconnectFailed": "Không thể ngắt kết nối tài khoản Microsoft",
-    "onenoteNotebooksFailed": "Không thể tải sổ tay OneNote",
-    "readwiseStatusFailed": "Không thể đọc trạng thái kết nối Readwise",
-    "readwiseConnectFailed": "Không thể kết nối với Readwise",
     "readwiseInvalidToken": "Readwise không chấp nhận token này. Hãy sao chép lại từ readwise.io/access_token.",
     "readwiseRateLimited": "Readwise đang giới hạn yêu cầu. Hãy thử lại sau một phút.",
     "readwiseUnreachable": "Không thể kết nối đến Readwise. Hãy kiểm tra kết nối và thử lại.",
-    "readwiseDisconnectFailed": "Không thể ngắt kết nối Readwise",
-    "readwiseSyncFailed": "Không thể bắt đầu đồng bộ Readwise",
     "readwiseRunUnavailable": "Readwise không đồng bộ trên thiết bị này.",
     "readwiseRunInProgress": "Một lần nhập Readwise đang chạy. Hãy thử lại khi nó hoàn tất.",
-    "readwiseOptionsFailed": "Không thể lưu cài đặt Readwise",
     "readwiseNotConnected": "Readwise chưa được kết nối. Hãy dán access token của bạn trước.",
     "readwiseSyncsElsewhere": "Readwise đồng bộ trên thiết bị khác. Hãy chạy lệnh này ở đó.",
     "readwiseBookCommandFailed": "Không thể hoàn tất lệnh Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "thiết bị khác",
     "readwiseNotReady": "Memry chưa đồng bộ xong với các thiết bị khác của bạn. Hãy thử lại sau giây lát.",
     "readwiseNeedsSync": "Hãy bật đồng bộ để chuyển Readwise giữa các thiết bị.",
-    "readwiseClaimNotDelivered": "Chưa thể thông báo cho các thiết bị khác của bạn. Hãy kiểm tra kết nối và thử lại.",
-    "readwiseTakeOverFailed": "Không thể chuyển Readwise sang thiết bị này",
-    "readwiseCancelFailed": "Không thể hủy đồng bộ Readwise"
+    "readwiseClaimNotDelivered": "Chưa thể thông báo cho các thiết bị khác của bạn. Hãy kiểm tra kết nối và thử lại."
   },
   "project": {
     "createFailed": "Không thể tạo dự án",
-    "updateFailed": "Không thể cập nhật dự án",
-    "deleteFailed": "Không thể xóa dự án",
-    "archiveFailed": "Không thể lưu trữ dự án",
-    "reorderFailed": "Không thể sắp xếp lại dự án",
-    "linkItemFailed": "Không thể liên kết mục",
-    "unlinkItemFailed": "Không thể bỏ liên kết mục",
-    "captureLinkFailed": "Không thể ghi lại liên kết",
-    "importFilesFailed": "Không thể nhập tệp",
-    "updatePinnedFailed": "Không thể cập nhật trạng thái ghim",
-    "setHomeNoteFailed": "Không thể đặt ghi chú chính",
-    "listForItemFailed": "Không thể liệt kê các dự án cho mục này"
+    "reorderFailed": "Không thể sắp xếp lại dự án"
   },
   "property": {
-    "entityNotFound": "Không tìm thấy đối tượng",
     "notFound": "Không tìm thấy thuộc tính “{name}”",
     "alreadyExists": "Thuộc tính “{name}” đã tồn tại",
     "setFailed": "Không thể đặt thuộc tính",
     "renameFailed": "Không thể đổi tên thuộc tính",
-    "createDefinitionFailed": "Không thể tạo định nghĩa thuộc tính",
-    "updateDefinitionFailed": "Không thể cập nhật định nghĩa thuộc tính",
-    "setCalendarVisibilityFailed": "Không thể đặt hiển thị thuộc tính lịch",
     "definitionsFileUnreadable": "Không thể lưu thay đổi thuộc tính vì không đọc được .memry/properties.md. Hãy sửa hoặc xóa tệp đó, rồi thử lại.",
     "definitionsFileWriteFailed": "Không thể lưu thay đổi thuộc tính vì không ghi được vào .memry/properties.md.",
     "noteChanged": "Ghi chú này đã thay đổi trong khi đang lưu thuộc tính. Hãy thử lại.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Không tìm thấy lời nhắc",
-    "createFailed": "Không thể tạo lời nhắc",
-    "updateFailed": "Không thể cập nhật lời nhắc",
-    "dismissFailed": "Không thể bỏ qua lời nhắc",
-    "snoozeFailed": "Không thể hoãn lời nhắc",
-    "dismissAllFailed": "Không thể bỏ qua các lời nhắc"
+    "createFailed": "Không thể tạo lời nhắc"
   },
   "savedFilter": {
     "notFound": "Không tìm thấy bộ lọc đã lưu"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Kho không xác định",
     "modelAlreadyLoading": "Mô hình đang được tải",
-    "modelLoadFailed": "Không thể tải mô hình",
-    "voiceModelDownloadFailed": "Không thể tải xuống mô hình giọng nói",
-    "terminalCommandInstallFailed": "Không thể cài đặt lệnh terminal",
-    "terminalCommandUninstallFailed": "Không thể gỡ lệnh terminal"
+    "modelLoadFailed": "Không thể tải mô hình"
   },
   "tag": {
     "renameInProgress": "Việc đổi tên #{from} thành #{to} vẫn đang chạy. Hãy thử lại khi nó hoàn tất.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Không thể ghim ghi chú",
     "unpinNoteFailed": "Không thể bỏ ghim ghi chú",
     "renameFailed": "Không thể đổi tên thẻ",
-    "updateColorFailed": "Không thể cập nhật màu thẻ",
-    "updateIconFailed": "Không thể cập nhật biểu tượng thẻ",
-    "deleteFailed": "Không thể xóa thẻ",
-    "removeFromNoteFailed": "Không thể gỡ thẻ khỏi ghi chú",
-    "mergeFailed": "Không thể gộp thẻ",
-    "reorderFailed": "Không thể sắp xếp lại thẻ",
-    "listCategoriesFailed": "Không thể liệt kê danh mục thẻ",
-    "createCategoryFailed": "Không thể tạo danh mục thẻ",
-    "renameCategoryFailed": "Không thể đổi tên danh mục thẻ",
-    "deleteCategoryFailed": "Không thể xóa danh mục thẻ"
+    "deleteFailed": "Không thể xóa thẻ"
   },
   "task": {
     "createFailed": "Không thể tạo công việc",
@@ -386,31 +273,16 @@
     "deleteFailed": "Không thể xóa công việc",
     "completeFailed": "Không thể hoàn thành công việc",
     "uncompleteFailed": "Không thể bỏ đánh dấu hoàn thành công việc",
-    "archiveFailed": "Không thể lưu trữ công việc",
-    "unarchiveFailed": "Không thể bỏ lưu trữ công việc",
-    "moveFailed": "Không thể di chuyển công việc",
     "reorderFailed": "Không thể sắp xếp lại công việc",
-    "duplicateFailed": "Không thể nhân bản công việc",
-    "convertToSubtaskFailed": "Không thể chuyển thành công việc con",
-    "convertToTaskFailed": "Không thể chuyển thành công việc",
-    "completeManyFailed": "Không thể hoàn thành các công việc",
-    "deleteManyFailed": "Không thể xóa các công việc",
     "moveManyFailed": "Không thể di chuyển các công việc",
-    "archiveManyFailed": "Không thể lưu trữ các công việc",
     "projectMissing": "Dự án đó không còn tồn tại",
     "invalidParent": "Không thể đặt công việc vào đó"
   },
   "taskStatus": {
-    "createFailed": "Không thể tạo trạng thái",
-    "updateFailed": "Không thể cập nhật trạng thái",
-    "deleteFailed": "Không thể xóa trạng thái",
-    "reorderFailed": "Không thể sắp xếp lại trạng thái"
+    "createFailed": "Không thể tạo trạng thái"
   },
   "template": {
     "createFailed": "Không thể tạo mẫu",
-    "updateFailed": "Không thể cập nhật mẫu",
-    "deleteFailed": "Không thể xóa mẫu",
-    "duplicateFailed": "Không thể nhân bản mẫu",
     "nameTaken": "Đã có mẫu tên “{name}”. Hãy chọn tên khác."
   },
   "customIcon": {

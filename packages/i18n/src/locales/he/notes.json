@@ -203,9 +203,7 @@
     "bodySyncPending": "מסנכרן — ייתכן שתוכן הפתק עדיין בדרך",
     "databaseReadOnly": "לקריאה בלבד. המכשיר הזה לא יכול לשמור שינויים.",
     "remoteBodyStuck": "ממתין לסנכרון — לקריאה בלבד עד שהתוכן המסונכרן של הפתק יגיע",
-    "remoteBodyOffline": "לא מקוון — לקריאה בלבד עד שהפתק יסונכרן",
     "remoteBodySignedOut": "התנתקת — לקריאה בלבד עד שתתחבר והפתק יסונכרן",
-    "remoteBodyVaultLocked": "לא ניתן לקרוא את מפתח ההצפנה של הכספת — לקריאה בלבד עד שהפתק יסונכרן",
     "taskRemoval": {
       "title": "{count, plural, one {משימה הוסרה מהפתק הזה} other {# משימות הוסרו מהפתק הזה}}",
       "description": "{count, plural, one {להשאיר אותה במשימות, או למחוק אותה מכל מקום?} other {להשאיר אותן במשימות, או למחוק אותן מכל מקום?}}",
@@ -1300,8 +1298,6 @@
       "moveItems": "העברת {count} פריטים"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "מחיקת ",
-      "notes": "פתקים",
       "open": "פתיחה",
       "openInExternalEditor": "פתיחה בעורך חיצוני",
       "revealInSidebar": "הצגה בסרגל הצד",
@@ -1354,12 +1350,6 @@
       "taskName": "שם המשימה…",
       "taskDeleted": "המשימה נמחקה",
       "loading": "טוען…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "פרויקט",
-      "priority": "עדיפות",
-      "dueDate": "תאריך יעד",
-      "cancel": "ביטול"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "אין URL לסרטון"
@@ -1498,10 +1488,6 @@
       "failedToToggleBookmark": "עדכון הסימנייה נכשל",
       "failedToRemoveBookmark": "הסרת הסימנייה נכשלה",
       "failedToReorderBookmarks": "שינוי סדר הסימניות נכשל",
-      "failedToSave": "השמירה נכשלה",
-      "failedToRename": "שינוי השם נכשל",
-      "failedToUpdateEmoji": "עדכון האמוג׳י נכשל",
-      "failedToUpdateTags": "עדכון התגיות נכשל",
       "failedToSnoozeReminder": "השהיית התזכורת נכשלה",
       "failedToCreateFolder": "יצירת התיקייה נכשלה",
       "failedToLoadProperties": "טעינת המאפיינים נכשלה",
@@ -2010,7 +1996,6 @@
         "bodyPlain": "#{tag} תוסר מכל פתק שיש לו אותה בתגיות.",
         "statNotes": "הפתקים שומרים על הטקסט שלהם",
         "statValues": "הערכים נשארים כמאפיינים",
-        "plainText": "פתקים שמזכירים את #{tag} בטקסט שלהם שומרים אותה כטקסט רגיל.",
         "alsoTasks": "{tasks, plural, one {משימה אחת תאבד} other {# משימות יאבדו}} גם את #{tag}.",
         "bodyTagsStay": "#{tag} שכתובה בטקסט של פתקים נשארת, ולכן הפתקים האלה עדיין יופיעו תחת התגית.",
         "confirm": "מחיקת התגית",

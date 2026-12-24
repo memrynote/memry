@@ -43,23 +43,11 @@
     "deleteFailed": "Nepodarilo sa odstrániť túto poznámku. Skontrolujte oprávnenia súboru.",
     "invalidPath": "Cesta k poznámke je neplatná.",
     "createFailed": "Nepodarilo sa vytvoriť poznámku",
-    "updateFailed": "Nepodarilo sa aktualizovať poznámku",
     "renameFailed": "Nepodarilo sa premenovať poznámku",
-    "moveFailed": "Nepodarilo sa presunúť poznámku",
-    "applyTemplateFailed": "Nepodarilo sa použiť šablónu",
-    "appendBlocksFailed": "Nepodarilo sa presunúť blok do cieľovej poznámky",
-    "appendIntoCaseTwin": "Táto poznámka zdieľa súbor s poznámkou, ktorej názov sa líši len veľkosťou písmen. Jednu z nich premenujte a potom blok presuňte znova.",
-    "appendIntoBinary": "Blok možno presunúť len do poznámky, nie do obrázka, PDF, zvukového ani video súboru.",
     "appendToJournalFailed": "Blok sa nepodarilo presunúť do tohto dňa denníka",
     "appendToSameJournalDay": "Blok už je v tomto dni.",
-    "caseTwinMoveRefused": "Táto poznámka zdieľa súbor s poznámkou, ktorej názov sa líši len veľkosťou písmen, takže ju týmto spôsobom nemožno presunúť. Premenujte alebo presuňte druhú poznámku, alebo odstráňte kópiu, ktorú nepotrebujete.",
     "exportPdfFailed": "Nepodarilo sa exportovať PDF",
-    "exportHtmlFailed": "Nepodarilo sa exportovať HTML",
-    "restoreVersionFailed": "Nepodarilo sa obnoviť verziu",
-    "deleteVersionFailed": "Nepodarilo sa odstrániť verziu",
     "reorderFailed": "Nepodarilo sa zmeniť poradie poznámok",
-    "importFilesFailed": "Nepodarilo sa importovať súbory",
-    "setLocalOnlyFailed": "Nepodarilo sa nastaviť režim len lokálne",
     "tooLargeToSync": "Táto poznámka je príliš veľká na synchronizáciu, preto zostáva v tomto zariadení. Pomôže jej rozdelenie na menšie poznámky."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Nepodarilo sa uložiť prílohu. Skontrolujte miesto na disku.",
     "diskFull": "Na uloženie tejto prílohy nie je dostatok miesta na disku. Uvoľnite miesto a sťahovanie sa dokončí.",
     "deleteFailed": "Nepodarilo sa odstrániť prílohu.",
-    "uploadFailed": "Nahrávanie prílohy zlyhalo",
-    "uploadProgressFailed": "Nepodarilo sa načítať priebeh nahrávania",
-    "downloadFailed": "Sťahovanie prílohy zlyhalo",
     "downloadGone": "Tento súbor už na synchronizačnom serveri nie je. Ak ho ešte má iné zariadenie, pridajte ho z neho znova.",
     "downloadMissing": "Tento súbor zatiaľ na synchronizačnom serveri nie je. Otvorte ho znova zajtra a skontrolujte to.",
     "downloadNeedsSync": "Synchronizácia nebeží, preto tento súbor nemožno stiahnuť. Stiahne sa sám, keď synchronizácia pobeží.",
-    "downloadProgressFailed": "Nepodarilo sa načítať priebeh sťahovania",
     "exceedsMaxSize": "Súbor je príliš veľký: {size} prekračuje limit {limit}",
-    "exceedsPlanLimit": "Súbor je väčší, než umožňuje váš plán: {size} prekračuje {limit}",
     "emptyFile": "Prázdny súbor sa nedá nahrať",
-    "emptyNotAttached": "Tento súbor je prázdny, preto nebol priložený. Ak ste vložili obrázok, skopírujte ho znova a vložte.",
     "textInMediaFile": "Tento súbor obsahuje text namiesto média, ktoré uvádza jeho názov"
   },
   "crdt": {
-    "persistenceDegradedTitle": "História úprav sa na tomto zariadení neukladá",
-    "persistenceDegradedBody": "Vaše poznámky sú v bezpečí – sú uložené v trezore ako obyčajné súbory a naďalej sa normálne otvárajú aj ukladajú. Týka sa to len lokálnej histórie úprav a stavu zlučovania na tomto zariadení: uchovávajú sa iba v pamäti, takže pri každom otvorení aplikácie memrynote začínajú odznova.",
     "databaseReadOnlyTitle": "Toto zariadenie nemôže ukladať zmeny",
     "databaseReadOnlyBody": "memrynote nemôže zapisovať do priečinka .memry tohto trezoru ani do súborov v ňom, preto sa poznámky otvárajú len na čítanie. Povoľte do nich zápis a reštartujte memrynote.",
     "editsNotSavedTitle": "Vaše posledné úpravy tejto poznámky sa nepodarilo uložiť",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Synchronizačná položka nemohla byť overená a bola umiestnená do karantény z bezpečnostných dôvodov.",
     "securityQuarantineRetry": "Overenie podpisu synchronizačnej položky zlyhalo a bude sa skúšať znova.",
     "certificatePinPaused": "Bezpečné pripojenie k synchronizačnému serveru sa nepodarilo overiť. Synchronizácia bola z bezpečnostných dôvodov pozastavená.",
-    "vaultRecovered": "Kľúč trezora bol obnovený. Synchronizácia bude pokračovať.",
-    "serverUnreachable": "Nepodarilo sa pripojiť k synchronizačnému serveru. Skontrolujte internetové pripojenie.",
-    "keyPersistenceFailed": "Nepodarilo sa bezpečne uložiť šifrovací kľúč. Registrácia zariadenia bola vrátená späť. Skúste to znova.",
-    "historyFetchFailed": "Nepodarilo sa načítať históriu synchronizácie",
-    "updateSyncedSettingFailed": "Nepodarilo sa aktualizovať synchronizované nastavenie",
-    "requestTimedOut": "Vypršal časový limit požiadavky na synchronizáciu. Skontrolujte internetové pripojenie."
+    "vaultRecovered": "Kľúč trezora bol obnovený. Synchronizácia bude pokračovať."
   },
   "googleCalendar": {
     "requestRejected": "Google odmietol túto položku. Skontrolujte jej dátum a čas a skúste to znova.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Služba Google Calendar je dočasne nedostupná. Skúste to o chvíľu znova."
   },
   "agent": {
-    "runtimeStarting": "Prostredie agenta sa spúšťa. Skúste to znova.",
-    "conversationBusy": "Agent v tejto konverzácii práve odpovedá"
+    "runtimeStarting": "Prostredie agenta sa spúšťa. Skúste to znova."
   },
   "ai": {
     "inlineDisabled": "Úpravy pomocou AI priamo v texte sú vypnuté",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Tento prepojovací kód už nie je aktívny. Bol použitý, zrušený alebo nahradený novším. Zobrazte na druhom zariadení nový kód a naskenujte ho.",
     "recoveryPhraseMismatch": "Obnovovacia fráza sa nezhoduje. Skúste to znova.",
     "cannotRemoveCurrentDevice": "Aktuálne zariadenie sa nedá odstrániť",
-    "requestOtpFailed": "Nepodarilo sa vyžiadať jednorazový kód",
-    "verifyOtpFailed": "Nepodarilo sa overiť jednorazový kód",
-    "resendOtpFailed": "Nepodarilo sa znova odoslať jednorazový kód",
-    "linkDeviceQrFailed": "Nepodarilo sa prepojiť zariadenie pomocou QR kódu",
-    "completeLinkingFailed": "Nepodarilo sa dokončiť prepojenie",
-    "finalizeVaultChoiceFailed": "Nepodarilo sa dokončiť výber trezora",
-    "pickFolderFailed": "Nepodarilo sa vybrať priečinok",
-    "linkRecoveryPhraseFailed": "Nepodarilo sa prepojiť pomocou obnovovacej frázy",
-    "approveLinkingFailed": "Nepodarilo sa schváliť prepojenie",
-    "fetchSasCodeFailed": "Nepodarilo sa načítať kód SAS",
-    "removeDeviceFailed": "Nepodarilo sa odstrániť zariadenie",
-    "renameDeviceFailed": "Nepodarilo sa premenovať zariadenie",
     "initiateOAuthFailed": "Nepodarilo sa spustiť OAuth",
     "retryOAuthFailed": "Prehliadač na prihlásenie sa nepodarilo znova otvoriť. Spustite prihlásenie odznova.",
     "oauthExpired": "Platnosť prihlásenia vypršala. Skúste to znova.",
     "oauthInvalidResponse": "Nepodarilo sa získať platný odkaz na prihlásenie. Skúste to znova.",
     "oauthCancelled": "Prihlásenie cez Google bolo zrušené. Skúste to znova.",
-    "setupFirstDeviceOAuthFailed": "Nepodarilo sa nastaviť prvé zariadenie cez OAuth",
-    "confirmRecoveryPhraseFailed": "Nepodarilo sa potvrdiť obnovovaciu frázu"
+    "setupFirstDeviceOAuthFailed": "Nepodarilo sa nastaviť prvé zariadenie cez OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Položka už je v záložkách",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Vybrať možno len zdroje kalendára",
     "onlyGoogleSourcesRetryable": "Synchronizáciu možno znova skúsiť len pri zdrojoch z Google Calendar",
     "googleNotConnected": "Google Calendar nie je na tomto zariadení pripojený",
-    "syncFailed": "Synchronizácia zlyhala",
-    "createEventFailed": "Nepodarilo sa vytvoriť udalosť v kalendári",
-    "updateEventFailed": "Nepodarilo sa aktualizovať udalosť v kalendári",
-    "deleteEventFailed": "Nepodarilo sa odstrániť udalosť v kalendári",
-    "updateSourceSelectionFailed": "Nepodarilo sa aktualizovať výber zdrojov kalendára",
-    "updateSubscriptionFailed": "Nepodarilo sa aktualizovať odoberaný kalendár",
-    "connectProviderFailed": "Nepodarilo sa pripojiť poskytovateľa kalendára",
-    "disconnectProviderFailed": "Nepodarilo sa odpojiť poskytovateľa kalendára",
-    "refreshProviderFailed": "Nepodarilo sa obnoviť poskytovateľa kalendára",
-    "listGoogleCalendarsFailed": "Nepodarilo sa načítať zoznam kalendárov Google",
-    "setDefaultGoogleCalendarFailed": "Nepodarilo sa nastaviť predvolený kalendár Google",
-    "retryGoogleSourceSyncFailed": "Nepodarilo sa zopakovať synchronizáciu zdroja Google Calendar",
-    "promoteExternalEventFailed": "Nepodarilo sa vytvoriť prepojenú kópiu externej udalosti kalendára",
-    "onlyCalendarSourcesRetryable": "Synchronizáciu možno znova skúsiť len pri zdrojoch kalendára",
-    "invalidProviderSettings": "Neplatné nastavenia poskytovateľa kalendára",
-    "getExternalEventFailed": "Túto udalosť sa nepodarilo načítať. V kalendári stále je – skúste ju otvoriť znova.",
-    "listLinkedNotesFailed": "Nepodarilo sa načítať poznámky prepojené s touto udalosťou.",
-    "getSeriesScopesFailed": "Nepodarilo sa zistiť, na ktoré výskyty sa môže zmena vzťahovať. Udalosť zostala bez zmeny."
+    "onlyCalendarSourcesRetryable": "Synchronizáciu možno znova skúsiť len pri zdrojoch kalendára"
   },
   "canvasFolder": {
     "exists": "Priečinok pláten s týmto názvom tu už existuje.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Nepodarilo sa vytvoriť priečinok",
-    "renameFailed": "Nepodarilo sa premenovať priečinok",
-    "renameCaseTwins": "Tento priečinok obsahuje poznámky, ktoré zdieľajú súbor s poznámkou, ktorej názov priečinka sa líši len veľkosťou písmen. Najprv tieto poznámky premenujte alebo presuňte a potom premenujte priečinok.",
     "deleteFailed": "Nepodarilo sa odstrániť priečinok",
     "keptNotPulled": "Tento priečinok obsahuje poznámku, ktorej súbor bol odstránený mimo memrynote, a jej text sa do tohto zariadenia ešte nesynchronizoval, takže ju nemožno presunúť do koša. Nič nebolo odstránené. Počkajte na synchronizáciu alebo túto poznámku najprv odstráňte samostatne.",
     "keptUnwritable": "Tento priečinok obsahuje poznámku, ktorej súbor bol odstránený mimo memrynote, a jej text sa nedá uložiť do súboru pre kôš. Nič nebolo odstránené. Túto poznámku najprv odstráňte samostatne.",
     "trashUnavailable": "Tento priečinok sa nepodarilo presunúť do koša. Nič, čo v ňom ešte zostalo, nebolo odstránené.",
     "deleteCaseTwins": "Tento priečinok a priečinok s rovnakým názvom napísaným inak, napríklad inou veľkosťou písmen, sú na disku jeden priečinok, takže jeho odstránením by sa odstránili poznámky v oboch. Namiesto toho odstráňte nepotrebné poznámky jednu po druhej.",
-    "deleteWindowsName": "Názov tohto priečinka končí bodkou alebo medzerou, ktorú Windows ignoruje, takže jeho odstránením by sa mohol odstrániť aj iný priečinok. Namiesto toho odstráňte poznámky v ňom jednu po druhej.",
-    "setConfigFailed": "Nepodarilo sa nastaviť konfiguráciu priečinka",
     "recoveryUnresolved": "Tento priečinok sa nepodarilo overiť v jeho umiestnení obnovenia. Nič nebolo vymazané.",
     "recoveryExpired": "Toto potvrdenie obnovenia priečinka už nie je platné. Skúste priečinok vymazať znova."
   },
-  "folderView": {
-    "setConfigFailed": "Nepodarilo sa nastaviť konfiguráciu",
-    "setViewFailed": "Nepodarilo sa nastaviť zobrazenie",
-    "deleteViewFailed": "Nepodarilo sa odstrániť zobrazenie"
-  },
   "importer": {
-    "fileSelectionFailed": "Výber súboru zlyhal",
-    "importFailed": "Import zlyhal",
-    "cancelFailed": "Zrušenie zlyhalo",
-    "previewFailed": "Náhľad zlyhal",
-    "listFailed": "Nepodarilo sa načítať zoznam importérov",
-    "appleNotesFoldersFailed": "Nepodarilo sa prečítať vaše priečinky v Apple Notes",
-    "appleNotesPasswordFailed": "Heslo aplikácie Poznámky sa nepodarilo overiť.",
-    "onenoteStatusFailed": "Nepodarilo sa zistiť stav pripojenia k OneNote",
-    "onenoteConnectFailed": "Prihlásenie do účtu Microsoft zlyhalo",
-    "onenoteDisconnectFailed": "Nepodarilo sa odpojiť účet Microsoft",
-    "onenoteNotebooksFailed": "Nepodarilo sa načítať poznámkové bloky OneNote",
-    "readwiseStatusFailed": "Nepodarilo sa prečítať stav pripojenia k Readwise",
-    "readwiseConnectFailed": "Nepodarilo sa pripojiť k Readwise",
     "readwiseInvalidToken": "Readwise tento token neprijal. Skopírujte ho znova z readwise.io/access_token.",
     "readwiseRateLimited": "Readwise momentálne obmedzuje počet požiadaviek. Skúste to o minútu.",
     "readwiseUnreachable": "Nepodarilo sa spojiť s Readwise. Skontrolujte pripojenie a skúste to znova.",
-    "readwiseDisconnectFailed": "Nepodarilo sa odpojiť Readwise",
-    "readwiseSyncFailed": "Nepodarilo sa spustiť synchronizáciu s Readwise",
     "readwiseRunUnavailable": "Readwise sa v tomto zariadení nesynchronizuje.",
     "readwiseRunInProgress": "Import z Readwise už beží. Skúste to znova, keď skončí.",
-    "readwiseOptionsFailed": "Nepodarilo sa uložiť nastavenia Readwise",
     "readwiseNotConnected": "Readwise nie je pripojený. Najprv vložte svoj prístupový token.",
     "readwiseSyncsElsewhere": "Readwise sa synchronizuje v inom zariadení. Spustite tento príkaz tam.",
     "readwiseBookCommandFailed": "Príkaz Readwise sa nepodarilo dokončiť",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "inom zariadení",
     "readwiseNotReady": "Memry sa ešte nedokončila synchronizáciu s vašimi ostatnými zariadeniami. Skúste to o chvíľu znova.",
     "readwiseNeedsSync": "Ak chcete presúvať Readwise medzi zariadeniami, zapnite synchronizáciu.",
-    "readwiseClaimNotDelivered": "Ostatné zariadenia sa zatiaľ nepodarilo informovať. Skontrolujte pripojenie a skúste to znova.",
-    "readwiseTakeOverFailed": "Readwise sa nepodarilo presunúť do tohto zariadenia",
-    "readwiseCancelFailed": "Synchronizáciu s Readwise sa nepodarilo zrušiť"
+    "readwiseClaimNotDelivered": "Ostatné zariadenia sa zatiaľ nepodarilo informovať. Skontrolujte pripojenie a skúste to znova."
   },
   "project": {
     "createFailed": "Nepodarilo sa vytvoriť projekt",
-    "updateFailed": "Nepodarilo sa aktualizovať projekt",
-    "deleteFailed": "Nepodarilo sa odstrániť projekt",
-    "archiveFailed": "Nepodarilo sa archivovať projekt",
-    "reorderFailed": "Nepodarilo sa zmeniť poradie projektov",
-    "linkItemFailed": "Nepodarilo sa prepojiť položku",
-    "unlinkItemFailed": "Nepodarilo sa zrušiť prepojenie položky",
-    "captureLinkFailed": "Nepodarilo sa zaznamenať odkaz",
-    "importFilesFailed": "Nepodarilo sa importovať súbory",
-    "updatePinnedFailed": "Nepodarilo sa aktualizovať pripnutie",
-    "setHomeNoteFailed": "Nepodarilo sa nastaviť domovskú poznámku",
-    "listForItemFailed": "Nepodarilo sa načítať projekty pre položku"
+    "reorderFailed": "Nepodarilo sa zmeniť poradie projektov"
   },
   "property": {
-    "entityNotFound": "Entita sa nenašla",
     "notFound": "Vlastnosť „{name}“ sa nenašla",
     "alreadyExists": "Vlastnosť „{name}“ už existuje",
     "setFailed": "Nepodarilo sa nastaviť vlastnosti",
     "renameFailed": "Nepodarilo sa premenovať vlastnosť",
-    "createDefinitionFailed": "Nepodarilo sa vytvoriť definíciu vlastnosti",
-    "updateDefinitionFailed": "Nepodarilo sa aktualizovať definíciu vlastnosti",
-    "setCalendarVisibilityFailed": "Nepodarilo sa nastaviť viditeľnosť vlastnosti v kalendári",
     "definitionsFileUnreadable": "Zmeny vlastností sa nedajú uložiť, pretože súbor .memry/properties.md sa nedá prečítať. Opravte alebo odstráňte tento súbor a skúste to znova.",
     "definitionsFileWriteFailed": "Zmeny vlastností sa nedajú uložiť, pretože do súboru .memry/properties.md sa nedá zapisovať.",
     "noteChanged": "Táto poznámka sa zmenila počas ukladania jej vlastností. Skúste to znova.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Pripomienka sa nenašla",
-    "createFailed": "Nepodarilo sa vytvoriť pripomienku",
-    "updateFailed": "Nepodarilo sa aktualizovať pripomienku",
-    "dismissFailed": "Nepodarilo sa zavrieť pripomienku",
-    "snoozeFailed": "Nepodarilo sa odložiť pripomienku",
-    "dismissAllFailed": "Nepodarilo sa zavrieť pripomienky"
+    "createFailed": "Nepodarilo sa vytvoriť pripomienku"
   },
   "savedFilter": {
     "notFound": "Uložený filter sa nenašiel"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Neznámy trezor",
     "modelAlreadyLoading": "Model sa už načítava",
-    "modelLoadFailed": "Nepodarilo sa načítať model",
-    "voiceModelDownloadFailed": "Nepodarilo sa stiahnuť hlasový model",
-    "terminalCommandInstallFailed": "Nepodarilo sa nainštalovať terminálový príkaz",
-    "terminalCommandUninstallFailed": "Nepodarilo sa odinštalovať terminálový príkaz"
+    "modelLoadFailed": "Nepodarilo sa načítať model"
   },
   "tag": {
     "renameInProgress": "Premenovanie #{from} na #{to} ešte beží. Skúste to znova, keď skončí.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Nepodarilo sa pripnúť poznámku",
     "unpinNoteFailed": "Nepodarilo sa odopnúť poznámku",
     "renameFailed": "Nepodarilo sa premenovať značku",
-    "updateColorFailed": "Nepodarilo sa aktualizovať farbu značky",
-    "updateIconFailed": "Nepodarilo sa aktualizovať ikonu značky",
-    "deleteFailed": "Nepodarilo sa odstrániť značku",
-    "removeFromNoteFailed": "Nepodarilo sa odstrániť značku z poznámky",
-    "mergeFailed": "Nepodarilo sa zlúčiť značky",
-    "reorderFailed": "Nepodarilo sa zmeniť poradie značiek",
-    "listCategoriesFailed": "Nepodarilo sa načítať kategórie značiek",
-    "createCategoryFailed": "Nepodarilo sa vytvoriť kategóriu značiek",
-    "renameCategoryFailed": "Nepodarilo sa premenovať kategóriu značiek",
-    "deleteCategoryFailed": "Nepodarilo sa odstrániť kategóriu značiek"
+    "deleteFailed": "Nepodarilo sa odstrániť značku"
   },
   "task": {
     "createFailed": "Nepodarilo sa vytvoriť úlohu",
@@ -386,31 +273,16 @@
     "deleteFailed": "Nepodarilo sa odstrániť úlohu",
     "completeFailed": "Nepodarilo sa dokončiť úlohu",
     "uncompleteFailed": "Nepodarilo sa zrušiť dokončenie úlohy",
-    "archiveFailed": "Nepodarilo sa archivovať úlohu",
-    "unarchiveFailed": "Nepodarilo sa zrušiť archiváciu úlohy",
-    "moveFailed": "Nepodarilo sa presunúť úlohu",
     "reorderFailed": "Nepodarilo sa zmeniť poradie úloh",
-    "duplicateFailed": "Nepodarilo sa duplikovať úlohu",
-    "convertToSubtaskFailed": "Nepodarilo sa previesť na podúlohu",
-    "convertToTaskFailed": "Nepodarilo sa previesť na úlohu",
-    "completeManyFailed": "Nepodarilo sa dokončiť úlohy",
-    "deleteManyFailed": "Nepodarilo sa odstrániť úlohy",
     "moveManyFailed": "Nepodarilo sa presunúť úlohy",
-    "archiveManyFailed": "Nepodarilo sa archivovať úlohy",
     "projectMissing": "Tento projekt už neexistuje",
     "invalidParent": "Úloha sa tam nedá presunúť"
   },
   "taskStatus": {
-    "createFailed": "Nepodarilo sa vytvoriť stav",
-    "updateFailed": "Nepodarilo sa aktualizovať stav",
-    "deleteFailed": "Nepodarilo sa odstrániť stav",
-    "reorderFailed": "Nepodarilo sa zmeniť poradie stavov"
+    "createFailed": "Nepodarilo sa vytvoriť stav"
   },
   "template": {
     "createFailed": "Nepodarilo sa vytvoriť šablónu",
-    "updateFailed": "Nepodarilo sa aktualizovať šablónu",
-    "deleteFailed": "Nepodarilo sa odstrániť šablónu",
-    "duplicateFailed": "Nepodarilo sa duplikovať šablónu",
     "nameTaken": "Šablóna s názvom „{name}“ už existuje. Zvoľte iný názov."
   },
   "customIcon": {

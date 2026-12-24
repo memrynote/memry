@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Write something first.",
-      "taskFailed": "Couldn’t create the task.",
       "tasksOff": "Tasks are turned off in Settings.",
       "journalOff": "Journal is turned off in Settings.",
       "sendFailed": "Couldn’t send the sticky.",

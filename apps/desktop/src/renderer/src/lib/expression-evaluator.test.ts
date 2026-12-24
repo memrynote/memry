@@ -5,6 +5,8 @@
  * Tests cover all built-in functions, operators, and variable resolution.
  */
 
+import { dirname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   evaluateFormula,
@@ -16,6 +18,7 @@ import {
   type FormulaContext
 } from './expression-evaluator'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
+import { runTsInTz } from './test-support/run-in-tz'
 
 // ============================================================================
 // Mock Note Factory
@@ -1558,4 +1561,39 @@ describe('evaluateAST', () => {
     const result = evaluateAST({ type: 'unknown' }, context)
     expect(result).toBe(null)
   })
+})
+
+// A date property stores a picked day as a bare `YYYY-MM-DD`. Formulas read it as that local
+// day, not UTC midnight (the previous day west of UTC). The renderer cannot move its own clock
+// (see run-in-tz.ts), so this runs the evaluator in a child `node` with a real TZ.
+describe('date-only property values in formulas', () => {
+  const MODULE_URL = pathToFileURL(
+    resolve(dirname(expect.getState().testPath!), 'expression-evaluator.ts')
+  ).href
+
+  it.each(['UTC', 'America/Los_Angeles', 'Europe/Istanbul', 'Pacific/Kiritimati'])(
+    'reads a bare day as its local day in %s',
+    (tz) => {
+      const result = runTsInTz<Record<string, unknown>>(
+        tz,
+        `const { evaluateFormula } = await import(${JSON.stringify(MODULE_URL)})
+         const note = { id: 'n', path: 'n.md', title: 'N', emoji: null, folder: '', tags: [],
+           created: '', modified: '', wordCount: 0, properties: { due: '2026-10-13' } }
+         process.stdout.write(JSON.stringify({
+           shown: evaluateFormula('formatDate(due)', note),
+           next: evaluateFormula('formatDate(dateAdd(due, 1, "days"))', note),
+           afterLateEvening: evaluateFormula('due > "2026-10-12T23:00:00"', note),
+           hours: evaluateFormula('dateDiff(due, "2026-10-12T12:00:00", "hours")', note),
+           acrossDst: evaluateFormula('dateDiff("2026-04-14", "2026-01-14", "days")', note)
+         }))`
+      )
+      expect(result).toEqual({
+        shown: '2026-10-13',
+        next: '2026-10-14',
+        afterLateEvening: true,
+        hours: 12,
+        acrossDst: 90
+      })
+    }
+  )
 })

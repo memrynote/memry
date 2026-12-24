@@ -201,17 +201,7 @@
       "tooMany": "Trop de fichiers attendent d'être importés. Déposez moins de fichiers et réessayez.",
       "notAFile": "Impossible de déposer des dossiers ici. Déposez plutôt les fichiers qu'ils contiennent.",
       "unreadable": "Impossible de lire les fichiers déposés. Essayez de les déposer à nouveau."
-    },
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar"
+    }
   },
   "dateRelative": {
     "today": "Aujourd'hui",
@@ -448,7 +438,6 @@
         "label": "Recherche web"
       },
       "models": {
-        "default": "Par défaut",
         "providerDefault": "{provider} default",
         "refresh": "Refresh models",
         "label": "Modèle",
@@ -747,7 +736,6 @@
       "feedbackTitle": "Envoyer un avis",
       "feedbackDescription": "Dites-nous ce qui fonctionne, ce qui ne fonctionne pas, ou ce que vous aimeriez que MemryNote fasse. Nous lisons chaque message.",
       "feedbackPlaceholder": "Votre avis…",
-      "feedbackEmailHint": "Nous répondons à chaque message. Ajoutez votre e-mail pour recevoir une réponse.",
       "feedbackEmailLabel": "E-mail (facultatif)",
       "feedbackReplyExplanation": "Nous répondons à chaque message. Ajoutez votre e-mail pour recevoir une réponse.",
       "feedbackPrivacyTitle": "Ce qui est envoyé",

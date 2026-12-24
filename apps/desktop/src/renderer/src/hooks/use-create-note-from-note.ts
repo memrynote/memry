@@ -34,7 +34,8 @@ export function useCreateNoteFromNote(): (sourceId: string) => Promise<void> {
           folder: folder || undefined,
           tags: source.headerTags,
           properties: source.properties,
-          emoji: source.emoji ?? undefined
+          emoji: source.emoji ?? undefined,
+          iconColor: source.iconColor ?? undefined
         })
         const newNote = unwrapIpcResult(response, failed).note
         if (!newNote) throw new Error(failed)
@@ -45,6 +46,7 @@ export function useCreateNoteFromNote(): (sourceId: string) => Promise<void> {
           title: getDisplayName(newNote.path),
           icon: 'file-text',
           emoji: newNote.emoji,
+          iconColor: newNote.iconColor,
           path: `/notes/${newNote.id}`,
           entityId: newNote.id,
           isPinned: false,

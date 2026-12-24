@@ -552,9 +552,6 @@
       "moreTask": "задача",
       "task": "задача"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Перетащите сюда"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "приоритет: "
     },
@@ -648,10 +645,6 @@
       "is": "включают",
       "search": "Поиск…",
       "selected": "выбрано"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Фильтровать по приоритету",
-      "priority": "Приоритет"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Быстрые фильтры:"
@@ -905,8 +898,7 @@
       "placeholder": "Напишите обзор этого проекта…",
       "createError": "Не удалось создать обзорную заметку",
       "clearError": "Не удалось очистить обзорную заметку",
-      "loadError": "Не удалось загрузить обзорную заметку",
-      "saveError": "Не удалось сохранить обзорную заметку"
+      "loadError": "Не удалось загрузить обзорную заметку"
     }
   },
   "itemProjects": {

@@ -11,7 +11,7 @@
  *   node marketing/tutorials/engine/build.mjs <tutorial> --app <checkout> # film another checkout's build
  *   node marketing/tutorials/engine/build.mjs <tutorial> --only youtube  # metadata + thumbnails again
  *
- * Filming runs on macOS with the test-mode build (pnpm --filter @memry/desktop-tauri build:e2e)
+ * Filming runs on macOS with the test-mode build (pnpm --filter @memry/desktop build:e2e)
  * and needs the Screen Recording permission for the terminal (marketing/engine/screen-rec.mjs).
  *
  * <tutorial> is a folder under marketing/tutorials/ holding narration.json and scenes.mjs.

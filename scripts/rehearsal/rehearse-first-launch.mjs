@@ -20,7 +20,7 @@
 // against the real account. So before the copies exist, the script starts `--app` once over an
 // empty profile and data dir with `SYNC_SERVER_URL` and `TELEMETRY_ENDPOINT` on a closed local
 // port. It reads the app's own `runtime config: env <env>, sync server <url>` log line
-// (`apps/desktop-tauri/src-tauri/src/shell/services.rs`) and refuses unless the env is not
+// (`apps/desktop/src-tauri/src/shell/services.rs`) and refuses unless the env is not
 // production and the URL is the closed port. The rehearsal run checks the same line again and
 // stops the app at once when it differs or does not appear. Both launches also set
 // `MEMRY_TELEMETRY_ENABLED=false`, which every build honours, so the probe of a production build

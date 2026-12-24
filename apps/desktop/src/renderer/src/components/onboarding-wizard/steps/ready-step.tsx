@@ -6,7 +6,10 @@ import { useAuth } from '@/contexts/auth-context'
 import { Cloud, Download, FileText, Shield, Sparkles } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { subscribeToEvent } from '@/services/tauri-event'
 import { vaultService } from '@/services/vault-service'
+import { linkingService } from '@/services/linking-service'
+import { commands, events } from '../../../../../generated/bindings'
 import { applyNewUser } from '../apply-onboarding'
 import {
   activeImports,
@@ -68,7 +71,7 @@ function useModelProgress(): number | null {
   const [percent, setPercent] = useState<number | null>(null)
   useEffect(
     () =>
-      window.api.onEmbeddingProgress((event) => {
+      subscribeToEvent(events.aiEmbeddingProgressEvent, (event) => {
         if (event.phase === 'downloading' || event.phase === 'loading') {
           setPercent(Math.round(event.progress ?? 0))
         } else if (event.phase === 'ready') {
@@ -188,7 +191,7 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
   const pick = async (mode: 'parent' | 'existing'): Promise<void> => {
     setError(null)
     try {
-      const { path } = await window.api.syncLinking.pickVaultFolder()
+      const { path } = await linkingService.pickVaultFolder()
       if (!path) return
       if (mode === 'parent') {
         setExistingVault(false)
@@ -200,7 +203,7 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
         })
         return
       }
-      setExistingVault(await window.api.onboarding.isMemryVault(path))
+      setExistingVault(await commands.onboardingIsMemryVault(path))
       dispatch({ type: 'update', patch: { folder: { kind: 'existing', path } } })
     } catch (err) {
       log.warn('Picking a folder failed', err)
@@ -255,7 +258,10 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
             </span>
           }
         >
-          <span className={cn('truncate font-mono text-xs leading-4', MUTED)}>
+          <span
+            dir="ltr"
+            className={cn('self-start max-w-full truncate font-mono text-xs leading-4', MUTED)}
+          >
             {draft.folder ? folderPath(draft.folder) : '…'}
           </span>
           <span className="pt-[3px]">

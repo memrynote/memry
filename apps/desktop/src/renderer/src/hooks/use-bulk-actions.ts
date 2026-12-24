@@ -8,7 +8,7 @@ import { getI18n } from 'react-i18next'
 import type { Task, Priority } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
 import { getDefaultTodoStatus, getDefaultDoneStatus } from '@/lib/task-utils'
-import { tasksService } from '@/services/tasks-service'
+import { bulkDeleteTasks, restoreTasks, tasksService } from '@/services/tasks-service'
 import { useVault } from '@/hooks/use-vault'
 
 const log = createLogger('Hook:BulkActions')
@@ -511,20 +511,24 @@ export const useBulkActions = ({
     const count = selectedIds.length
     if (count === 0) return
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filter(Boolean) drops the null misses, which the type cannot express
-    const deletedSnapshots = selectedIds
-      .map((taskId) => {
-        const task = tasks.find((candidate) => candidate.id === taskId)
-        return task ? { ...task } : null
-      })
-      .filter(Boolean) as Task[]
-
+    let undo: (() => Promise<void>) | null = null
     if (isVaultOpen) {
       try {
-        const result = await tasksService.bulkDelete(selectedIds)
+        const result = await bulkDeleteTasks(selectedIds)
         if (!result.success) {
           toast.error(extractErrorMessage(result.error, t('toasts.deleteFailed')))
           return
+        }
+        const { deletedIds } = result
+        // The same tasks come back under their own ids, subtasks included (#3538).
+        undo = async () => {
+          const restored = await restoreTasks(deletedIds).catch((error: unknown) => {
+            log.error('bulkDelete undo backend error:', error)
+            return null
+          })
+          if (!restored?.success) {
+            toast.error(getI18n().getFixedT(null, 'common')('toast.undoFailed'))
+          }
         }
       } catch (error) {
         log.error('bulkDelete backend error:', error)
@@ -532,21 +536,48 @@ export const useBulkActions = ({
         return
       }
     } else {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filter(Boolean) drops the null misses, which the type cannot express
+      const deletedSnapshots = selectedIds
+        .map((taskId) => {
+          const task = tasks.find((candidate) => candidate.id === taskId)
+          return task ? { ...task } : null
+        })
+        .filter(Boolean) as Task[]
       selectedIds.forEach((taskId) => {
         onDeleteTask(taskId)
       })
+      if (onAddTask && deletedSnapshots.length > 0) {
+        undo = async () => {
+          deletedSnapshots.forEach((snapshot) => {
+            onAddTask(snapshot)
+          })
+        }
+      }
     }
 
-    if (registerUndo && onAddTask && deletedSnapshots.length > 0) {
-      registerUndo(t('toasts.bulk.undoDelete', { count }), () => {
-        deletedSnapshots.forEach((snapshot) => {
-          onAddTask(snapshot)
-        })
+    // The toast and Mod+Z both hold this undo; a second run would revive a later delete.
+    let undone = false
+    const undoDelete = undo
+    const run =
+      undoDelete &&
+      (async (): Promise<void> => {
+        if (undone) return
+        undone = true
+        await undoDelete()
       })
+    if (registerUndo && run) {
+      registerUndo(t('toasts.bulk.undoDelete', { count }), () => void run())
     }
 
     toast.success(t('toasts.bulk.deleted', { count }), {
-      description: t('toasts.bulk.deletedDescription')
+      description: t('toasts.bulk.deletedDescription'),
+      ...(run && {
+        duration: 10000,
+        action: {
+          label: getI18n().getFixedT(null, 'common')('action.undo'),
+          onClick: () => void run()
+        }
+      })
     })
 
     onComplete()

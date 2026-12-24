@@ -57,14 +57,13 @@ const SKIP_DIRS = new Set([
   'build',
   'coverage',
   'dist',
-  'dist-electron',
   'node_modules',
   'out',
   'release',
   'worktrees'
 ])
 
-/** `.env`, `.env.staging`, `electron-builder.env`, `.dev.vars`, `.xcode.env`, ... */
+/** `.env`, `.env.staging`, `.dev.vars`, `.xcode.env`, ... */
 const ENV_FILE = /^(\.env(\..+)?|.+\.env|\.dev\.vars(\..+)?)$/
 
 /** Templates are tracked and already present in every worktree. */

@@ -108,7 +108,7 @@ fn template_paths_are_plain_and_assets_are_the_bundled_bytes() {
     for path in vault_files(&template_dir().join("vault")) {
         check_relative_path(&path).unwrap();
     }
-    let assets = crate_dir().join("../../apps/cli/src/sandbox/assets");
+    let assets = crate_dir().join("tests/fixtures/sandbox-assets");
     for copy in &manifest.assets {
         let bytes = fs::read(assets.join(&copy.asset)).unwrap();
         assert_eq!(

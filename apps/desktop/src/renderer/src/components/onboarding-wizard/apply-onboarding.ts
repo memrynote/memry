@@ -3,9 +3,11 @@ import { toast } from 'sonner'
 import { persistAgentModelPreference } from '@/agent-chat/agent-model-preference'
 import { recordOnboarded } from '@/components/onboarding/onboarding-record'
 import { STAR_PROMPT_KEY } from '@/components/onboarding/star-prompt'
-import { getTelemetryApi } from '@/hooks/use-telemetry-settings'
+import { telemetryService } from '@/services/app-services'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
+import { importService } from '@/services/import-service'
+import { settingsService } from '@/services/settings-service'
 import { vaultService } from '@/services/vault-service'
 import { finishFirstRunWizard } from './first-run-store'
 import {
@@ -34,7 +36,7 @@ async function settle(
 }
 
 function startImport(choice: ImportChoice, t: Translate): void {
-  window.api.import
+  importService
     .start({
       importId: crypto.randomUUID(),
       importerId: choice.importerId,
@@ -84,7 +86,7 @@ export async function applyNewUser(
   const folder = draft.folder
   if (!folder) return { ok: false, error: { success: false, vault: null, error: 'no-folder' } }
 
-  await getTelemetryApi()?.setEnabled(draft.telemetry)
+  await telemetryService.setEnabled(draft.telemetry)
 
   const opened =
     folder.kind === 'new'
@@ -96,15 +98,19 @@ export async function applyNewUser(
     await Promise.all([
       settle(
         'appearance',
-        window.api.settings.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme))
+        settingsService.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme))
       ),
-      settle('modules', window.api.settings.setFeaturesSettings(draft.features)),
-      settle('AI setting', window.api.settings.setAISettings({ enabled: draft.aiEnabled }))
+      settle('modules', settingsService.setFeaturesSettings(draft.features)),
+      settle('AI setting', settingsService.setAISettings({ enabled: draft.aiEnabled }))
     ])
     for (const choice of activeImports(draft)) startImport(choice, t)
   }
   if (draft.aiEnabled && draft.agent) {
     persistAgentModelPreference({ provider: draft.agent, models: {} })
+  }
+  // Sent only once the user has turned metrics on, never before the choice.
+  if (draft.telemetry) {
+    void trackTelemetry('onboarding_started', { surface: 'onboarding', action: 'wizard' })
   }
   complete('new')
   return { ok: true }

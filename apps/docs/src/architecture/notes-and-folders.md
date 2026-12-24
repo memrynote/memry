@@ -1,6 +1,6 @@
 # Notes and Folders
 
-How the desktop app (`apps/desktop-tauri`) creates, edits, renames, moves and deletes notes, folders and journal days. The services are in `crates/memry-desktop-kernel/src/notes/`, `journal/`, `templates/` and `tags/`, and the Tauri commands that call them are in `apps/desktop-tauri/src-tauri/src/commands/`. This page builds on [Vault Files](/architecture/vault-files), which covers the watcher, the consumer and the write-back. [Local Storage](/architecture/local-storage) describes the databases.
+How the desktop app (`apps/desktop`) creates, edits, renames, moves and deletes notes, folders and journal days. The services are in `crates/memry-desktop-kernel/src/notes/`, `journal/`, `templates/` and `tags/`, and the Tauri commands that call them are in `apps/desktop/src-tauri/src/commands/`. This page builds on [Vault Files](/architecture/vault-files), which covers the watcher, the consumer and the write-back. [Local Storage](/architecture/local-storage) describes the databases.
 
 ## The problem
 

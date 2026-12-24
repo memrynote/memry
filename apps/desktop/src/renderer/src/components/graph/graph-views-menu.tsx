@@ -3,7 +3,7 @@
  * layout sets, save the current one, update or delete a saved one.
  */
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Check, ChevronDown, Layers, Plus, Save, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,7 @@ export function GraphViewsMenu({
   const { t } = useT('graph')
   const [saveOpen, setSaveOpen] = useState(false)
   const [name, setName] = useState('')
+  const idPrefix = useId()
 
   const handleSave = (): void => {
     if (onSaveAs(name)) {
@@ -85,10 +86,17 @@ export function GraphViewsMenu({
           {views.length === 0 && (
             <p className="px-2 pb-1.5 text-[11px] text-muted-foreground">{t('views.empty')}</p>
           )}
-          {views.map((view) => (
+          {views.map((view, index) => (
             <DropdownMenuItem
               key={view.id}
               onSelect={() => onApply(view)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Delete' && event.key !== 'Backspace') return
+                event.preventDefault()
+                onDelete(view)
+              }}
+              aria-keyshortcuts="Delete Backspace"
+              aria-describedby={`${idPrefix}-delete-${index}`}
               className="flex items-center gap-2"
             >
               <Check
@@ -100,6 +108,7 @@ export function GraphViewsMenu({
               <span className="min-w-0 flex-1 truncate text-[12px]">{view.name}</span>
               <button
                 type="button"
+                id={`${idPrefix}-delete-${index}`}
                 aria-label={t('views.delete', { name: view.name })}
                 title={t('views.delete', { name: view.name })}
                 onClick={(event) => {

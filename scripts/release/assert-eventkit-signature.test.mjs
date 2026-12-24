@@ -6,7 +6,7 @@ import { describe, it } from 'node:test'
 import { eventkitSignatureErrors, parseBooleanPlist } from './assert-eventkit-signature.mjs'
 
 const expectedEntitlements = readFileSync(
-  path.resolve(import.meta.dirname, '../../apps/desktop-tauri/eventkit/entitlements.plist'),
+  path.resolve(import.meta.dirname, '../../apps/desktop/eventkit/entitlements.plist'),
   'utf8'
 )
 const calendars = 'com.apple.security.personal-information.calendars'

@@ -3,39 +3,44 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NoteFilesDownloadNotice } from './note-files-download-notice'
 
-const downloadNoteFiles = vi.mocked(window.api.syncAttachments.downloadNoteFiles)
+type Result = { success: boolean; error?: string; retry?: 'now' | 'whenSyncRuns' | 'none' }
 
-type SyncStatusListener = Parameters<typeof window.api.onSyncStatusChanged>[0]
-let syncStatusListeners: SyncStatusListener[] = []
+const downloadNoteFiles = vi.fn<(noteId: string) => Promise<Result>>()
+let syncStatusListeners: (() => void)[] = []
+
+vi.mock('@/services/sync-service', () => ({
+  syncService: { downloadNoteFiles: (noteId: string) => downloadNoteFiles(noteId) },
+  onSyncStatusChanged: (listener: () => void): (() => void) => {
+    syncStatusListeners.push(listener)
+    return () => {
+      syncStatusListeners = syncStatusListeners.filter((l) => l !== listener)
+    }
+  }
+}))
+
 const syncStatusChanges = (): void =>
   act(() => {
-    for (const listener of syncStatusListeners) listener({ status: 'syncing', pendingCount: 0 })
+    for (const listener of syncStatusListeners) listener()
   })
 
 describe('NoteFilesDownloadNotice', () => {
   beforeEach(() => {
     downloadNoteFiles.mockReset()
     syncStatusListeners = []
-    vi.mocked(window.api.onSyncStatusChanged).mockImplementation((listener) => {
-      syncStatusListeners.push(listener)
-      return () => {
-        syncStatusListeners = syncStatusListeners.filter((l) => l !== listener)
-      }
-    })
   })
 
-  it('asks main for the note files and shows nothing when they arrive', async () => {
+  it('asks for the note files and shows nothing when they arrive', async () => {
     downloadNoteFiles.mockResolvedValue({ success: true })
 
     const { container } = render(<NoteFilesDownloadNotice noteId="note-1" />)
 
-    await vi.waitFor(() => expect(downloadNoteFiles).toHaveBeenCalledWith({ noteId: 'note-1' }))
+    await vi.waitFor(() => expect(downloadNoteFiles).toHaveBeenCalledWith('note-1'))
     expect(container).toBeEmptyDOMElement()
   })
 
   it('shows the failure and downloads again on Try again', async () => {
     downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
-    let finish: (result: { success: boolean }) => void = () => undefined
+    let finish: (result: Result) => void = () => undefined
     downloadNoteFiles.mockReturnValueOnce(
       new Promise((resolve) => {
         finish = resolve
@@ -60,7 +65,7 @@ describe('NoteFilesDownloadNotice', () => {
   it('offers no Try again for a file the server no longer has', async () => {
     downloadNoteFiles.mockResolvedValue({
       success: false,
-      error: 'This file is no longer on the sync server.',
+      error: 'errors:attachment.downloadGone',
       retry: 'none'
     })
 
@@ -74,11 +79,11 @@ describe('NoteFilesDownloadNotice', () => {
     expect(downloadNoteFiles).toHaveBeenCalledTimes(1)
   })
 
-  // A note restored at launch opens before the sync runtime exists.
+  // A note restored at launch opens before sync runs.
   it('downloads the files once sync runs, with no click', async () => {
     downloadNoteFiles.mockResolvedValueOnce({
       success: false,
-      error: "Sync isn't running, so this file can't be downloaded.",
+      error: 'errors:attachment.downloadNeedsSync',
       retry: 'whenSyncRuns'
     })
     downloadNoteFiles.mockResolvedValueOnce({ success: true })

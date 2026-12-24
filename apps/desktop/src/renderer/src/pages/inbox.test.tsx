@@ -19,9 +19,12 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({
-    t: (key: string, params?: Record<string, string | number | undefined>) =>
-      params?.count === undefined ? key : `${key}:${params.count}`
+  // Keys from another namespace carry it, so a test proves which namespace a string comes from.
+  useT: (ns: string) => ({
+    t: (key: string, params?: Record<string, string | number | undefined>) => {
+      const name = ns === 'inbox' ? key : `${ns}:${key}`
+      return params?.count === undefined ? name : `${name}:${params.count}`
+    }
   })
 }))
 
@@ -238,6 +241,21 @@ describe('InboxPage', () => {
     expect(screen.getByTitle('view.snoozed.showWithCount:3')).toBeInTheDocument()
   })
 
+  it('names the snoozed toggle with its translated label and exposes its pressed state', () => {
+    mocks.upcomingCount = 3
+
+    render(<InboxPage />)
+
+    const toggle = screen.getByRole('button', {
+      name: 'view.snoozed.showWithCount:3',
+      pressed: false
+    })
+    fireEvent.click(toggle)
+    expect(
+      screen.getByRole('button', { name: 'view.snoozed.hide', pressed: true })
+    ).toBeInTheDocument()
+  })
+
   it('switches views, searches archived items, and closes search when leaving archive', () => {
     render(<InboxPage />)
 
@@ -258,6 +276,25 @@ describe('InboxPage', () => {
     expect(screen.getByTestId('health-view')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('segment archived'))
+    expect(screen.getByTestId('archived-view')).toHaveAttribute('data-query', '')
+  })
+
+  it('names the archived search clear button, which empties the search and keeps focus', () => {
+    render(<InboxPage />)
+
+    fireEvent.click(screen.getByText('segment archived'))
+    fireEvent.click(screen.getByTitle('view.searchArchivedTitle'))
+    const search = screen.getByRole('textbox', { name: 'view.searchArchivedTitle' })
+    fireEvent.change(search, { target: { value: 'invoice' } })
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'tasks:phaseF.componentsTasksFiltersSearchInput.clearSearch'
+      })
+    )
+
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
     expect(screen.getByTestId('archived-view')).toHaveAttribute('data-query', '')
   })
 

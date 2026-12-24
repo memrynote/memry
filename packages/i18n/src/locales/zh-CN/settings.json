@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "默认",
       "subscription": "订阅",
       "subscriptionCount": "{count, plural, =0 {无订阅} other {# 个订阅}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "正在加载设备",
     "none": "尚未关联设备",
     "linkNew": "关联新设备",
-    "linkNeedsPlan": {
-      "title": "关联设备需要同步套餐",
-      "description": "已关联的设备只有在开启同步后才能看到你的笔记。没有套餐时，请在该设备上用恢复短语登录，它会保留自己的仓库。"
-    },
     "thisDevice": "此设备",
     "lastSeen": "{time}前在线",
     "notSyncedYet": "{time}前登录，尚未同步",
@@ -1433,11 +1400,7 @@
       "failed": "上次运行失败 ·",
       "retry": "重试",
       "retryError": "无法重试总结",
-      "agentLabel": "撰写摘要的智能体",
-      "agentAuto": "自动",
-      "agentError": "无法更改摘要智能体",
       "noAgent": "未找到智能体 ·",
-      "openAgents": "打开智能体",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "用于重写和总结的语言模型",
       "selectModel": "选择一个模型",
       "apiKey": "API 密钥",
-      "apiKeyDescription": "存储在本地，仅发送给提供商",
       "apiKeyKeychainDescription": "存储在系统钥匙串中，仅发送给提供商",
       "apiKeyPlaceholder": "输入 {provider} API 密钥",
       "ollamaUrl": "Ollama URL",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "API 密钥（可选）",
       "customModelPlaceholder": "模型 ID",
       "connection": "连接",
-      "activePort": "正在端口 {port} 上运行",
       "notConnected": "未连接",
       "test": "测试",
       "connected": "已连接！服务器正在端口 {port} 上运行",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "模型",
-      "agents": "智能体",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "连接"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "要从 {count, plural, other {# 项}}中移除“{name}”吗？此操作无法撤销。",
       "deleteTasks": "带有 #{tag} 的任务也会失去该标签。",
       "mergeTitle": "合并标签",
-      "mergeDescription": "所有带有“{source}”标签的条目将改为使用目标标签。源标签将被删除。",
       "mergeRetags": "带有“{source}”标签的笔记、日记和任务将改为使用目标标签。",
       "mergeBodyTagsStay": "笔记正文中写的 #{source} 会保留，因此这些笔记仍带有它。",
       "targetPlaceholder": "选择目标标签…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "无法更新标签颜色",
       "failedToSendVerificationCode": "无法发送验证码",
       "invalidVerificationCode": "验证码无效",
-      "accountSetupFailed": "账户设置失败",
       "failedToResendCode": "无法重新发送验证码",
       "failedToSetUpDevice": "无法设置设备",
       "failedToConfirmRecoveryPhrase": "无法确认恢复短语",

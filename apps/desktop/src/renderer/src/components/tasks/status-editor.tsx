@@ -58,6 +58,7 @@ const StatusColorPicker = ({
   onChange: (color: string) => void
 }): React.JSX.Element => {
   const { t: tPhaseF } = useT('tasks')
+  const { t: tNotes } = useT('notes')
   const [isOpen, setIsOpen] = useState(false)
 
   const handleColorSelect = (color: string) => (): void => {
@@ -88,7 +89,7 @@ const StatusColorPicker = ({
                 value === color.value && 'ring-2 ring-ring ring-offset-1'
               )}
               style={{ backgroundColor: color.value }}
-              aria-label={`Select ${color.id} color`}
+              aria-label={tNotes('tagsRow.colorAria', { color: tPhaseF(`colors.${color.id}`) })}
             />
           ))}
         </div>

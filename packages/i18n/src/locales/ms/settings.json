@@ -210,12 +210,7 @@
         "options": {
           "off": "Off",
           "minutes": "Every {minutes} minutes",
-          "hour": "Every hour",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
+          "hour": "Every hour"
         }
       },
       "test": {
@@ -226,8 +221,7 @@
         "sentHint": "If you didn't see it, check your system notification settings.",
         "unsupported": "Desktop notifications are not supported on this system."
       },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -975,29 +969,6 @@
       "defaultPill": "Lalai",
       "subscription": "Langganan",
       "subscriptionCount": "{count, plural, =0 {Tiada langganan} other {# langganan}}"
-    },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
     }
   },
   "account": {
@@ -1347,10 +1318,6 @@
     "loadingAria": "Memuatkan peranti",
     "none": "Tiada peranti dipautkan lagi",
     "linkNew": "Pautkan peranti baharu",
-    "linkNeedsPlan": {
-      "title": "Pemautan memerlukan pelan penyegerakan",
-      "description": "Peranti yang dipautkan hanya melihat nota anda apabila penyegerakan dihidupkan. Tanpa pelan, log masuk di sana dengan frasa pemulihan anda dan peranti itu akan mengekalkan bilik kebalnya sendiri."
-    },
     "thisDevice": "Peranti ini",
     "lastSeen": "Kali terakhir dilihat {time} yang lalu",
     "notSyncedYet": "Log masuk {time} yang lalu, belum disegerakkan",
@@ -1433,11 +1400,7 @@
       "failed": "Larian terakhir gagal ·",
       "retry": "Cuba lagi",
       "retryError": "Tidak dapat mencuba semula meringkaskan",
-      "agentLabel": "Ejen yang menulis ringkasan",
-      "agentAuto": "Auto",
-      "agentError": "Gagal menukar ejen ringkasan",
       "noAgent": "Tiada ejen ditemui ·",
-      "openAgents": "Buka Ejen",
       "openProviders": "Open Providers"
     },
     "imageSearch": {
@@ -1520,7 +1483,6 @@
       "modelDescription": "Model bahasa untuk menulis semula dan meringkaskan",
       "selectModel": "Pilih model",
       "apiKey": "Kunci API",
-      "apiKeyDescription": "Disimpan secara setempat, dihantar hanya kepada penyedia",
       "apiKeyKeychainDescription": "Disimpan dalam rantai kunci OS anda, dihantar hanya kepada penyedia",
       "apiKeyPlaceholder": "Masukkan kunci API {provider}",
       "ollamaUrl": "URL Ollama",
@@ -1531,7 +1493,6 @@
       "customApiKeyPlaceholder": "Kunci API (pilihan)",
       "customModelPlaceholder": "ID model",
       "connection": "Sambungan",
-      "activePort": "Aktif pada port {port}",
       "notConnected": "Tidak disambungkan",
       "test": "Uji",
       "connected": "Disambungkan! Pelayan berjalan pada port {port}",
@@ -1544,8 +1505,6 @@
       "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Model",
-      "agents": "Ejen",
       "providers": "Providers",
       "onDevice": "On-device",
       "connect": "Sambungkan"
@@ -2148,7 +2107,6 @@
       "deleteDescription": "Alih keluar “{name}” daripada {count, plural, other {# item}}? Tindakan ini tidak boleh dibuat asal.",
       "deleteTasks": "Tugas yang bertanda #{tag} juga kehilangan teg itu.",
       "mergeTitle": "Gabungkan teg",
-      "mergeDescription": "Semua item yang berteg “{source}” akan diteg semula dengan teg sasaran. Teg sumber akan dipadam.",
       "mergeRetags": "Nota, hari dan tugas yang berteg “{source}” mendapat teg sasaran sebagai gantinya.",
       "mergeBodyTagsStay": "#{source} yang ditulis dalam teks nota kekal, jadi nota itu masih menyimpannya.",
       "targetPlaceholder": "Pilih teg sasaran…",
@@ -2579,7 +2537,6 @@
       "failedToUpdateTagColor": "Gagal mengemas kini warna teg",
       "failedToSendVerificationCode": "Gagal menghantar kod pengesahan",
       "invalidVerificationCode": "Kod pengesahan tidak sah",
-      "accountSetupFailed": "Persediaan akaun gagal",
       "failedToResendCode": "Gagal menghantar semula kod",
       "failedToSetUpDevice": "Gagal menyediakan peranti",
       "failedToConfirmRecoveryPhrase": "Gagal mengesahkan frasa pemulihan",

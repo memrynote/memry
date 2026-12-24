@@ -196,8 +196,7 @@
     "fileNotFound": "Archivo no encontrado: {target}",
     "openLinkedItemFailed": "No se pudo abrir el elemento enlazado",
     "errorPrefix": "Error:",
-    "deleteFailed": "No se pudo eliminar la entrada del diario",
-    "bookmarkFailed": "No se pudo actualizar el marcador"
+    "deleteFailed": "No se pudo eliminar la entrada del diario"
   },
   "export": {
     "noteTitle": "Diario: {day} de {month} de {year}"

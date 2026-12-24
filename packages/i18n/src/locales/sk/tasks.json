@@ -552,9 +552,6 @@
       "moreTask": "ďalšie",
       "task": "úlohy"
     },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Pustite sem"
-    },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorita: "
     },
@@ -648,10 +645,6 @@
       "is": "je",
       "search": "Hľadať…",
       "selected": "vybrané"
-    },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrovať podľa priority",
-      "priority": "Priorita"
     },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Rýchle filtre:"
@@ -905,8 +898,7 @@
       "placeholder": "Napíšte prehľad tohto projektu…",
       "createError": "Poznámku s prehľadom sa nepodarilo vytvoriť",
       "clearError": "Poznámku s prehľadom sa nepodarilo vymazať",
-      "loadError": "Poznámku s prehľadom sa nepodarilo načítať",
-      "saveError": "Poznámku s prehľadom sa nepodarilo uložiť"
+      "loadError": "Poznámku s prehľadom sa nepodarilo načítať"
     }
   },
   "itemProjects": {

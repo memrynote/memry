@@ -16,11 +16,10 @@
 //
 // Producers: `run-ui-probe.mjs --app tauri|both --vault --tauri-binary <e2e app> [--electron-app]
 // --json <file>` (one run measures both apps: `electron-ui-probe.json` is not a run of its own,
-// the Electron side is `apps.electron` of `ui-probe.json`), `electron-launch-bench.mjs --app
-// [--vault] --runs 5` printing its report path as the last stdout line like `launch-bench.mjs`,
-// `measure-memory [--scenario note] [--electron]`, and `run-sync-pass.mjs --side tauri|electron
-// [--vault] --out <file>` (not on feat yet; SYNC_PASS_SHAPE in compare.mjs).
-// Electron's two vault_queries rows come from `pnpm --filter @memry/desktop bench:list-100`.
+// the Electron side is `apps.electron` of `ui-probe.json`), `measure-memory [--scenario note]
+// [--electron]`, and `run-sync-pass.mjs --side tauri|electron [--vault] --out <file>` (not on feat
+// yet; SYNC_PASS_SHAPE in compare.mjs). Historical Electron launch and query outputs are loaded
+// from frozen baselines or `--from` directories.
 //
 // Electron numbers, in order: `--electron`; the `electron-*` files of the run directory;
 // `<ci-baselines>/electron-<runner>.json` with `--ci`; else the one
@@ -120,19 +119,25 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
     { file: 'memory-home-e2e.json', producer: 'memory-home', ...memory(e2eApp, 'home') }
   ].map((spec) => ({ ...spec, side: 'e2e' }))
   const electron = [
-    { producer: 'launch-bench', ...launch('scripts/perf/electron-launch-bench.mjs', electronApp) },
     { producer: 'memory-home', ...memory(electronApp, 'home', ['--electron']) },
     { producer: 'memory-note', ...memory(electronApp, 'note', ['--electron']) },
     { producer: 'sync-pass', ...sync('electron') }
   ].map((spec) => ({ ...spec, side: 'electron', file: `electron-${spec.producer}.json` }))
-  electron.push({
-    side: 'electron',
-    producer: 'vault_queries',
-    file: 'electron-vault_queries.txt',
-    command: 'pnpm',
-    args: ['--filter', '@memry/desktop', 'bench:list-100'],
-    output: 'stdout'
-  })
+  // Historical Electron launch and query outputs remain readable during `--from` replay.
+  electron.push(
+    {
+      side: 'electron',
+      producer: 'launch-bench',
+      file: 'electron-launch-bench.json',
+      replayOnly: true
+    },
+    {
+      side: 'electron',
+      producer: 'vault_queries',
+      file: 'electron-vault_queries.txt',
+      replayOnly: true
+    }
+  )
   // The Tauri run of run-ui-probe.mjs measures Electron too; read for the electron side.
   electron.push({ producer: 'ui-probe', side: 'electron', file: 'ui-probe.json', shared: true })
   return [...tauri, ...e2e, ...electron]
@@ -313,7 +318,8 @@ export function runGate(argv) {
   }
   mkdirSync(dir, { recursive: true })
   const toRun = specs.filter(
-    (spec) => !spec.shared && (spec.side !== 'electron' || options['electron-app'])
+    (spec) =>
+      !spec.shared && !spec.replayOnly && (spec.side !== 'electron' || options['electron-app'])
   )
   const ran = fresh ? toRun.map((spec) => runProducer(spec, dir)) : [`gated ${dir} (--from)`]
 

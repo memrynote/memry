@@ -13,6 +13,7 @@
 
 import { parseExpression, type ASTNode, ParseError } from './expression-parser'
 import { stringifyUnknown } from './stringify-unknown'
+import { parseFilterDay } from './filter-date-compare'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import { createLogger } from '@/lib/logger'
 
@@ -90,18 +91,12 @@ export type FormulaResult = string | number | boolean | Date | null | unknown[]
 type BuiltInFunction = (args: unknown[], context: FormulaContext) => unknown
 
 /**
- * Parse a value as a Date, handling various formats.
+ * Parse a value as a Date. A bare `YYYY-MM-DD` (the shape a picked date property
+ * stores) is that local day, not UTC midnight; other strings go through `new Date`.
  */
 function parseDate(value: unknown): Date | null {
-  if (value instanceof Date) return value
-  if (typeof value === 'string') {
-    const date = new Date(value)
-    if (!isNaN(date.getTime())) return date
-  }
-  if (typeof value === 'number') {
-    return new Date(value)
-  }
-  return null
+  if (typeof value === 'number') return new Date(value)
+  return parseFilterDay(value) ?? null
 }
 
 /**
@@ -109,6 +104,9 @@ function parseDate(value: unknown): Date | null {
  */
 function getDateDiff(d1: Date, d2: Date, unit: string): number {
   const diffMs = d1.getTime() - d2.getTime()
+  // Day-based units count wall-clock time, so local days on either side of a DST
+  // change (a bare `YYYY-MM-DD` is local midnight) stay whole days apart.
+  const wallMs = diffMs + (d2.getTimezoneOffset() - d1.getTimezoneOffset()) * 60 * 1000
 
   switch (unit.toLowerCase()) {
     case 'milliseconds':
@@ -125,19 +123,19 @@ function getDateDiff(d1: Date, d2: Date, unit: string): number {
       return Math.floor(diffMs / (1000 * 60 * 60))
     case 'days':
     case 'd':
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24))
+      return Math.floor(wallMs / (1000 * 60 * 60 * 24))
     case 'weeks':
     case 'w':
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24 * 7))
+      return Math.floor(wallMs / (1000 * 60 * 60 * 24 * 7))
     case 'months':
       // Approximate months (30 days)
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24 * 30))
+      return Math.floor(wallMs / (1000 * 60 * 60 * 24 * 30))
     case 'years':
     case 'y':
       // Approximate years (365 days)
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24 * 365))
+      return Math.floor(wallMs / (1000 * 60 * 60 * 24 * 365))
     default:
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24)) // default to days
+      return Math.floor(wallMs / (1000 * 60 * 60 * 24)) // default to days
   }
 }
 

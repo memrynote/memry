@@ -1,21 +1,13 @@
 # Nightly proof of the Rust markdown converter beyond the committed vectors
-# (#3522 stage 7). The vectors pin a fixed set of inputs; this job feeds the
-# converter inputs nobody wrote and compares it with the Electron converter
-# running in place as the oracle, and lets cargo-fuzz look for panics.
+# (#3522 stage 7): cargo-fuzz looks for panics and perf holds the budget.
+# Historical differential fuzzing against the Electron oracle lives on tag
+# `electron-final` (see `crates/memry-core/fuzz/README.md`).
 #
-#   differential  20000 mutated inputs, Rust against the oracle, zero mismatches;
-#                 50000 random URLs against jsdom's img.src
-#   corpus        the synthetic vault (the bulk generator and the demo seed the
-#                 dev sandbox vault is built from), Rust against the oracle
 #   perf          the enforced perf budget test of #3522/#3600 on macOS, Linux
 #                 and Windows (plus report-only pathological shapes)
 #   fuzz          cargo-fuzz, 10 minutes per target; a crash is uploaded
 #   report        opens or comments on the `markdown-fuzz` issue when
-#                 differential, fuzz or perf fails
-#
-# A mismatch is minimised and written to crates/target/markdown-fuzz/<hash>.json,
-# which the job uploads. The fix adds that input to the vectors
-# (apps/desktop/scripts/markdown-oracle/cases-parse.ts) and regenerates the class.
+#                 fuzz or perf fails
 name: Markdown fuzz
 
 on:
@@ -36,93 +28,6 @@ env:
   HUSKY: 0
 
 jobs:
-  differential:
-    name: Rust against the Electron oracle
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Install native build dependencies
-        uses: ./.github/actions/apt-install
-        with:
-          packages: libsecret-1-dev
-
-      - name: Prepare native modules for the Electron sandbox
-        run: bash apps/desktop/scripts/ensure-native.sh electron
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.98.1'
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ubuntu-22.04
-          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
-          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
-          save-if: false
-
-      - name: Differential, 20000 inputs
-        working-directory: crates
-        env:
-          TZ: UTC
-          MEMRY_DIFF_INPUTS: '20000'
-        run: cargo test -p memry-core --features markdown --release --test markdown_differential -- --ignored --nocapture
-
-      - name: URL differential against jsdom, 50000 random URLs
-        working-directory: crates
-        env:
-          TZ: UTC
-          MEMRY_URL_INPUTS: '50000'
-        run: cargo test -p memry-core --features markdown --release --test markdown_url_differential -- --ignored --nocapture
-
-      - name: Link mention differential, 20000 random tokens
-        working-directory: crates
-        env:
-          TZ: UTC
-          MEMRY_MENTION_INPUTS: '20000'
-        run: cargo test -p memry-core --features markdown --release --test markdown_link_mention_differential -- --ignored --nocapture
-
-      # The synthetic vault (bulk generator, demo seed) and the sandbox vault the
-      # dev command builds (`pnpm --filter @memry/cli sandbox`), both written to
-      # fresh directories, Rust against the oracle.
-      - name: Synthetic and sandbox vaults
-        working-directory: crates
-        env:
-          TZ: UTC
-        run: |
-          corpus="$RUNNER_TEMP/corpus"
-          mkdir -p "$corpus/sandbox"
-          pnpm --filter @memry/cli sandbox --vault="$corpus/sandbox"
-          MEMRY_CORPUS_OUT="$corpus/all.jsonl" MEMRY_CORPUS_SYNTHETIC="$corpus/synthetic" \
-            MEMRY_CORPUS_DIRS="$corpus/sandbox" \
-            pnpm --filter @memry/desktop exec vitest run --config config/vitest.config.ts --project markdown-oracle
-          MEMRY_CORPUS_JSONL="$corpus/all.jsonl" MEMRY_CORPUS_DIRS="$corpus/synthetic:$corpus/sandbox" \
-            cargo test -p memry-core --features markdown --release --test markdown_corpus -- --ignored --nocapture
-
-      - name: Upload mismatches
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: markdown-mismatches
-          path: crates/target/markdown-fuzz/
-          if-no-files-found: ignore
-
   fuzz:
     name: cargo-fuzz (${{ matrix.target }})
     runs-on: ubuntu-22.04
@@ -234,8 +139,8 @@ jobs:
 
   report:
     name: Report failure
-    needs: [differential, fuzz, perf]
-    if: ${{ always() && (needs.differential.result == 'failure' || needs.fuzz.result == 'failure' || needs.perf.result == 'failure') }}
+    needs: [fuzz, perf]
+    if: ${{ always() && (needs.fuzz.result == 'failure' || needs.perf.result == 'failure') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     # Write access to issues only; no checkout, so nothing from the repo runs with it.
@@ -267,7 +172,7 @@ jobs:
             echo "Mismatch and crash artifacts:"
             echo "${artifacts:-none uploaded}"
             echo
-            echo "A mismatch goes into the vectors (apps/desktop/scripts/markdown-oracle/cases-parse.ts); a crash replays with \`cargo +nightly-2026-10-25 fuzz run --sanitizer none <target> <artifact>\` in crates/memry-core."
+            echo "A crash replays with \`cargo +nightly-2026-10-25 fuzz run --sanitizer none <target> <artifact>\` in crates/memry-core (see crates/memry-core/fuzz/README.md)."
           } > body.md
           gh label create markdown-fuzz --description "Nightly markdown fuzz failure" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label markdown-fuzz --state open --json number --jq '.[0].number // empty')

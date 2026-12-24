@@ -36,14 +36,11 @@ const TEST_FILES = [
   '**/test/**',
   // The Tauri e2e harness and its ported specs are test code.
   '**/*.e2e.ts',
-  'apps/desktop-tauri/e2e/**'
+  'apps/desktop/e2e/**'
 ]
 
 const RENDERER = 'apps/desktop/src/renderer/src'
-// The Tauri app carries a copy of the renderer until the cutover step deletes the Electron one;
-// both copies share every exemption.
-const RENDERERS = [RENDERER, 'apps/desktop-tauri/src/renderer/src']
-const forRenderers = (subpath: string): string[] => RENDERERS.map((root) => `${root}/${subpath}`)
+const forRenderers = (subpath: string): string[] => [`${RENDERER}/${subpath}`]
 
 export default defineConfig({
   plugins: [
@@ -93,12 +90,9 @@ export default defineConfig({
     ...(process.env.OXLINT_RAYCAST === '1' ? [] : ['apps/raycast/**']),
     // Static assets served verbatim (e.g. the Excalidraw asset-path shim)
     'apps/desktop/src/renderer/public/**',
-    'apps/desktop-tauri/src/renderer/public/**',
     // Written by `pnpm ipc:generate` from the Rust command registry.
-    'apps/desktop-tauri/src/generated/**',
-    'apps/desktop-tauri/src-tauri/gen/**',
-    // Electron-only fixture capture tool (own package, own lockfile); Step 43 (#3560) deletes it.
-    'scripts/electron-fixtures/**',
+    'apps/desktop/src/generated/**',
+    'apps/desktop/src-tauri/gen/**',
     // The lint rules' own implementation is not product code.
     'tools/oxlint/**',
     // Golden inputs for the i18n scanner and codemod tests: untranslated JSX and unresolved
@@ -353,15 +347,7 @@ export default defineConfig({
       }
     },
     {
-      // The main process has no `window`: every `postMessage` there goes to a worker_threads
-      // `parentPort`/`Worker` or a utility process, which take no target origin. The rule's
-      // security concern (`window.postMessage`) stays enforced everywhere else.
-      files: ['apps/desktop/src/main/**'],
-      rules: disable('unicorn/require-post-message-target-origin')
-    },
-    {
-      // Node build and packaging scripts are CommonJS (electron-builder hooks, bootstrap before
-      // dependencies exist), so `require` is the module system there, not a legacy import.
+      // Node build and packaging scripts may use CommonJS, so `require` is the module system there.
       files: ['**/*.cjs', 'scripts/**/*.js', 'apps/desktop/scripts/**/*.js'],
       rules: disable('typescript/no-require-imports')
     },
@@ -411,7 +397,7 @@ export default defineConfig({
       // The e2e harness is mocha over WebDriver, not vitest or React. Playwright-shaped fixtures
       // take `({}, use)`, `use` is a fixture callback, and `execCommand` is the only way to edit
       // text in a page that a driver cannot type into.
-      files: ['apps/desktop-tauri/e2e/**'],
+      files: ['apps/desktop/e2e/**'],
       rules: disable(
         'react/rules-of-hooks',
         'no-empty-pattern',
@@ -434,81 +420,18 @@ export default defineConfig({
       )
     },
     {
-      // Guard against a fourth regression of #935/#1000: hand-rolled window fan-out loops.
-      // See tools/oxlint/memry/index.mjs for the rationale and its limits.
-      files: ['apps/desktop/src/main/**/*.ts'],
-      rules: enableAll('memry/no-window-fanout')
-    },
-    {
       // App code never navigates the window: see tools/oxlint/memry/index.mjs (#3647).
-      files: [
-        'apps/desktop-tauri/src/renderer/src/**/*.{ts,tsx}',
-        'apps/desktop/src/renderer/src/**/*.{ts,tsx}'
-      ],
+      files: ['apps/desktop/src/renderer/src/**/*.{ts,tsx}'],
       rules: enableAll('memry/no-location-navigation')
     },
     {
       // App code opens links through `openLink`: see tools/oxlint/memry/index.mjs (#3675).
-      files: ['apps/desktop-tauri/src/renderer/src/**/*.{ts,tsx}'],
+      files: ['apps/desktop/src/renderer/src/**/*.{ts,tsx}'],
       rules: enableAll('memry/no-window-open')
     },
     {
-      files: ['apps/desktop-tauri/**'],
+      files: ['apps/desktop/**'],
       rules: enableAll('memry/no-window-api')
-    },
-    {
-      files: ['apps/desktop/src/main/lib/window-broadcast.ts'],
-      rules: disable('memry/no-window-fanout')
-    },
-    {
-      files: ['apps/desktop/src/main/ipc/sync-handlers.ts'],
-      // TODO(phase-2): drop this override once sync-handlers.ts is split
-      rules: disable('max-lines')
-    },
-    {
-      files: ['apps/desktop/src/main/vault/notes.ts'],
-      // TODO(phase-3): drop this override once vault/notes.ts is split
-      rules: disable('max-lines')
-    },
-    {
-      files: [
-        'apps/desktop/src/main/ipc/notes-handlers.ts',
-        'apps/desktop/src/main/ipc/settings-handlers.ts',
-        'apps/desktop/src/main/ipc/calendar-handlers.ts'
-      ],
-      // TODO(phase-2): drop these overrides once IPC handler files are split (Phase 2 registerCommand rollout)
-      rules: disable('max-lines')
-    },
-    {
-      files: [
-        'apps/desktop/src/main/index.ts',
-        'apps/desktop/src/main/database/queries/tasks.ts',
-        'apps/desktop/src/main/inbox/filing.ts',
-        'apps/desktop/src/main/inbox/suggestions.ts',
-        'apps/desktop/src/main/sync/attachments.ts',
-        // Sat at exactly 800 countable lines, so the local-only body guard (#1511)
-        // could not land without either this or a speculative split of the CRDT
-        // provider — the wrong refactor to attach to a privacy fix.
-        'apps/desktop/src/main/sync/crdt-provider.ts',
-        'apps/desktop/src/main/sync/engine/crdt-sync-coordinator.ts',
-        // Crossed 800 with the math block (#1871), and epic #1869 adds three more
-        // block types to the same per-type dispatch. The split this file wants is
-        // parse and serialize into their own modules beside their renderer twins,
-        // which is a refactor of its own and not one to attach to a block type.
-        'apps/desktop/src/main/sync/blocknote-converter.ts',
-        'apps/desktop/src/main/vault/watcher.ts',
-        // Sat at 798, 800 and 800 countable lines on main, so the read-only lock
-        // checks (#2606) could not land without this: one assert in each note and
-        // folder writer (notes-crud, 814), the lock check at vault open (index,
-        // 810) and the vault_lock record service (runtime, 805). The checks must
-        // sit in the writers themselves; splitting these files is a refactor of
-        // its own and not one to attach to a lock feature.
-        'apps/desktop/src/main/sync/runtime.ts',
-        'apps/desktop/src/main/vault/index.ts',
-        'apps/desktop/src/main/vault/notes-crud.ts'
-      ],
-      // TODO(phase-tbd): drop these overrides once large main-process modules are split
-      rules: disable('max-lines')
     },
     {
       files: [
@@ -520,11 +443,8 @@ export default defineConfig({
       rules: disable('max-lines')
     },
     {
-      files: [
-        'apps/desktop/scripts/seed-data/{notes,tasks}.ts',
-        'packages/editor-schema/src/conformance.ts'
-      ],
-      // Seed content and conformance-vector tables: fixtures, not logic.
+      files: ['packages/editor-schema/src/conformance.ts'],
+      // Conformance-vector tables: fixtures, not logic.
       rules: disable('max-lines')
     },
     {
@@ -538,15 +458,10 @@ export default defineConfig({
       rules: disable('max-lines')
     },
     {
-      files: ['scripts/release.mjs', 'apps/desktop/scripts/agent-api-capture.mjs'],
-      // TODO(phase-tbd): drop this override once the release and agent-API capture scripts are split
-      // into modules. Single-file maintainer tooling, outside the shipped app.
+      files: ['scripts/release.mjs'],
+      // TODO(phase-tbd): drop this override once the release script is split into modules.
+      // Single-file maintainer tooling, outside the shipped app.
       rules: disable('max-lines')
-    },
-    {
-      files: ['apps/desktop/src/preload/index.ts', 'apps/desktop/src/preload/index.d.ts'],
-      // TODO(phase-tbd): preload is generated from contracts; drop overrides once chunked output lands
-      rules: disable('max-lines', 'typescript/no-redundant-type-constituents')
     },
     {
       files: [

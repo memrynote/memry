@@ -577,7 +577,6 @@
     },
     "errors": {
       "empty": "Tulis sesuatu dulu.",
-      "taskFailed": "Tidak dapat membuat tugas.",
       "tasksOff": "Tugas dimatikan di Pengaturan.",
       "journalOff": "Jurnal dimatikan di Pengaturan.",
       "sendFailed": "Tidak dapat mengirim sticky.",

@@ -1,3 +1,4 @@
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 /**
@@ -52,7 +53,7 @@ export function useTabPreferences(): UseTabPreferencesReturn {
 
     const loadSettings = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getTabSettings()
+        const result = await settingsService.getTabSettings()
         if (mounted) {
           setSettings(result)
         }
@@ -81,7 +82,7 @@ export function useTabPreferences(): UseTabPreferencesReturn {
 
   // Listen for settings changes (from other windows or components)
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'tabs') {
         // Full tab settings update
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; mergeSettingsPatch accepts a partial patch
@@ -95,7 +96,7 @@ export function useTabPreferences(): UseTabPreferencesReturn {
   // Update settings
   const updateSettings = useCallback(async (updates: Partial<TabSettings>): Promise<boolean> => {
     try {
-      const result = await window.api.settings.setTabSettings(updates)
+      const result = await settingsService.setTabSettings(updates)
       if (result.success) {
         // Optimistically update local state
         setSettings((prev) => ({ ...prev, ...updates }))

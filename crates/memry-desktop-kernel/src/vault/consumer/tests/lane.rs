@@ -86,7 +86,7 @@ fn an_identity_that_adopts_nothing_reads_no_new_file() {
 #[test]
 fn note_files_is_written_only_through_the_lane() {
     let crate_src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let app_src = crate_src.join("../../../apps/desktop-tauri/src-tauri/src");
+    let app_src = crate_src.join("../../../apps/desktop/src-tauri/src");
     let writers = [
         ".upsert_stat(",
         ".rename_path(",

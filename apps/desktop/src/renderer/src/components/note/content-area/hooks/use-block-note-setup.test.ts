@@ -2,20 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { Activity, createElement, type ReactNode } from 'react'
 import type React from 'react'
+import { commands } from '../../../../../../generated/bindings'
 
-const { AIExtensionMock, DefaultChatTransportMock } = vi.hoisted(() => ({
+const { AIExtensionMock, TauriChatTransportMock } = vi.hoisted(() => ({
   AIExtensionMock: vi.fn((config: unknown) => ({ name: 'ai', config })),
-  DefaultChatTransportMock: vi.fn(function DefaultChatTransport(config: unknown) {
-    return config
-  })
+  TauriChatTransportMock: vi.fn(
+    class TauriChatTransport {
+      readonly kind = 'tauri'
+    }
+  )
 }))
 
 vi.mock('@blocknote/xl-ai', () => ({
   AIExtension: AIExtensionMock
 }))
 
-vi.mock('ai', () => ({
-  DefaultChatTransport: DefaultChatTransportMock
+vi.mock('@/lib/ai/tauri-chat-transport', () => ({
+  TauriChatTransport: TauriChatTransportMock
 }))
 
 import { useBlockNoteSetup } from './use-block-note-setup'
@@ -116,7 +119,7 @@ describe('useBlockNoteSetup', () => {
     const { result } = renderHook(() =>
       useBlockNoteSetup({
         editor,
-        aiPort: 4315,
+        aiEnabled: true,
         editorContainerRef
       })
     )
@@ -134,7 +137,7 @@ describe('useBlockNoteSetup', () => {
     const { result, unmount } = renderHook(() =>
       useBlockNoteSetup({
         editor,
-        aiPort: 4315,
+        aiEnabled: true,
         editorContainerRef
       })
     )
@@ -143,8 +146,8 @@ describe('useBlockNoteSetup', () => {
       expect(result.current.aiReady).toBe(true)
     })
 
-    expect(DefaultChatTransportMock).toHaveBeenCalledWith({
-      api: 'http://127.0.0.1:4315/api/ai/chat'
+    expect(AIExtensionMock).toHaveBeenCalledWith({
+      transport: expect.any(TauriChatTransportMock)
     })
     expect(AIExtensionMock).toHaveBeenCalledTimes(1)
     expect(getAIExtension()).toBeTruthy()
@@ -165,7 +168,7 @@ describe('useBlockNoteSetup', () => {
     let rendered: boolean | null = null
     const { rerender } = renderHook(
       () => {
-        const setup = useBlockNoteSetup({ editor, aiPort: 4315, editorContainerRef })
+        const setup = useBlockNoteSetup({ editor, aiEnabled: true, editorContainerRef })
         rendered = setup.aiReady
         return setup
       },
@@ -193,7 +196,7 @@ describe('useBlockNoteSetup', () => {
     const { result, unmount } = renderHook(() =>
       useBlockNoteSetup({
         editor,
-        aiPort: null,
+        aiEnabled: false,
         editorContainerRef
       })
     )
@@ -214,7 +217,7 @@ describe('useBlockNoteSetup', () => {
     const { unmount } = renderHook(() =>
       useBlockNoteSetup({
         editor,
-        aiPort: null,
+        aiEnabled: false,
         editorContainerRef
       })
     )
@@ -226,12 +229,12 @@ describe('useBlockNoteSetup', () => {
   it('keeps another live editor offered when a later mount unmounts', () => {
     const { editor: noteEditor } = createEditor()
     const note = renderHook(() =>
-      useBlockNoteSetup({ editor: noteEditor, aiPort: null, editorContainerRef })
+      useBlockNoteSetup({ editor: noteEditor, aiEnabled: false, editorContainerRef })
     )
 
     const { editor: otherEditor } = createEditor()
     const other = renderHook(() =>
-      useBlockNoteSetup({ editor: otherEditor, aiPort: null, editorContainerRef })
+      useBlockNoteSetup({ editor: otherEditor, aiEnabled: false, editorContainerRef })
     )
     expect(getE2eEditor()).toBe(otherEditor)
 
@@ -402,6 +405,28 @@ describe('useBlockNoteSetup', () => {
     expect(onLinkClick).toHaveBeenCalledWith(address)
   })
 
+  // Template editor, project overview, portal window, canvas note: no `onLinkClick`, and
+  // BlockNote's own opener is off (editor-links.tsx), so this listener is the one opener.
+  it('opens the address in the OS when no onLinkClick is given', () => {
+    const opened = vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
+    try {
+      const { editor } = createEditor()
+      const editorElement = document.createElement('div')
+      editorElement.className = 'bn-editor'
+      editorElement.innerHTML = '<a href="https://memry.app &quot;Memry&quot;">titled</a>'
+      editorContainerRef.current!.appendChild(editorElement)
+      renderHook(() => useBlockNoteSetup({ editor, editorContainerRef }))
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      editorElement.querySelector('a')!.dispatchEvent(click)
+
+      expect(opened.mock.calls).toEqual([['https://memry.app']])
+      expect(click.defaultPrevented).toBe(true)
+    } finally {
+      opened.mockRestore()
+    }
+  })
+
   it('binds each split-view pane to its own editor surface', () => {
     const left = createPane('https://left.example')
     const right = createPane('https://right.example')
@@ -453,7 +478,7 @@ describe('useBlockNoteSetup', () => {
     renderHook(() =>
       useBlockNoteSetup({
         editor,
-        aiPort: 4315,
+        aiEnabled: true,
         editorContainerRef
       })
     )
@@ -463,6 +488,28 @@ describe('useBlockNoteSetup', () => {
     })
 
     expect(aiExtension.openAIMenuAtBlock).toHaveBeenCalledWith('block-1')
+  })
+
+  it("leaves Ctrl+Alt+J, Linux's today's journal chord, to the app", async () => {
+    const aiExtension = { openAIMenuAtBlock: vi.fn() }
+    const editor = {
+      getExtension: vi.fn(() => aiExtension),
+      registerExtension: vi.fn(),
+      unregisterExtension: vi.fn(),
+      getTextCursorPosition: vi.fn(() => ({ block: { id: 'block-1' } })),
+      focus: vi.fn(),
+      document: []
+    }
+
+    renderHook(() => useBlockNoteSetup({ editor, aiEnabled: true, editorContainerRef }))
+
+    const chord = new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, altKey: true })
+    await act(async () => {
+      document.dispatchEvent(chord)
+    })
+
+    expect(aiExtension.openAIMenuAtBlock).not.toHaveBeenCalled()
+    expect(chord.defaultPrevented).toBe(false)
   })
 
   it('scrolls to and highlights initial text matches', () => {

@@ -7,6 +7,7 @@ import type { Block } from '@blocknote/core'
 import type { WritingToolsSession } from '../writing-tools/writing-tools-session'
 import type { XmlFragment } from 'yjs'
 import type { CriticMarkupMark } from '@memry/shared'
+import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
 
 // =============================================================================
 // HEADING TYPES
@@ -61,20 +62,6 @@ export interface SelectionInfo {
   isEmpty: boolean
 }
 
-/**
- * The note's CRDT doc, while the editor is bound to it. The doc then owns the
- * body and the review marks: the review state reads the one and writes only
- * its own changes to the other.
- */
-export interface ReviewDocBinding {
-  /** The editor's body as markdown now. */
-  readBody: () => Promise<string>
-  /** Calls `listener` after each change to the body, local or remote. Returns the unsubscribe. */
-  onBodyChange: (listener: () => void) => () => void
-  /** Adds or replaces `upsert` and removes `remove` in the doc's marks; leaves the rest. */
-  updateMarks: (changes: { upsert: CriticMarkupMark[]; remove: string[] }) => void
-}
-
 export interface ReviewSelection {
   /** Selected text visible in the editor */
   text: string
@@ -86,6 +73,19 @@ export interface ReviewSelection {
   from?: number
   /** ProseMirror end position for the selected text, when available */
   to?: number
+}
+
+/** Writes one review action's marks into the bound Y.Doc, at once: these ids only. */
+export type ReviewMarksDocWriter = (change: {
+  upsert: CriticMarkupMark[]
+  remove: string[]
+}) => void
+
+/** The live Y.Doc the editor is bound to: the review reads its body and writes its marks. */
+export interface ReviewDocBinding {
+  writeMarks: ReviewMarksDocWriter
+  /** The editor's body as markdown now, ahead of the debounced `onLivePlainMarkdownChange`. */
+  readBody: () => Promise<string>
 }
 
 // =============================================================================
@@ -148,6 +148,11 @@ export interface ContentAreaProps {
   placeholder?: string
   /** Whether the editor is read-only */
   editable?: boolean
+  /**
+   * Why the editor host refuses this window's edits of the note (the open header, or a refused
+   * edit), or null. The page shows the lock notice for `locked` (#3531).
+   */
+  onReadOnlyChange?: (readOnly: DocReadOnly | null) => void
   /** Whether to auto-focus the editor on mount */
   autoFocus?: boolean
   /** Whether to show sticky formatting toolbar (always visible above editor) */
@@ -220,12 +225,17 @@ export interface ContentAreaProps {
     onAddComment?: (selection: ReviewSelection) => void
     getMarkdownSourceOffsetForEditorOffset?: (editorOffset: number) => number | null
     getEditorOffsetForMarkdownSourceOffset?: (sourceOffset: number) => number | null
+    onPersistCurrentMarkdown?: () => void
     onPlainMarkdownChange?: (markdown: string) => string
+    onLivePlainMarkdownChange?: (markdown: string, local: boolean) => void
     onHoveredMarkChange?: (id: string | null) => void
     onMarkPositionsChange?: (positions: Record<string, number>) => void
     onReplaceMarksFromYjs?: (marks: CriticMarkupMark[]) => void
-    /** Gets the note's CRDT doc while the editor is bound to it, and null when it is not. */
-    onDocBindingChange?: (binding: ReviewDocBinding | null) => void
+    /**
+     * A live Y.Doc is bound (its binding) or let go (`null`): while bound, the marks come
+     * from the doc, and each review action writes its change through the binding.
+     */
+    onMarksDocBound?: (binding: ReviewDocBinding | null) => void
   }
   /**
    * The note page's writing tools (alternatives, ghosts, overflow). When

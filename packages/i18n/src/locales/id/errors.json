@@ -43,23 +43,11 @@
     "deleteFailed": "Gagal menghapus catatan ini. Periksa izin file.",
     "invalidPath": "Jalur catatan tidak valid.",
     "createFailed": "Gagal membuat catatan",
-    "updateFailed": "Gagal memperbarui catatan",
     "renameFailed": "Gagal mengganti nama catatan",
-    "moveFailed": "Gagal memindahkan catatan",
-    "applyTemplateFailed": "Gagal menerapkan templat",
-    "appendBlocksFailed": "Gagal memindahkan blok ke catatan tersebut",
-    "appendIntoCaseTwin": "Catatan itu berbagi file dengan catatan yang namanya hanya berbeda pada huruf besar dan kecil. Ganti nama salah satunya, lalu pindahkan blok lagi.",
-    "appendIntoBinary": "Blok hanya dapat dipindahkan ke catatan, bukan ke file gambar, PDF, audio, atau video.",
     "appendToJournalFailed": "Gagal memindahkan blok ke hari jurnal itu",
     "appendToSameJournalDay": "Blok sudah ada di hari ini.",
-    "caseTwinMoveRefused": "Catatan ini berbagi file dengan catatan yang namanya hanya berbeda huruf besar dan kecilnya, jadi catatan ini tidak dapat dipindahkan dengan cara ini. Ganti nama atau pindahkan catatan yang lain, atau hapus salinan yang tidak Anda perlukan.",
     "exportPdfFailed": "Gagal mengekspor PDF",
-    "exportHtmlFailed": "Gagal mengekspor HTML",
-    "restoreVersionFailed": "Gagal memulihkan versi",
-    "deleteVersionFailed": "Gagal menghapus versi",
     "reorderFailed": "Gagal menyusun ulang catatan",
-    "importFilesFailed": "Gagal mengimpor file",
-    "setLocalOnlyFailed": "Gagal menjadikan catatan hanya lokal",
     "tooLargeToSync": "Catatan ini terlalu besar untuk disinkronkan, jadi tetap berada di perangkat ini. Pisahkan menjadi beberapa catatan yang lebih kecil untuk mengatasinya."
   },
   "database": {
@@ -81,22 +69,14 @@
     "writeFailed": "Gagal menyimpan lampiran. Periksa ruang disk.",
     "diskFull": "Ruang disk tidak cukup untuk menyimpan lampiran ini. Kosongkan ruang dan unduhan akan selesai dengan sendirinya.",
     "deleteFailed": "Gagal menghapus lampiran.",
-    "uploadFailed": "Unggahan lampiran gagal",
-    "uploadProgressFailed": "Gagal mengambil progres unggahan",
-    "downloadFailed": "Unduhan lampiran gagal",
     "downloadGone": "File ini sudah tidak ada di server sinkronisasi. Jika perangkat lain masih memilikinya, tambahkan lagi dari perangkat tersebut.",
     "downloadMissing": "File ini belum ada di server sinkronisasi. Buka lagi besok untuk memeriksa.",
     "downloadNeedsSync": "Sinkronisasi tidak berjalan, jadi file ini tidak dapat diunduh. File ini akan diunduh otomatis setelah sinkronisasi berjalan.",
-    "downloadProgressFailed": "Gagal mengambil progres unduhan",
     "exceedsMaxSize": "File terlalu besar: {size} melebihi batas {limit}",
-    "exceedsPlanLimit": "File lebih besar dari yang diizinkan paket Anda: {size} melebihi {limit}",
     "emptyFile": "Tidak dapat mengunggah file kosong",
-    "emptyNotAttached": "File ini kosong, jadi tidak dilampirkan. Jika Anda menempelkan gambar, salin lagi lalu tempelkan.",
     "textInMediaFile": "File ini berisi teks, bukan media yang disebutkan namanya"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Riwayat edit tidak disimpan di perangkat ini",
-    "persistenceDegradedBody": "Catatan Anda aman — catatan tersimpan di brankas sebagai file biasa, dan tetap dapat dibuka dan disimpan seperti biasa. Hanya riwayat edit lokal dan status penggabungan di perangkat ini yang berjalan di memori, sehingga keduanya dimulai dari awal setiap kali memrynote dibuka.",
     "databaseReadOnlyTitle": "Perangkat ini tidak dapat menyimpan perubahan",
     "databaseReadOnlyBody": "memrynote tidak dapat menulis ke folder .memry brankas ini atau file di dalamnya, jadi catatan terbuka hanya-baca. Buat semuanya dapat ditulis, lalu mulai ulang memrynote.",
     "editsNotSavedTitle": "Perubahan terbaru Anda pada catatan ini tidak dapat disimpan",
@@ -153,12 +133,7 @@
     "securityQuarantinePermanent": "Item sinkronisasi tidak dapat diverifikasi dan telah dikarantina demi keamanan.",
     "securityQuarantineRetry": "Item sinkronisasi gagal dalam verifikasi tanda tangan dan akan dicoba lagi.",
     "certificatePinPaused": "Koneksi aman ke server sinkronisasi tidak dapat diverifikasi. Sinkronisasi telah dijeda demi perlindungan Anda.",
-    "vaultRecovered": "Kunci brankas dipulihkan. Sinkronisasi akan dilanjutkan.",
-    "serverUnreachable": "Tidak dapat terhubung ke server sinkronisasi. Periksa koneksi internet Anda.",
-    "keyPersistenceFailed": "Gagal menyimpan kunci enkripsi dengan aman. Pendaftaran perangkat telah dibatalkan. Silakan coba lagi.",
-    "historyFetchFailed": "Gagal mengambil riwayat sinkronisasi",
-    "updateSyncedSettingFailed": "Gagal memperbarui pengaturan tersinkron",
-    "requestTimedOut": "Permintaan sinkronisasi kehabisan waktu. Periksa koneksi internet Anda."
+    "vaultRecovered": "Kunci brankas dipulihkan. Sinkronisasi akan dilanjutkan."
   },
   "googleCalendar": {
     "requestRejected": "Google menolak item ini. Periksa tanggal dan waktunya, lalu coba lagi.",
@@ -171,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar sedang tidak tersedia untuk sementara. Silakan coba lagi sebentar lagi."
   },
   "agent": {
-    "runtimeStarting": "Runtime agen sedang dimulai. Coba lagi.",
-    "conversationBusy": "Percakapan sedang sibuk"
+    "runtimeStarting": "Runtime agen sedang dimulai. Coba lagi."
   },
   "ai": {
     "inlineDisabled": "Pengeditan sebaris AI dinonaktifkan",
@@ -196,25 +170,12 @@
     "linkCodeInactive": "Kode penautan itu tidak aktif lagi. Kode itu sudah dipakai, dibatalkan, atau diganti dengan yang lebih baru. Tampilkan kode baru di perangkat lainmu, lalu pindai.",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak cocok. Silakan coba lagi.",
     "cannotRemoveCurrentDevice": "Tidak dapat menghapus perangkat saat ini",
-    "requestOtpFailed": "Gagal meminta OTP",
-    "verifyOtpFailed": "Gagal memverifikasi OTP",
-    "resendOtpFailed": "Gagal mengirim ulang OTP",
-    "linkDeviceQrFailed": "Gagal menautkan perangkat melalui QR",
-    "completeLinkingFailed": "Gagal menyelesaikan penautan",
-    "finalizeVaultChoiceFailed": "Gagal menyelesaikan pilihan brankas",
-    "pickFolderFailed": "Gagal memilih folder",
-    "linkRecoveryPhraseFailed": "Gagal menautkan melalui frasa pemulihan",
-    "approveLinkingFailed": "Gagal menyetujui penautan",
-    "fetchSasCodeFailed": "Gagal mengambil kode SAS",
-    "removeDeviceFailed": "Gagal menghapus perangkat",
-    "renameDeviceFailed": "Gagal mengganti nama perangkat",
     "initiateOAuthFailed": "Gagal memulai OAuth",
     "retryOAuthFailed": "Tidak dapat membuka kembali browser untuk masuk. Mulai proses masuk lagi.",
     "oauthExpired": "Sesi masuk telah kedaluwarsa. Silakan coba lagi.",
     "oauthInvalidResponse": "Tidak dapat memperoleh tautan masuk yang valid. Silakan coba lagi.",
     "oauthCancelled": "Proses masuk dengan Google dibatalkan. Silakan coba lagi.",
-    "setupFirstDeviceOAuthFailed": "Gagal menyiapkan perangkat pertama melalui OAuth",
-    "confirmRecoveryPhraseFailed": "Gagal mengonfirmasi frasa pemulihan"
+    "setupFirstDeviceOAuthFailed": "Gagal menyiapkan perangkat pertama melalui OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Item sudah dimarkahi",
@@ -226,24 +187,7 @@
     "onlySourcesSelectable": "Hanya sumber kalender yang dapat dipilih",
     "onlyGoogleSourcesRetryable": "Hanya sumber kalender Google yang dapat dicoba lagi",
     "googleNotConnected": "Google Calendar tidak terhubung di perangkat ini",
-    "syncFailed": "Sinkronisasi gagal",
-    "createEventFailed": "Gagal membuat acara kalender",
-    "updateEventFailed": "Gagal memperbarui acara kalender",
-    "deleteEventFailed": "Gagal menghapus acara kalender",
-    "updateSourceSelectionFailed": "Gagal memperbarui pilihan sumber kalender",
-    "updateSubscriptionFailed": "Gagal memperbarui kalender langganan",
-    "connectProviderFailed": "Gagal menghubungkan penyedia kalender",
-    "disconnectProviderFailed": "Gagal memutus sambungan penyedia kalender",
-    "refreshProviderFailed": "Gagal menyegarkan penyedia kalender",
-    "listGoogleCalendarsFailed": "Gagal menampilkan daftar kalender Google",
-    "setDefaultGoogleCalendarFailed": "Gagal menetapkan kalender Google default",
-    "retryGoogleSourceSyncFailed": "Gagal mencoba ulang sinkronisasi sumber Google Calendar",
-    "promoteExternalEventFailed": "Gagal membuat salinan tertaut dari acara kalender eksternal",
-    "onlyCalendarSourcesRetryable": "Hanya sumber kalender yang dapat dicoba lagi",
-    "invalidProviderSettings": "Pengaturan penyedia kalender tidak valid",
-    "getExternalEventFailed": "Tidak dapat memuat acara ini. Acara masih ada di kalender Anda; coba buka lagi.",
-    "listLinkedNotesFailed": "Tidak dapat memuat catatan yang tertaut ke acara ini.",
-    "getSeriesScopesFailed": "Tidak dapat memeriksa kejadian mana yang dapat terkena perubahan ini. Acara Anda tidak berubah."
+    "onlyCalendarSourcesRetryable": "Hanya sumber kalender yang dapat dicoba lagi"
   },
   "canvasFolder": {
     "exists": "Folder kanvas dengan nama tersebut sudah ada di sini.",
@@ -254,45 +198,20 @@
   },
   "folder": {
     "createFailed": "Gagal membuat folder",
-    "renameFailed": "Gagal mengganti nama folder",
-    "renameCaseTwins": "Folder ini berisi catatan yang berbagi file dengan catatan yang nama foldernya hanya berbeda huruf besar dan kecilnya. Ganti nama atau pindahkan catatan tersebut terlebih dahulu, lalu ganti nama folder.",
     "deleteFailed": "Gagal menghapus folder",
     "keptNotPulled": "Folder ini berisi catatan yang file-nya dihapus di luar memrynote, dan teksnya belum disinkronkan ke perangkat ini, jadi catatan itu tidak dapat dipindahkan ke tempat sampah. Tidak ada yang dihapus. Tunggu hingga tersinkron, atau hapus catatan itu secara terpisah terlebih dahulu.",
     "keptUnwritable": "Folder ini berisi catatan yang file-nya dihapus di luar memrynote, dan teksnya tidak dapat disimpan ke file untuk tempat sampah. Tidak ada yang dihapus. Hapus catatan itu secara terpisah terlebih dahulu.",
     "trashUnavailable": "Folder ini tidak dapat dipindahkan ke tempat sampah. Apa pun yang masih ada di dalamnya tidak dihapus.",
     "deleteCaseTwins": "Folder ini dan folder dengan nama yang sama tetapi ditulis berbeda, misalnya dengan huruf besar dan kecil yang lain, adalah satu folder di disk, jadi menghapusnya akan menghapus catatan di keduanya. Sebagai gantinya, hapus satu per satu catatan yang tidak Anda perlukan.",
-    "deleteWindowsName": "Nama folder ini diakhiri titik atau spasi, yang diabaikan Windows, jadi menghapusnya bisa ikut menghapus folder lain. Sebagai gantinya, hapus catatan di dalamnya satu per satu.",
-    "setConfigFailed": "Gagal menyetel konfigurasi folder",
     "recoveryUnresolved": "Folder ini tidak dapat diverifikasi di lokasi pemulihannya. Tidak ada yang dihapus.",
     "recoveryExpired": "Konfirmasi pemulihan folder ini tidak lagi berlaku. Coba hapus folder lagi."
   },
-  "folderView": {
-    "setConfigFailed": "Gagal menyetel konfigurasi",
-    "setViewFailed": "Gagal menyetel tampilan",
-    "deleteViewFailed": "Gagal menghapus tampilan"
-  },
   "importer": {
-    "fileSelectionFailed": "Pemilihan file gagal",
-    "importFailed": "Impor gagal",
-    "cancelFailed": "Pembatalan gagal",
-    "previewFailed": "Pratinjau gagal",
-    "listFailed": "Gagal menampilkan daftar pengimpor",
-    "appleNotesFoldersFailed": "Tidak dapat membaca folder Apple Notes Anda",
-    "appleNotesPasswordFailed": "Tidak dapat memeriksa kata sandi Notes.",
-    "onenoteStatusFailed": "Tidak dapat membaca status koneksi OneNote",
-    "onenoteConnectFailed": "Gagal masuk ke Microsoft",
-    "onenoteDisconnectFailed": "Tidak dapat memutus sambungan akun Microsoft",
-    "onenoteNotebooksFailed": "Tidak dapat memuat buku catatan OneNote",
-    "readwiseStatusFailed": "Tidak dapat membaca status koneksi Readwise",
-    "readwiseConnectFailed": "Tidak dapat terhubung ke Readwise",
     "readwiseInvalidToken": "Readwise tidak menerima token ini. Salin lagi dari readwise.io/access_token.",
     "readwiseRateLimited": "Readwise sedang membatasi permintaan. Coba lagi dalam semenit.",
     "readwiseUnreachable": "Tidak dapat menjangkau Readwise. Periksa koneksi Anda dan coba lagi.",
-    "readwiseDisconnectFailed": "Tidak dapat memutus Readwise",
-    "readwiseSyncFailed": "Tidak dapat memulai sinkronisasi Readwise",
     "readwiseRunUnavailable": "Readwise tidak disinkronkan di perangkat ini.",
     "readwiseRunInProgress": "Impor Readwise sedang berjalan. Coba lagi setelah selesai.",
-    "readwiseOptionsFailed": "Tidak dapat menyimpan pengaturan Readwise",
     "readwiseNotConnected": "Readwise belum terhubung. Tempel token akses Anda terlebih dahulu.",
     "readwiseSyncsElsewhere": "Readwise disinkronkan di perangkat lain. Jalankan perintah ini di sana.",
     "readwiseBookCommandFailed": "Tidak dapat menyelesaikan perintah Readwise",
@@ -304,33 +223,17 @@
     "readwiseAnotherDevice": "perangkat lain",
     "readwiseNotReady": "Memry belum selesai menyinkronkan dengan perangkat Anda yang lain. Coba lagi sebentar lagi.",
     "readwiseNeedsSync": "Aktifkan sinkronisasi untuk memindahkan Readwise antarperangkat.",
-    "readwiseClaimNotDelivered": "Belum dapat memberi tahu perangkat Anda yang lain. Periksa koneksi Anda dan coba lagi.",
-    "readwiseTakeOverFailed": "Tidak dapat memindahkan Readwise ke perangkat ini",
-    "readwiseCancelFailed": "Tidak dapat membatalkan sinkronisasi Readwise"
+    "readwiseClaimNotDelivered": "Belum dapat memberi tahu perangkat Anda yang lain. Periksa koneksi Anda dan coba lagi."
   },
   "project": {
     "createFailed": "Gagal membuat proyek",
-    "updateFailed": "Gagal memperbarui proyek",
-    "deleteFailed": "Gagal menghapus proyek",
-    "archiveFailed": "Gagal mengarsipkan proyek",
-    "reorderFailed": "Gagal menyusun ulang proyek",
-    "linkItemFailed": "Gagal menautkan item",
-    "unlinkItemFailed": "Gagal melepas tautan item",
-    "captureLinkFailed": "Gagal mencatat tautan",
-    "importFilesFailed": "Gagal mengimpor file",
-    "updatePinnedFailed": "Gagal memperbarui status sematan",
-    "setHomeNoteFailed": "Gagal menetapkan catatan utama proyek",
-    "listForItemFailed": "Gagal menampilkan daftar proyek untuk item ini"
+    "reorderFailed": "Gagal menyusun ulang proyek"
   },
   "property": {
-    "entityNotFound": "Entitas tidak ditemukan",
     "notFound": "Properti “{name}” tidak ditemukan",
     "alreadyExists": "Properti “{name}” sudah ada",
     "setFailed": "Gagal menyetel properti",
     "renameFailed": "Gagal mengganti nama properti",
-    "createDefinitionFailed": "Gagal membuat definisi properti",
-    "updateDefinitionFailed": "Gagal memperbarui definisi properti",
-    "setCalendarVisibilityFailed": "Gagal menyetel visibilitas properti kalender",
     "definitionsFileUnreadable": "Tidak dapat menyimpan perubahan properti karena .memry/properties.md tidak dapat dibaca. Perbaiki atau hapus file itu, lalu coba lagi.",
     "definitionsFileWriteFailed": "Tidak dapat menyimpan perubahan properti karena .memry/properties.md tidak dapat ditulis.",
     "noteChanged": "Catatan ini berubah saat propertinya sedang disimpan. Coba lagi.",
@@ -340,11 +243,7 @@
   },
   "reminder": {
     "notFound": "Pengingat tidak ditemukan",
-    "createFailed": "Gagal membuat pengingat",
-    "updateFailed": "Gagal memperbarui pengingat",
-    "dismissFailed": "Gagal menutup pengingat",
-    "snoozeFailed": "Gagal menunda pengingat",
-    "dismissAllFailed": "Gagal menutup pengingat"
+    "createFailed": "Gagal membuat pengingat"
   },
   "savedFilter": {
     "notFound": "Filter tersimpan tidak ditemukan"
@@ -355,10 +254,7 @@
   "settings": {
     "unknownVault": "Brankas tidak dikenal",
     "modelAlreadyLoading": "Model sedang dimuat",
-    "modelLoadFailed": "Gagal memuat model",
-    "voiceModelDownloadFailed": "Gagal mengunduh model suara",
-    "terminalCommandInstallFailed": "Gagal memasang perintah terminal",
-    "terminalCommandUninstallFailed": "Gagal mencopot perintah terminal"
+    "modelLoadFailed": "Gagal memuat model"
   },
   "tag": {
     "renameInProgress": "Penggantian nama #{from} menjadi #{to} masih berjalan. Coba lagi setelah selesai.",
@@ -369,16 +265,7 @@
     "pinNoteFailed": "Gagal menyematkan catatan",
     "unpinNoteFailed": "Gagal melepas sematan catatan",
     "renameFailed": "Gagal mengganti nama tag",
-    "updateColorFailed": "Gagal memperbarui warna tag",
-    "updateIconFailed": "Gagal memperbarui ikon tag",
-    "deleteFailed": "Gagal menghapus tag",
-    "removeFromNoteFailed": "Gagal menghapus tag dari catatan",
-    "mergeFailed": "Gagal menggabungkan tag",
-    "reorderFailed": "Gagal menyusun ulang tag",
-    "listCategoriesFailed": "Gagal menampilkan daftar kategori tag",
-    "createCategoryFailed": "Gagal membuat kategori tag",
-    "renameCategoryFailed": "Gagal mengganti nama kategori tag",
-    "deleteCategoryFailed": "Gagal menghapus kategori tag"
+    "deleteFailed": "Gagal menghapus tag"
   },
   "task": {
     "createFailed": "Gagal membuat tugas",
@@ -386,31 +273,16 @@
     "deleteFailed": "Gagal menghapus tugas",
     "completeFailed": "Gagal menyelesaikan tugas",
     "uncompleteFailed": "Gagal membatalkan penyelesaian tugas",
-    "archiveFailed": "Gagal mengarsipkan tugas",
-    "unarchiveFailed": "Gagal mengeluarkan tugas dari arsip",
-    "moveFailed": "Gagal memindahkan tugas",
     "reorderFailed": "Gagal menyusun ulang tugas",
-    "duplicateFailed": "Gagal menduplikat tugas",
-    "convertToSubtaskFailed": "Gagal mengubah menjadi subtugas",
-    "convertToTaskFailed": "Gagal mengubah menjadi tugas",
-    "completeManyFailed": "Gagal menyelesaikan tugas",
-    "deleteManyFailed": "Gagal menghapus tugas",
     "moveManyFailed": "Gagal memindahkan tugas",
-    "archiveManyFailed": "Gagal mengarsipkan tugas",
     "projectMissing": "Proyek tersebut sudah tidak ada",
     "invalidParent": "Tugas tidak dapat ditempatkan di sana"
   },
   "taskStatus": {
-    "createFailed": "Gagal membuat status",
-    "updateFailed": "Gagal memperbarui status",
-    "deleteFailed": "Gagal menghapus status",
-    "reorderFailed": "Gagal menyusun ulang status"
+    "createFailed": "Gagal membuat status"
   },
   "template": {
     "createFailed": "Gagal membuat templat",
-    "updateFailed": "Gagal memperbarui templat",
-    "deleteFailed": "Gagal menghapus templat",
-    "duplicateFailed": "Gagal menduplikat templat",
     "nameTaken": "Templat bernama “{name}” sudah ada. Pilih nama lain."
   },
   "customIcon": {

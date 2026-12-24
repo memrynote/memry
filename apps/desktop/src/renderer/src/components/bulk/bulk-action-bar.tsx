@@ -15,6 +15,8 @@ interface BulkActionBarProps {
   onFileAll: () => void
   onTagAll: () => void
   onSnoozeAll?: (snoozeUntil: string) => void
+  isSnoozeOpen?: boolean
+  onSnoozeOpenChange?: (open: boolean) => void
   onArchiveAll: () => void
   aiSuggestion: ClusterSuggestion | null
   onAddSuggestionToSelection: () => void
@@ -26,6 +28,8 @@ const BulkActionBar = ({
   onFileAll,
   onTagAll,
   onSnoozeAll,
+  isSnoozeOpen,
+  onSnoozeOpenChange,
   onArchiveAll,
   aiSuggestion,
   onAddSuggestionToSelection,
@@ -47,7 +51,7 @@ const BulkActionBar = ({
   return (
     <div
       className={cn(
-        'fixed bottom-8 left-1/2 -translate-x-1/2 z-40',
+        'fixed bottom-8 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-40',
         'flex flex-col items-center',
         'w-[520px] rounded-2xl',
         'bg-popover/95 backdrop-blur-md',
@@ -62,7 +66,7 @@ const BulkActionBar = ({
       {/* Count badge — floating on bar edge */}
       <div
         className={cn(
-          'absolute -top-3 left-1/2 -translate-x-1/2',
+          'absolute -top-3 start-1/2 -translate-x-1/2 rtl:translate-x-1/2',
           'flex items-center gap-1 px-3 py-0.5',
           'rounded-full bg-amber-500',
           'shadow-[0_2px_8px_rgba(217,160,55,0.3)]'
@@ -88,6 +92,8 @@ const BulkActionBar = ({
         {onSnoozeAll ? (
           <SnoozePicker
             onSnooze={onSnoozeAll}
+            open={isSnoozeOpen}
+            onOpenChange={onSnoozeOpenChange}
             size="default"
             variant="ghost"
             trigger={
