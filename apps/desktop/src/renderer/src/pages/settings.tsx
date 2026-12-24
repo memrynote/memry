@@ -72,7 +72,9 @@ export function SettingsNav() {
   const selectResult = (index: number, list: SettingsSearchResult[] = results) => {
     setSelectedIndex(index)
     const next = list[index]
-    if (next && next.entry.section !== activeSection) setActiveSection(next.entry.section)
+    if (next && (next.entry.section !== activeSection || next.entry.focusTarget)) {
+      setActiveSection(next.entry.section, next.entry.focusTarget ?? null)
+    }
   }
 
   const handleQueryChange = (value: string) => {
@@ -305,14 +307,14 @@ function SettingsPageContent({
     case 'ai':
       return (
         <AISettings
-          // Remount so a new deep link (e.g. agent-providers) selects its tab.
-          key={section}
+          // Remount so a new deep link (e.g. command-line, voice-local-model, or search hit) selects its tab.
+          key={`${section}:${focusTarget ?? ''}`}
           initialTab={
-            section === 'agent-providers'
-              ? 'agents'
+            focusTarget === 'voice-local-model' || focusTarget === 'ai-on-device'
+              ? 'on-device'
               : section === 'agent-mcp' || section === 'command-line'
                 ? 'connect'
-                : 'models'
+                : 'providers'
           }
           focusTarget={focusTarget}
           focusRequestId={focusRequestId}

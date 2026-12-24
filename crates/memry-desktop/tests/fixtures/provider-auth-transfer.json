@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "source": "apps/desktop/src/main/calendar/google/provider-auth-transfer.ts encryptGoogleProviderAuthTransfer",
+    "fixtureTokensAreFake": true
+  },
+  "sessionId": "3f2a0c1e-0000-4000-8000-0000000000aa",
+  "encKey": "ERERERERERERERERERERERERERERERERERERERERERE=",
+  "macKey": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+  "transfer": {
+    "version": 1,
+    "providers": [
+      {
+        "provider": "google",
+        "accountId": "first@example.com",
+        "refreshToken": "1//fixture-refresh-a"
+      },
+      {
+        "provider": "google",
+        "accountId": "second@example.com",
+        "refreshToken": "1//fixture-refresh-b"
+      }
+    ]
+  },
+  "encryptedProviderAuth": "jsV0gcYvT3f72pnXrv4I95zpXTpzLt2lil+j0gfQMYCafQdHQeyMqhD1kn52k13GAr/8HZlTR8483ED/OZsrJwjVTv6s7ERFHZvSx9rgMw7b8eO4r+Wtlc/5adBn3J6x9EbyOtidd3LiBnNat2O7mSfFGmpoYfmZyTlPo5n4mlggA45dLVF2ShMFJO35qfzchpYErNHcBcRZsUJxgy6e0+6HVFBocnmp9b3Bj1Br4I0d97aBOJdH4xQGstRsxKCYUSJKlhVBfw7EGTrCoYWHyDZtqKWODzkPVdrsNCjsSEILtiHG",
+  "encryptedProviderAuthNonce": "KYAHUxYtb1021HiF3h6JZowcN2ymfbZl",
+  "providerAuthConfirm": "OeKkqnzu9Zh84SmkYuvFV5WVkK21EO5Dn5xyRgoVZyQ=",
+  "providerAuthVersion": 1
+}

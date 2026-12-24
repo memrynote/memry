@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::{edit, failed, insert_local, iso, next_clock, object};
+use crate::domain::task_filter::locale_compare;
 use crate::domain::tasks::model::new_task_id;
 use crate::domain::templates;
 use crate::storage::repositories::Change;
@@ -131,6 +132,8 @@ pub struct TemplateEdit {
     pub description: Option<Option<String>>,
     pub icon: Option<Option<String>>,
     pub tags: Option<Vec<String>>,
+    /// `TemplatePropertySchema` objects, written as given: the caller checked their shape.
+    pub properties: Option<Vec<Value>>,
     pub content: Option<String>,
 }
 
@@ -174,9 +177,12 @@ fn from_payload(id: String, payload: &Value) -> TemplateSummary {
     }
 }
 
-/// Built-ins first (desktop order), then the vault's own, newest first.
+/// Built-ins first, then the vault's own, each half by name in `localeCompare` order
+/// (`task_filter::locale_compare`), as desktop's `listTemplates` sorts them. Same-named
+/// templates go by id, as in `reads::templates`.
 pub fn list(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError> {
     let mut out: Vec<TemplateSummary> = BUILT_INS.iter().map(from_built_in).collect();
+    out.sort_by(|a, b| locale_compare(&a.name, &b.name));
     let mut statement = conn
         .prepare(
             "SELECT item_id, payload FROM sync_items
@@ -198,8 +204,35 @@ pub fn list(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError> {
             mine.push(from_payload(id, &payload));
         }
     }
-    mine.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    mine.sort_by(|a, b| locale_compare(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
     out.extend(mine);
+    Ok(out)
+}
+
+/// The `content` of every live stored template whose payload has arrived, by id, for desktop's
+/// attachment reference scan. Unlike [`list`], a row with a built-in's id counts, and a payload
+/// that does not parse gives its raw text: either way a name in it keeps the file.
+pub fn contents(conn: &Connection) -> Result<Vec<(String, String)>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT item_id, payload FROM sync_items
+              WHERE item_type = ?1 AND deleted_at IS NULL AND payload IS NOT NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![templates::ITEM_TYPE], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, raw) = row.map_err(failed)?;
+        let content = match serde_json::from_str::<Value>(&raw) {
+            Ok(payload) => from_payload(id.clone(), &payload).content,
+            Err(_) => raw,
+        };
+        out.push((id, content));
+    }
     Ok(out)
 }
 
@@ -216,8 +249,8 @@ fn source_payload(conn: &Connection, id: &str) -> Result<Value, StorageError> {
 }
 
 /// Copies any template (built-in included) into a new one named `name`.
-/// Returns the new id.
-pub fn duplicate(
+/// Returns the new id. Callers go through `template_store::duplicate`, which owns the name rules.
+pub(crate) fn duplicate(
     conn: &Connection,
     id: &str,
     name: &str,
@@ -285,11 +318,16 @@ pub fn update(
             Change::Set(icon.clone().map(Value::from).unwrap_or(Value::Null)),
         ));
     }
+    // Case variants collapse, first spelling kept. Desktop's `updateTemplate` stores the list
+    // as given; this rule is older than desktop on Tauri, and iOS's `update_template` uses it.
     if let Some(tags) = &change.tags {
         changes.push((
             "tags",
             Change::set(crate::domain::tags::dedupe(tags.clone())),
         ));
+    }
+    if let Some(properties) = &change.properties {
+        changes.push(("properties", Change::Set(Value::Array(properties.clone()))));
     }
     if let Some(content) = &change.content {
         changes.push(("content", Change::set(content.clone())));
@@ -355,6 +393,45 @@ mod tests {
         .expect("builtins");
     }
 
+    /// Desktop lists both halves by name with `localeCompare` (`vault/templates.ts:64-70`,
+    /// `:214-218`): accents sort with their base letter, not after `z`, and creation time
+    /// plays no part.
+    #[test]
+    fn list_sorts_both_halves_by_name() {
+        let (db, _d) = vault("tpl-order");
+        db.call_blocking(|c| {
+            let mut ids = Vec::new();
+            for (at, name) in ["alpha", "zeta", "Élan", "zeta"].into_iter().enumerate() {
+                ids.push(duplicate(c, "blank", name, "p", NOW + at as i64)?);
+            }
+            let all = list(c)?;
+            let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+            assert_eq!(
+                names,
+                [
+                    "Blank Note",
+                    "Daily Reflection",
+                    "Daily Standup",
+                    "Gratitude Journal",
+                    "Meeting Notes",
+                    "Morning Pages",
+                    "Project Brief",
+                    "Weekly Review",
+                    "alpha",
+                    "Élan",
+                    "zeta",
+                    "zeta",
+                ]
+            );
+            let mut zetas = vec![ids[1].as_str(), ids[3].as_str()];
+            zetas.sort();
+            let listed: Vec<&str> = all[10..].iter().map(|t| t.id.as_str()).collect();
+            assert_eq!(listed, zetas);
+            Ok(())
+        })
+        .expect("order");
+    }
+
     #[test]
     fn duplicate_update_delete_round_trip() {
         let (db, _d) = vault("tpl-crud");
@@ -397,5 +474,46 @@ mod tests {
             Ok(())
         })
         .expect("crud");
+    }
+
+    /// The attachment reference scan reads every live body: a payload that does not parse by
+    /// its raw text, a deleted template not at all.
+    #[test]
+    fn contents_reads_every_live_body() {
+        let (db, _d) = vault("tpl-contents");
+        db.call_blocking(|c| {
+            let live = duplicate(c, "blank", "Live", "p", NOW)?;
+            update(
+                c,
+                &live,
+                &TemplateEdit {
+                    content: Some("![a](attachments/n1/x.png)".into()),
+                    ..Default::default()
+                },
+                "p",
+                NOW,
+            )?;
+            let gone = duplicate(c, "blank", "Gone", "p", NOW)?;
+            delete(c, &gone, "p", NOW)?;
+            c.execute(
+                "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+                 VALUES (?1, 'torn', '{\"content\": \"attachments/n1/y.png', 'present', 0)",
+                params![templates::ITEM_TYPE],
+            )
+            .map_err(failed)?;
+            let mut got = contents(c)?;
+            got.sort();
+            let mut want = vec![
+                (live, "![a](attachments/n1/x.png)".to_owned()),
+                (
+                    "torn".to_owned(),
+                    "{\"content\": \"attachments/n1/y.png".to_owned(),
+                ),
+            ];
+            want.sort();
+            assert_eq!(got, want);
+            Ok(())
+        })
+        .expect("contents");
     }
 }

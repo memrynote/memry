@@ -1,6 +1,6 @@
 // Getting started: what happens on screen in each scene of narration.json.
 // ctx: page, rec (glide/click/type/key/center/mark), L, at(phrase, offset), end(), zoom, zoomOn,
-// unzoom, caret, sleep. Coordinates are CSS px in the 1600x900 window.
+// unzoom, caret, sleep. Coordinates are CSS px in the 1440x810 window.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -45,27 +45,31 @@ export async function setup({ page, L, sleep }) {
   await page.keyboard.press('Escape')
   await page.evaluate(
     async ({ icons, bookmarked, widgets }) => {
-      const list = await window.api.notes.list({ limit: 200 })
-      const notes = list.notes ?? list
+      // The Tauri app's commands (generated/bindings.ts); `window.__TAURI__` is the e2e build's.
+      const { invoke } = window.__TAURI__.core
+      const { notes } = await invoke('notes_list', { options: { limit: 200 } })
       for (const n of notes)
-        if (icons[n.title]) await window.api.notes.update({ id: n.id, emoji: icons[n.title] })
+        if (icons[n.title])
+          await invoke('notes_update', { input: { id: n.id, emoji: icons[n.title] } })
       for (const title of bookmarked) {
         const n = notes.find((x) => x.title === title)
-        if (n) await window.api.bookmarks.create({ itemType: 'note', itemId: n.id })
+        if (n) await invoke('bookmarks_create', { input: { itemType: 'note', itemId: n.id } })
       }
-      await window.api.canvas.create({ title: 'Studio North moodboard' })
-      const [home] = await window.api.homePages.list()
-      await window.api.homePages.update({
-        id: home.id,
-        widgets: widgets.map(([type, x, y], i) => ({
-          id: `w${i}`,
-          type,
-          x,
-          y,
-          w: 4,
-          h: 4,
-          config: type === 'tasks' ? { dateRange: 'today' } : {}
-        }))
+      await invoke('canvas_create', { input: { title: 'Studio North moodboard' } })
+      const [home] = await invoke('home_pages_list')
+      await invoke('home_pages_update', {
+        input: {
+          id: home.id,
+          widgets: widgets.map(([type, x, y], i) => ({
+            id: `w${i}`,
+            type,
+            x,
+            y,
+            w: 4,
+            h: 4,
+            config: type === 'tasks' ? { dateRange: 'today' } : {}
+          }))
+        }
       })
     },
     { icons: NOTE_ICONS, bookmarked: BOOKMARKED, widgets: HOME_WIDGETS }
@@ -92,6 +96,23 @@ export async function setup({ page, L, sleep }) {
   }
   await sleep(1200)
 }
+
+/** The middle hour label the day panel's timeline shows, where a dropped task lands. */
+const midHour = (page) =>
+  page.evaluate(() => {
+    const labels = [...document.querySelectorAll('*')].filter(
+      (e) => e.children.length === 0 && /^\d{1,2} (AM|PM)$/.test(e.textContent.trim())
+    )
+    const visible = labels.filter((e) => {
+      let p = e.parentElement
+      while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement
+      const a = e.getBoundingClientRect()
+      const b = p?.getBoundingClientRect()
+      return b && a.top >= b.top && a.bottom <= b.bottom
+    })
+    const r = visible[Math.floor(visible.length / 2)].getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })
 
 const rail = (page, name) => page.getByRole('button', { name, exact: true }).first()
 
@@ -315,7 +336,8 @@ export const scenes = {
     zoom(800, 330, 1.2)
     await page.locator('[aria-label="Day Panel"]').click()
     await sleep(900)
-    zoom(1300, 560, 1.6)
+    const slot = await midHour(page)
+    zoom(slot.x - 50, slot.y, 1.6)
     await at('Drag it onto', -0.6)
     const row = await page.getByText(JOURNAL_TASK, { exact: true }).last().boundingBox()
     const sx = row.x + 20
@@ -325,7 +347,7 @@ export const scenes = {
     await page.mouse.down()
     await sleep(150)
     await rec.glide(sx + 12, sy - 6, 120)
-    await rec.glide(1450, 560, 1000)
+    await rec.glide(slot.x + 100, slot.y + 10, 1000)
     await sleep(250)
     await page.mouse.up()
     rec.mark('drag-end')
@@ -395,7 +417,8 @@ export const after = {
 }
 
 const vaultPath = () =>
-  JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app.json'), 'utf8')).vaultPath
+  JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+    .vaultPath
 
 const readAll = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -414,7 +437,8 @@ export const checks = [
   [
     'First note holds a heading and a wiki link',
     (q) => {
-      const [n] = q(`SELECT path FROM note_metadata WHERE title = '${NOTE}'`)
+      const [n] = q(`SELECT f.path FROM notes n JOIN note_files f ON f.note_id = n.id
+        WHERE n.title = '${NOTE}' AND n.deleted_at IS NULL`)
       if (!n) return `note "${NOTE}" missing`
       const body = fs.readFileSync(path.join(vaultPath(), n.path), 'utf8')
       if (!body.includes('[[Design Principles]]')) return `no link in: ${body}`
@@ -449,7 +473,7 @@ export const checks = [
   [
     'PDF was filed into the vault',
     (q) => {
-      const [f] = q(`SELECT path FROM note_metadata WHERE file_type = 'pdf'`)
+      const [f] = q(`SELECT id FROM notes WHERE file_type = 'pdf' AND deleted_at IS NULL`)
       if (!f) return 'no PDF note'
       return undefined
     }

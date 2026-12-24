@@ -77,7 +77,12 @@
       "openExternalFailed": "ノートを開けませんでした",
       "moved": "ノートを移動しました",
       "moveFailed": "ノートを移動できませんでした",
-      "deleteFailed": "ノートを削除できませんでした"
+      "deleteFailed": "ノートを削除できませんでした",
+      "outsideEditReplaced": "入力内容が外部からの変更を置き換えました。変更はバージョン履歴に保存されています。",
+      "showVersions": "バージョンを表示",
+      "notSaved": "このノートへの変更は保存されませんでした。変更はエディタに残っており、次の編集で再度保存を試みます。",
+      "notSavedClosed": "エディタが閉じた後、このノートへの最新の変更を保存できませんでした。",
+      "readOnlyUnsaved": "最新の変更が保存される前に、このノートは読み取り専用になりました。変更は保存されないままエディタに残っています。"
     },
     "deleteDialogTitle": "{count, plural, other {ノート # 件を削除}}",
     "itemsCount": "{count, plural, other {# 件}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "同期中です。このノートの内容はまだ届いていない可能性があります",
+    "databaseReadOnly": "読み取り専用です。このデバイスでは変更を保存できません。",
     "remoteBodyStuck": "同期を待っています — 同期済みの内容が届くまで読み取り専用です",
-    "remoteBodyOffline": "オフライン — このノートが同期されるまで読み取り専用です",
     "remoteBodySignedOut": "サインアウト中 — サインインしてこのノートが同期されるまで読み取り専用です",
-    "remoteBodyVaultLocked": "この保管庫の暗号化キーを読み取れません — このノートが同期されるまで読み取り専用です",
     "taskRemoval": {
       "title": "{count, plural, other {このノートからタスク # 件を削除しました}}",
       "description": "{count, plural, other {タスクに残しますか？それともすべての場所から削除しますか？}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "表のサイズ。矢印キーで行と列を選び、Enter を押します。",
         "size": "{rows, plural, other {# 行}} × {columns, plural, other {# 列}}"
+      },
+      "reorder": {
+        "rowUp": "行を上に移動",
+        "rowDown": "行を下に移動",
+        "columnLeft": "列を左に移動",
+        "columnRight": "列を右に移動"
       },
       "lines": {
         "deleteRows": "{count, plural, other {# 行を削除}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "貼り付けた添付ファイルがコピー元の保管庫にもう存在しないため、そのブロックは除外されました",
-      "attachmentFailed": "貼り付けた添付ファイルをこのノートに取り込めなかったため、そのブロックは除外されました"
+      "attachmentFailed": "貼り付けた添付ファイルをこのノートに取り込めなかったため、そのブロックは除外されました",
+      "filesUnreadable": "コピーしたファイルを読み取れませんでした。ファイルマネージャーでもう一度コピーしてください。"
     },
     "checkboxTask": {
       "converted": "チェックボックスをタスクに変換しました",
@@ -616,7 +627,8 @@
         "title": "ブロックをノートに移動",
         "searchPlaceholder": "ノートを検索…",
         "noResults": "一致するノートはありません",
-        "failed": "ブロックを移動できませんでした"
+        "failed": "ブロックを移動できませんでした",
+        "targetNotTaken": "このノートは大きすぎるか、アプリが取り込めないテキストを含んでいるため、ブロックは元の場所に残っています。"
       },
       "moveToJournal": {
         "title": "ジャーナルの日に移動",
@@ -834,6 +846,7 @@
     "expandSection": "バックリンクセクションを展開",
     "showMore": "さらにバックリンクを {count} 件表示",
     "more": "ほか {count} 件",
+    "moreInNote": "このノート内のほかのリンク {count} 件",
     "viaProperty": "{property} → {title}",
     "viaPortal": "ポータルに表示"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "ページサイズを選択してください",
     "options": "オプション",
     "includeMetadata": "メタデータ（タグ、日付）を含める",
+    "includeProperties": "プロパティを含める",
+    "includeComments": "コメントを含める",
     "exporting": "エクスポート中…",
     "exported": "エクスポートしました",
     "export": "エクスポート",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "テンプレートを作成できませんでした",
-      "saveFailed": "テンプレートを保存できませんでした"
+      "saveFailed": "テンプレートを保存できませんでした",
+      "duplicateFailed": "テンプレートを複製できませんでした",
+      "deleteFailed": "テンプレートを削除できませんでした"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "キャンセル",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用するノート：「{title}」"
+      "usingNoteTitle": "使用するノート：「{title}」",
+      "functionHelp": "数式の関数"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "グループ化を解除",
@@ -1280,8 +1298,6 @@
       "moveItems": "{count} 件を移動"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "ノートを削除 ",
-      "notes": "件",
       "open": "開く",
       "openInExternalEditor": "外部エディターで開く",
       "revealInSidebar": "サイドバーに表示",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "HTML 埋め込みのサイズを変更",
       "alignLeft": "左揃え",
       "alignCenter": "中央揃え",
-      "alignRight": "右揃え"
+      "alignRight": "右揃え",
+      "hashProgress": "検証中... {percent}%",
+      "encryptProgress": "暗号化中... {percent}%",
+      "uploadProgress": "アップロード中（{percent}%）",
+      "downloadProgress": "ダウンロード中（{percent}%）",
+      "uploadDone": "アップロード済み",
+      "downloadDone": "ダウンロード済み",
+      "transferFailed": "失敗"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "タスクパネルで開く",
       "taskName": "タスク名…",
       "taskDeleted": "タスクが削除されました",
       "loading": "読み込み中…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "プロジェクト",
-      "priority": "優先度",
-      "dueDate": "期限",
-      "cancel": "キャンセル"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "動画の URL がありません"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "ブックマークを切り替えられませんでした",
       "failedToRemoveBookmark": "ブックマークを解除できませんでした",
       "failedToReorderBookmarks": "ブックマークを並べ替えられませんでした",
-      "failedToSave": "保存できませんでした",
-      "failedToRename": "名前を変更できませんでした",
-      "failedToUpdateEmoji": "絵文字を更新できませんでした",
-      "failedToUpdateTags": "タグを更新できませんでした",
       "failedToSnoozeReminder": "リマインダーをスヌーズできませんでした",
       "failedToCreateFolder": "フォルダーを作成できませんでした",
       "failedToLoadProperties": "プロパティを読み込めませんでした",
@@ -1724,8 +1737,11 @@
     "unlockNote": "ノートのロックを解除",
     "lockFolder": "フォルダーをロック",
     "unlockFolder": "フォルダーのロックを解除",
+    "lockingFolder": "フォルダーをロックしています…",
+    "unlockingFolder": "フォルダーのロックを解除しています…",
     "toggleFailed": "ロックを変更できませんでした",
     "readOnlyIndicator": "ロック中。自分とエージェントには読み取り専用です。",
+    "excludedIndicator": "このノートは除外フォルダーにあります。",
     "externalEditRestored": "「{title}」はロックされているため、外部での編集は取り消されました",
     "externalEditRestoredHint": "編集されたテキストは、ノートのバージョン履歴に保存されています。"
   },
@@ -1969,7 +1985,8 @@
         "confirm": "名前を変更",
         "taken": "このタグにはすでに {name} があります。",
         "done": "{count, plural, other {# 件}}の項目で {from} を {to} に名前変更しました。",
-        "skipped": "{count, plural, other {# 件}}の項目で {from} を {to} に名前変更しました。{locked, plural, =0 {} other {ロックされた # 件のノートは、ロック解除時に完了します。}}{existing, plural, =0 {} other {# 件のノートはすでに {to} があったため、両方を保持します。}}"
+        "skipped": "{count, plural, other {# 件}}の項目で {from} を {to} に名前変更しました。{locked, plural, =0 {} other {ロックされた # 件のノートは、ロック解除時に完了します。}}{existing, plural, =0 {} other {# 件のノートはすでに {to} があったため、両方を保持します。}}",
+        "kept": "{count, plural, other {# 件}}の項目で {from} を {to} に名前変更しました。{kept, plural, =0 {} other {名前変更中に # 件のノートが変更されたため、保管庫を次に開くまで {from} のままです。}}{existing, plural, =0 {} other {# 件のノートはすでに {to} があったため、両方を保持します。}}"
       },
       "delete": {
         "button": "タグを削除",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} は、タグに含むすべてのノートから削除されます。",
         "statNotes": "ノートのテキストは残ります",
         "statValues": "値はプロパティとして残ります",
-        "plainText": "テキスト内で #{tag} に言及しているノートでは、プレーンテキストとして残ります。",
+        "alsoTasks": "{tasks, plural, other {# 件のタスク}}からも #{tag} が外れます。",
+        "bodyTagsStay": "ノートの本文に書かれた #{tag} は残るため、それらのノートは引き続きこのタグの下に表示されます。",
         "confirm": "タグを削除",
         "done": "#{tag} を削除しました。"
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {他のブロック # 件}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "ゴミ箱に移動できません",
+    "description": "「{title}」をゴミ箱に移動できません。完全に削除しますか？この操作は元に戻せません。",
+    "keep": "ノートを残す",
+    "deletePermanently": "完全に削除",
+    "kept": "ノートは残されました。ゴミ箱に移動できませんでした。"
+  },
+  "movedRefsKept": {
+    "changing": "「{title}」を移動しましたが、その時点で変更中だったため、画像やファイルへのリンクはまだ元のフォルダーを指しています。ノートで確認してください。",
+    "unreadable": "「{title}」を移動しましたが、Memry はそのファイルを編集できないため、画像やファイルへのリンクはまだ元のフォルダーを指しています。手動で更新してください。",
+    "several": "{count, plural, other {# 件のノートを移動しましたが、画像やファイルへのリンクはまだ元のフォルダーを指しています。各ノートで確認してください。}}",
+    "severalUnreadable": "{count, plural, other {# 件のノートを移動しましたが、画像やファイルへのリンクはまだ元のフォルダーを指しています。Memry は一部のファイルを編集できません。手動で更新してください。}}"
+  },
+  "folderRecovery": {
+    "title": "フォルダをゴミ箱に移動できません",
+    "description": "「{folder}」をゴミ箱に移動できません。代わりにフォルダ全体を {recoveryRoot} に移動しますか？Memry がリカバリフォルダを自動で削除することはありません。",
+    "keep": "フォルダを残す",
+    "confirm": "リカバリフォルダへ移動",
+    "kept": "フォルダは保持されました。ゴミ箱へ移動できませんでした。",
+    "moved": "「{folder}」を {path} に移動しました",
+    "retained": "「{folder}」は {path} に保持されましたが、削除は完了しませんでした。",
+    "displaced": "{path} に予期しないファイルが見つかりました。何も削除されていません。",
+    "reveal": "場所を表示"
   }
 }

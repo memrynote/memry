@@ -15,18 +15,30 @@
  *
  * - The image is a PNG `ClipboardItem`. PNG is one of the clipboard's
  *   well-known sanitized types, so no unsanitized-write permission is needed.
- * - The vector is the SVG *markup*, written as text. `image/svg+xml` is not a
- *   sanitized clipboard type, and asking for raw clipboard access to carry it
- *   would mean widening a deny-by-default permission set for one button. Design
- *   tools read pasted SVG markup, and the drawing library's own "copy as SVG"
- *   does exactly this.
+ * - The vector is the SVG *markup*, written as `text/plain`. `image/svg+xml` is
+ *   not a sanitized clipboard type, and asking for raw clipboard access to carry
+ *   it would mean widening a deny-by-default permission set for one button.
+ *   Design tools read pasted SVG markup, and the drawing library's own "copy as
+ *   SVG" does exactly this.
  *
- * Neither path needs a main-process channel, so no IPC contract is touched.
+ * WebKit honours a clipboard write only while the click's user gesture is live,
+ * about a second, and the export can take longer than that. So each copy calls
+ * `navigator.clipboard.write` before anything is awaited, inside the click,
+ * with the export still pending as the `ClipboardItem`'s promised value; the
+ * engine waits for it.
+ *
+ * When the webview refuses the image `ClipboardItem` (an engine that refuses
+ * it anyway, or one without `ClipboardItem`), the PNG goes to
+ * `clipboard_write_image`, which puts it on the OS clipboard. The command takes
+ * the PNG bytes and nothing else (`commands/clipboard.rs`). The vector has no
+ * such path: a refused vector copy rejects, and the host reports it.
  */
 
 import { convertToExcalidrawElements, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElementSkeleton } from '@excalidraw/excalidraw/data/transform'
+import { invokeBinary } from '@/lib/ipc-binary'
+import { createLogger } from '@/lib/logger'
 import { mindMapSceneJson } from './mind-map-snapshot'
 import type { MindMapElement } from './mind-map-types'
 
@@ -56,6 +68,8 @@ export function toCanvasScene(elements: readonly MindMapElement[]): string {
   return mindMapSceneJson(convertToExcalidrawElements(toSkeleton(elements)))
 }
 
+const log = createLogger('MindMapExport')
+
 /** Breathing room around the drawing, in scene units. */
 const EXPORT_PADDING = 16
 
@@ -81,7 +95,7 @@ const EXPORT_APP_STATE = {
 
 /** The map as currently drawn, on the clipboard as a PNG. */
 export async function copySceneAsImage(source: MindMapSceneSource): Promise<void> {
-  const blob = await exportToBlob({
+  const png = exportToBlob({
     elements: source.getSceneElements(),
     appState: EXPORT_APP_STATE,
     files: source.getFiles(),
@@ -89,17 +103,24 @@ export async function copySceneAsImage(source: MindMapSceneSource): Promise<void
     mimeType: 'image/png'
   })
 
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+  } catch (err) {
+    // A failed export rejects here, before the refusal is logged or the app path runs.
+    const blob = await png
+    log.info('The webview refused the image, copying it through the app', err)
+    await invokeBinary('clipboard_write_image', new Uint8Array(await blob.arrayBuffer()), {})
+  }
 }
 
 /** The map as currently drawn, on the clipboard as SVG markup. */
 export async function copySceneAsVector(source: MindMapSceneSource): Promise<void> {
-  const svg = await exportToSvg({
+  const markup = exportToSvg({
     elements: source.getSceneElements(),
     appState: EXPORT_APP_STATE,
     files: source.getFiles(),
     exportPadding: EXPORT_PADDING
-  })
+  }).then((svg) => new Blob([svg.outerHTML], { type: 'text/plain' }))
 
-  await navigator.clipboard.writeText(svg.outerHTML)
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': markup })])
 }

@@ -67,6 +67,7 @@ final class VaultFiles: FileProtection {
     /// same class and backup exclusion as the other two.
     static let vectorDatabaseName = "vectors.db"
     static let imagesDirectoryName = "images"
+    static let signOutMarkerName = "signed-out"
     /// The semantic-search model. Device-scoped, so it sits beside `vault/`
     /// and survives sign-out; the core owns everything inside it.
     static let modelsDirectoryName = "models"
@@ -284,6 +285,12 @@ final class VaultFiles: FileProtection {
     /// which is a different fact from one this call emptied.
     func vaultsDirectory() throws -> URL {
         try resolvedRoot().appendingPathComponent(Self.vaultsDirectoryName, isDirectory: true)
+    }
+
+    /// `<root>/signed-out`, the core's sign-out marker (#4767): beside the
+    /// vaults directory and outside it, so the sign-out's own wipe keeps it.
+    func signOutMarker() throws -> URL {
+        try resolvedRoot().appendingPathComponent(Self.signOutMarkerName, isDirectory: false)
     }
 
     /// `<root>/vault/<vaultId>`, with the identifier checked before it becomes

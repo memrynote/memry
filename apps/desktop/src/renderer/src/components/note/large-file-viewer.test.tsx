@@ -1,13 +1,18 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
-  LargeFileIndexEvent,
-  LargeFileLinesResult,
+  LargeFileEvent as LargeFileIndexEvent,
+  LargeFileLines as LargeFileLinesResult,
   LargeFileOpenResult,
-  LargeFileSearchProgressEvent,
+  LargeFileSearchProgress as LargeFileSearchProgressEvent,
   LargeFileSearchResult
-} from '@memry/contracts/notes-api'
+} from '../../../../generated/bindings'
+
+/** What the hooks hand the commands: a channel whose handler the test calls. */
+interface TestChannel<T> {
+  onmessage: (message: T) => void
+}
 
 const mocks = vi.hoisted(() => ({
   /** How many rows the virtualizer is pretending fit on screen. */
@@ -20,12 +25,43 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   openExternal: vi.fn(),
   revealInFinder: vi.fn(),
-  indexListeners: [] as Array<(event: LargeFileIndexEvent) => void>,
-  searchListeners: [] as Array<(event: LargeFileSearchProgressEvent) => void>,
+  toastError: vi.fn(),
+  /** The channel of every open, in call order: the scan reports on each. */
+  indexChannels: [] as Array<{ onmessage: (event: never) => void }>,
+  /** The channel of every search, in call order. */
+  searchChannels: [] as Array<{ onmessage: (event: never) => void }>,
+  /** Px the drawn rows sit lower than the stub's own layout: what measuring taller rows above does. */
+  startShift: 0,
   scrollToIndex: vi.fn(),
   measureElement: vi.fn(),
   measure: vi.fn(),
   resizeObservers: [] as Array<{ emit: (width: number) => void }>
+}))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: vi.fn() } }))
+
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {
+    constructor(readonly onmessage: (message: unknown) => void) {}
+  }
+}))
+
+vi.mock('../../../../generated/bindings', () => ({
+  commands: {
+    notesLargeFileOpen: (noteId: string, channel: TestChannel<LargeFileIndexEvent>) => {
+      mocks.indexChannels.push(channel)
+      return mocks.open(noteId)
+    },
+    notesLargeFileReadLines: (input: unknown) => mocks.readLines(input),
+    notesLargeFileSearch: (input: unknown, channel: TestChannel<LargeFileSearchProgressEvent>) => {
+      mocks.searchChannels.push(channel)
+      return mocks.search(input)
+    },
+    notesLargeFileClose: (sessionId: string) => mocks.close(sessionId),
+    notesOpenExternal: (id: string) => mocks.openExternal(id),
+    notesRevealInFinder: (id: string) => mocks.revealInFinder(id)
+  },
+  events: {}
 }))
 
 vi.mock('@tanstack/react-virtual', () => ({
@@ -37,7 +73,7 @@ vi.mock('@tanstack/react-virtual', () => ({
         Array.from({ length: Math.max(0, shown) }, (_, offset) => ({
           index: first + offset,
           key: first + offset,
-          start: (first + offset) * 22,
+          start: (first + offset) * 22 + mocks.startShift,
           size: 22
         })),
       getTotalSize: () => count * 22,
@@ -49,6 +85,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 }))
 
 import { LargeFileViewer } from './large-file-viewer'
+import { chordPendingRef } from '@/hooks/chord-pending-ref'
 
 /**
  * A ResizeObserver the test drives.
@@ -63,8 +100,8 @@ class TestResizeObserver {
   observe = (): void => {}
   unobserve = (): void => {}
   disconnect = (): void => {}
-  emit(width: number): void {
-    this.callback([{ contentRect: { width } } as ResizeObserverEntry], this)
+  emit(width: number, height?: number): void {
+    this.callback([{ contentRect: { width, height } } as ResizeObserverEntry], this)
   }
 }
 
@@ -75,9 +112,18 @@ function resizePane(width: number): void {
   })
 }
 
+/** Report a new pane height too, which the scaled rows size their window by. */
+function resizePaneTo(width: number, height: number): void {
+  act(() => {
+    for (const observer of Array.from(mocks.resizeObservers)) observer.emit(width, height)
+  })
+}
+
 function emitIndex(event: LargeFileIndexEvent): void {
   act(() => {
-    for (const listener of Array.from(mocks.indexListeners)) listener(event)
+    for (const channel of Array.from(mocks.indexChannels)) {
+      ;(channel as TestChannel<LargeFileIndexEvent>).onmessage(event)
+    }
   })
 }
 
@@ -95,7 +141,9 @@ async function scrollTo(firstRow: number, lineCount: number): Promise<void> {
 
 function emitSearchProgress(event: LargeFileSearchProgressEvent): void {
   act(() => {
-    for (const listener of Array.from(mocks.searchListeners)) listener(event)
+    for (const channel of Array.from(mocks.searchChannels)) {
+      ;(channel as TestChannel<LargeFileSearchProgressEvent>).onmessage(event)
+    }
   })
 }
 
@@ -149,8 +197,9 @@ describe('LargeFileViewer', () => {
   beforeEach(() => {
     mocks.visibleRows = 40
     mocks.firstRow = 0
-    mocks.indexListeners = []
-    mocks.searchListeners = []
+    mocks.startShift = 0
+    mocks.indexChannels = []
+    mocks.searchChannels = []
     mocks.resizeObservers = []
     globalThis.ResizeObserver = TestResizeObserver
     mocks.scrollToIndex.mockReset()
@@ -168,29 +217,7 @@ describe('LargeFileViewer', () => {
     mocks.close.mockReset().mockResolvedValue(undefined)
     mocks.openExternal.mockReset().mockResolvedValue(undefined)
     mocks.revealInFinder.mockReset().mockResolvedValue(undefined)
-
-    const api = window.api as unknown as Record<string, unknown>
-    api.notes = {
-      ...(api.notes as Record<string, unknown> | undefined),
-      largeFileOpen: mocks.open,
-      largeFileReadLines: mocks.readLines,
-      largeFileSearch: mocks.search,
-      largeFileClose: mocks.close,
-      openExternal: mocks.openExternal,
-      revealInFinder: mocks.revealInFinder
-    }
-    api.onLargeFileIndex = (listener: (event: LargeFileIndexEvent) => void) => {
-      mocks.indexListeners.push(listener)
-      return () => {
-        mocks.indexListeners = mocks.indexListeners.filter((l) => l !== listener)
-      }
-    }
-    api.onLargeFileSearchProgress = (listener: (event: LargeFileSearchProgressEvent) => void) => {
-      mocks.searchListeners.push(listener)
-      return () => {
-        mocks.searchListeners = mocks.searchListeners.filter((l) => l !== listener)
-      }
-    }
+    mocks.toastError.mockReset()
   })
 
   it('carries the read-only, not-synced badge the whole time it is open', async () => {
@@ -351,6 +378,28 @@ describe('LargeFileViewer', () => {
 
     // #then
     expect(mocks.openExternal).toHaveBeenCalledWith('note-1')
+  })
+
+  it('shows why opening or revealing a too-large file failed', async () => {
+    // #given a file past the ceiling whose open and reveal both fail
+    mocks.open.mockResolvedValue({
+      status: 'too-large',
+      fileBytes: 3_000_000_000,
+      maxBytes: 2_147_483_645
+    } satisfies LargeFileOpenResult)
+    mocks.openExternal.mockRejectedValue(new Error('No app opens this file'))
+    mocks.revealInFinder.mockRejectedValue(new Error('The file is gone'))
+    render(<LargeFileViewer noteId="note-1" reason="file-bytes" measuredBytes={3_000_000_000} />)
+    await screen.findByTestId('large-file-notice')
+
+    // #when
+    await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }))
+    await userEvent.click(screen.getByRole('button', { name: /Reveal in|Show in/ }))
+
+    // #then each failure reaches the screen
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2))
+    expect(mocks.toastError).toHaveBeenNthCalledWith(1, 'No app opens this file')
+    expect(mocks.toastError).toHaveBeenNthCalledWith(2, 'The file is gone')
   })
 
   it('says so when the scan fails rather than spinning forever', async () => {
@@ -591,8 +640,9 @@ describe('LargeFileViewer', () => {
   it('drops pages by the bytes they hold, not by how many of them there are', async () => {
     // #given a long file of fat lines — the 69 MB shape, where 200 lines is
     // megabytes rather than kilobytes. Counting pages says 20 of these are
-    // cheap; they are the whole file.
-    const lineCount = 200_000
+    // cheap; they are the whole file. Below the scaled-scroll cap, so the
+    // virtualizer stub is what moves the viewport.
+    const lineCount = 90_000
     const fat = 'x'.repeat(8_000)
     mocks.open.mockResolvedValue({
       status: 'indexing',
@@ -912,6 +962,116 @@ describe('LargeFileViewer', () => {
     await waitFor(() => expect(mocks.scrollToIndex).toHaveBeenCalledWith(3_500, expect.anything()))
   })
 
+  it('centers the hit again when the rows above it are measured taller', async () => {
+    // #given a hit that Next has jumped to
+    await openReady(4000)
+    mocks.search.mockResolvedValue({
+      status: 'complete',
+      query: 'row 7',
+      hits: [
+        { line: 7, ordinal: 0 },
+        { line: 20, ordinal: 0 }
+      ],
+      total: 2,
+      limited: false
+    } satisfies LargeFileSearchResult)
+    const input = await findInFile('row 7')
+    expect(await screen.findByText('1/2')).toBeInTheDocument()
+    await userEvent.type(input, '{Enter}')
+    await waitFor(() => expect(mocks.scrollToIndex).toHaveBeenCalledWith(20, expect.anything()))
+    const jumped = mocks.scrollToIndex.mock.calls.length
+
+    // #when the rows above it wrap taller once measured, pushing the hit down
+    mocks.startShift = 300
+    await scrollTo(0, 4000)
+
+    // #then it is centered again
+    expect(mocks.scrollToIndex.mock.calls.length).toBeGreaterThan(jumped)
+    expect(mocks.scrollToIndex).toHaveBeenLastCalledWith(20, expect.anything())
+  })
+
+  it('leaves the viewport to the user once they scroll away from the hit', async () => {
+    await openReady(4000)
+    mocks.search.mockResolvedValue({
+      status: 'complete',
+      query: 'row 7',
+      hits: [
+        { line: 7, ordinal: 0 },
+        { line: 20, ordinal: 0 }
+      ],
+      total: 2,
+      limited: false
+    } satisfies LargeFileSearchResult)
+    const input = await findInFile('row 7')
+    expect(await screen.findByText('1/2')).toBeInTheDocument()
+    await userEvent.type(input, '{Enter}')
+    await waitFor(() => expect(mocks.scrollToIndex).toHaveBeenCalledWith(20, expect.anything()))
+    const jumped = mocks.scrollToIndex.mock.calls.length
+
+    // #when the user wheels, and rows measured after that move the hit's row
+    const scroller = screen.getByText('row 0').closest('.overflow-y-auto') as HTMLElement
+    act(() => {
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
+    })
+    mocks.startShift = 300
+    await scrollTo(0, 4000)
+
+    // #then the viewport stays where the user put it
+    expect(mocks.scrollToIndex.mock.calls.length).toBe(jumped)
+  })
+
+  it('does not snap back to the hit after a scrollbar drag takes its row out of the window', async () => {
+    // #given a hit that Next has jumped to
+    await openReady(4000)
+    mocks.search.mockResolvedValue({
+      status: 'complete',
+      query: 'row 7',
+      hits: [
+        { line: 7, ordinal: 0 },
+        { line: 20, ordinal: 0 }
+      ],
+      total: 2,
+      limited: false
+    } satisfies LargeFileSearchResult)
+    const input = await findInFile('row 7')
+    expect(await screen.findByText('1/2')).toBeInTheDocument()
+    await userEvent.type(input, '{Enter}')
+    await waitFor(() => expect(mocks.scrollToIndex).toHaveBeenCalledWith(20, expect.anything()))
+    const jumped = mocks.scrollToIndex.mock.calls.length
+
+    // #when the scrollbar is dragged far away, with no wheel, touch, pointer or key event
+    await scrollTo(2000, 4000)
+
+    // #then the viewport stays where the drag put it
+    expect(mocks.scrollToIndex.mock.calls.length).toBe(jumped)
+  })
+
+  it('does not re-center the hit when a scrollbar drag comes back past its row', async () => {
+    await openReady(4000)
+    mocks.search.mockResolvedValue({
+      status: 'complete',
+      query: 'row 7',
+      hits: [
+        { line: 7, ordinal: 0 },
+        { line: 20, ordinal: 0 }
+      ],
+      total: 2,
+      limited: false
+    } satisfies LargeFileSearchResult)
+    const input = await findInFile('row 7')
+    expect(await screen.findByText('1/2')).toBeInTheDocument()
+    await userEvent.type(input, '{Enter}')
+    await waitFor(() => expect(mocks.scrollToIndex).toHaveBeenCalledWith(20, expect.anything()))
+    const jumped = mocks.scrollToIndex.mock.calls.length
+
+    // #when the drag takes the hit's row out of the window and carries on back over it
+    await scrollTo(2000, 4000)
+    await scrollTo(0, 4000)
+
+    // #then the row coming back into the window does not pull the viewport to it
+    expect(mocks.scrollToIndex.mock.calls.length).toBe(jumped)
+  })
+
   it('wraps backwards from the first hit rather than stopping at it', async () => {
     // #given
     await openReady(400)
@@ -1086,5 +1246,232 @@ describe('LargeFileViewer', () => {
     // counts forever against a pass that is not running
     await waitFor(() => expect(within(bar).getByText('0')).toBeInTheDocument())
     expect(screen.queryByText(/so far/)).not.toBeInTheDocument()
+  })
+
+  it('lays out a window of rows, not the file, past the scaled-scroll cap', async () => {
+    // #given a file of 30 million lines, past where a slot per line fits the WebView
+    await openReady(30_000_000)
+    await screen.findByText('row 0')
+
+    // #then — the virtualizer counts nothing and the DOM holds a bounded window
+    const region = screen.getByTestId('large-file-scaled-lines')
+    expect(region.querySelectorAll('[data-line]').length).toBeLessThan(200)
+    expect(screen.queryByText('row 1000')).not.toBeInTheDocument()
+  })
+
+  it('jumps to a hit near the end of a scaled file by its line', async () => {
+    // #given a 30-million-line file with one hit near its end
+    await openReady(30_000_000)
+    await screen.findByText('row 0')
+    mocks.search.mockResolvedValue({
+      status: 'complete',
+      query: 'row 29999990',
+      hits: [{ line: 29_999_990, ordinal: 0 }],
+      total: 1,
+      limited: false
+    } satisfies LargeFileSearchResult)
+
+    // #when
+    await findInFile('row 29999990')
+
+    // #then — the hit's line is laid out and highlighted, without scrollToIndex
+    const mark = await screen.findByText('row 29999990', { selector: 'mark' })
+    expect(mark.closest('[data-line]')?.getAttribute('data-line')).toBe('29999990')
+    expect(mocks.scrollToIndex).not.toHaveBeenCalled()
+    expect(screen.queryByText('row 0')).not.toBeInTheDocument()
+  })
+
+  describe('scaled rows move by what the user does', () => {
+    const ROW_PX = 20
+    const originals = {
+      height: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight'),
+      top: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+    }
+
+    beforeEach(() => {
+      // jsdom does no layout, so every box is 0 tall. Give each row a 20 px
+      // box, stacked in document order, and the row window the sum of them.
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return 'line' in this.dataset ? ROW_PX : this.children.length * ROW_PX
+        }
+      })
+      Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return 'line' in this.dataset
+            ? Array.from(this.parentElement?.children ?? []).indexOf(this) * ROW_PX
+            : 0
+        }
+      })
+    })
+
+    afterEach(() => {
+      if (originals.height)
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originals.height)
+      if (originals.top) Object.defineProperty(HTMLElement.prototype, 'offsetTop', originals.top)
+    })
+
+    async function openScaled(): Promise<HTMLElement> {
+      await openReady(30_000_000)
+      await screen.findByText('row 0')
+      resizePaneTo(800, 400)
+      const region = screen.getByTestId('large-file-scaled-lines')
+      region.focus()
+      return region
+    }
+
+    const windowOf = (region: HTMLElement): HTMLElement =>
+      region.querySelector('[data-line]')?.parentElement as HTMLElement
+
+    it('names the scroll region by what it holds', async () => {
+      const region = await openScaled()
+
+      expect(screen.getByRole('region', { name: '30000000 lines' })).toBe(region)
+    })
+
+    it('goes to the last line on End and back to the first on Home', async () => {
+      const region = await openScaled()
+
+      fireEvent.keyDown(region, { key: 'End' })
+      expect(await screen.findByText('row 29999999')).toBeInTheDocument()
+      expect(screen.queryByText('row 0')).not.toBeInTheDocument()
+
+      fireEvent.keyDown(region, { key: 'Home' })
+      expect(await screen.findByText('row 0')).toBeInTheDocument()
+      expect(screen.queryByText('row 29999999')).not.toBeInTheDocument()
+    })
+
+    it('moves a page on Space and takes it back on Shift+Space', async () => {
+      const region = await openScaled()
+
+      // #when — Space is not left to the browser, which would scroll the scaled
+      // bar by thousands of lines
+      const notPrevented = fireEvent.keyDown(region, { key: ' ' })
+
+      // #then — one page is 0.9 of the 400 px pane
+      expect(notPrevented).toBe(false)
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(-360px)'))
+
+      fireEvent.keyDown(region, { key: ' ', shiftKey: true })
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(0px)'))
+    })
+
+    it('moves a page on PageDown with nothing focused, instead of leaving it to the browser', async () => {
+      const region = await openScaled()
+      region.blur()
+
+      // #when the key lands on the page's body
+      const notPrevented = fireEvent.keyDown(document.body, { key: 'PageDown' })
+
+      // #then the scaled bar is not scrolled by it: the anchor moves a page
+      expect(notPrevented).toBe(false)
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(-360px)'))
+    })
+
+    it('leaves Shift+Arrow on the body to the pane chord while one is pending', async () => {
+      const region = await openScaled()
+      region.blur()
+      chordPendingRef.current = true
+
+      // #when the second key of ⌘K, Shift+Arrow lands on the page's body
+      const notPrevented = fireEvent.keyDown(document.body, { key: 'ArrowDown', shiftKey: true })
+      chordPendingRef.current = false
+
+      // #then the viewer does not take it
+      expect(notPrevented).toBe(true)
+      expect(windowOf(region).style.transform).toBe('translateY(0px)')
+    })
+
+    it('moves a line on Shift+Arrow on the body when no chord is pending', async () => {
+      const region = await openScaled()
+      region.blur()
+
+      const notPrevented = fireEvent.keyDown(document.body, { key: 'ArrowDown', shiftKey: true })
+
+      expect(notPrevented).toBe(false)
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(-40px)'))
+    })
+
+    it('leaves a key typed in another field to that field', async () => {
+      const region = await openScaled()
+      const field = document.createElement('input')
+      document.body.appendChild(field)
+
+      const notPrevented = fireEvent.keyDown(field, { key: 'ArrowDown' })
+
+      expect(notPrevented).toBe(true)
+      expect(windowOf(region).style.transform).toBe('translateY(0px)')
+      field.remove()
+    })
+
+    it('moves a page on Alt+Down instead of scrolling the scaled bar', async () => {
+      const region = await openScaled()
+
+      const notPrevented = fireEvent.keyDown(region, { key: 'ArrowDown', altKey: true })
+
+      expect(notPrevented).toBe(false)
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(-360px)'))
+    })
+
+    it('leaves Space to a button inside a row', async () => {
+      const region = await openScaled()
+      const button = document.createElement('button')
+      region.appendChild(button)
+
+      const notPrevented = fireEvent.keyDown(button, { key: ' ' })
+
+      expect(notPrevented).toBe(true)
+    })
+
+    it('puts the thumb back on the file when the scrollbar is dragged to the middle', async () => {
+      const region = await openScaled()
+      Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 3_000 })
+      Object.defineProperty(region, 'clientHeight', { configurable: true, value: 400 })
+
+      // #when the thumb is dragged halfway down its 2 600 px of travel
+      region.scrollTop = 1_300
+      fireEvent.scroll(region)
+
+      // #then the window is around the middle line of the file
+      await waitFor(() => {
+        const lines = Array.from(region.querySelectorAll('[data-line]')).map((row) =>
+          Number((row as HTMLElement).dataset.line)
+        )
+        expect(Math.min(...lines)).toBeGreaterThan(14_999_000)
+        expect(Math.max(...lines)).toBeLessThan(15_001_000)
+      })
+      expect(screen.queryByText('row 0')).not.toBeInTheDocument()
+    })
+
+    it('keeps both wheel turns that land before the next render', async () => {
+      const region = await openScaled()
+
+      act(() => {
+        region.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }))
+        region.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }))
+      })
+
+      await waitFor(() => expect(windowOf(region).style.transform).toBe('translateY(-200px)'))
+    })
+
+    it('lets the page behind scroll once the file is at an end', async () => {
+      const region = await openScaled()
+      const wheel = (deltaY: number): boolean =>
+        region.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }))
+
+      // #then at the top, a turn up is the page's; a turn down is the file's
+      expect(wheel(-50)).toBe(true)
+      expect(wheel(50)).toBe(false)
+
+      // #when the file is at its end
+      fireEvent.keyDown(region, { key: 'End' })
+      await screen.findByText('row 29999999')
+
+      // #then a turn down is the page's, a turn up is the file's
+      expect(wheel(50)).toBe(true)
+      expect(wheel(-50)).toBe(false)
+    })
   })
 })

@@ -1,0 +1,17 @@
+﻿"Date: 2026-06-15+0000"
+"Version: 7.2"
+"Status: 
+0 Normal
+1 Completed
+2 Archived"
+"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId","projectKind"
+"","Inbox","Buy milk","TEXT","home, Errands","","N","","2026-07-01T08:00:00+0000","-PT1440M","FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE","5","0","2026-06-01T10:00:00+0000","","-1099511627776","Europe/Istanbul","false","false","","","list","1","","TASK"
+"","Inbox","Paid rent","TEXT","","line one, with a comma
+line two ""quoted""","N","","2020-05-07T21:00:00+0000","-PT0S","","3","2","2020-04-21T16:04:14+0000","2020-04-22T10:00:00+0000","5","America/New_York","true","false","","","list","2","","TASK"
+"Personal","Books","Read Dune","TEXT","","","N","2026-06-20T00:00:00+0000","2026-08-01T15:30:00+0000","-PT30M;PT0S;bogus","FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=15","1","0","","","200","Asia/Tokyo","false","false","To Read","1","kanban","3","","TASK"
+"Personal","Books","Chapter 1","TEXT","","","N","","","","","0","0","","","100","Asia/Tokyo","false","false","Reading","2","kanban","4","3","TASK"
+"Personal","Books","Finished one","TEXT","","","N","","","","","0","2","","2026-01-02T03:04:05+0000","300","Asia/Tokyo","false","false","Done","3","kanban","5","","TASK"
+"Personal","Books","Orphan","TEXT","","","N","","","","","4","0","","","50","Asia/Tokyo","false","false","To Read","1","kanban","6","99","TASK"
+"","Work","Dropped","TEXT","","","N","","2026-02-30T09:00:00","","FREQ=HOURLY","0","-1","","","0","Not/AZone","false","false","","","list","7","","TASK"
+"","Work","Local time","TEXT","","","N","2026-03-08T01:30:00","2026-11-01T01:30:00","PT0S","FREQ=DAILY","0","0","","","1","","false","false","","","list","8","","TASK"
+"","","","TEXT","","   ","N","","","PT0S","","0","1","","","2","UTC","false","false","","","list","9","","TASK"

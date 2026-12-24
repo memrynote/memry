@@ -1,7 +1,7 @@
 //! The notes and journal days this device opened, newest first: Quick Open's
 //! list before anything is typed.
 //!
-//! Device-local UI state in `data.db` (migration 0020): never synced, never
+//! Device-local UI state in `data.db` (migration 0057, formerly iOS 0020): never synced, never
 //! logged, gone with the vault on sign-out. A row names an item, so it can
 //! outlive it: [`list`] checks every row the way a search hit is checked and
 //! skips an item deleted since it was opened. Until this device has opened
@@ -12,6 +12,7 @@ use rusqlite::{Connection, params};
 
 use super::{MatchKind, SearchHit, failed, is_live, note_kind};
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
 
 /// How many opened items a vault keeps, newest first.
 pub const OPENS_CAP: u32 = 30;
@@ -34,14 +35,15 @@ pub struct Opened {
 /// [`OPENS_CAP`] are dropped. An id that is neither a live note nor a live
 /// journal day, such as a day page with nothing written yet, is not recorded.
 pub fn record(data: &Connection, id: &str, title: &str, now_ms: i64) -> Result<(), StorageError> {
-    let item_type = if is_live(data, "journal", id)? {
+    let tx = nested_tx::begin(data).map_err(failed)?;
+    let item_type = if is_live(&tx, "journal", id)? {
         "journal"
-    } else if is_live(data, "note", id)? {
+    } else if is_live(&tx, "note", id)? {
         "note"
     } else {
         return Ok(());
     };
-    data.execute(
+    tx.execute(
         "INSERT INTO note_opens (item_type, item_id, title, opened_at)
          VALUES (?1, ?2, ?3,
                  max(?4, COALESCE((SELECT max(opened_at) + 1 FROM note_opens), ?4)))
@@ -50,13 +52,13 @@ pub fn record(data: &Connection, id: &str, title: &str, now_ms: i64) -> Result<(
         params![item_type, id, title, now_ms],
     )
     .map_err(failed)?;
-    data.execute(
+    tx.execute(
         "DELETE FROM note_opens WHERE rowid NOT IN (
            SELECT rowid FROM note_opens ORDER BY opened_at DESC, item_id LIMIT ?1)",
         params![OPENS_CAP],
     )
     .map_err(failed)?;
-    Ok(())
+    tx.commit().map_err(failed)
 }
 
 /// The opened items that are still live, newest first, or the most recently
@@ -202,6 +204,12 @@ mod tests {
                 note(conn, "n2", 1);
                 record(conn, "n1", "a", 5)?;
                 record(conn, "n2", "b", 5)?;
+                {
+                    let outer = nested_tx::begin(conn).map_err(failed)?;
+                    record(&outer, "n1", "a", 5)?;
+                    assert_eq!(ids(&outer), ["n1", "n2"]);
+                }
+                assert_eq!(ids(conn), ["n2", "n1"]);
                 record(conn, "n1", "a", 5)?;
                 assert_eq!(ids(conn), ["n1", "n2"]);
                 Ok(())
@@ -260,33 +268,19 @@ mod tests {
                 note(conn, "old", 1);
                 note(conn, "new", 9);
                 note(conn, "gone", 20);
+                assert_eq!(ids(conn), ["gone", "new", "old"]);
+                record(conn, "gone", "g", 1)?;
+                assert_eq!(ids(conn), ["gone"]);
                 conn.execute(
                     "UPDATE sync_items SET deleted_at = 9 WHERE item_id = 'gone'",
                     [],
                 )
                 .map_err(failed)?;
-                assert_eq!(ids(conn), ["new", "old"]);
-                record(conn, "gone", "g", 1)?;
                 assert_eq!(ids(conn), ["new", "old"], "a dead open still falls back");
                 record(conn, "old", "o", 2)?;
                 assert_eq!(ids(conn), ["old"]);
                 Ok(())
             })
             .expect("opens");
-    }
-
-    /// 0020 adds the table to a `data.db` an older build wrote.
-    #[test]
-    fn an_older_data_database_gains_an_empty_opens_table() {
-        let db = Db::open_in_memory().expect("open");
-        db.call_blocking(|conn| {
-            run(conn, &DATA_MIGRATIONS[..19])?;
-            note(conn, "n1", 1);
-            assert_eq!(run(conn, &DATA_MIGRATIONS[..20])?, 20);
-            record(conn, "n1", "t", 1)?;
-            assert_eq!(ids(conn), ["n1"]);
-            Ok(())
-        })
-        .expect("migrate");
     }
 }

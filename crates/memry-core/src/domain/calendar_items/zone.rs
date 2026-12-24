@@ -11,6 +11,7 @@
 //! earlier of its two instants (ECMA-262 `UTC(t)`).
 
 use crate::domain::calendar::{CivilDate, MS_PER_DAY};
+use crate::storage::repositories::instants;
 
 /// The UTC offset in force at an instant, in milliseconds (east positive).
 pub trait LocalZone: Send + Sync {
@@ -32,8 +33,10 @@ pub fn local_to_utc(zone: &dyn LocalZone, date: CivilDate, hour: u32, minute: u3
     let wall = date.days_since_epoch() * MS_PER_DAY
         + i64::from(hour) * 3_600_000
         + i64::from(minute) * 60_000;
-    let before = zone.offset_ms(wall - MS_PER_DAY / 2);
-    let after = zone.offset_ms(wall + MS_PER_DAY / 2);
+    // A day each side: offsets reach +14 h, so a half day can miss the
+    // transition of a zone past +12 h (Pacific/Chatham).
+    let before = zone.offset_ms(wall - MS_PER_DAY);
+    let after = zone.offset_ms(wall + MS_PER_DAY);
     if before == after {
         return wall - before;
     }
@@ -53,6 +56,48 @@ pub fn local_to_utc(zone: &dyn LocalZone, date: CivilDate, hour: u32, minute: u3
 pub fn local_date(zone: &dyn LocalZone, utc_ms: i64) -> CivilDate {
     let local = utc_ms + zone.offset_ms(utc_ms);
     CivilDate::from_days_since_epoch(local.div_euclid(MS_PER_DAY))
+}
+
+/// `allDayDate` (desktop `calendar/all-day-date.ts`): the calendar day of a
+/// stored all-day value. Provider mirrors (Google, CalDAV, ICS) store UTC
+/// midnight of the day, memrynote's own events local midnight. The two agree
+/// only at a zero offset, so the shape tells which reading to use.
+pub fn all_day_date(zone: &dyn LocalZone, value: &str) -> Option<CivilDate> {
+    if !day_reads_in_zone(value) {
+        return CivilDate::parse_key(value.get(..10)?);
+    }
+    Some(local_date(zone, instants::to_epoch_ms(value)?))
+}
+
+/// A stored all-day value whose day depends on the reader's zone: memrynote's own local
+/// midnight, not a date or a provider's UTC midnight ([`all_day_date`]).
+pub fn day_reads_in_zone(value: &str) -> bool {
+    let utc_midnight = value
+        .get(10..)
+        .and_then(|rest| rest.strip_prefix("T00:00:00")?.strip_suffix('Z'))
+        .is_some_and(|fraction| {
+            fraction.is_empty()
+                || fraction
+                    .strip_prefix('.')
+                    .is_some_and(|z| !z.is_empty() && z.bytes().all(|b| b == b'0'))
+        });
+    value.len() != 10 && !utc_midnight
+}
+
+/// `allDayDateRange`: the first day and the exclusive end day a provider
+/// expects. A missing end, or one on or before the start (the event form saves
+/// a one-day event with end = start), ends the next day.
+pub fn all_day_range(
+    zone: &dyn LocalZone,
+    start: &str,
+    end: Option<&str>,
+) -> Option<(CivilDate, CivilDate)> {
+    let first = all_day_date(zone, start)?;
+    let last = end
+        .and_then(|end| all_day_date(zone, end))
+        .filter(|last| *last > first)
+        .unwrap_or_else(|| first.add_days(1));
+    Some((first, last))
 }
 
 /// Minutes since local midnight at an instant.
@@ -115,10 +160,63 @@ pub(crate) mod tests {
         );
     }
 
+    /// Pacific/Chatham: +12:45, +13:45 in DST. The transitions sit 13 h 45 min
+    /// or more from the wall clock, past a half-day sample.
+    #[test]
+    fn zones_past_twelve_hours_resolve_their_transition_days() {
+        use crate::api::calendar_records::{CalendarZone, CalendarZoneTransition};
+        let chatham = CalendarZone {
+            identifier: "Pacific/Chatham".into(),
+            base_offset_ms: 45_900_000,
+            transitions: vec![
+                CalendarZoneTransition {
+                    at_ms: 1_758_981_600_000,
+                    offset_ms: 49_500_000,
+                },
+                CalendarZoneTransition {
+                    at_ms: 1_775_311_200_000,
+                    offset_ms: 45_900_000,
+                },
+            ],
+        };
+        // Expected values are Node's `new Date(...)` under TZ=Pacific/Chatham.
+        let cases = [
+            (day(2026, 4, 5), 2, 1_775_304_900_000), // before the overlap, DST
+            (day(2026, 4, 5), 3, 1_775_308_500_000), // overlap: the earlier instant
+            (day(2026, 4, 5), 4, 1_775_315_700_000), // after it, standard
+            (day(2025, 9, 28), 2, 1_758_978_900_000), // before the gap, standard
+            (day(2025, 9, 28), 3, 1_758_982_500_000), // gap: moves forward
+            (day(2025, 9, 28), 4, 1_758_982_500_000), // after it, DST
+        ];
+        for (date, hour, want) in cases {
+            assert_eq!(
+                local_to_utc(&chatham, date, hour, 0),
+                want,
+                "{date:?} {hour}:00"
+            );
+        }
+    }
+
     #[test]
     fn local_date_reads_the_wall_day() {
         let ms = crate::storage::repositories::instants::to_epoch_ms("2026-09-25T02:00:00.000Z")
             .expect("iso");
         assert_eq!(local_date(&NewYork, ms), day(2026, 9, 24));
+    }
+
+    #[test]
+    fn an_all_day_value_reads_by_its_shape() {
+        let cases = [
+            ("2026-11-10", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00Z", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00.000Z", day(2026, 11, 10)),
+            // Local midnight in New York, and anything not exactly UTC midnight.
+            ("2026-11-10T05:00:00.000Z", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00.001Z", day(2026, 11, 9)),
+        ];
+        for (value, want) in cases {
+            assert_eq!(all_day_date(&NewYork, value), Some(want), "{value}");
+        }
+        assert_eq!(all_day_date(&NewYork, "nope"), None);
     }
 }

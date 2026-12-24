@@ -1,0 +1,14 @@
+{
+  "name": "folders-config-patterns",
+  "steps": [
+    {
+      "argv": [
+        "folders",
+        "list"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "<vault>/.memry/config.json has an excludePatterns that is not a list; the folders it excludes are unknown. Fix the file and retry.\n"
+    }
+  ]
+}

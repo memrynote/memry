@@ -3,7 +3,7 @@
 //! recently-modified fallback) are [`crate::domain::search::opens`]'s.
 
 use crate::api::errors::StorageError;
-use crate::api::search::SearchResult;
+use crate::api::search::{SearchResult, now_ms};
 use crate::domain::search::opens;
 use crate::storage::Db;
 
@@ -49,12 +49,4 @@ impl NoteOpens {
                 .collect())
         })
     }
-}
-
-/// Wall clock, in epoch milliseconds (data-model §A.6).
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or_default()
 }

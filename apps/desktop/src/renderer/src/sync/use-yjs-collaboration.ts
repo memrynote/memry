@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react'
 import * as Y from 'yjs'
-import { CRDT_FRAGMENT_NAME, type CrdtRemoteBodyWait } from '@memry/contracts/ipc-crdt'
-import { YjsIpcProvider } from './yjs-ipc-provider'
+import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
+import { DocNeedsSeedError, YjsIpcProvider, type DocReadOnly } from './yjs-ipc-provider'
 import { createYjsDocRegistry, type DocEntryHandle } from './yjs-doc-registry'
 import { createLogger } from '@/lib/logger'
+import { onVaultLocksLoaded } from '@/lib/vault-locks-store'
 import { useVaultScope } from '@/contexts/vault-scope'
 import { useVaultWorkspaceLifecycle } from '@/lib/vault-workspace-lifecycle'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
@@ -16,6 +17,8 @@ export interface YjsCollaborationState {
   doc: Y.Doc | null
   provider: YjsIpcProvider | null
   isReady: boolean
+  /** Why the host refuses this window's edits of the note (`readOnly`), or null. */
+  readOnly: DocReadOnly | null
 }
 
 export interface UseYjsCollaborationOptions {
@@ -33,12 +36,6 @@ export interface UseYjsCollaborationReturn extends YjsCollaborationState {
    * the note is also open in a tab), so exactly one editor runs the effects.
    */
   isSideEffectOwner: boolean
-  /**
-   * While not ready: what the binding waits on (`YjsIpcProvider.remoteWait`,
-   * #5290). The editor shows the vault file read-only while it is `stuck` or
-   * the device is offline.
-   */
-  remoteWait: CrdtRemoteBodyWait | null
 }
 
 /**
@@ -52,7 +49,7 @@ interface EntrySnapshot {
   doc: Y.Doc | null
   provider: YjsIpcProvider | null
   isReady: boolean
-  remoteWait: CrdtRemoteBodyWait | null
+  readOnly: DocReadOnly | null
 }
 
 const CONNECTING_SNAPSHOT: EntrySnapshot = {
@@ -60,7 +57,7 @@ const CONNECTING_SNAPSHOT: EntrySnapshot = {
   doc: null,
   provider: null,
   isReady: false,
-  remoteWait: null
+  readOnly: null
 }
 
 interface DocEntry extends DocEntryHandle {
@@ -117,10 +114,7 @@ const docRegistry = createYjsDocRegistry<DocEntry>((slotKey, notifyChanged) => {
     noteId,
     doc,
     vaultPath,
-    canRebind: (readyVaultPath) => rebindGate(readyVaultPath),
-    onRemoteWait: (remoteWait) => {
-      if (!destroyed && !snapshot.isReady) publish({ ...snapshot, remoteWait })
-    }
+    canRebind: (readyVaultPath) => rebindGate(readyVaultPath)
   })
 
   const listeners = new Set<() => void>()
@@ -134,21 +128,41 @@ const docRegistry = createYjsDocRegistry<DocEntry>((slotKey, notifyChanged) => {
     notifyChanged()
   }
 
+  // A refused edit can make the note read-only after the binding settled.
+  provider.on('read-only', () => {
+    if (destroyed || !snapshot.isReady) return
+    publish({ ...snapshot, readOnly: provider.readOnly })
+  })
+
+  let stopWaitingForLocks: (() => void) | null = null
   provider
     .connect()
     .then(() => {
       if (destroyed) return
       const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)
-      publish({ fragment, doc, provider, isReady: true, remoteWait: null })
+      publish({ fragment, doc, provider, isReady: true, readOnly: provider.readOnly })
       log.debug('Collaboration ready', { noteId })
     })
     .catch((err: unknown) => {
       if (destroyed) return
-      log.error('Failed to connect collaboration', err)
+      // The editor falls back to the note's markdown. A note the host would not let this window
+      // edit stays read-only there too. A lock is left to the page's lock store, which every
+      // caller's `editable` reads and the destroyed provider's silence cannot replace; the store
+      // reads empty until it loaded once, which a failed list never does, so `locked` holds until
+      // then, or the empty locked note would take typing the host refuses to save.
+      const wasLocked = provider.readOnly === 'locked'
+      const readOnly = provider.readOnly
+      if (err instanceof DocNeedsSeedError) log.info(err.message, { noteId })
+      else log.error('Failed to connect collaboration', err)
       provider.destroy()
       doc.destroy()
       isRemoteUpdateRef.current = false
-      publish({ fragment: null, doc: null, provider: null, isReady: true, remoteWait: null })
+      publish({ fragment: null, doc: null, provider: null, isReady: true, readOnly })
+      if (wasLocked) {
+        stopWaitingForLocks = onVaultLocksLoaded(() => {
+          if (!destroyed) publish({ ...snapshot, readOnly: null })
+        })
+      }
     })
 
   return {
@@ -166,8 +180,10 @@ const docRegistry = createYjsDocRegistry<DocEntry>((slotKey, notifyChanged) => {
     resumeRebind: () => provider.resumeRebind(),
     destroy: () => {
       destroyed = true
+      stopWaitingForLocks?.()
       provider.destroy()
-      doc.destroy()
+      // A note closed while its typing is held keeps its binding until the hold ends.
+      void provider.detached.then(() => doc.destroy())
       isRemoteUpdateRef.current = false
     }
   }
@@ -177,7 +193,8 @@ const DISABLED_STATE: YjsCollaborationState = {
   fragment: null,
   doc: null,
   provider: null,
-  isReady: false
+  isReady: false,
+  readOnly: null
 }
 
 const DUMMY_REMOTE_UPDATE_REF: RefObject<boolean> = { current: false }
@@ -331,19 +348,11 @@ export function useYjsCollaboration(
           fragment: activeState.fragment,
           doc: activeState.doc,
           provider: activeState.provider,
-          isReady: activeState.isReady
+          isReady: activeState.isReady,
+          readOnly: activeState.readOnly
         }
 
-  const remoteWait =
-    noteId && enabled && activeState.noteId === noteId && !activeState.isReady
-      ? activeState.remoteWait
-      : null
-  return {
-    ...state,
-    isRemoteUpdateRef: activeState.isRemoteUpdateRef,
-    isSideEffectOwner,
-    remoteWait
-  }
+  return { ...state, isRemoteUpdateRef: activeState.isRemoteUpdateRef, isSideEffectOwner }
 }
 
 /**

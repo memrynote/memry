@@ -55,17 +55,19 @@ Pick the right asset for the context instead of regenerating logos.
 
 ### Desktop app icon
 
-The desktop app icon is generated from `assets/brand/memry/icon-color.png` by
+The desktop bundle uses the files in `apps/desktop/src-tauri/icons/` listed in
+`apps/desktop/src-tauri/tauri.conf.json`. Windows release packaging also reads
+`src-tauri/icons/icon.ico`. The generator below does not update those files.
+
+Standalone icons are generated from `assets/brand/memry/icon-color.png` by
 `apps/desktop/scripts/generate-icons.mjs`. The generator wraps the transparent
 brand mark in a rounded macOS-style tile, adds a warm off-white background by
 default, and applies subtle depth to the mark with highlight, shade, and shadow
-overlays. Pass `--dark` to write flat-black dark-background Electron app icons instead.
+overlays. Pass `--dark` to write flat-black dark-background desktop app icons instead.
 
 Generated outputs:
 
-- `apps/desktop/build/icon.png` — runtime window / Dock icon source.
-- `apps/desktop/build/icon.icns` — macOS packaged app icon.
-- `apps/desktop/build/icon.ico` — Windows packaged app icon.
+- `apps/desktop/build/icon.png`, `icon.icns` and `icon.ico` — standalone exports.
 - `assets/brand/memry/social/profile-image.png` — square Twitter/X and Reddit profile image.
 - `assets/brand/memry/social/profile-square.png` — explicit square Twitter/X and Reddit profile image.
 - `assets/brand/memry/social/profile-rectangle.png` — rectangular Twitter/X and Reddit profile banner image.

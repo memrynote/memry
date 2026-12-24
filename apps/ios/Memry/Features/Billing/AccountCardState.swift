@@ -5,6 +5,10 @@ import MemryCore
 enum AccountCardState: Equatable {
     /// No session: the free path's vault on this iPhone.
     case local
+    /// Signed in on an active paid plan waiting for recovery key setup.
+    case setupNeeded(email: String?, plan: String?)
+    /// Signed in on an active paid plan waiting for recovery phrase or device link.
+    case unlockNeeded(email: String?, plan: String?)
     /// Signed in, and this vault is the local one the account could not take.
     case needsPlan(email: String?)
     /// Signed in on a paid plan whose synced vaults are all used, and this
@@ -16,8 +20,21 @@ enum AccountCardState: Equatable {
     /// Signed in on a paid plan, whatever its status.
     case paid(BillingStatus)
 
-    static func of(hasSession: Bool, billing: BillingStatus?, vaultIsUnattached: Bool) -> AccountCardState {
+    static func of(
+        hasSession: Bool,
+        billing: BillingStatus?,
+        vaultIsUnattached: Bool,
+        encryptionGate: EncryptionGateState? = nil
+    ) -> AccountCardState {
         guard hasSession else { return .local }
+        if case let .setupNeeded(planName) = encryptionGate {
+            let resolvedPlan = planName ?? billing.flatMap { EncryptionGateState.displayPlanName($0.plan) }
+            return .setupNeeded(email: billing?.email, plan: resolvedPlan)
+        }
+        if case .unlockNeeded = encryptionGate {
+            let resolvedPlan = billing.flatMap { EncryptionGateState.displayPlanName($0.plan) }
+            return .unlockNeeded(email: billing?.email, plan: resolvedPlan)
+        }
         if vaultIsUnattached {
             if let billing, billing.plan != "free", !BillingFacts.isKnownUnpaid(billing) { return .vaultLimit(billing) }
             return .needsPlan(email: billing?.email)

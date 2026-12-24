@@ -1,19 +1,31 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-const rootPackage = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-const desktopPackage = JSON.parse(
-  readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8')
-)
+const repoRoot = new URL('..', import.meta.url).pathname
+const rootPackage = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
+const desktopPackage = JSON.parse(readFileSync(join(repoRoot, 'apps/desktop/package.json'), 'utf8'))
+
+function workspacePackages() {
+  const pkgs = new Map()
+  for (const parent of ['apps', 'packages', 'tests']) {
+    const dir = join(repoRoot, parent)
+    if (!existsSync(dir)) continue
+    for (const entry of readdirSync(dir)) {
+      const manifest = join(dir, entry, 'package.json')
+      if (!existsSync(manifest)) continue
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+      if (pkg.name) pkgs.set(pkg.name, pkg)
+    }
+  }
+  return pkgs
+}
 
 describe('environment scripts', () => {
   it('keeps dev local and adds an explicit staging command', () => {
     assert.equal(rootPackage.scripts.dev, 'pnpm dev:desktop')
-    assert.equal(
-      rootPackage.scripts.staging,
-      'MEMRY_ENV=staging pnpm --filter @memry/desktop dev:staging'
-    )
+    assert.equal(rootPackage.scripts.staging, 'pnpm --filter @memry/desktop dev:staging')
     assert.equal(rootPackage.scripts.staing, undefined)
   })
 
@@ -28,53 +40,70 @@ describe('environment scripts', () => {
     )
   })
 
-  it('builds the desktop app with the production runtime environment', () => {
-    assert.match(desktopPackage.scripts.build, /MEMRY_ENV=production/)
-    assert.match(desktopPackage.scripts['dev:staging'], /MEMRY_ENV=staging/)
+  it('wires every root --filter <pkg> <script> to a real workspace package and script', () => {
+    const pkgs = workspacePackages()
+    for (const [name, cmd] of Object.entries(rootPackage.scripts)) {
+      for (const match of cmd.matchAll(/pnpm --filter (@memry\/[\w-]+) ([\w:-]+)/g)) {
+        const [, pkgName, script] = match
+        if (script === 'exec') continue
+        const pkg = pkgs.get(pkgName)
+        assert.ok(pkg, `root script ${name} references missing package ${pkgName}`)
+        assert.ok(
+          pkg.scripts?.[script],
+          `root script ${name} references missing script ${pkgName}#${script}`
+        )
+      }
+    }
+  })
+})
+
+describe('bench scripts', () => {
+  it('runs the launch bench against the desktop app', () => {
+    assert.equal(rootPackage.scripts['bench:launch'], 'node scripts/launch-bench.mjs')
+  })
+
+  it('measures memory through cargo xtask and query latency through the criterion bench', () => {
+    assert.equal(rootPackage.scripts['bench:memory'], 'cd crates && cargo xtask measure-memory')
+    assert.equal(
+      rootPackage.scripts['bench:queries'],
+      'cd crates && cargo bench -p memry-desktop --bench vault_queries'
+    )
   })
 })
 
 describe('sandbox vault script', () => {
-  it('runs the CLI generator under Electron so the shared better-sqlite3 build stays put', () => {
-    const cliPackage = JSON.parse(
-      readFileSync(new URL('../apps/cli/package.json', import.meta.url), 'utf8')
-    )
-    assert.equal(rootPackage.scripts.sandbox, 'pnpm --filter @memry/cli sandbox')
-    assert.equal(cliPackage.scripts.sandbox, 'node bin/sandbox.mjs')
-    assert.match(
-      readFileSync(new URL('../apps/cli/bin/sandbox.mjs', import.meta.url), 'utf8'),
-      /ELECTRON_RUN_AS_NODE: '1'/
-    )
+  it('builds the sandbox with cargo xtask', () => {
+    assert.equal(rootPackage.scripts.sandbox, 'cd crates && cargo xtask sandbox')
   })
 })
 
-describe('native warm-up scripts', () => {
-  it('warms the native build from postinstall instead of a stampless rebuild', () => {
-    // A bare `electron-rebuild` here never wrote node_modules/.native-build-target,
-    // so predev rebuilt everything again on the first `pnpm dev` of a worktree.
-    assert.match(desktopPackage.scripts.postinstall, /warm-native\.mjs/)
-    assert.match(desktopPackage.scripts.postinstall, /--background/)
-    assert.doesNotMatch(desktopPackage.scripts.postinstall, /electron-rebuild/)
-    // The skip switch belongs inside warm-native.mjs, not in a shell guard here:
-    // pnpm runs this through cmd.exe on Windows, where `[ "$X" = '1' ] || ...`
-    // never guards anything.
-    assert.doesNotMatch(desktopPackage.scripts.postinstall, /SKIP_ELECTRON_REBUILD/)
+describe('seed scripts', () => {
+  it('seeds the bench vault through cargo xtask, from crates/ where the alias lives', () => {
+    assert.equal(rootPackage.scripts.seed1k, 'cd crates && cargo xtask seed bench')
     assert.match(
-      readFileSync(new URL('./warm-native.mjs', import.meta.url), 'utf8'),
-      /process\.env\.SKIP_ELECTRON_REBUILD === '1'/
+      readFileSync(join(repoRoot, 'crates/.cargo/config.toml'), 'utf8'),
+      /^xtask = "run -p xtask --"$/m
     )
   })
-
-  it('exposes manual warm-up entry points at the root', () => {
-    assert.equal(rootPackage.scripts.warm, 'node scripts/warm-native.mjs --target electron')
-    assert.equal(
-      rootPackage.scripts['warm:bg'],
-      'node scripts/warm-native.mjs --background --target electron'
-    )
-    assert.equal(rootPackage.scripts['warm:log'], 'node scripts/warm-native.mjs --log')
+  it('seeds the demo, rich and small vaults through cargo xtask', () => {
+    assert.equal(rootPackage.scripts.seed, 'cd crates && cargo xtask seed demo')
+    assert.equal(rootPackage.scripts['seed:rich'], 'cd crates && cargo xtask seed rich')
+    assert.equal(rootPackage.scripts['seed:1'], 'cd crates && cargo xtask seed small --variant 1')
+    assert.equal(rootPackage.scripts['seed:2'], 'cd crates && cargo xtask seed small --variant 2')
   })
+})
 
-  it('keeps predev on the stamp-aware guard', () => {
-    assert.match(desktopPackage.scripts.predev, /ensure-native\.sh electron/)
+describe('turbo env', () => {
+  it('passes the cargo and sccache env through to typecheck', () => {
+    const turbo = JSON.parse(readFileSync(join(repoRoot, 'turbo.json'), 'utf8'))
+    for (const name of ['CARGO_*', 'RUSTC_WRAPPER', 'SCCACHE_*'])
+      assert.ok(turbo.tasks.typecheck.passThroughEnv?.includes(name), name)
+  })
+})
+
+describe('IPC bindings check', () => {
+  it('runs ipc:check:tables in the desktop typecheck', () => {
+    assert.match(desktopPackage.scripts.pretypecheck, /&& pnpm ipc:check:tables$/)
+    assert.ok(rootPackage.scripts.typecheck.includes('--filter=@memry/desktop '))
   })
 })

@@ -89,32 +89,22 @@
     "color": "颜色",
     "default-color": "默认颜色",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "删除日程？",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "无法重新安排任务",
       "could-not-remove-due-date": "无法移除截止日期",
       "could-not-open-note": "无法打开笔记"
-    },
-    "change-due": "截止 {due}。更改日期或时间",
-    "change-series-time": "截止 {due}。更改所有重复日程的时间",
-    "series-time-hint": "这是靠后的重复日程。其时间适用于该任务的所有重复日程。"
+    }
   },
   "eventNotes": {
     "heading": "笔记",
@@ -415,6 +402,37 @@
       "other": "重复"
     }
   },
+  "series": {
+    "repeat": "重复",
+    "customRule": "已在其他应用中设置。选择新的重复规则即可替换。",
+    "scope": {
+      "editTitle": "编辑重复事件",
+      "moveTitle": "移动重复事件",
+      "deleteTitle": "删除重复事件",
+      "editDescription": "将更改应用于",
+      "deleteDescription": "删除",
+      "this": "此事件",
+      "following": "此事件及后续事件",
+      "all": "所有事件",
+      "thisUnavailable": {
+        "repeatChanged": "新的重复规则将应用于此事件及后续事件，或所有事件。",
+        "provider": "此事件位于 Google 或 CalDAV 日历中，无法单独更改系列中的某一个事件。请将更改应用于此事件及后续事件，或所有事件。"
+      }
+    },
+    "errors": {
+      "saveFailed": "无法保存重复事件。请重试。",
+      "deleteFailed": "无法删除重复事件。请重试。"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "更改截止日期和时间：{when}",
+    "changeTime": "更改时间：{when}",
+    "timeOnlyHint": "该时间适用于此任务的每一次重复。",
+    "undo": "重新安排重复任务",
+    "errors": {
+      "couldNotSchedule": "无法重新安排重复任务。请重试。"
+    }
+  },
   "providers": {
     "google": {
       "name": "Google 日历"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "编辑重复活动",
-    "delete-title": "删除重复活动",
-    "description": "选择此更改应用于这个重复活动的哪些日程。",
-    "this": "此活动",
-    "following": "此活动及后续活动",
-    "all": "所有活动",
-    "confirm": "确定",
-    "move-failed": "无法移动重复活动。活动未更改。",
-    "this-unavailable": "{provider} 暂时无法只保存对单个日程的更改。"
   }
 }

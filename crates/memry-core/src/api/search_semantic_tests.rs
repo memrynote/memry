@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::api::vault::Vault;
 use crate::domain::notes::{self, NewNote};
-use crate::domain::search::SearchFilter;
+use crate::domain::search::{MatchKind, SearchFilter};
 use crate::semantic::fakes::{Cdn, Scratch, Wifi, files, manifest};
 use crate::semantic::{
     DIMENSION, Embed, ReleaseReason, SemanticError, Threads, Vector, truncate_renormalize,

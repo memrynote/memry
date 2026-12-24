@@ -2,40 +2,15 @@ import Foundation
 import MemryCore
 import Observation
 
-// T153 and T154. Unlocking this phone by scanning the code a signed-in
-// computer is showing (FR-020, chapter 03), and **the production call site
-// `DeviceLink` did not have** (spec-defect 114).
-//
-// One flow and one view model: the scan and the comparison are two screens of
-// the same 300-second session, and splitting the state across two objects is
-// how "which session is this SAS for" becomes a question.
-//
-// **Linking replaces the recovery phrase, not the sign-in.** The phone has
-// already signed in and already registered its device by the time this screen
-// exists — `AuthState.registered` is what routes to it — so nothing here
-// registers anything. What linking supplies is the master key, which the
-// phrase path otherwise derives from 24 words.
-//
-// **The shell drives the camera, not the core** (spec-defect 107). Nothing in
-// the generated Swift accepts a `CodeCapture`, so this file calls `scan()`
-// itself and hands the decoded string to `DeviceLink.scan(qrPayload:)`
-// unread — the seam's rule, kept: the core is the only parser of a
-// security-relevant format.
-//
-// **The poll timer is the shell's, and that is normative** (§3.9, amended for
-// spec-defect 126). `pollOnce()` issues exactly one request and never sleeps.
-// The cadence below is desktop's 3 s — 20 requests per 60 s against §3.4's
-// budget of 30 — and `PollBudgetExhausted` is honoured by waiting the
-// `retryInMs` the core computed, never by polling harder.
-//
-// **Nothing here can cancel a call in flight** (spec-defect 108). `scan` and
-// `pollOnce` are async and uncancellable, so no screen offers a Cancel over
-// one. What a user gets instead is `stop()`: it stops the *timer* and calls
-// the blocking `cancel()`, which zeroes the three subkeys.
-//
-// **No payload, secret, session id or SAS code reaches a log.** `Log`'s
-// surface is a `StaticString` plus a closed `LogDetail`, so there is nowhere
-// to put one.
+// The scan and comparison share one linking session.
+// Linking replaces the recovery phrase, not sign-in (`AuthState.registered` routes here)
+// and supplies the master key without registering a new device.
+// The shell drives `CodeCapture` (spec-defect 107) and passes decoded strings unread to
+// `DeviceLink.scan(qrPayload:)` so the core remains the sole parser.
+// The shell owns the 3 s poll timer (§3.9, 20 req / 60 s against §3.4's cap of 30) and
+// honours `PollBudgetExhausted` via `retryInMs`. In-flight `scan`/`pollOnce` calls are
+// uncancellable (spec-defect 108); `stop()` stops the timer and calls blocking `cancel()`
+// to zero subkeys. No payload, secret, session id or SAS code reaches `Log`.
 
 @MainActor
 @Observable
@@ -102,10 +77,12 @@ final class DeviceLinkingViewModel {
     private let capture: any CodeCapture
     private let secureStore: any SecureStore
     private let executor: CoreExecutor
+    private let keyConfirmation: AccountKeyConfirmationStore
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
     private let wait: @Sendable (Duration) async throws -> Void
     private var pollTask: Task<Void, Never>?
+    private var cameraTask: Task<String, any Error>?
     /// Bumped by each submission and by giving up on one, so an answer that
     /// arrives for an abandoned submission is recognised and dropped.
     private var submission = 0
@@ -115,6 +92,7 @@ final class DeviceLinkingViewModel {
         capture: any CodeCapture,
         secureStore: any SecureStore,
         executor: CoreExecutor,
+        keyConfirmation: AccountKeyConfirmationStore = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
         notifications: NotificationCenter = .default,
         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -125,6 +103,7 @@ final class DeviceLinkingViewModel {
         self.capture = capture
         self.secureStore = secureStore
         self.executor = executor
+        self.keyConfirmation = keyConfirmation
         self.now = now
         (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
             Task { @MainActor in
@@ -205,23 +184,28 @@ final class DeviceLinkingViewModel {
     func scanWithCamera() async {
         guard !isWorking, phase != .alreadyLinked else { return }
         error = nil
-        switch await capture.requestPermission() {
-        case .granted: break
-        case .restricted: return record(CaptureError.Restricted, phase: .idle)
-        case .denied, .notAsked: return record(CaptureError.NotPermitted, phase: .idle)
-        }
-        cameraInterruption = nil
         phase = .scanning
+        cameraInterruption = nil
         let observers = CameraInterruption.observe(in: notifications) { [weak self] in self?.cameraInterruption = $0 }
-        let scanned: Result<String, any Error>
-        do {
-            scanned = .success(try await capture.scan())
-        } catch {
-            scanned = .failure(error)
+        let task = Task { [capture] in
+            let permission = await capture.requestPermission()
+            guard !Task.isCancelled else { throw CaptureError.Cancelled }
+            switch permission {
+            case .granted: return try await capture.scan()
+            case .restricted: throw CaptureError.Restricted
+            case .denied, .notAsked: throw CaptureError.NotPermitted
+            }
         }
+        cameraTask = task
+        let scanned = await task.result
+        cameraTask = nil
         observers.forEach(notifications.removeObserver)
         cameraInterruption = nil
         preview = nil
+        if task.isCancelled {
+            phase = .idle
+            return
+        }
         switch scanned {
         case let .success(payload): await submit(payload)
         case let .failure(error): record(error, phase: .idle)
@@ -233,6 +217,7 @@ final class DeviceLinkingViewModel {
     /// decision is not news.
     func stopScanning() {
         guard phase == .scanning else { return }
+        cameraTask?.cancel()
         capture.cancel()
     }
 
@@ -334,6 +319,9 @@ final class DeviceLinkingViewModel {
             case .awaitingApproval:
                 return Self.pollInterval
             case let .linked(vaults):
+                let verifier = (try? secureStore.get(key: .masterKey))
+                    .flatMap { try? accountKeyVerifier(masterKey: $0) }
+                keyConfirmation.markConfirmed(keyVerifier: verifier)
                 self.vaults = vaults
                 isLinked = true
                 phase = .linked

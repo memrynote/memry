@@ -11,13 +11,14 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
+import { settingsService } from '@/services/settings-service'
 import { useT } from '@memry/i18n/renderer'
 import { getI18n } from 'react-i18next'
 
 const log = createLogger('Component:VoiceRecorder')
 
 interface VoiceRecorderProps {
-  onRecordingComplete: (audioBlob: Blob, duration: number) => void
+  onRecordingComplete: (audio: AudioBuffer, duration: number) => void
   onCancel: () => void
   maxDuration?: number
   className?: string
@@ -254,7 +255,9 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, VoiceRecorderProps>
       // Hint first, then deep-link to the OS privacy pane where available
       // (macOS/Windows); the hint is the fallback for platforms without one.
       setError(tPhaseF('phaseF.componentsVoiceRecorder.enableMicInSettings'))
-      void window.api.settings.openOsMicrophoneSettings?.()?.catch(() => {})
+      void settingsService.openOsMicrophoneSettings().catch((err: unknown) => {
+        log.warn('Failed to open the OS microphone settings', err)
+      })
     }, [tPhaseF])
 
     const handleStartClick = useCallback(() => {
@@ -317,6 +320,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, VoiceRecorderProps>
             size="icon"
             onClick={handleCancel}
             className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            aria-label={tPhaseF('phaseF.componentsVoiceRecorder.cancelRecording')}
           >
             <X className="size-4" />
           </Button>

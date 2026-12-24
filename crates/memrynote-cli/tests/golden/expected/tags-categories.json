@@ -1,0 +1,312 @@
+{
+  "name": "tags-categories",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "create",
+        "  Work  "
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Work\",\"sortOrder\":0,\"tagCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "create",
+        "Home"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Home\",\"sortOrder\":1,\"tagCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "create",
+        "Archive"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"name\":\"Archive\",\"sortOrder\":2,\"tagCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "create",
+        "   "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Category name is required\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing category name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Work\",\"sortOrder\":0,\"tagCount\":0},{\"id\":\"<id2>\",\"name\":\"Home\",\"sortOrder\":1,\"tagCount\":0},{\"id\":\"<id3>\",\"name\":\"Archive\",\"sortOrder\":2,\"tagCount\":0}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"name\": \"Work\",\n    \"sortOrder\": 0,\n    \"tagCount\": 0\n  },\n  {\n    \"id\": \"<id2>\",\n    \"name\": \"Home\",\n    \"sortOrder\": 1,\n    \"tagCount\": 0\n  },\n  {\n    \"id\": \"<id3>\",\n    \"name\": \"Archive\",\n    \"sortOrder\": 2,\n    \"tagCount\": 0\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "rename",
+        "{jobs}",
+        " Jobs "
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "rename",
+        "{jobs}",
+        "  "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Category name is required\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "rename",
+        "missing-category",
+        "Name"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag category not found: missing-category\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "rename",
+        "{jobs}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing new name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "rename"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing category id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "reorder",
+        "{attic}",
+        "{jobs}",
+        "{house}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"name\":\"Archive\",\"sortOrder\":0,\"tagCount\":0},{\"id\":\"<id1>\",\"name\":\"Jobs\",\"sortOrder\":1,\"tagCount\":0},{\"id\":\"<id2>\",\"name\":\"Home\",\"sortOrder\":2,\"tagCount\":0}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "reorder",
+        "{house}",
+        "missing-category"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag category not found: missing-category\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "reorder"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "At least one category id is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"name\":\"Archive\",\"sortOrder\":0,\"tagCount\":0},{\"id\":\"<id1>\",\"name\":\"Jobs\",\"sortOrder\":1,\"tagCount\":0},{\"id\":\"<id2>\",\"name\":\"Home\",\"sortOrder\":2,\"tagCount\":0}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "delete",
+        "{house}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a category (its tags become uncategorized)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "delete",
+        "{house}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "delete",
+        "{house}",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag category not found: <id2>\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing category id\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "rename",
+        "{house}",
+        "Back"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag category not found: <id2>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "create",
+        "Later"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"name\":\"Later\",\"sortOrder\":2,\"tagCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"name\":\"Archive\",\"sortOrder\":0,\"tagCount\":0},{\"id\":\"<id1>\",\"name\":\"Jobs\",\"sortOrder\":1,\"tagCount\":0},{\"id\":\"<id4>\",\"name\":\"Later\",\"sortOrder\":2,\"tagCount\":0}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "categories",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote tags categories list|create|rename|delete|reorder\n"
+    }
+  ]
+}

@@ -99,6 +99,14 @@ due time.
 End the series never, on a date, or after a number of occurrences ("weekly for 6 weeks").
 The picker previews the next five dates as you change the rule.
 
+The end date is inclusive: it is the last day the series can land on. A daily task that
+ends on Friday still has a Friday occurrence, and nothing after it. memrynote reads the
+end date as a day in your own time zone, so the series ends on that day wherever you are.
+
+Completing a task on or after its end date ends the series, even when the rule still has
+a date left. A daily task due Thursday with an end date of Friday, finished on Friday,
+closes without a Friday occurrence. Finish it on Thursday to keep Friday's.
+
 You can also type the cadence straight into quick-add — `Team sync every monday` — instead of opening the picker. See [Capturing Tasks](/user-guide/tasks/capturing#repeats).
 
 ### How Completion Works

@@ -1,22 +1,22 @@
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { useState, useEffect, useCallback } from 'react'
-import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
+import { GENERAL_SETTINGS_DEFAULTS, type GeneralSettings } from '@memry/contracts/settings-schemas'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
-import type { GeneralSettingsDTO } from '../../../preload/index.d'
 import { getI18n } from 'react-i18next'
 
-const DEFAULTS: GeneralSettingsDTO = GENERAL_SETTINGS_DEFAULTS
+const DEFAULTS: GeneralSettings = GENERAL_SETTINGS_DEFAULTS
 
 interface UseGeneralSettingsReturn {
-  settings: GeneralSettingsDTO
+  settings: GeneralSettings
   isLoading: boolean
   error: string | null
-  updateSettings: (updates: Partial<GeneralSettingsDTO>) => Promise<boolean>
+  updateSettings: (updates: Partial<GeneralSettings>) => Promise<boolean>
 }
 
 export function useGeneralSettings(): UseGeneralSettingsReturn {
-  const [settings, setSettings] = useState<GeneralSettingsDTO>(DEFAULTS)
+  const [settings, setSettings] = useState<GeneralSettings>(DEFAULTS)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -24,7 +24,7 @@ export function useGeneralSettings(): UseGeneralSettingsReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getGeneralSettings()
+        const result = await settingsService.getGeneralSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted)
@@ -45,19 +45,19 @@ export function useGeneralSettings(): UseGeneralSettingsReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'general') {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
-        setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<GeneralSettingsDTO>))
+        setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<GeneralSettings>))
       }
     })
     return unsubscribe
   }, [])
 
   const updateSettings = useCallback(
-    async (updates: Partial<GeneralSettingsDTO>): Promise<boolean> => {
+    async (updates: Partial<GeneralSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setGeneralSettings(updates)
+        const result = await settingsService.setGeneralSettings(updates)
         if (result.success) {
           setSettings((prev) => ({ ...prev, ...updates }))
           return true

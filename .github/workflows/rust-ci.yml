@@ -7,138 +7,1729 @@
 name: Rust CI
 
 on:
-  # No `paths` filter on pull requests: a filtered workflow never runs, so `Rust CI gate`, which
-  # main's ruleset requires, would never report and the PR could never merge. The `paths` job
-  # decides whether the Rust jobs run; its include regex lists the same files as the push filter.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
-    branches:
-      - main
-    paths:
-      - 'crates/**'
-      - 'packages/swift/**'
-      - 'scripts/check-line-ceilings.mjs'
-      - 'scripts/check-uniffi-not-gated.mjs'
-      - '.github/workflows/rust-ci.yml'
-      - '.github/actions/paths-changed/**'
-  # Main has no merge queue today. If it gets one, the gate reports there too, after every job ran.
-  merge_group:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      # Seed main's caches without waiting for the daily cache-warm schedule.
+      warm:
+        description: Run only the cache-warm legs
+        type: boolean
+        default: false
+  # Every six hours, test the main SHA unless it already passed a full run. Main pushes
+  # promote to the full matrix when no full run started in the last six hours (#7739).
+  schedule:
+    - cron: '41 */6 * * *'
+    # Daily cache warm: runs the warm legs (rust-legs.jq) and saves their cargo caches, so PRs restore
+    # a warm cache. It is also a normal scheduled run (a full run of the SHA when no earlier scheduled
+    # run passed it). The cron string is matched in the concurrency
+    # group and in the plan job's WARM; scripts/ci-tier.test.mjs checks that they agree.
+    - cron: '27 3 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Main pushes finish in one group so the next push sees the completed cache or full-matrix
+  # marker. A newer pending push can replace the pending run, not the one already running.
+  group: rust-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && (github.event.schedule == '27 3 * * *' && '-schedule-warm' || '-schedule')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && format('-dispatch-{0}', github.run_id) || (contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # Fixed proptest seed on PR, push and scheduled runs; the nightly workflow uses a random one.
+  PROPTEST_RNG_SEED: '20261027'
+  # Skip debug info in Rust CI dev/test builds: cuts the Linux nextest archive from ~5.8 GB to a
+  # fraction of that (eliminating ~5.5 min of archive decompression per shard) and shrinks the
+  # shared cargo caches. Symbol names stay in backtraces; Desktop Tauri CI keeps line-tables-only
+  # for uploaded debug app builds.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
-  paths:
-    name: Rust CI paths
-    runs-on: ubuntu-latest
+  # Fast by default on every PR. `full-ci`, dispatches, untested scheduled SHAs and
+  # promoted main pushes run the full matrix.
+  plan:
+    name: CI tier
+    if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')
+    runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      # The post-merge lookups: the last push run, the scheduled runs of this SHA.
+      actions: read
     outputs:
-      changed: ${{ steps.paths.outputs.changed }}
+      full: ${{ steps.tier.outputs.full }}
+      post_merge: ${{ steps.tier.outputs.post_merge }}
+      tauri: ${{ steps.tier.outputs.tauri }}
+      swift: ${{ steps.tier.outputs.swift }}
+      intel: ${{ steps.tier.outputs.intel }}
+      macos: ${{ steps.tier.outputs.macos }}
+      linux_arm64: ${{ steps.tier.outputs.rust_linux_arm64 }}
+      legs: ${{ steps.matrix.outputs.legs }}
+      tests_linux: ${{ steps.matrix.outputs.tests_linux }}
+      partitions_windows: ${{ steps.matrix.outputs.partitions_windows }}
+      partitions_windows_arm: ${{ steps.matrix.outputs.partitions_windows_arm }}
+      partitions_macos: ${{ steps.matrix.outputs.partitions_macos }}
+      warm: ${{ steps.matrix.outputs.warm }}
+      paths: ${{ steps.tier.outputs.push_paths == 'false' && 'false' || steps.paths.outputs.changed }}
     steps:
+      # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
+      # which files only Windows or macOS compiles (blobless and sparse: ~20 MB of .rs).
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          sparse-checkout: .github/actions/paths-changed
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /crates/**/*.rs
+            /apps/desktop/src-tauri/**/*.rs
 
-      # true for every event but pull_request, and when the PR's file list cannot be read.
+      - name: Decide tier
+        id: tier
+        uses: ./.github/actions/ci-tier
+        with:
+          token: ${{ github.token }}
+          source: ${{ github.workspace }}
+          post-merge: 'true'
+          # Filter ordinary pushes after the six-hour clock has had a chance to promote.
+          push-paths: |
+            .cargo/**
+            crates/**
+            **/rust-toolchain
+            **/rust-toolchain.toml
+            apps/desktop/src-tauri/**
+            apps/desktop/scripts/**
+            tests/sync-harness/scripts/serve.ts
+            tests/sync-harness/src/**
+            apps/sync-server/**
+            pnpm-lock.yaml
+            packages/swift/**
+            packages/contracts/test-vectors/**
+            packages/article-extract/**
+            scripts/check-line-ceilings.mjs
+            scripts/check-test-timing*.mjs
+            scripts/fetch-pdfium.mjs
+            scripts/fetch-tesseract-sources.mjs
+            scripts/check-uniffi-not-gated.mjs
+            scripts/check-rust-toolchain-pin*.mjs
+            .github/workflows/rust-ci.yml
+            .github/actions/apt-install/**
+            .github/actions/ci-tier/**
+            .github/actions/free-disk/**
+            .github/actions/libsodium-dist/**
+            .github/actions/ort-static/**
+            .github/actions/paths-changed/**
+            .github/actions/setup-pnpm/**
+            .github/actions/tesseract-sources/**
+            .github/actions/whisper-windows-arm64/**
+          # Warm a missing entry on the next matching main push, without waiting for the schedule.
+          warm-keys: |
+            v0-rust-ubuntu-22.04-tests-groups-Linux-x64-
+            v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-
+            v0-rust-ubuntu-22.04-budget-lint-and-test-Linux-x64-
+            v0-rust-windows-2022-checks-lint-lint-and-test-Windows_NT-x64-
+            v0-rust-macos-15-checks-lint-lint-and-test-Darwin-arm64-
+            v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-
+            v0-rust-macos-15-tests-test-archive-Darwin-arm64-
+
+      - name: Record full post-merge matrix
+        if: steps.tier.outputs.post_merge == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.tier.outputs.marker }}
+          path: ${{ runner.temp }}/full-matrix/run.txt
+          retention-days: 31
+          overwrite: true
+
+      # The OS matrix selects tests and cache writers (rust-legs.jq). Linux runs its
+      # partitions directly; Windows and macOS build one archive per OS.
+      - name: Build the OS matrix
+        id: matrix
+        env:
+          FULL: ${{ steps.tier.outputs.full }}
+          MACOS: ${{ steps.tier.outputs.macos }}
+          INTEL: ${{ steps.tier.outputs.intel }}
+          WINDOWS_LEGS: ${{ steps.tier.outputs.rust_windows }}
+          MACOS_LEGS: ${{ steps.tier.outputs.rust_macos }}
+          MODELS: ${{ steps.tier.outputs.rust_models }}
+          POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BUDGET: ${{ steps.tier.outputs.rust_budget }}
+          WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) || steps.tier.outputs.warm == 'true' }}
+        run: |
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
+            -f .github/actions/ci-tier/rust-legs.jq)
+          legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
+          partitions=$(jq -c 'map(select(.partition))' <<<"$all")
+          tests_linux=$(jq -c 'map(select(.os == "ubuntu-22.04"))' <<<"$partitions")
+          partitions_windows=$(jq -c 'map(select(.os == "windows-2022"))' <<<"$partitions")
+          partitions_windows_arm=$(jq -c 'map(select(.os == "windows-11-arm"))' <<<"$partitions")
+          partitions_macos=$(jq -c 'map(select(.os == "macos-15"))' <<<"$partitions")
+          {
+            echo "legs=$legs"
+            echo "tests_linux=$tests_linux"
+            echo "partitions_windows=$partitions_windows"
+            echo "partitions_windows_arm=$partitions_windows_arm"
+            echo "partitions_macos=$partitions_macos"
+            echo "warm=$WARM"
+          } >> "$GITHUB_OUTPUT"
+          echo "Legs: $legs"
+          echo "Test partitions: $partitions"
+
+      # Replaces the `pull_request.paths` filter: a filtered workflow never runs, so its required gate
+      # would never report. Pushes keep their own `paths`; every other event outputs true. Of
+      # apps/desktop only src-tauri/ (and the scripts/ that generate into it) reach a Rust job: the
+      # renderer and its tests belong to Desktop Tauri CI, which also checks the generated bindings (#5035).
       - name: Detect changed paths
         id: paths
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|packages/swift/|scripts/check-line-ceilings\.mjs$|scripts/check-uniffi-not-gated\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/paths-changed/)'
+          include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources|whisper-windows-arm64)/)'
 
   lint-and-test:
-    name: fmt, clippy, test
-    needs: paths
-    if: needs.paths.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: Rust ${{ matrix.part }} (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
+    runs-on: ${{ matrix.os }}
+    # The macOS `all` legs run every step in one job. With a cold cargo cache the Intel leg ran past 65
+    # minutes (run 43392998324), and so does Apple Silicon: about 71 minutes of work, of which the
+    # nextest suite alone is 11 of build and 24 of run (run 43766971845). A timed-out run saves no
+    # cache, so the next run starts cold again. Warm, the Apple Silicon leg takes about 57 minutes.
+    # windows-11-arm is cold on every run (no cache restores there) and compiles BoringSSL (btls-sys,
+    # for `services/web_fetch`) from scratch in each of the job's first cargo steps, about 6 minutes
+    # apiece. Run 44756156023 reached the Electron profile step after 46 minutes, run 44749865321
+    # (before the dependency) after 22: the job needs about 70 minutes.
+    # The ubuntu-22.04 `checks` leg runs cold too (no cargo cache restores). On a slow runner it took
+    # 59 to 62 minutes before the dependency (runs 44796943385, 44794576070, 44793743432). BoringSSL
+    # builds six times in it, about a minute each, so the slow-runner run that the merge queue ejected
+    # (44796950078) was on course for 63 to 67 minutes of 65.
+    # The windows-2022 `checks` leg runs cold too and builds BoringSSL natively with NASM. With it the leg
+    # took 59 and 62 minutes of 65 (runs 44769358824, 44816744246), and run 44872951677 (#5048) was
+    # cancelled at the 65-minute limit (05:53:36Z to 06:58:48Z), in its last cargo step with every earlier
+    # step green. The windows-2022 `tests` legs stay at 65: they took under 35 minutes in that run.
+    # The macOS `all` legs build BoringSSL five times (clippy, clippy with the e2e feature, the nextest
+    # build, and the clippy and the test build of the Electron profile step), about 2 minutes each. A full-ci run
+    # without it took 80 minutes (run 44881363926); with it, #5048 hit the 90-minute limit twice (run
+    # 44890333803, attempts 1 and 2), after all 7535 tests passed and in the memry-ml steps at the end.
+    # macOS gets 120: the job needs about 95 minutes.
+    # The 59-to-62-minute `checks` jobs above are now two parallel jobs, `lint` and `seams`. `seams` keeps
+    # 90 (the cold sync harness and live seam builds, and the model steps on the full tier); `lint` and
+    # `perf` get 65. The macOS `lint` and `seams` legs of a PR into main take the same limits:
+    # their steps took 24 and 20 minutes of the 100-minute `all` job (run 45986308547).
+    # The warm Linux `seams` leg also runs lint's cargo commands (up to 30 minutes, see "Fill the
+    # checks entry with lint's builds"), so it gets 120 as well. The Linux `harness` leg, the sync
+    # harness that left `seams` (#7745), keeps seams' 90.
+    timeout-minutes: ${{ (matrix.part == 'all' || matrix.part == 'checks' || (matrix.part == 'seams' && needs.plan.outputs.warm == 'true')) && 120 || ((matrix.os == 'windows-11-arm' || matrix.part == 'seams' || matrix.part == 'harness') && 90 || 65) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Built by the plan job (see "Build the OS matrix"). The fallback is the fast tier, for a plan
+        # job that failed. macOS is the scarcest runner pool: Apple Silicon on a PR whose diff can
+        # break macOS, from `full-ci` up and on the schedule of main, Intel on dispatches away
+        # from main (Nightly proptest covers Intel on main).
+        include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true},{"os":"ubuntu-22.04","part":"harness","harness":true}]') }}
     defaults:
       run:
+        shell: bash
         working-directory: crates
+    env:
+      # Every `cargo nextest run` of a scheduled run that tests its SHA retries a failed test twice
+      # (nextest profile `scheduled`, #7681): nothing gates on that run, and a flake there would open
+      # the post-merge-ci issue for no regression. PR runs keep the default profile, with no retries, so
+      # a flake still fails review. A step that names `--profile live` overrides this.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
+      # Fast Linux and Windows PR legs leave the live seams and release read-pool test to main.
+      # Full runs and PR Apple Silicon legs keep them (RCA #5221 item 11).
+      LIVE_SEAMS: ${{ github.event_name != 'pull_request' || needs.plan.outputs.full == 'true' || startsWith(matrix.os, 'macos') }}
+      # Use clang + mold on Linux x64 (clang is preinstalled on ubuntu-22.04; mold is installed below).
+      # Target-scoped rustflags replace RUSTFLAGS on this triple, so `-D warnings` is carried here too.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with: &lean-checkout
-          # Blobless and sparse, as on feat/tauri-v2 (#3713): 1.7 GB of the tree's 2 GB of blobs is
-          # marketing/ media that no job here reads. The full checkout took a median 73-85 s on the
-          # macOS jobs below and up to 174 s.
+          # Bounded checkout: a blob filter plus sparse patterns, no history. Of the ~2 GB of blobs,
+          # ~1.6 GB is marketing/ media that no job reads; a full-tree checkout took 2 to 22 minutes
+          # in a busy hour and consumed the job timeout. marketing/ keeps only the file types
+          # lint and format cover (the later patterns win); a new text type there that a job
+          # must read goes in this list. Media elsewhere stays: builds need it. The Secret scan job
+          # in security-ci.yml deliberately keeps its own list (every media extension, repo-wide).
+          fetch-depth: 1
           filter: blob:none
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
             !/marketing/**
+            /marketing/**/*.js
+            /marketing/**/*.jsx
+            /marketing/**/*.mjs
+            /marketing/**/*.cjs
+            /marketing/**/*.ts
+            /marketing/**/*.tsx
+            /marketing/**/*.mts
+            /marketing/**/*.cts
+            /marketing/**/*.json
+            /marketing/**/*.jsonc
+            /marketing/**/*.md
+            /marketing/**/*.mdx
+            /marketing/**/*.yml
+            /marketing/**/*.yaml
+            /marketing/**/*.css
+            /marketing/**/*.html
+
+      # One pin at the root (#7764): a second rust-toolchain file, such as main's
+      # crates/rust-toolchain.toml kept by a sync, or a workflow installing another version fails.
+      - name: One Rust toolchain pin
+        if: matrix.lint && runner.os == 'Linux'
+        working-directory: .
+        run: |
+          node --test scripts/check-rust-toolchain-pin.test.mjs
+          node scripts/check-rust-toolchain-pin.mjs
+
+      # Before the build, so it fails in seconds: a wall-clock upper bound in a test fails on a
+      # loaded runner, not on slow code (two merge-queue ejections on 29 Oct).
+      - name: No wall-clock upper bounds in tests
+        if: matrix.lint && runner.os == 'Linux'
+        working-directory: .
+        run: |
+          node --test scripts/check-test-timing.test.mjs
+          node scripts/check-test-timing.mjs
+
+      - name: Quarantine list
+        if: matrix.lint && runner.os == 'Linux'
+        working-directory: .
+        run: node --test scripts/check-quarantine.test.mjs && node scripts/check-quarantine.mjs
+
+      # Linux linking needs tens of GB; the image ships ~20 GB of toolchains we never use.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      # Tauri's webview and the keyring need these system libraries on Linux.
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: &linux-libraries
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf gnome-keyring libsecret-tools dbus-x11
 
       - name: Setup Rust
+        id: rust
         uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
         with:
           toolchain: '1.98.1'
           components: rustfmt, clippy
 
-      # rust-cache keys on job id + OS + arch, not the image. A cache built on a newer
-      # `ubuntu-latest` (glibc 2.39+) was restored on ubuntu-22.04 and its build scripts failed
-      # with `GLIBC_2.39 not found` (#3846). ImageOS (`ubuntu24`, `ubuntu26`) names the release.
-      - name: Runner image
-        id: image
-        run: echo "os=${ImageOS:?ImageOS is unset, so the cargo cache key cannot name the image}" >> "$GITHUB_OUTPUT"
+      # One retry: a stalled rustup download is cut at 5 min and run again.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+          components: rustfmt, clippy
 
+      # BoringSSL (btls-sys, under the Inbox web fetch's wreq client) assembles its x86 code with NASM
+      # when it builds natively on Windows x64. Windows ARM64 builds it without assembly (the btls-sys
+      # patch in crates/Cargo.toml) and needs no NASM.
+      - name: Install NASM
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+
+      # The cap rose from 10 to 50 GB on 16 Dec. Keep one warm writer per key on main.
+      # Warm seams fills lint's builds too, plus the sync harness on Linux. Budget needs its own
+      # release entry: it compiled 638 crates from checks and 20 from its own (#7745). Windows
+      # and macOS checks are separate from archives (#7734); ARM Windows and Intel Mac stay cold.
+      # Compare writer explicitly here and in rust-tests-linux: a missing matrix field otherwise
+      # passes an empty save-if to rust-cache, which defaults to saving.
       - name: Cache cargo
+        id: cargo-cache
         uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
         with:
           workspaces: crates
-          key: ${{ steps.image.outputs.os }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The image in the key: rust-cache keys on job id + OS + arch only, so main's ubuntu-latest
+          # (26.04) save restored here and its build scripts needed GLIBC_2.39 (#3846).
+          # No part in the key but budget: every other leg of an OS restores the one entry (see above).
+          # `-lint`: the entry gained lint's builds, and under the old key `<os>-checks` a full-match
+          # restore of the old entry would skip the save (rust-cache saves only after a partial or no
+          # match).
+          key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || 'checks-lint' }}
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
+          # The warm run exists to save: a flaky step must not lose its entry.
+          cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
+
+      # A restore cut off at the step timeout can leave half an archive on disk. Start the
+      # build cold rather than from files cargo might trust.
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      # libsodium-sys-stable downloads its MSVC archive without a retry on Windows (build.rs:405
+      # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # memry-ml links ONNX Runtime statically. macOS x64, Windows and Linux x64 link the archive
+      # of build-ort-static.yml (ORT_LIB_LOCATION); macOS arm64 downloads ort-sys's prebuilt one.
+      # test-archive needs it too: on Windows every memry-tauri test links memry-ml (tests/ml_link.rs).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      # memry-ml-worker links Tesseract, which its build.rs builds with cmake from these sources
+      # (crates/AGENTS.md, PDF worker). Before Clippy: a workspace lint builds the worker's
+      # `native` feature, so the cmake build runs once there and the worker steps below reuse it.
+      # test-archive builds no worker.
+      - name: Tesseract sources
+        if: matrix.lint || matrix.seams || matrix.harness || matrix.models || matrix.perf || matrix.budget
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
 
       - name: Format
+        if: matrix.lint && runner.os == 'Linux'
         run: cargo fmt --all --check
 
+      # macos-15-intel runs tests only: the Apple Silicon runner already lints the same macOS
+      # code, and Intel Mac runner slots are the scarcest.
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        if: matrix.lint && (runner.os != 'Windows' && matrix.os != 'macos-15-intel')
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      # Type-checks the ONNX Runtime binding, which host builds leave out.
+      # `crates/memry-cli/src/session.rs` imports `std::os::unix`, so memry-cli never builds on
+      # Windows. The exclusion is recorded in crates/AGENTS.md.
+      - name: Clippy (Windows, without memry-cli)
+        if: matrix.lint && runner.os == 'Windows'
+        run: cargo clippy --workspace --exclude memry-cli --all-targets -- -D warnings
+
+      # The e2e build (cargo feature `e2e`) is compiled only by Desktop Tauri CI, which does not
+      # lint it; an unused import sat in its test commands unseen (#3933).
+      - name: Clippy (memry-tauri, e2e feature)
+        if: matrix.lint && matrix.os != 'macos-15-intel'
+        run: cargo clippy -p memry-tauri --features e2e --all-targets -- -D warnings
+
+      # Type-checks memry-core's ONNX Runtime binding (`semantic`), which host builds leave out.
       # A check never links, so no ONNX Runtime library is needed here.
       - name: Clippy (semantic feature)
+        if: matrix.lint && runner.os == 'Linux'
         run: cargo clippy -p memry-core --all-targets --features semantic -- -D warnings
 
+      - name: Install mold (Linux)
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      # One nextest run over the three crates, with the markdown feature on for memry-core (memry-desktop
+      # already turns it on, so the unified build is the same one). nextest skips doctests.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # A macOS `all` leg builds and runs the suite in this job; Linux runs it in rust-tests-linux, the
+      # other legs from the archive of test-archive, in test-partitions. NEXTEST_PROFILE (job env)
+      # retries on the schedule and skips the quarantined tests there. The flaky-report job posts every
+      # test of this step that passed only on retry to #3967.
       - name: Test
-        run: cargo test -p memry-core
+        if: matrix.tests
+        run: |
+          FILTER=
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
+          cargo nextest run -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
+
+      # Linux runs the doctests in slice 1 of each group leg of rust-tests-linux, after its build (#7755).
+      - name: Doctests
+        if: matrix.lint && runner.os != 'Linux'
+        run: cargo test --doc -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-tauri -p memry-web --features memry-core/markdown
+
+      # iOS links memry-core with no features; every target must still build that way.
+      - name: Check memry-core (iOS feature set)
+        if: matrix.lint
+        run: cargo check -p memry-core --all-targets
+
+      # Electron profile readers against the live OS secret store (#3523). Each test creates its
+      # own throw-away item under a test app name and removes it. macOS: a Keychain item named
+      # `<test app> Safe Storage`. Windows: a real CryptProtectData round trip through `Local
+      # State` and a keytar-style credential. The Windows legs decrypt with a key the test
+      # wraps itself, so the result does not depend on the machine.
+      # The live steps run under nextest's `live` profile with --no-capture: each test prints START
+      # and its result, and a test that hangs is killed after 5 minutes (crates/.config/nextest.toml)
+      # and named. Their passing runs take under 3 minutes, so the 10-minute step limit fails a hang
+      # long before the job limit (#3907). The build is a step of its own, outside that limit: on
+      # windows-11-arm the lint alone took 8 minutes (BoringSSL builds from scratch there) and the
+      # step timed out in the test build, before any test started (run 44756156023).
+      - name: Electron profile readers, build (macOS, Windows)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os != 'Linux'
+        timeout-minutes: 30
+        run: |
+          if [ "${{ matrix.os }}" != "macos-15-intel" ]; then
+            cargo clippy -p memry-desktop --features live-os-secrets --test electron_secrets_live -- -D warnings
+          fi
+          cargo nextest run -p memry-desktop --features live-os-secrets --test electron_secrets_live --no-run
+
+      - name: Electron profile readers, live OS secrets (macOS, Windows)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os != 'Linux'
+        timeout-minutes: 10
+        env:
+          MEMRY_LIVE_KEYTAR: '1'
+        run: cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test electron_secrets_live
+
+      # Linux: the build is a step of its own for the same reason. The whole step took 6m20s on a slow
+      # runner with BoringSSL (run 44796950078) and 4m49s at worst without it, against a 10-minute limit.
+      # BoringSSL builds twice in it, once for clippy and once for the test build.
+      - name: Electron profile readers, build (Linux)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          cargo clippy -p memry-desktop --features live-os-secrets --test electron_secrets_live --test electron_secrets_locked -- -D warnings
+          cargo nextest run -p memry-desktop --features live-os-secrets --test electron_secrets_live --test electron_secrets_locked --no-run
+
+      # Linux: gnome-keyring unlocked under a private session bus, then a second run with no
+      # session bus at all, where the reader must answer "missing" and create nothing.
+      - name: Electron profile readers, live OS secrets (Linux)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          dbus-run-session -- bash -c 'echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && MEMRY_LIVE_KEYTAR=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test electron_secrets_live'
+          # A keyring that holds a keytar item but was never unlocked in this session (login without
+          # PAM unlock): a cold gnome-keyring hides the item's attributes, and the listing must say
+          # "denied", never "empty". The first session writes the item into an encrypted keyring, the
+          # daemon is replaced by one that has no password, and no prompter answers the unlock.
+          dbus-run-session -- bash -c '
+            set -e
+            echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            echo -n locked-value | secret-tool store --label keytar xdg:schema org.freedesktop.Secret.Generic service com.memry.sync account master-key
+            pkill -x gnome-keyring-d
+            sleep 1
+            gnome-keyring-daemon --start --components=secrets >/dev/null
+            MEMRY_LIVE_LOCKED_KEYRING=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test electron_secrets_locked
+          '
+          # Service stopped, in the SAME session as the keyring check: the reader is pointed at a
+          # bus socket that does not exist, must say "missing", and must not have created an item
+          # in the live keyring. A probe item first proves the search would show a memry-live item.
+          dbus-run-session -- bash -c '
+            set -e
+            echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            echo -n probe | secret-tool store --label probe xdg:schema chrome_libsecret_os_crypt_password_v2 application memry-live-probe
+            secret-tool search --all xdg:schema chrome_libsecret_os_crypt_password_v2 2>&1 | grep -q memry-live-probe
+            secret-tool clear xdg:schema chrome_libsecret_os_crypt_password_v2 application memry-live-probe
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent MEMRY_LIVE_NO_SECRET_SERVICE=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test electron_secrets_live
+            ! secret-tool search --all xdg:schema chrome_libsecret_os_crypt_password_v2 2>&1 | grep -q memry-live
+          '
+
+      # The desktop KeyringStore against the live OS keychain (#3532). The tests use their own
+      # `e2e-live-*` device suffix and the `com.memrynote.memry.test` service and remove their items.
+      # macOS: a throw-away keychain the next step creates, unlocks and makes the default (never the
+      # login keychain). Windows: Credential Manager, including the 2560-byte
+      # blob limit.
+      - name: Unlocked keychain for the keychain seam (macOS)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'macOS'
+        run: |
+          KC="$RUNNER_TEMP/memry-ci.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security default-keychain -d user -s "$KC"
+          security list-keychains -d user -s "$KC"
+
+      - name: Readwise token disconnect (macOS)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live \
+            --run-ignored only --no-tests fail -E 'test(=readwise::stored_token_is_absent_after_disconnect)'
+
+      - name: Keychain seam, live OS secrets (macOS, Windows)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os != 'Linux'
+        # A keychain access prompt never answers on a runner: fail fast instead of at the job limit.
+        timeout-minutes: 10
+        run: |
+          if [ "${{ matrix.os }}" != "macos-15-intel" ]; then
+            cargo clippy -p memry-desktop --features live-os-secrets --test keyring_live -- -D warnings
+          fi
+          cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live
+
+      # Linux: an unlocked gnome-keyring under a private session bus; then a bus with no Secret
+      # Service at all (every call must answer "locked" and store nothing); then a bus where the
+      # daemon starts after the first call, which the next call must find. The two bus-less runs
+      # use a bus config with no service directory, so D-Bus never activates gnome-keyring itself.
+      - name: Keychain seam, live OS secrets (Linux)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          cargo clippy -p memry-desktop --features live-os-secrets --test keyring_live -- -D warnings
+          cargo nextest run -p memry-desktop --features live-os-secrets --test keyring_live --no-run
+          dbus-run-session -- bash -c 'echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live'
+          # The store's item in a keyring that is locked in this session (login without PAM unlock):
+          # the item is hidden from every search, so the store must say "locked", never "no key".
+          dbus-run-session -- bash -c '
+            set -e
+            echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            echo -n AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= | secret-tool store --label memry-live service com.memrynote.memry username master-key-lockedrun
+            pkill -x gnome-keyring-d
+            sleep 1
+            gnome-keyring-daemon --start --components=secrets >/dev/null
+            MEMRY_LIVE_LOCKED_KEYRING=1 MEMRY_LIVE_LOCKED_SUFFIX=lockedrun cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live a_locked_keyring
+          '
+          # The store's item, its collection locked after it was written: the search shows it as
+          # locked, the unlock prompt has no prompter and is dismissed, and get and delete say "locked".
+          dbus-run-session -- bash -c '
+            set -e
+            echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            echo -n AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= | secret-tool store --label memry-live service com.memrynote.memry username master-key-lockeditem
+            gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets --method org.freedesktop.Secret.Service.Lock "[objectpath \"/org/freedesktop/secrets/collection/login\"]" >/dev/null
+            MEMRY_LIVE_LOCKED_ITEM=1 MEMRY_LIVE_LOCKED_SUFFIX=lockeditem cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live an_item_that_cannot
+          '
+          # The keyring daemon restarts under a running store: the next locked-collection check reconnects.
+          dbus-run-session -- bash -c 'echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && MEMRY_LIVE_RESTART_DAEMON=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live a_keyring_daemon'
+          cat > "$RUNNER_TEMP/bare-bus.conf" <<'EOF'
+          <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+          <busconfig>
+            <type>session</type>
+            <listen>unix:tmpdir=/tmp</listen>
+            <auth>EXTERNAL</auth>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+            </policy>
+          </busconfig>
+          EOF
+          dbus-run-session --config-file="$RUNNER_TEMP/bare-bus.conf" -- bash -c 'MEMRY_LIVE_NO_SECRET_SERVICE=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live'
+          dbus-run-session --config-file="$RUNNER_TEMP/bare-bus.conf" -- bash -c 'MEMRY_LIVE_LATE_SERVICE=1 cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live a_secret_service_that_starts_late'
+
+      # DesktopReachability over the real OS watcher, in a network namespace of its own where the
+      # test adds and removes the only usable address. The test binary runs as root under
+      # `unshare -n`: the namespace starts with loopback only.
+      - name: Reachability seam, live network namespace (Linux)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          cargo test -p memry-desktop --test reachability_live --no-run
+          binary=$(cargo test -p memry-desktop --test reachability_live --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "reachability_live" and .executable != null) | .executable')
+          sudo unshare -n "$binary" --ignored
+
+      # Proves reads through the pool do not wait behind a held write transaction, at the release
+      # build's data volume (the test seeds 25x more rows without debug assertions). Optimised but
+      # without the shipping profile's fat LTO and single codegen unit: the test asserts liveness,
+      # not speed, and that link took 3 to 7 minutes of every run.
+      - name: Test (memry-core, read pool contention, release)
+        if: matrix.seams && env.LIVE_SEAMS == 'true' && matrix.os != 'macos-15-intel'
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo test -p memry-core --release --test read_pool_contention
+
+      # The release perf budgets run in the `perf` leg (ubuntu-22.04) only, off the fast-tier PR path:
+      # on the 6-hourly post-merge schedule, `full-ci`, PRs into main and dispatch. A failed scheduled
+      # run opens the post-merge-ci issue (the report job). On a shared runner they ejected PRs from
+      # the retired merge queue.
+      # The editor host's time budgets (#3531): open, apply_update, sync step 1 and the quit's
+      # write-back on a 2 KB, a 12 KB and a 5000-block note, release build as above. Linux only:
+      # one runner type keeps the factor meaningful, and the macOS pool is the scarcest. The factor
+      # covers a shared runner against the M5 Pro the budgets were measured on.
+      # The cold release build is a step of its own: it took 5m30s to 9m11s on feat and 9m54s with
+      # BoringSSL (run 44796950078): as one step with the test, it hit the 10-minute limit and ejected
+      # #5048 from the merge queue. The test itself runs in under a minute.
+      - name: Editor host budgets (memry-desktop, release), build
+        if: matrix.perf
+        timeout-minutes: 20
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo test -p memry-desktop --release --test editor_perf --no-run
+
+      - name: Editor host budgets (memry-desktop, release)
+        if: matrix.perf
+        timeout-minutes: 10
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-desktop --release --test editor_perf editor_perf -- --ignored --nocapture
+
+      # The note export's HTML row (#3551, Design "Performance": under 150 ms for a 5000-word note
+      # with 3 images), from the binary the build step above made. Report only: the test asserts no
+      # time, so MEMRY_PERF_ENFORCE stays off, and its p50 and p95 go to the run summary. Selected by
+      # its exact name, so a renamed test fails the step instead of running nothing.
+      - name: Note export HTML report (memry-desktop, release)
+        if: matrix.perf
+        timeout-minutes: 10
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          cargo test -p memry-desktop --release --test editor_perf -- --ignored --exact export_perf::export_html_perf_report --nocapture 2>&1 | tee "$RUNNER_TEMP/export-perf.log"
+          if ! grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/export-perf.log"; then
+            echo "::error::export_perf::export_html_perf_report did not run and pass"
+            exit 1
+          fi
+          grep -F 'notes_export_html' "$RUNNER_TEMP/export-perf.log" >> "$GITHUB_STEP_SUMMARY"
+
+      # Step 05 (#3522, #3600): markdown doc_to_markdown (49 KB <= 60 ms, 2 KB <= 3 ms, cold and
+      # warm), prepare_seed (49 KB <= 80 ms) and first_body (2 KB <= 3 ms) p95 budgets, times the
+      # same factor as the budgets above. Same features as the steps below, so release deps are shared.
+      - name: Markdown converter budget (memry-core, release)
+        if: matrix.perf
+        timeout-minutes: 10
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-core --release --features markdown --test markdown_perf markdown_perf_budget -- --ignored --nocapture
+
+      # Step 16 (#3533): a 500-row page of the six desktop-only types applies within 1.2x a page
+      # of notes, times the same factor (decision 3533#issuecomment-6833047247).
+      - name: Desktop record apply budget (memry-core, release)
+        if: matrix.perf
+        timeout-minutes: 10
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-core --release --features markdown --lib sync::apply::bench -- --ignored --nocapture
+
+      # Step 19 (#3536, B102): a recovery phrase to its master key (Argon2id, 64 MiB, three
+      # passes) within 2 s median, times the same factor. Same features as the step above, so the
+      # release dependencies are shared.
+      - name: Argon2id restore budget (memry-core, release)
+        if: matrix.perf
+        timeout-minutes: 15
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-core --release --features markdown --test argon_perf -- --ignored --nocapture
+
+      # Step 29b (#3546): the calendar range read of one month (550 items) stays within 50 ms p95
+      # through the command, times the same factor as the budgets above.
+      # The cold release build is a step of its own, outside the run step's hang limit: as one step it
+      # took 12.1 and 13.6 minutes on this leg (runs 44806511703 and 44806862681) of its 15.
+      # Both steps run in the Linux `budget` leg, beside `seams` (rust-legs.jq).
+      # 30 minutes covers a cold build: 19 to 24 minutes, and 7 of 9 cold runs hit the old 20-minute
+      # limit (runs 47688444557, 47697409930, 47700232982, 47713975887, 47721684569). With the leg's
+      # own cargo entry restored (Cache cargo), the build took 7m50s to 13m41s, median 10.5 minutes,
+      # over 24 runs (15-16 Dec).
+      - name: Calendar range budget (memry-tauri, release), build
+        if: matrix.budget
+        timeout-minutes: 30
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          # A release build defaults to MEMRY_ENV=production, whose build.rs needs SYNC_SERVER_URL.
+          MEMRY_ENV: development
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-tauri --release --test calendar --no-run --color never 2>&1 | tee "$RUNNER_TEMP/calendar-build.log"
+
+      # Runs the binary the build step listed, from the package directory as cargo does: a second
+      # `cargo test` rebuilt memry-tauri, because its build script reruns while `.env.development` is
+      # missing (5 of the leg's 25 minutes, #7745). Selected by its exact name, so a missing binary, a
+      # renamed test or a run that passes nothing fails the step instead of passing it.
+      - name: Calendar range budget (memry-tauri, release)
+        if: matrix.budget
+        timeout-minutes: 15
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          # A release build defaults to MEMRY_ENV=production, whose build.rs needs SYNC_SERVER_URL.
+          MEMRY_ENV: development
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: |
+          bin=$(sed -n 's/^ *Executable tests\/calendar\.rs (\(.*\))$/\1/p' "$RUNNER_TEMP/calendar-build.log")
+          if [ -z "$bin" ] || [ ! -x "$bin" ]; then
+            echo "::error::the build step listed no calendar test binary: '$bin'"
+            exit 1
+          fi
+          echo "binary: $bin"
+          bin=$(realpath "$bin")
+          cd ../apps/desktop/src-tauri
+          "$bin" --exact calendar_get_range_month_perf --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/calendar-run.log"
+          if ! grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/calendar-run.log"; then
+            echo "::error::calendar_get_range_month_perf did not run and pass"
+            exit 1
+          fi
+
+      # The markdown converter (cargo feature `markdown`) is off by default so iOS links none
+      # of it. The workspace clippy above only builds it where memry-desktop turns it on, so
+      # the core is linted and tested with the feature explicitly.
+      - name: Clippy (memry-core, markdown feature)
+        if: matrix.lint && matrix.os != 'macos-15-intel'
+        run: cargo clippy -p memry-core --all-targets --features markdown -- -D warnings
+
+      # Builds the ONNX Runtime environment, so a target whose library is missing or does not link
+      # fails here, on every tier.
+      # Each seams nextest step of a scheduled run keeps its JUnit report (the profile's one junit.xml
+      # is overwritten by the next run), so the flaky-report job posts a test that passed only on retry.
+      - name: Test memry-ml
+        if: matrix.seams
+        run: |
+          cargo nextest run -p memry-ml --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml.xml"; }
+
+      # The PDF worker and its supervisor, on the pinned pdfium of this target (sha256 checked by
+      # the script). Every OS leg, since the priority, kill and library-loading code is per OS.
+      - name: Test memry-ml-worker
+        if: matrix.seams
+        env:
+          MEMRY_PDFIUM_DIR: ${{ runner.temp }}/pdfium
+        run: |
+          node ../scripts/fetch-pdfium.mjs --out "$MEMRY_PDFIUM_DIR"
+          cargo nextest run -p memry-ml-worker --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml-worker.xml"; }
+
+      # Tesseract, Leptonica and ONNX Runtime are linked into the worker statically, and on Windows
+      # so is the VC runtime: the app ships none of their libraries and needs no VC++
+      # redistributable.
+      - name: memry-ml-worker linked libraries
+        if: matrix.seams && needs.plan.outputs.full == 'true'
+        run: |
+          cargo build -p memry-ml-worker --bin memry-ml-worker
+          bin="target/debug/memry-ml-worker"
+          echo "Worker: $bin"
+          case "$RUNNER_OS" in
+            macOS) otool -L "$bin" ;;
+            Linux) ldd "$bin" ;;
+            Windows)
+              dumpbin=$(ls /c/Program\ Files*/Microsoft\ Visual\ Studio/*/*/VC/Tools/MSVC/*/bin/Host*/*/dumpbin.exe | head -1)
+              "$dumpbin" -dependents "$bin.exe" ;; # `/dependents` would be rewritten as an MSYS path
+          esac | tee "$RUNNER_TEMP/worker-dependencies.txt"
+          # An empty or failed listing would pass the checks below.
+          grep -qiE 'libc\.so|libSystem|KERNEL32' "$RUNNER_TEMP/worker-dependencies.txt"
+          if grep -iE 'tesseract|lept|onnxruntime|directml' "$RUNNER_TEMP/worker-dependencies.txt"; then
+            echo "::error::$bin depends on a shared Tesseract, Leptonica, ONNX Runtime or DirectML library"
+            exit 1
+          fi
+          if grep -iE 'msvcp[0-9]|vcruntime[0-9]' "$RUNNER_TEMP/worker-dependencies.txt"; then
+            echo "::error::$bin depends on the VC++ redistributable"
+            exit 1
+          fi
+
+      # The file text runner through the real worker: the stub's pages, closing the vault stopping
+      # the child, pdfium's text layer and OCR of a scanned image and PDF page (pdfium fetched by
+      # the step above).
+      - name: Test the file text runner on the worker
+        if: matrix.seams && runner.os == 'Linux'
+        env:
+          MEMRY_PDFIUM_DIR: ${{ runner.temp }}/pdfium
+        run: |
+          cargo build -p memry-ml-worker --bins
+          cargo nextest run -p memry-desktop --test file_text_worker --run-ignored only --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/file-text-worker.xml"; }
+
+      # The model tests run on the full tier only (#3540 K5), in the one job per OS that rust-legs.jq
+      # marks `models` (windows-11-arm: a `models` part of its own). The pinned text files (207 MB)
+      # come from the cache and, on a miss, from Hugging Face; the test checks their size and hash
+      # before loading. Only Linux saves the model entries: the cache version hashes the expanded
+      # `runner.temp` path, so each OS saved its own copy of every key (#7682).
+      - name: Restore the text model (memry-ml smoke)
+        id: model-cache
+        if: matrix.models
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: embeddinggemma-2-text-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      - name: Download the text model (memry-ml smoke)
+        if: matrix.models && steps.model-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          dir=models/onnx-community/embeddinggemma-2-ONNX
+          mkdir -p "$dir/onnx"
+          # The pins of memry-ml/src/files.rs, checked before the save below shares the files.
+          while read -r sum file; do
+            curl -fsSL --retry 3 -o "$dir/$file" "$base/$file"
+            if [ "$(cmake -E sha256sum "$dir/$file" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$file does not match its pinned sha256"
+              exit 1
+            fi
+          done <<'EOF'
+          4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4 tokenizer.json
+          f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9 onnx/model_q4.onnx
+          c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49 onnx/model_q4.onnx_data
+          EOF
+
+      - name: Save the text model (memry-ml smoke)
+        if: matrix.models && runner.os == 'Linux' && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: embeddinggemma-2-text-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      # Parity with transformers.js (embeddings-text.json): token ids exact, cosine and component
+      # bounds per text, ranking order.
+      - name: memry-ml golden text vectors
+        if: matrix.models
+        timeout-minutes: 20
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml --test golden_text -- --ignored
+
+      # The same golden vector through the real `memry-ml-worker` binary (the app's embedding path,
+      # ONNX Runtime out of process), and again in a new child after the first is killed.
+      - name: memry-ml-worker real embed
+        if: matrix.models
+        timeout-minutes: 20
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml-worker --test embed -- --ignored --nocapture
+
+      # The vision encoder (109 MB) has its own cache entry, holding only its two files, so the
+      # text entry above stays as it is.
+      - name: Restore the vision encoder (memry-ml golden image)
+        id: vision-cache
+        if: matrix.models
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/vision_encoder_q4.onnx
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/vision_encoder_q4.onnx_data
+          key: embeddinggemma-2-vision-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      - name: Download the vision encoder (memry-ml golden image)
+        if: matrix.models && steps.vision-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          dir=models/onnx-community/embeddinggemma-2-ONNX
+          mkdir -p "$dir/onnx"
+          while read -r sum file; do
+            curl -fsSL --retry 3 -o "$dir/$file" "$base/$file"
+            if [ "$(cmake -E sha256sum "$dir/$file" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$file does not match its pinned sha256"
+              exit 1
+            fi
+          done <<'EOF'
+          7ea284226d4938f0ad921ab091f1d80a9ca699aa802984ef5cd5eec4f4761d96 onnx/vision_encoder_q4.onnx
+          0a9d6c927334f152a33dd90874f65d6ea5228999abe6a450d3f7813677fa704c onnx/vision_encoder_q4.onnx_data
+          EOF
+
+      - name: Save the vision encoder (memry-ml golden image)
+        if: matrix.models && runner.os == 'Linux' && steps.vision-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/vision_encoder_q4.onnx
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/vision_encoder_q4.onnx_data
+          key: embeddinggemma-2-vision-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      # Parity with Electron's embedImage (embeddings-image.json): token ids exact, PNG, WebP and
+      # GIF vectors within the text bounds, JPEG and ICC-tagged images within their measured
+      # cosine (test-vectors README).
+      - name: memry-ml golden image vectors
+        if: matrix.models
+        timeout-minutes: 30
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml --test golden_image -- --ignored
+
+      # The audio encoder (189 MB) has its own cache entry, holding only its two files, like the
+      # vision encoder above.
+      - name: Restore the audio encoder (memry-ml golden audio)
+        id: audio-model-cache
+        if: matrix.models
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/audio_encoder_q4.onnx
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/audio_encoder_q4.onnx_data
+          key: embeddinggemma-2-audio-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      - name: Download the audio encoder (memry-ml golden audio)
+        if: matrix.models && steps.audio-model-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          dir=models/onnx-community/embeddinggemma-2-ONNX
+          mkdir -p "$dir/onnx"
+          while read -r sum file; do
+            curl -fsSL --retry 3 -o "$dir/$file" "$base/$file"
+            if [ "$(cmake -E sha256sum "$dir/$file" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$file does not match its pinned sha256"
+              exit 1
+            fi
+          done <<'EOF'
+          c4cce3370e72262280d00293cac038896050a03a8e9a27e10b061ca97510296e onnx/audio_encoder_q4.onnx
+          ba9328e6341360974083085b44b2bba265003bda564740f7c4c23ed9928f17e2 onnx/audio_encoder_q4.onnx_data
+          EOF
+
+      - name: Save the audio encoder (memry-ml golden audio)
+        if: matrix.models && runner.os == 'Linux' && steps.audio-model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/audio_encoder_q4.onnx
+            ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX/onnx/audio_encoder_q4.onnx_data
+          key: embeddinggemma-2-audio-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      # Parity with transformers.js on Electron's audio path (embeddings-audio.json), each window
+      # embedded whole: WAV decode, windows, token ids exact, cosine and component bounds per
+      # window. The 300 s window peaks near 7 GB and takes about 2 minutes.
+      - name: memry-ml golden audio vectors
+        if: matrix.models
+        timeout-minutes: 20
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml --test golden_audio -- --ignored
+
+      # The same audio vectors through the real `memry-ml-worker` binary (the app's audio path):
+      # the worker reads and decodes each WAV file and embeds it one 30 s window per op.
+      - name: memry-ml-worker real audio embed
+        if: matrix.models
+        timeout-minutes: 20
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml-worker --test embed_audio -- --ignored
+
+      # The shipping profile (fat LTO): the smoke test embeds with the downloaded model, then the
+      # test binary's size and its shared-library dependencies are printed. No ONNX Runtime or
+      # DirectML library may be among them: ONNX Runtime is linked in, CPU only. On Windows
+      # memry-tauri's tests/ml_link.rs embeds through the app's link (tauri-build's static VC
+      # runtime) too, and neither binary may need the VC++ redistributable (MSVCP140, VCRUNTIME140).
+      - name: memry-ml smoke test and linked libraries (release)
+        if: matrix.models
+        timeout-minutes: 30
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: |
+          # Prints the binary of `cargo test <args> --no-run` and checks its shared libraries.
+          check_dependencies() {
+            # CARGO_TERM_COLOR=always would wrap the path in escape codes.
+            bin=$(cargo test "$@" --no-run --color never 2>&1 | sed -n 's/.*Executable .*(\(.*\))$/\1/p' | tail -1)
+            if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -u "$bin"); fi
+            echo "Test binary: $bin, $(wc -c < "$bin") bytes"
+            case "$RUNNER_OS" in
+              macOS) otool -L "$bin" ;;
+              Linux) ldd "$bin" ;;
+              Windows)
+                dumpbin=$(ls /c/Program\ Files*/Microsoft\ Visual\ Studio/*/*/VC/Tools/MSVC/*/bin/Host*/*/dumpbin.exe | head -1)
+                "$dumpbin" -dependents "$bin" ;; # `/dependents` would be rewritten as an MSYS path
+            esac | tee "$RUNNER_TEMP/dependencies.txt"
+            # An empty or failed listing would pass the checks below.
+            grep -qiE 'libc\.so|libSystem|KERNEL32' "$RUNNER_TEMP/dependencies.txt"
+            if grep -iE 'onnxruntime|directml' "$RUNNER_TEMP/dependencies.txt"; then
+              echo "::error::$bin depends on a shared ONNX Runtime or DirectML library"
+              exit 1
+            fi
+            if grep -iE 'msvcp[0-9]|vcruntime[0-9]' "$RUNNER_TEMP/dependencies.txt"; then
+              echo "::error::$bin depends on the VC++ redistributable"
+              exit 1
+            fi
+          }
+          cargo test -p memry-ml --release --test smoke -- --ignored
+          check_dependencies -p memry-ml --release --test smoke
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Dev profile: the link arguments are the release build's, and fat LTO over Tauri would
+            # add a long build for no other difference.
+            cargo test -p memry-tauri --test ml_link -- --ignored
+            check_dependencies -p memry-tauri --test ml_link
+          fi
+
+      - name: Test memry-cli
+        if: matrix.seams && runner.os == 'Linux'
+        run: |
+          cargo nextest run -p memry-cli --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-cli.xml"; }
+
+      # The Rust core against the real Worker (miniflare, the D1 migrations): two desktop vaults
+      # sync through the engine (crates/memry-desktop/tests/sync_harness.rs, cargo feature
+      # `harness`, served by tests/sync-harness/scripts/serve.ts). The workspace clippy above
+      # builds the file without the feature, so it is linted here. The Linux `harness` leg runs it
+      # (8 of seams' 17 minutes, #7745); the warm `seams` leg runs it too, so the checks entry holds
+      # its build. The agent MCP client stays in `seams`, which installs Node for it.
+      - name: Setup pnpm (sync harness)
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js (sync harness)
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install the sync harness and the agent MCP client
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
+        working-directory: .
+        run: pnpm install --frozen-lockfile --filter "@memry/sync-harness..." --filter "@memry/sync-server..." --filter "@memry/agent-mcp-client"
+
+      - name: Sync harness (memry-desktop)
+        if: matrix.harness && runner.os == 'Linux'
+        run: |
+          cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync -- -D warnings
+          cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/sync-harness.xml"; }
+
+      # The official TypeScript MCP client (tests/agent-mcp-client) against the agent MCP server
+      # (crates/memry-desktop/tests/agent_mcp_client.rs, ignored where node is not installed).
+      - name: Agent MCP client (memry-desktop)
+        if: matrix.seams && runner.os == 'Linux'
+        run: |
+          cargo nextest run -p memry-desktop --test agent_mcp_client --run-ignored only --no-fail-fast
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/agent-mcp-client.xml"; }
+
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && (matrix.tests || matrix.seams || matrix.harness) && needs.plan.outputs.post_merge == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-junit-${{ matrix.os }}-${{ strategy.job-index }}
+          # A tests leg runs one nextest step; a seams or harness leg keeps one report per step (see Test memry-ml).
+          path: ${{ matrix.tests && 'crates/target/nextest/scheduled/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Line ceilings
+        if: matrix.lint && runner.os == 'Linux'
         working-directory: .
         run: node scripts/check-line-ceilings.mjs
 
+      # A release build has no web inspector (apps/desktop/AGENTS.md, Dev tools). Tauri
+      # compiles one in when any crate turns on the `devtools` feature of tauri or wry.
+      - name: No devtools feature in the desktop build
+        if: matrix.lint && runner.os == 'Linux'
+        run: |
+          cargo tree -p memry-tauri -e normal,build,features --target all > "$RUNNER_TEMP/features.txt"
+          if grep -E '(tauri|tauri-runtime-wry|wry) feature "devtools"' "$RUNNER_TEMP/features.txt"; then exit 1; fi
+
       # swift-bindings-fresh builds without `semantic` and the app links a build with it.
       - name: No UniFFI export behind the semantic feature
+        if: matrix.lint && runner.os == 'Linux'
         working-directory: .
         run: node scripts/check-uniffi-not-gated.mjs
 
+      # The checks entry's writer (Cache cargo) runs lint's cargo commands too, with lint's flags, so
+      # the entry it saves holds their builds: clippy's rmeta, the build scripts of the workspace-wide
+      # feature set and, off Linux, the doctests' libraries (doctests cannot be built without running).
+      # Each OS runs its lint leg's commands. A failure here is lint's to report, not this leg's.
+      - name: Fill the checks entry with lint's builds
+        if: ${{ !cancelled() && matrix.seams && matrix.writer && needs.plan.outputs.warm == 'true' }}
+        timeout-minutes: 40
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo clippy --workspace --exclude memry-cli --all-targets -- -D warnings || true
+          else
+            cargo clippy --workspace --all-targets -- -D warnings || true
+          fi
+          cargo clippy -p memry-tauri --features e2e --all-targets -- -D warnings || true
+          if [ "$RUNNER_OS" = Linux ]; then cargo clippy -p memry-core --all-targets --features semantic -- -D warnings || true; fi
+          cargo clippy -p memry-core --all-targets --features markdown -- -D warnings || true
+          cargo check -p memry-core --all-targets || true
+          if [ "$RUNNER_OS" != Linux ]; then cargo test --doc -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-tauri -p memry-web --features memry-core/markdown || true; fi
+
+  # The Linux nextest suite (#7683): each leg builds and runs one package group of rust-legs.jq
+  # (core, desktop in eight slices, app) in one job, with no archive. An archive job then its shards
+  # took 29.5 minutes at the median, two job hops with an upload, a download and an extraction
+  # between them; a leg is one hop. nextest's `slice:` partition is deterministic over a build's test
+  # list, and every desktop leg builds the same thing.
+  rust-tests-linux:
+    name: Rust tests ${{ matrix.group }} ${{ matrix.partition }} (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.tests_linux != '[]' || needs.plan.result == 'failure') && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
+    runs-on: ${{ matrix.os }}
+    # The warm writer also builds the core and desktop groups (Fill the tests entry), cold on a new key.
+    timeout-minutes: ${{ matrix.writer && 60 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Built by the plan job (rust-legs.jq linux_tests); the fallback, for a plan job that failed,
+        # is the same ten legs. scripts/rust-ci-gate.test.mjs checks that they agree.
+        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-media -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"1/8","tests":true,"doc":"-p memry-desktop -p memry-desktop-kernel"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+      # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      # memry-tauri's tests link the webview libraries.
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: *linux-libraries
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # One entry for the ten legs, and one writer: the warm `app` leg (`matrix.writer`, rust-legs.jq
+      # warm_legs) on refs/heads/main, after it built all three groups. rust-cache keeps only
+      # the dependencies, so the entry holds each group's at its own feature set and no leg compiles a
+      # third-party crate on a hit. Every other leg and every PR run only restores (#7682). A new key,
+      # not the archive's: the unified build's entry would be a full match for the writer, which saves
+      # only after a partial or no match. rust-cache puts the job id in its key, so this job names its
+      # key itself.
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-tests-groups
+          add-job-id-key: false
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
+          cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Install mold (Linux)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # No build step before the run: memry-tauri's build script reruns under the
+      # nextest run after one and recompiles memry-tauri and its tests (3 minutes, #7683). The
+      # schedule skips the quarantined tests (#5846, #7681), and the flaky-report job posts every test
+      # of this step that passed only on retry to #3967.
+      - name: Test
+        env:
+          PACKAGES: ${{ matrix.packages }}
+          FEATURES: ${{ matrix.features }}
+          PARTITION: ${{ matrix.partition }}
+        run: |
+          FILTER=
+          # $PACKAGES is `-p <crate>` words. The filter names this group's entries only: nextest refuses a
+          # binary_id() that matches no binary of the run.
+          # shellcheck disable=SC2086
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter $PACKAGES); fi
+          # shellcheck disable=SC2086
+          cargo nextest run $PACKAGES --features "$FEATURES" --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
+
+      # Slice 1 of each group runs its crates' doctests (`matrix.doc`, rust-legs.jq) on the build the
+      # step above made: nextest skips doctests, and in the lint leg they took 182 s (#7755).
+      - name: Doctests
+        if: ${{ !cancelled() && matrix.doc }}
+        env:
+          DOC: ${{ matrix.doc }}
+          FEATURES: ${{ matrix.features }}
+        run: |
+          # shellcheck disable=SC2086
+          cargo test --doc $DOC --features "$FEATURES"
+
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          # `-tests-`: lint-and-test's legs number their reports from the same job index.
+          name: nextest-junit-${{ matrix.os }}-tests-${{ strategy.job-index }}
+          path: crates/target/nextest/scheduled/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The writer's entry serves every leg: the core and desktop groups' builds at their features
+      # (`matrix.fill`). A failure here is that group's leg to report, not the writer's.
+      - name: Fill the tests entry with the other groups' builds
+        if: ${{ !cancelled() && matrix.writer && needs.plan.outputs.warm == 'true' }}
+        timeout-minutes: 40
+        env:
+          FILL: ${{ toJSON(matrix.fill) }}
+        run: |
+          jq -r '.[]' <<<"$FILL" | while read -r args; do
+            # shellcheck disable=SC2086
+            cargo nextest run $args --no-run || echo "::warning::could not build $args for the tests entry"
+          done
+
+  test-archive-windows:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+    defaults: &test-archive-defaults
+      run:
+        shell: bash
+        working-directory: crates
+    steps: &test-archive-steps
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      # memry-tauri's tests link the webview libraries.
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: *linux-libraries
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: Install NASM
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+
+      # Each OS's archive has an entry of its own: the `seams` entry did not serve it (its environment
+      # hash differs, 29 Nov). The Windows and macOS archives save it on a warm run of main
+      # only (#7734): one archive job per OS runs there, brought in by the warm partition 1 of
+      # rust-legs.jq. PR runs restore. windows-11-arm restores its `seams` key, which nothing saves.
+      # rust-cache puts the job id in its key, so this job names its key itself.
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
+          add-job-id-key: false
+          save-if: ${{ matrix.os != 'windows-11-arm' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/main' }}
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # On Windows every memry-tauri test links memry-ml (tests/ml_link.rs).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Install mold (Linux)
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # The test binaries, the binaries they run (CARGO_BIN_EXE_*) and the build scripts' runtime
+      # outputs, with the markdown feature on for memry-core as in lint-and-test's Test step.
+      - name: Build the nextest archive
+        run: |
+          cargo nextest archive -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
+          echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/nextest-archive.workspace"
+
+      # Already zstd: no second compression. A rerun of this job replaces the archive of the attempt
+      # before it.
+      - name: Upload the nextest archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-archive-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/nextest-archive.tar.zst
+            ${{ runner.temp }}/nextest-archive.workspace
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
+
+  test-archive-windows-arm:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows_arm != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm]
+    defaults: *test-archive-defaults
+    steps: *test-archive-steps
+
+  test-archive-macos:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_macos != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    defaults: *test-archive-defaults
+    steps: *test-archive-steps
+
+  # The nextest suite slices per OS, each waiting only for its own OS's archive build.
+  test-partitions-windows:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-windows]
+    if: ${{ !cancelled() && needs.test-archive-windows.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_windows) }}
+    defaults: *test-archive-defaults
+    env: &test-partition-env # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
+    steps: &test-partition-steps
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      # The extracted archive and the target dir fill the runner's disk.
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      # memry-tauri's test binaries load the webview libraries.
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: *linux-libraries
+
+      # No build here: memry-desktop's tests/http.rs runs `cargo tree` through the toolchain the
+      # archive was built with (env!("CARGO")).
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Download the nextest archive
+        uses: actions/download-artifact@v4
+        with:
+          name: nextest-archive-${{ matrix.os }}
+          path: ${{ runner.temp }}/nextest-archive
+
+      # `--workspace-remap` moves only paths under crates/. memry-tauri lives outside it
+      # (apps/desktop/src-tauri), so nextest runs its tests in the build runner's checkout, and
+      # windows-11-arm runners check out on C: or D:. Link the build path to this checkout.
+      - name: Link the archive's build checkout (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: |
+          $built = (Get-Content "$env:RUNNER_TEMP/nextest-archive/nextest-archive.workspace").Trim()
+          if (-not (Test-Path -LiteralPath $built)) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $built) | Out-Null
+            New-Item -ItemType Junction -Path $built -Target $env:GITHUB_WORKSPACE | Out-Null
+            Write-Output "Linked $built -> $env:GITHUB_WORKSPACE"
+          }
+
+      # The schedule skips the quarantined tests (#5846, #7681), and the flaky-report job posts every
+      # test of this step that passed only on retry to #3967.
+      - name: Test
+        env:
+          PARTITION: ${{ matrix.partition }}
+        run: |
+          FILTER=
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
+
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          # `-tests-`: lint-and-test's legs number their reports from the same job index.
+          name: nextest-junit-${{ matrix.os }}-tests-${{ strategy.job-index }}
+          path: crates/target/nextest/scheduled/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  test-partitions-windows-arm:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-windows-arm]
+    if: ${{ !cancelled() && needs.test-archive-windows-arm.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_windows_arm) }}
+    defaults: *test-archive-defaults
+    env: *test-partition-env
+    steps: *test-partition-steps
+
+  test-partitions-macos:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-macos]
+    if: ${{ !cancelled() && needs.test-archive-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_macos) }}
+    defaults: *test-archive-defaults
+    env: *test-partition-env
+    steps: *test-partition-steps
+
+  # memry-ml-worker on Linux arm64, a release target (#4775): the cmake build of Tesseract and
+  # Leptonica, the ORT static archive of that triple, pdfium, OCR, the linked libraries and the real
+  # embed, on the release image (glibc 2.35 floor). One job, worker only: the rest of the workspace
+  # has no arm64-specific native code. Runs where tier.sh's rust_linux_arm64 says (every full run,
+  # the schedule included; a PR touching the worker, the crates it links or their inputs).
+  ml-worker-linux-arm64:
+    name: Rust ml-worker (ubuntu-22.04-arm)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.paths == 'true' && needs.plan.outputs.linux_arm64 == 'true' }}
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    env:
+      # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # No cargo cache: the entry missed in 21 of 22 runs on 15 Dec and the job took 4-6 minutes
+      # either way, while each save evicted entries PRs restore (#7682).
+
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Tesseract sources
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Test memry-ml and memry-ml-worker
+        env:
+          MEMRY_PDFIUM_DIR: ${{ runner.temp }}/pdfium
+        run: |
+          node ../scripts/fetch-pdfium.mjs --out "$MEMRY_PDFIUM_DIR"
+          cargo nextest run -p memry-ml -p memry-ml-worker --no-fail-fast
+
+      - name: memry-ml-worker linked libraries
+        run: |
+          cargo build -p memry-ml-worker --bin memry-ml-worker
+          ldd target/debug/memry-ml-worker | tee "$RUNNER_TEMP/worker-dependencies.txt"
+          grep -q 'libc\.so' "$RUNNER_TEMP/worker-dependencies.txt"
+          if grep -iE 'tesseract|lept|onnxruntime' "$RUNNER_TEMP/worker-dependencies.txt"; then
+            echo "::error::the worker depends on a shared Tesseract, Leptonica or ONNX Runtime library"
+            exit 1
+          fi
+
+      # The text model of lint-and-test's smoke steps, from the same cross-OS cache entry (saved by
+      # those steps), downloaded on a miss.
+      - name: Restore the text model
+        id: model-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: embeddinggemma-2-text-daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          enableCrossOsArchive: true
+
+      - name: Download the text model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0
+          dir=models/onnx-community/embeddinggemma-2-ONNX
+          mkdir -p "$dir/onnx"
+          while read -r sum file; do
+            curl -fsSL --retry 3 -o "$dir/$file" "$base/$file"
+            if [ "$(sha256sum "$dir/$file" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$file does not match its pinned sha256"
+              exit 1
+            fi
+          done <<'EOF'
+          4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4 tokenizer.json
+          f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9 onnx/model_q4.onnx
+          c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49 onnx/model_q4.onnx_data
+          EOF
+
+      # The golden text vector through the real worker binary, as on the other OSes.
+      - name: memry-ml-worker real embed
+        timeout-minutes: 20
+        env:
+          MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
+        run: cargo test -p memry-ml-worker --test embed -- --ignored
+
+  # The article-extraction vectors and the entity table are generated from the TypeScript
+  # oracle (linkedom, Defuddle, htmlparser2). A change to the oracle or its pins that ships
+  # without regenerating them leaves the Rust port tested against a stale oracle.
+  article-extract-oracle-fresh:
+    name: Article-extraction vectors are current
+    needs: plan
+    # On the schedule too: the PR ran it on its head, not on the merged SHA.
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Vectors are current
+        run: pnpm --filter @memry/article-extract vectors --check
+
+      - name: Entity table is current
+        run: pnpm --filter @memry/article-extract entities --check
+
+      - name: Inbox metadata vectors are current
+        run: node scripts/generate-metadata-vectors.mjs --check
+
   swift-bindings-fresh:
     name: Generated Swift bindings are current
-    # Bindgen reads the UniFFI metadata out of the iOS device library, the same
-    # slice build-xcframework.sh reads. The library is built without the
-    # `semantic` feature: no UniFFI export sits behind it (lint-and-test runs
-    # scripts/check-uniffi-not-gated.mjs), and leaving it off
-    # means this check needs no ONNX Runtime download (#5531), so a download
-    # outage cannot hide drift. The XCFramework itself is built by
-    # `xcframework` below.
-    needs: paths
-    if: needs.paths.outputs.changed == 'true'
+    needs: plan
+    # Fast tier: only when the UniFFI surface or the iOS app can have changed. Never on a covered run
+    # (macos=false): this is a macOS-only check (the XCFramework needs the iOS SDK), so a UniFFI drift
+    # is caught on the PR when the diff touches the surface and on the schedule after the merge.
+    # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
+    # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
+    # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
+    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
+    # macOS: the XCFramework needs the iOS SDK. Bindgen first reads the UniFFI metadata out of the
+    # iOS device library built without `semantic` (#5536): no UniFFI export sits behind it, so an
+    # ONNX Runtime download outage (#5531) cannot hide drift. The XCFramework is then built with
+    # `semantic`, linking ONNX Runtime as the app does, and uploaded for the iOS unit tests.
     runs-on: macos-26
-    timeout-minutes: 30
+    # 60: the drift check adds one memry-core build (aarch64-apple-ios, without `semantic`) to the
+    # XCFramework build that had 45.
+    timeout-minutes: 60
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '26.0'
 
@@ -151,14 +1742,14 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.98.1'
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # No cargo cache: its 856 MB entry evicted the Linux entries PRs restore, and macOS legs run
+      # cold in practice (#7682).
 
+      # Glob, not a fixed path: the runner image names it Xcode_26.x.app and the
+      # patch version moves. Failing loudly with the available list beats a bare
+      # "invalid developer directory".
       - name: Select Xcode 26
         run: |
           app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
@@ -198,55 +1789,9 @@ jobs:
             exit 1
           fi
 
-  xcframework:
-    name: Build XCFramework
-    # macOS: the XCFramework needs the iOS SDK. Built with `semantic`, so it
-    # links ONNX Runtime exactly as the app does.
-    needs: paths
-    if: needs.paths.outputs.changed == 'true'
-    runs-on: macos-26
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.98.1'
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # Glob, not a fixed path: the runner image names it Xcode_26.x.app and the
-      # patch version moves. Failing loudly with the available list beats a bare
-      # "invalid developer directory".
-      - name: Select Xcode 26
-        run: |
-          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$app" ]; then
-            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
-            exit 1
-          fi
-          sudo xcode-select -s "$app"
-          xcodebuild -version
-
-      # Only main saves; other refs restore main's entry and write nothing. The two steps are exclusive.
-      - name: Restore and save the ONNX Runtime archive
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/memry/onnxruntime
-          key: onnxruntime-${{ hashFiles('crates/memry-core/onnxruntime.lock') }}
-
+      # Saved only on refs/heads/main, like the cargo cache; every other ref restores.
       - name: Restore the ONNX Runtime archive
-        if: github.ref != 'refs/heads/main'
+        id: onnxruntime-cache
         uses: actions/cache/restore@v4
         with:
           path: ~/Library/Caches/memry/onnxruntime
@@ -255,6 +1800,13 @@ jobs:
       - name: Build XCFramework
         run: crates/memry-core/build-xcframework.sh
 
+      - name: Save the ONNX Runtime archive
+        if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/memry/onnxruntime
+          key: onnxruntime-${{ hashFiles('crates/memry-core/onnxruntime.lock') }}
+
       - name: Upload XCFramework
         uses: actions/upload-artifact@v4
         with:
@@ -262,34 +1814,377 @@ jobs:
           path: packages/swift/MemryCore/MemryCoreFFI.xcframework
           retention-days: 7
 
-  # The one check main's ruleset requires for this workflow (#5221). A skipped job counts as passed
-  # for a required check, so the gate runs always() and needs every job: it passes when no Rust CI
-  # path changed, and otherwise only when every job succeeded.
-  gate:
-    name: Rust CI gate
-    needs: [paths, lint-and-test, swift-bindings-fresh, xcframework]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # The iOS unit plan (apps/ios/TestPlans/Unit.xctestplan). Not in `gate.needs`: a core Rust PR must not
+  # wait on an app build and the full MemryTests on the shared macOS pool, and the plan still has
+  # intermittent tests (InboxSyncTests redrive, GlobalSearchSheetTests reindex, the WebView render
+  # tests in BlockSourceSheetTests). Add it to the gate once those are root-cause fixed. It runs where
+  # the bindings job runs, on the XCFramework that job uploaded, so there is no second Rust build. A
+  # push to main starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
+  # change is covered on its PR, not after the merge.
+  # This job builds the app and MemryTests once, and ios-unit-tests runs them in shards. A build in
+  # each shard took 8 to 17 minutes with four building at once, longer than this build plus the
+  # download.
+  ios-unit-build:
+    name: iOS unit tests build
+    needs: [plan, swift-bindings-fresh]
+    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
+    runs-on: macos-26
+    timeout-minutes: 30
+
     steps:
-      - name: Fail unless every Rust job passed or no Rust CI path changed
-        env:
-          PATHS_RESULT: ${{ needs.paths.result }}
-          CHANGED: ${{ needs.paths.outputs.changed }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "paths job: $PATHS_RESULT, changed: $CHANGED, needed job results: $RESULTS"
-          if [ "$PATHS_RESULT" != success ]; then
-            echo "::error::The Rust CI paths job did not succeed ($PATHS_RESULT)."
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Every suite in one shard
+        run: node apps/ios/scripts/unit-shards.mjs check
+
+      - name: Select Xcode 26
+        run: &select-xcode-26 |
+          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$app" ]; then
+            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
             exit 1
           fi
-          if [ "$CHANGED" = false ]; then
-            echo "No Rust CI path changed."
-            exit 0
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+
+      - name: Download XCFramework
+        uses: actions/download-artifact@v4
+        with:
+          name: MemryCoreFFI-xcframework
+          path: packages/swift/MemryCore/MemryCoreFFI.xcframework
+
+      # Prefers iPhone 17 and falls back to any iPhone on an iOS 26 runtime (the deployment target).
+      - name: Pick an iPhone simulator
+        run: &pick-simulator |
+          udid=$(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-26")) | .value[] | select(.name | startswith("iPhone"))]
+            | (map(select(.name == "iPhone 17")) + .)[0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator on an iOS 26 runtime on this runner."
+            xcrun simctl list devices available
+            exit 1
           fi
-          for result in $RESULTS; do
-            if [ "$result" != success ]; then
-              echo "::error::A Rust CI job did not succeed: $RESULTS"
+          echo "Simulator: $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+
+      # A simulator destination, not a generic one, builds the runner's arch only. The shards run on
+      # the same runner image.
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project apps/ios/Memry.xcodeproj \
+            -scheme Memry \
+            -testPlan Unit \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd"
+
+      # Only what the .xctestrun names: the app (MemryTests sits in its PlugIns) and the two
+      # extensions. Build/Products is 2.2 GB, mostly static libraries and dSYMs no test reads. A tar
+      # keeps the executable bits and symlinks that upload-artifact drops.
+      - name: Pack the test products
+        working-directory: ${{ runner.temp }}/dd/Build/Products
+        run: |
+          tar -cf "$RUNNER_TEMP/ios-unit-products.tar" --exclude '*.dSYM' Memry_Unit_*.xctestrun \
+            Debug-iphonesimulator/Memry.app Debug-iphonesimulator/MemryShare.appex Debug-iphonesimulator/MemryWidgets.appex
+          ls -l "$RUNNER_TEMP/ios-unit-products.tar"
+
+      - name: Upload the test products
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-products
+          path: ${{ runner.temp }}/ios-unit-products.tar
+          retention-days: 1
+
+  # One run of the whole plan saturated the runner (load 260 to 670, no free memory, the disk-image
+  # I/O pool exhausted), so Swift Testing time limits fired 70 to 100 s late and the stall watchdog
+  # killed runs (#3517). apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs) splits
+  # the suites: shard 1 runs the Vision OCR suites one test at a time, the others share the rest,
+  # balanced, with Swift Testing's in-process parallelism capped at the runner's 3 cores so a shard
+  # does not saturate either. The last shard runs every suite the others do not list, so each suite
+  # runs once.
+  ios-unit-tests:
+    name: iOS unit tests (${{ matrix.shard }}/4)
+    # Not `needs: ios-unit-build`: a shard starts with the build and boots its simulator (3 to 5
+    # minutes) while the app builds, then waits for the products the build uploads.
+    needs: [plan, swift-bindings-fresh]
+    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The count is the number of shards UnitShards.json plans; `args` fails on a mismatch.
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - name: Select Xcode 26
+        run: *select-xcode-26
+
+      - name: Pick an iPhone simulator
+        run: *pick-simulator
+
+      # In the background, while the app builds. xcodebuild waits for a simulator still booting.
+      - name: Start booting the simulator
+        run: nohup xcrun simctl bootstatus "$SIM_UDID" -b >"$RUNNER_TEMP/simulator-boot.log" 2>&1 &
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      # `filter=latest` also finds the build of an earlier attempt when only a shard is rerun.
+      - name: Wait for the test products
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          while :; do
+            count=$(gh api "$runs/artifacts?name=ios-unit-products" --jq .total_count || echo 0)
+            [ "$count" -gt 0 ] && break
+            build=$(gh api --paginate "$runs/jobs?filter=latest&per_page=100" --jq '.jobs[] | select(.name == "iOS unit tests build") | .conclusion' || true)
+            if [ -n "$build" ] && [ "$build" != success ]; then
+              echo "::error::iOS unit tests build ended with $build."
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Download the test products
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-unit-products
+          path: ${{ runner.temp }}
+
+      - name: Unpack the test products
+        run: |
+          mkdir "$RUNNER_TEMP/Products"
+          tar -xf "$RUNNER_TEMP/ios-unit-products.tar" -C "$RUNNER_TEMP/Products"
+          xctestrun=$(ls "$RUNNER_TEMP"/Products/Memry_Unit_*.xctestrun)
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
+
+      # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
+      # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that
+      # prints nothing for 7 minutes (simulator boot is the longest quiet stretch, about 3) and names
+      # the tests that started and never finished. TEST_RUNNER_ variables reach the test host, where
+      # Swift Testing would otherwise start every test of the shard at once.
+      - name: iOS unit tests
+        run: |
+          args=$(node apps/ios/scripts/unit-shards.mjs args ${{ matrix.shard }} ${{ strategy.job-total }})
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(node apps/ios/scripts/unit-shards.mjs width ${{ matrix.shard }})
+          export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+          # macOS bash may be 3.2, which has no mapfile.
+          selection=()
+          while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
+          run_tests() {
+            rm -rf "$RUNNER_TEMP/unit.xcresult"
+            .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
+              xcodebuild test-without-building \
+              -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              "${selection[@]}" \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 300 \
+              -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
+          }
+          # On the macos-26 image of 20261130, xcodebuild now and then finds no simulator at all ("Unable to find a device
+          # matching the provided destination specifier", with only the Mac and the placeholder destinations listed) for
+          # a simulator `simctl` listed minutes earlier, and fails before one test runs (#3967: runs 48801284308 on 11 Dec and
+          # 48434464438 and 48481284788 on 10 Dec). Only that failure is retried, once, after CoreSimulator restarts
+          # and the simulator boots again: a test failure is never rerun here.
+          status=0
+          run_tests || status=$?
+          if [ "$status" -ne 0 ] && grep -q "Unable to find a device matching" "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log"; then
+            echo "::warning::xcodebuild lost the simulator before the first test ran; restarting CoreSimulator and trying once more."
+            # The watchdog truncates its log at each start; the report uploaded on failure keeps the first attempt's.
+            cp "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log" "$RUNNER_TEMP/ios-unit-hang/xcodebuild-attempt1.log"
+            cat "$RUNNER_TEMP/simulator-boot.log" || true
+            xcrun simctl list devices || true
+            xcrun simctl shutdown all || true
+            sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+            status=0
+            run_tests || status=$?
+          fi
+          exit "$status"
+
+      # Per-test durations, the input of `unit-shards.mjs plan` when the shards drift out of balance.
+      - name: Export test durations
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d "$RUNNER_TEMP/unit.xcresult" ]; then
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/unit.xcresult" > "$RUNNER_TEMP/ios-unit-durations.json"
+          fi
+
+      - name: Upload test durations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-durations-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ios-unit-durations.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload iOS unit test results
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-xcresult-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/unit.xcresult
+            ${{ runner.temp }}/ios-unit-hang
+          retention-days: 7
+
+  # Posts the tests that passed only on retry in a scheduled run to #3967, once per run. Its own job,
+  # so the token that can write issues never runs the build. Not a gate dependency, and every step
+  # tolerates failure: logging a flake never turns the run red.
+  flaky-report:
+    name: Report flaky tests
+    needs:
+      [
+        plan,
+        lint-and-test,
+        rust-tests-linux,
+        test-partitions-windows,
+        test-partitions-windows-arm,
+        test-partitions-macos
+      ]
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' && (needs.lint-and-test.result != 'skipped' || needs.rust-tests-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts
+
+      - name: Download the JUnit reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nextest-junit-*
+          path: ${{ runner.temp }}/junit
+
+      - name: Post flaky tests to #3967
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/report-flaky-tests.mjs "$RUNNER_TEMP/junit"
+
+  # Stable check name on every base. Noop PR runs mirror the latest real gate.
+  gate:
+    name: Rust CI gate
+    needs:
+      [
+        plan,
+        lint-and-test,
+        rust-tests-linux,
+        test-archive-windows,
+        test-partitions-windows,
+        test-archive-windows-arm,
+        test-partitions-windows-arm,
+        test-archive-macos,
+        test-partitions-macos,
+        ml-worker-linux-arm64,
+        article-extract-oracle-fresh,
+        swift-bindings-fresh
+      ]
+    # The PR run is the only gate before a merge on every base (#7681), so a noop run (a label added
+    # to a PR) reports the gate of the newest real run on the head commit (noop-mirror.sh): skipped,
+    # it would read as passed over a red one.
+    if: ${{ always() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The noop mirror's script only; a failed checkout fails the gate.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/actions/ci-tier/
+
+      - name: Fail when a needed job failed or was cancelled
+        env:
+          MIRROR: ${{ ((github.event.action == 'labeled' && !(github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          GATE: Rust CI gate
+          DETECT: CI tier
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          DETECT_RESULT: ${{ needs.plan.result }}
+          EVENT: ${{ github.event_name }}
+          POST_MERGE: ${{ needs.plan.outputs.post_merge }}
+          CHANGED: ${{ needs.plan.outputs.paths }}
+          # lint-and-test and the Linux test legs: always run on a PR whose paths changed and on a
+          # scheduled run that tests its SHA. A matrix job's result is `failure` when any leg failed and
+          # `cancelled` when any was cancelled.
+          RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.rust-tests-linux.result }}
+          WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
+          WINDOWS_ARM_RESULTS: ${{ needs.test-archive-windows-arm.result }} ${{ needs.test-partitions-windows-arm.result }}
+          ARCHIVE_PAIRS: ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
+        run: |
+          if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
+          echo "needed job results: $RESULTS, Rust CI path changed: $CHANGED, Rust legs: $RUST_RESULTS, Windows tests: $WINDOWS_RESULTS"
+          # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
+          if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
+          case "$CHANGED" in true | false) ;; *) echo "::error::the plan job reported no paths decision"; exit 1 ;; esac
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # Any OS whose test archive passed must also pass its test partitions.
+          for pair in $ARCHIVE_PAIRS; do
+            if [ "${pair%%:*}" = success ] && [ "${pair#*:}" != success ]; then
+              echo "::error::An OS test archive passed but its partitions did not ($pair)."
               exit 1
             fi
           done
+          # A matching PR needs Linux. A full post-merge run also needs both Windows suites.
+          if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success' ]; then
+            echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
+            exit 1
+          fi
+          if [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS" != 'success success success success success success' ]; then
+            echo "::error::A full-matrix run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS)."
+            exit 1
+          fi
+
+  # Report failed promoted main pushes and schedules. No checkout with the issue-write token.
+  report:
+    name: Report a scheduled failure
+    # The gate does not need the iOS unit tests, so they are listed here.
+    needs: [plan, gate, ios-unit-build, ios-unit-tests]
+    if: ${{ always() && (github.event_name == 'schedule' || needs.plan.outputs.post_merge == 'true') && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          body="Rust CI failed on the ${{ github.event_name == 'push' && 'promoted push' || 'scheduled' }} post-merge run of main at ${{ github.sha }}: $RUN_URL. That run is the full matrix on the merged SHA, and its first run of every leg a fast-tier PR skips (#7681, #7739)."
+          gh label create post-merge-ci --description "Scheduled post-merge CI failure on main" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --label post-merge-ci --title "Scheduled post-merge CI failure on main" --body "$body"
+          fi

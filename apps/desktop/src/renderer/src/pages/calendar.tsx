@@ -26,6 +26,15 @@ import {
   type TimelineZoom
 } from '@/components/calendar/timeline-model'
 import { useEventDateDrop } from '@/components/calendar/use-event-date-drop'
+import { useEventSeriesScope } from '@/components/calendar/use-event-series-scope'
+import {
+  deleteOccurrence,
+  moveOccurrence,
+  repeatChange,
+  saveOccurrenceEdit
+} from '@/components/calendar/event-series-actions'
+import { rruleOf } from '@/lib/event-repeat-rrule'
+import { useTaskOccurrenceMoves } from '@/components/calendar/use-task-occurrence-schedule'
 import { AgentAccessConsentDialog } from '@/components/calendar/agent-access-consent-dialog'
 import { PromoteExternalDialog } from '@/components/calendar/promote-external-dialog'
 import { CalendarTaskPopover } from '@/components/calendar/calendar-task-popover'
@@ -39,17 +48,18 @@ import {
   localInputToIso,
   parseLocalDate,
   toLocalDateInputValue,
+  toLocalDateKey,
   toLocalDateString,
   toLocalDateTimeInputValue,
   toStartOfLocalDayIso
 } from '@/components/calendar/date-utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useCalendarPreferences, weekStartsOnFromSettings } from '@/hooks/use-calendar-preferences'
+import { defaultRemindersFromSetting } from '@/components/calendar/event-reminders-field'
 import { useDeleteCalendarEvent } from '@/hooks/use-calendar-mutations'
 import { useUndoTracker } from '@/hooks/use-undo'
 import {
   calendarService,
-  type CalendarEventRecord,
   promoteExternalCalendarEvent,
   updateGoogleCalendarSourceSelection,
   type CalendarProjectionItem,
@@ -58,6 +68,7 @@ import {
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { formatDateKey } from '@/lib/task-utils'
+import { settingsService } from '@/services/settings-service'
 import { tasksService } from '@/services/tasks-service'
 import { useDayPanel } from '@/contexts/day-panel-context'
 import { useCalendarView } from '@/contexts/calendar-view-context'
@@ -80,7 +91,6 @@ import {
   writeGlobalCalendarView
 } from './calendar-view-state'
 import { DeleteCalendarEventDialog } from '@/components/calendar/delete-calendar-event-dialog'
-import { useEventScope } from '@/components/calendar/use-event-scope'
 import { GoogleCalendarConnectPrompt } from '@/components/calendar/google-calendar-connect-prompt'
 import { AddEventToProjectDialog } from '@/components/tasks/projects/add-event-to-project-dialog'
 import { inboxService } from '@/services/inbox-service'
@@ -88,6 +98,7 @@ import { reminderService } from '@/services/reminder-service'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
 import { getI18n } from 'react-i18next'
 import type { CalendarEventReadOnlyMetadata } from '@/components/calendar/calendar-event-popover'
+import { notesService } from '@/services/notes-service'
 
 const log = createLogger('CalendarPage')
 
@@ -156,17 +167,9 @@ const PERIOD_STEP: Record<
   timeline: (date, direction, timelineZoom) => stepTimelineAnchor(date, timelineZoom, direction)
 }
 
-function defaultRemindersFromMinutes(
-  minutes: number | null | undefined
-): CalendarEventDraft['reminders'] {
-  return typeof minutes === 'number' && Number.isFinite(minutes)
-    ? { useDefault: false, overrides: [{ method: 'popup', minutes }] }
-    : null
-}
-
 function createDraftFromAnchor(
   anchorDate: string,
-  defaultReminderMinutes: number | null | undefined = null
+  defaultEventReminderMinutes: number | null | undefined = null
 ): CalendarEventDraft {
   return {
     title: '',
@@ -177,50 +180,11 @@ function createDraftFromAnchor(
     targetCalendarId: null,
     projectId: null,
     color: null,
-    reminders: defaultRemindersFromMinutes(defaultReminderMinutes),
-    rrule: null
+    reminders: defaultRemindersFromSetting(defaultEventReminderMinutes)
   }
 }
 
-/**
- * The draft's repeat rule: an occurrence's series rule, or the event's own.
- * Undefined (no Repeat row) for an edited occurrence, and when the event row
- * is not at hand to tell.
- */
-function draftRrule(
-  item: Pick<CalendarProjectionItem, 'recurrence'>,
-  record: CalendarEventRecord | null | undefined
-): string | null | undefined {
-  if (item.recurrence) return item.recurrence.rrule
-  if (!record || record.parentEventId) return undefined
-  // A rule without a string `rrule` (a cleared repeat is stored as `{}`) is no repeat.
-  const rrule = record.recurrenceRule?.rrule
-  return typeof rrule === 'string' && rrule.trim() ? rrule : null
-}
-
-function occurrenceState(item: CalendarProjectionItem): {
-  occurrence?: { seriesId: string; originalStartTime: string }
-  originalRrule?: string
-} {
-  if (!item.recurrence) return {}
-  const { seriesId, originalStartTime, rrule } = item.recurrence
-  return { occurrence: { seriesId, originalStartTime }, originalRrule: rrule }
-}
-
-/** The recurrence an edit sends: only a rule the user changed. */
-function repeatChange(
-  draft: CalendarEventDraft,
-  original: string | null | undefined
-): { recurrenceRule?: { rrule: string } | null } {
-  if (draft.rrule === undefined || draft.rrule === original) return {}
-  return { recurrenceRule: draft.rrule ? { rrule: draft.rrule } : null }
-}
-
-function createDraftFromItem(
-  item: CalendarProjectionItem,
-  rrule?: string | null,
-  record?: CalendarEventRecord | null
-): CalendarEventDraft {
+function createDraftFromItem(item: CalendarProjectionItem): CalendarEventDraft {
   return {
     title: item.title,
     description: item.descriptionPreview ?? '',
@@ -235,9 +199,7 @@ function createDraftFromItem(
       : '',
     targetCalendarId: item.binding?.remoteCalendarId ?? null,
     projectId: null,
-    color: item.color ?? null,
-    reminders: record?.reminders ?? null,
-    rrule
+    color: item.color ?? null
   }
 }
 
@@ -251,7 +213,8 @@ function toCreatePayload(draft: CalendarEventDraft) {
     isAllDay: draft.isAllDay,
     targetCalendarId: draft.targetCalendarId,
     color: draft.color,
-    reminders: draft.reminders
+    ...(draft.recurrenceRule ? { recurrenceRule: { rrule: draft.recurrenceRule } } : {}),
+    ...(draft.reminders !== undefined ? { reminders: draft.reminders } : {})
   }
 }
 
@@ -293,7 +256,7 @@ async function agentReadConsent(
   googleConsent: boolean | null | undefined
 ): Promise<boolean | null | undefined> {
   if (!provider || provider === GOOGLE_CALENDAR_PROVIDER) return googleConsent
-  const settings = await window.api.settings.getCalendarProviderSettings({ provider })
+  const settings = await settingsService.getCalendarProviderSettings({ provider })
   return settings?.agentReadEventsConsent
 }
 
@@ -361,10 +324,9 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     draft: CalendarEventDraft
     anchorRect: AnchorRect
     readOnlyMetadata?: CalendarEventReadOnlyMetadata
-    /** The repeating-event occurrence being edited, which asks for an edit scope on save. */
-    occurrence?: { seriesId: string; originalStartTime: string }
-    /** The rule the event repeated by when the popover opened. */
-    originalRrule?: string | null
+    /** The occurrence of a repeating event being edited, and the rule the series had. */
+    occurrence?: CalendarProjectionItem['eventOccurrence']
+    originalRecurrenceRule?: string | null
   } | null>(null)
   const [inboxSnoozePopoverState, setInboxSnoozePopoverState] = useState<{
     item: CalendarProjectionItem
@@ -372,8 +334,9 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   } | null>(null)
   const [taskPopoverState, setTaskPopoverState] = useState<{
     taskId: string
-    occurrenceDate: string | null
     anchorRect: AnchorRect
+    /** Local day of a future occurrence of a repeating task; null for the task's own row. */
+    occurrenceDate: string | null
   } | null>(null)
   const [notePopoverState, setNotePopoverState] = useState<{
     item: CalendarProjectionItem
@@ -419,8 +382,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   const [pendingDelete, setPendingDelete] = useState<CalendarProjectionItem | null>(null)
   const [addToProjectEventId, setAddToProjectEventId] = useState<string | null>(null)
   const deleteMutation = useDeleteCalendarEvent()
-  const eventScope = useEventScope()
   const { registerUndo } = useUndoTracker()
+  const { askScope, scopeDialog } = useEventSeriesScope()
 
   const { openForDayView, closeForDayView, setDate: setDayPanelDate } = useDayPanel()
 
@@ -491,7 +454,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     [view, anchorDate, weekStartsOn, timelineSettings.zoom]
   )
 
-  const rangeQuery = useCalendarRange(rangeInput, { keepPrevious: view === 'timeline' })
+  // Week and timeline scroll continuously and move the range as they go. Showing the loading
+  // state instead would unmount the grid, and a remounted week lands back on its week start.
+  const rangeQuery = useCalendarRange(rangeInput, {
+    keepPrevious: view === 'timeline' || view === 'week'
+  })
 
   const { data: sourcesData, isLoading: sourcesIsLoading } = useQuery({
     queryKey: ['calendar', 'sources'],
@@ -587,50 +554,28 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   ])
 
   useEffect(() => {
-    if (!calendarFocusEventId || calendarFocusToken === null) return undefined
-    if (openedCalendarFocusRef.current === calendarFocusToken || rangeQuery.isLoading) {
-      return undefined
-    }
+    if (!calendarFocusEventId || calendarFocusToken === null) return
+    if (openedCalendarFocusRef.current === calendarFocusToken || rangeQuery.isLoading) return
 
     const item = filteredItems.find(
       (candidate) => candidate.sourceType === 'event' && candidate.sourceId === calendarFocusEventId
     )
-    if (!item) return undefined
+    if (!item) return
 
     openedCalendarFocusRef.current = calendarFocusToken
     setTaskPopoverState(null)
     setInboxSnoozePopoverState(null)
-    let cancelled = false
-    void calendarService
-      .getEvent(item.sourceId)
-      .catch(() => null)
-      .then((record) => {
-        if (cancelled) return
-        setPopoverState({
-          mode: 'edit',
-          eventId: item.sourceId,
-          draft: createDraftFromItem(item, draftRrule(item, record), record),
-          anchorRect: {
-            x: window.innerWidth / 2,
-            y: Math.max(120, window.innerHeight / 3),
-            width: 1,
-            height: 1
-          },
-          ...occurrenceState(item),
-          originalRrule: draftRrule(item, record),
-          readOnlyMetadata: record
-            ? {
-                attendees: record.attendees,
-                reminders: record.reminders,
-                visibility: record.visibility,
-                conferenceData: record.conferenceData
-              }
-            : undefined
-        })
-      })
-    return () => {
-      cancelled = true
-    }
+    setPopoverState({
+      mode: 'edit',
+      eventId: item.sourceId,
+      draft: createDraftFromItem(item),
+      anchorRect: {
+        x: window.innerWidth / 2,
+        y: Math.max(120, window.innerHeight / 3),
+        width: 1,
+        height: 1
+      }
+    })
   }, [calendarFocusEventId, calendarFocusToken, filteredItems, rangeQuery.isLoading])
   /* oxlint-enable react-you-might-not-need-an-effect/no-derived-state, react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates */
 
@@ -695,8 +640,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           targetCalendarId: record.targetCalendarId,
           projectId: null,
           color: record.color,
-          reminders: record.reminders ?? null,
-          rrule: draftRrule({}, record)
+          reminders: record.reminders
         } satisfies CalendarEventDraft)
       : createDraftFromItem(source)
 
@@ -704,7 +648,6 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       mode: 'edit',
       eventId,
       draft,
-      originalRrule: draft.rrule,
       anchorRect: rect,
       readOnlyMetadata: record
         ? {
@@ -719,48 +662,54 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
 
   async function runPromote(
     target: { item: CalendarProjectionItem; anchorRect: AnchorRect },
-    options: { dontAskAgain: boolean }
+    options: { dontAskAgain: boolean; fromDialog: boolean }
   ): Promise<void> {
+    const fallback = getI18n().getFixedT(
+      null,
+      'calendar'
+    )('phaseI.errors.couldNotEditThisEventTryAgain')
     setIsPromoting(true)
     setPromoteError(null)
     try {
       const result = await promoteExternalCalendarEvent({ externalEventId: target.item.sourceId })
       if (!result.success || !result.eventId) {
-        throw new Error(result.error ?? 'Could not edit this event.')
+        throw new Error(result.error ?? fallback)
       }
       if (options.dontAskAgain) {
-        await window.api.settings.setCalendarGoogleSettings({ promoteConfirmDismissed: true })
+        const saved = await settingsService.setCalendarGoogleSettings({
+          promoteConfirmDismissed: true
+        })
+        if (!saved.success) log.warn('Failed to save calendar promotion preference', saved.error)
       }
       await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
       await openEditPopoverAfterPromote(result.eventId, target.item, target.anchorRect)
       setPendingPromote(null)
     } catch (err) {
-      setPromoteError(
-        extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'calendar')('phaseI.errors.couldNotEditThisEventTryAgain')
-        )
-      )
+      log.error('Failed to promote external calendar event', err)
+      const message = extractErrorMessage(err, fallback)
+      // "Don't ask again" skips the dialog, so its inline error would render nowhere.
+      if (options.fromDialog) setPromoteError(message)
+      else toast.error(message)
     } finally {
       setIsPromoting(false)
     }
   }
 
-  const handleSelectTask = (taskId: string, rect: AnchorRect, occurrenceDate?: string) => {
+  const handleSelectTask = (
+    taskId: string,
+    rect: AnchorRect,
+    occurrenceDate: string | null = null
+  ) => {
     setPopoverState(null)
     setInboxSnoozePopoverState(null)
     setNotePopoverState(null)
-    setTaskPopoverState({ taskId, occurrenceDate: occurrenceDate ?? null, anchorRect: rect })
+    setTaskPopoverState({ taskId, anchorRect: rect, occurrenceDate })
   }
 
   const handleSelectItem = async (item: CalendarProjectionItem, rect: AnchorRect) => {
     setSubscribedPopoverState(null)
     if (item.sourceType === 'task') {
-      handleSelectTask(
-        item.sourceId,
-        rect,
-        item.isOccurrence ? toLocalDateString(new Date(item.startAt)) : undefined
-      )
+      handleSelectTask(item.sourceId, rect, item.isOccurrence ? toLocalDateKey(item.startAt) : null)
       return
     }
 
@@ -768,14 +717,25 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       setTaskPopoverState(null)
       setInboxSnoozePopoverState(null)
       setNotePopoverState(null)
-      const record = await calendarService.getEvent(item.sourceId).catch(() => null)
+      const record = await calendarService.getEvent(item.sourceId).catch((err: unknown) => {
+        log.warn('Failed to load calendar event details', {
+          eventId: item.sourceId,
+          error: extractErrorMessage(err)
+        })
+        return null
+      })
+      const recurrenceRule = rruleOf(record?.recurrenceRule)
       setPopoverState({
         mode: 'edit',
         eventId: item.sourceId,
-        draft: createDraftFromItem(item, draftRrule(item, record), record),
+        draft: {
+          ...createDraftFromItem(item),
+          recurrenceRule,
+          reminders: record?.reminders ?? null
+        },
+        occurrence: item.eventOccurrence ?? null,
+        originalRecurrenceRule: recurrenceRule,
         anchorRect: rect,
-        ...occurrenceState(item),
-        originalRrule: draftRrule(item, record),
         readOnlyMetadata: record
           ? {
               attendees: record.attendees,
@@ -825,7 +785,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       setSubscribedPopoverState({ item, anchorRect: rect })
       return
     }
-    const settings = await window.api.settings.getCalendarGoogleSettings()
+    const settings = await settingsService.getCalendarGoogleSettings()
     // Promotion copies the event into native storage, where the agent can read it
     // regardless of the event provider's consent gate (#1394). While that consent is
     // anything but a stored `true`, confirm every time — "don't ask again" must not
@@ -833,7 +793,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     const agentAccessOff =
       (await agentReadConsent(item.source.provider, settings.agentReadEventsConsent)) !== true
     if (settings.promoteConfirmDismissed && !agentAccessOff) {
-      await runPromote({ item, anchorRect: rect }, { dontAskAgain: false })
+      await runPromote({ item, anchorRect: rect }, { dontAskAgain: false, fromDialog: false })
       return
     }
 
@@ -921,7 +881,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   const handleNoteOpen = (noteId: string, anchorId?: string | null) => {
     const tCalendar = getI18n().getFixedT(null, 'calendar')
     setNotePopoverState(null)
-    void window.api.notes
+    void notesService
       .get(noteId)
       .then((note) => {
         if (!note) return
@@ -1000,12 +960,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
 
     setIsSaving(true)
     try {
-      const repeat = repeatChange(popoverState.draft, popoverState.originalRrule)
       if (popoverState.mode === 'create') {
-        const result = await calendarService.createEvent({
-          ...toCreatePayload(popoverState.draft),
-          ...repeat
-        })
+        const result = await calendarService.createEvent(toCreatePayload(popoverState.draft))
         if (!result.success) {
           throw new Error(result.error ?? 'Could not create event.')
         }
@@ -1031,31 +987,20 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
             toast.error(extractErrorMessage(error, tCalendar('form.project-update-failed')))
           }
         }
-      } else if (popoverState.occurrence) {
-        // A new rule cannot apply to one occurrence alone.
-        const scope = await eventScope.ask({
-          action: 'edit',
-          allowThis: !('recurrenceRule' in repeat),
-          seriesId: popoverState.occurrence.seriesId
-        })
-        if (!scope) return
-        const result = await calendarService.updateEventOccurrence({
-          ...popoverState.occurrence,
-          scope,
-          ...toCreatePayload(popoverState.draft),
-          ...repeat
-        })
-        if (!result.success) {
-          throw new Error(result.error ?? 'Could not update event.')
-        }
       } else if (popoverState.eventId) {
-        const result = await calendarService.updateEvent({
-          id: popoverState.eventId,
-          ...toCreatePayload(popoverState.draft),
-          ...repeat
-        })
-        if (!result.success) {
-          throw new Error(result.error ?? 'Could not update event.')
+        const { recurrenceRule: _rule, ...fields } = toCreatePayload(popoverState.draft)
+        const payload = {
+          ...fields,
+          ...repeatChange(popoverState.draft.recurrenceRule, popoverState.originalRecurrenceRule)
+        }
+        if (popoverState.occurrence) {
+          // The scope dialog's cancel leaves the editor open with the draft.
+          if (!(await saveOccurrenceEdit(popoverState.occurrence, payload, askScope))) return
+        } else {
+          const result = await calendarService.updateEvent({ id: popoverState.eventId, ...payload })
+          if (!result.success) {
+            throw new Error(result.error ?? 'Could not update event.')
+          }
         }
       }
 
@@ -1067,65 +1012,57 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   }
 
   const handleDeleteItem = (item: CalendarProjectionItem) => {
-    if (item.recurrence) {
-      void deleteOccurrence(item, item.recurrence)
+    if (!item.eventOccurrence) {
+      setPendingDelete(item)
       return
     }
-    setPendingDelete(item)
-  }
-
-  const deleteOccurrence = async (
-    item: CalendarProjectionItem,
-    occurrence: NonNullable<CalendarProjectionItem['recurrence']>
-  ) => {
-    const scope = await eventScope.ask({
-      action: 'delete',
-      allowThis: true,
-      seriesId: occurrence.seriesId
-    })
-    if (!scope) return
     const tCalendar = getI18n().getFixedT(null, 'calendar')
-    try {
-      const result = await calendarService.deleteEventOccurrence({
-        seriesId: occurrence.seriesId,
-        originalStartTime: occurrence.originalStartTime,
-        scope
+    void deleteOccurrence(item, askScope)
+      .then(async (deleted) => {
+        if (!deleted) return
+        if (popoverState?.eventId === item.sourceId) setPopoverState(null)
+        await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
       })
-      if (!result.success) throw new Error(result.error)
-      if (popoverState?.eventId === item.sourceId) setPopoverState(null)
-      await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
-    } catch (err) {
-      log.error('Failed to delete repeating event', { eventId: item.sourceId, scope, err })
-      toast.error(extractErrorMessage(err, tCalendar('phaseI.errors.failedToDeleteEvent')))
-    }
+      .catch((err: unknown) => {
+        const message = extractErrorMessage(err, tCalendar('series.errors.deleteFailed'))
+        log.error('Failed to delete a repeating event occurrence', {
+          eventId: item.sourceId,
+          error: message
+        })
+        toast.error(message)
+      })
   }
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return
     const target = pendingDelete
+    const fallback = getI18n().getFixedT(null, 'calendar')('phaseI.errors.failedToDeleteEvent')
     try {
       const result = await deleteMutation.mutateAsync(target.sourceId)
       if (!result.success) {
-        throw new Error(result.error ?? 'Could not delete event.')
+        throw new Error(result.error ?? fallback)
       }
       if (popoverState?.eventId === target.sourceId) {
         setPopoverState(null)
       }
       setPendingDelete(null)
     } catch (err) {
-      log.error('Failed to delete calendar event', {
-        eventId: target.sourceId,
-        error: extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'calendar')('phaseI.errors.failedToDeleteEvent')
-        )
-      })
+      const message = extractErrorMessage(err, fallback)
+      log.error('Failed to delete calendar event', { eventId: target.sourceId, error: message })
+      toast.error(message)
       setPendingDelete(null)
     }
   }
 
   const handleQuickSave = async (draft: CalendarEventDraft) => {
-    const result = await calendarService.createEvent(toCreatePayload(draft))
+    const withDefaultReminders: CalendarEventDraft =
+      draft.reminders === undefined
+        ? {
+            ...draft,
+            reminders: defaultRemindersFromSetting(calendarSettings.defaultEventReminderMinutes)
+          }
+        : draft
+    const result = await calendarService.createEvent(toCreatePayload(withDefaultReminders))
     if (!result.success) {
       throw new Error(result.error ?? 'Could not create event.')
     }
@@ -1164,85 +1101,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
   }
 
-  /**
-   * A future occurrence of a repeating task moves the series to its new time
-   * of day, and a resize gives the series its duration. The date stays the
-   * series' (#7731).
-   */
-  const retimeTaskSeries = async (
-    item: CalendarProjectionItem,
-    startAt: string,
-    endAt: string | null
-  ) => {
-    const minutesBetween = (from: string, to: string | null) =>
-      item.endAt && to ? Math.round((Date.parse(to) - Date.parse(from)) / 60000) : undefined
-    const commit = async (from: string, to: string | null) => {
-      const result = await tasksService.update({
-        id: item.sourceId,
-        dueTime: dueDateTimeFromDate(new Date(from)).dueTime,
-        durationMinutes: minutesBetween(from, to)
-      })
-      if (!result.success) throw new Error(result.error ?? 'Could not update task.')
-      await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
-    }
-    const tCalendar = getI18n().getFixedT(null, 'calendar')
-    try {
-      await commit(startAt, endAt)
-      registerUndo(tCalendar('undo.moveTask'), () => {
-        void commit(item.startAt, item.endAt).catch((err: unknown) => {
-          log.error('Failed to undo repeating task retime', { taskId: item.sourceId, err })
-        })
-      })
-    } catch (err) {
-      log.error('Failed to retime repeating task', { taskId: item.sourceId, err })
-      toast.error(extractErrorMessage(err, tCalendar('task-popover.errors.could-not-reschedule')))
-    }
-  }
-
-  const moveEventOccurrence = async (
-    item: CalendarProjectionItem,
-    occurrence: NonNullable<CalendarProjectionItem['recurrence']>,
-    startAt: string,
-    endAt: string | null
-  ) => {
-    const scope = await eventScope.ask({
-      action: 'edit',
-      allowThis: true,
-      seriesId: occurrence.seriesId
-    })
-    if (!scope) return
-    const tCalendar = getI18n().getFixedT(null, 'calendar')
-    try {
-      const result = await calendarService.updateEventOccurrence({
-        seriesId: occurrence.seriesId,
-        originalStartTime: occurrence.originalStartTime,
-        scope,
-        startAt,
-        endAt,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        isAllDay: item.isAllDay
-      })
-      if (!result.success) throw new Error(result.error)
-      await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
-    } catch (err) {
-      log.error('Failed to move repeating event', { eventId: item.sourceId, scope, err })
-      toast.error(extractErrorMessage(err, tCalendar('event-scope.move-failed')))
-    }
-  }
-
   const handleMoveEvent = async (
     item: CalendarProjectionItem,
     startAt: string,
     endAt: string | null
   ) => {
-    if (item.sourceType === 'task' && item.isOccurrence) {
-      await retimeTaskSeries(item, startAt, endAt)
-      return
-    }
-    if (item.recurrence) {
-      await moveEventOccurrence(item, item.recurrence, startAt, endAt)
-      return
-    }
     if (item.sourceType === 'task') {
       const previousStartAt = item.startAt
       const { dueDate, dueTime } = dueDateTimeFromDate(new Date(startAt))
@@ -1275,6 +1138,25 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       return
     }
 
+    if (item.eventOccurrence) {
+      try {
+        if (await moveOccurrence(item, startAt, endAt, askScope)) {
+          await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
+        }
+      } catch (err) {
+        const message = extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'calendar')('series.errors.saveFailed')
+        )
+        log.error('Failed to move a repeating event occurrence', {
+          eventId: item.sourceId,
+          error: message
+        })
+        toast.error(message)
+      }
+      return
+    }
+
     const previousStartAt = item.startAt
     const previousEndAt = item.endAt
     try {
@@ -1299,6 +1181,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   }
 
   useEventDateDrop((item, startAt, endAt) => void handleMoveEvent(item, startAt, endAt))
+  const handleMoveItem = useTaskOccurrenceMoves(handleMoveEvent)
 
   const selectedItemId =
     popoverState?.eventId ??
@@ -1324,7 +1207,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }}
         onConfirm={(dontAskAgain) => {
           if (!pendingPromote) return
-          void runPromote(pendingPromote, { dontAskAgain })
+          void runPromote(pendingPromote, { dontAskAgain, fromDialog: true })
         }}
       />
       <CalendarShell
@@ -1383,7 +1266,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         onTimelineSettingsChange={setTimelineSettings}
         onDeleteItem={handleDeleteItem}
         onAddToProject={setAddToProjectEventId}
-        onMoveEvent={handleMoveEvent}
+        onMoveEvent={handleMoveItem}
         inboxSnoozePopoverState={inboxSnoozePopoverState}
         onInboxSnoozeOpenInInbox={handleInboxSnoozeOpenInInbox}
         onInboxSnoozeUnsnooze={handleInboxSnoozeUnsnooze}
@@ -1398,7 +1281,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }
         onAnchorChange={(date) => setAnchorDate(date)}
         onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
-        onPopoverSave={() => void handlePopoverSave()}
+        onPopoverSave={handlePopoverSave}
         onQuickSave={handleQuickSave}
         googleConnectAction={<GoogleCalendarConnectPrompt />}
       />
@@ -1418,7 +1301,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           onDismiss={() => setTaskPopoverState(null)}
         />
       )}
-      {eventScope.dialog}
+      {scopeDialog}
       <DeleteCalendarEventDialog
         open={pendingDelete !== null}
         title={pendingDelete?.title ?? ''}

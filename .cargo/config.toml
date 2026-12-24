@@ -1,0 +1,58 @@
+# Every Windows binary links the VC runtime statically, so none needs the VC++ redistributable
+# (scripts/release/pe-imports.mjs, #7382). `static_vcruntime` (tauri-build's `staticVCRuntime`, the
+# worker's and the CLI's build.rs) only swaps the libraries Rust links. C and C++ dependencies pick
+# their runtime from this target feature: cc-rs and cmake build `/MT` with it and `/MD` without, and
+# btls-sys builds BoringSSL `MultiThreadedDLL` without it, whose C++ then imported msvcp140.dll.
+# `static_vcruntime` then keeps the UCRT dynamic, from Windows itself.
+#
+# Here, not in `crates/.cargo/config.toml`: `tauri build` runs cargo from `apps/desktop/src-tauri`,
+# which never reads that file, and the sidecars build from `crates/`. Cargo reads this one from both.
+# A `RUSTFLAGS` variable replaces it (rust-ci sets one for its tests); the release builds set none.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Shared Cargo `[env]` lives here, not in `crates/.cargo/config.toml`, because `tauri build` runs
+# Cargo from `apps/desktop/src-tauri` while workspace commands and sidecar builds run from
+# `crates/`. Keeping `[env]` here gives both entry points the same build environment (#7799).
+[env]
+# Match `bundle.macOS.minimumSystemVersion` in `apps/desktop/src-tauri/tauri.conf.json`.
+# `tauri build` exports `MACOSX_DEPLOYMENT_TARGET=13.0` on macOS; setting the same default here
+# (without `force`, so an explicit caller override still wins) keeps `cargo build`/`test`/`clippy`
+# in `crates/` on the same deployment target so switching between them and `tauri build` does not
+# re-run C/ObjC build scripts in place. Ignored on Linux, Windows, and iOS cross-targets (which
+# export `IPHONEOS_DEPLOYMENT_TARGET`).
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+
+# whisper.cpp for memry-ml's `whisper` feature (crates/AGENTS.md, whisper.cpp). whisper-rs-sys
+# passes every `GGML_*` and `CMAKE_*` variable to its cmake build, and nothing else reads them.
+# - `GGML_NATIVE` off: ggml's default is `-march=native`, which builds for the build machine's CPU
+#   and dies on an older one. Off, x86 builds for SSE4.2, AVX, AVX2, BMI2, FMA and F16C
+#   (`WhisperEngine::load` refuses a CPU without them); ARM for the target's base.
+# - `GGML_CCACHE` off: ggml auto-detects `sccache`/`ccache` on PATH; with `TMPDIR` pointing at
+#   `crates/.tmp` below, `sccache`'s Unix socket path under `$TMPDIR` exceeds macOS `SUN_LEN`
+#   (104 bytes) in worktrees and fails `whisper-rs-sys`. Tesseract already sets `ENABLE_CCACHE=OFF`.
+# - The static VC runtime, which the worker links (`static_vcruntime` in its build.rs), as the
+#   Tesseract build there sets it. `+crt-static` above already makes the cmake crate pick `/MT`;
+#   these keep it when a `RUSTFLAGS` variable replaces that flag (rust-ci sets one). The two
+#   variables do nothing outside MSVC.
+# whisper-rs-sys generates its bindings with bindgen, which needs libclang. Its bundled bindings
+# are no way around that: they hold Linux x86_64 layouts and fail to compile for Windows MSVC.
+GGML_NATIVE = "OFF"
+GGML_CCACHE = "OFF"
+CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
+# cmake-rs sets CMAKE_CXX_FLAGS explicitly with Ninja, so clang-cl does not get CMake’s
+# default exception flag. ggml’s gguf.cpp uses try/catch. Keep the static CRT above.
+CXXFLAGS_aarch64_pc_windows_msvc = "/EHsc"
+
+# Test scratch directories land in `crates/.tmp`, so the ones tests leak (`tempfile` `.keep()`,
+# miniflare) stay out of the system temp dir and leave with the worktree.
+# - `crates/.tmp` is committed (only its `.gitignore`, which ignores everything else), so it exists
+#   in every checkout before the first build script runs. Cargo applies `[env]` to build scripts
+#   too (libsodium's configure uses TMPDIR) and `tempfile` does not create a missing parent.
+# - `relative` resolves against this file's parent (the repo root), whatever `CARGO_TARGET_DIR` is.
+# - `cargo clean` and `rm -rf` of a target dir do not clear it. Removing the worktree does, or
+#   `find crates/.tmp -mindepth 1 -not -name .gitignore -delete`.
+# - `force`: macOS already sets TMPDIR. Windows ignores it (std reads TMP/TEMP) and keeps its temp
+#   dir.
+TMPDIR = { value = "crates/.tmp", relative = true, force = true }

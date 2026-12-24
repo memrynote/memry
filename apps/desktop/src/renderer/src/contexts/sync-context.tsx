@@ -5,14 +5,37 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode
 } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from './auth-context'
+import { pendingEncryptionAction } from './auth-reducer'
 import { onVaultStatusChanged } from '@/services/vault-service'
+import {
+  onDeviceRevoked,
+  onSessionExpired,
+  onVaultBindingChanged,
+  onVaultRecoveryNeeded,
+  syncAccountService
+} from '@/services/sync-account-service'
+import {
+  onAttachmentUploadFailed,
+  onDownloadProgress,
+  onUploadProgress
+} from '@/services/attachment-events'
+import {
+  onCertificatePinFailed,
+  onClockSkewWarning,
+  onInitialSyncProgress,
+  onQueueCleared,
+  onSecurityWarning,
+  onSyncStatusChanged,
+  onSyncedRecords,
+  syncService
+} from '@/services/sync-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { requestOpenSettings } from '@/lib/settings-navigation'
 import { DeviceRevokedDialog } from '@/components/sync/device-revoked-dialog'
 import { VaultRecoveryDialog } from '@/components/sync/vault-recovery-dialog'
@@ -21,7 +44,6 @@ import { SessionExpiredDialog } from '@/components/sync/session-expired-dialog'
 import {
   isSessionEndedReason,
   type InitialSyncPhase,
-  type LinkingRequestEvent,
   type VaultRecoveryNeededEvent
 } from '@memry/contracts/ipc-events'
 import type {
@@ -33,6 +55,8 @@ import type {
 import { useT } from '@memry/i18n/renderer'
 import type { SyncStatus } from '@/sync/collaboration-status'
 import { announceSyncNowResult } from '@/sync/sync-now-feedback'
+
+const log = createLogger('SyncContext')
 
 interface ProgressEntry {
   progress: number
@@ -92,14 +116,15 @@ type SyncAction =
     }
   | { type: 'SET_ERROR'; error: string }
   | { type: 'CLEAR_ERROR' }
-  | { type: 'UPLOAD_PROGRESS'; attachmentId: string; progress: number; status: string }
-  | { type: 'DOWNLOAD_PROGRESS'; attachmentId: string; progress: number; status: string }
+  // `key` is the transfer's vault-relative file when main names it, else its attachment id.
+  | { type: 'UPLOAD_PROGRESS'; key: string; progress: number; status: string }
+  | { type: 'DOWNLOAD_PROGRESS'; key: string; progress: number; status: string }
   | { type: 'SESSION_EXPIRED'; error: string }
   | { type: 'DEVICE_REVOKED'; unsyncedCount: number; error: string }
   | { type: 'PRUNE_STALE'; now: number }
   | { type: 'QUEUE_CLEARED' }
   | { type: 'CLOCK_SKEW_WARNING' }
-  | { type: 'ITEM_SYNCED'; lastSyncAt: number; operation: 'push' | 'pull' }
+  | { type: 'RECORDS_PULLED'; lastSyncAt: number; count: number }
   | { type: 'INITIAL_SYNC_PROGRESS'; phase: InitialSyncPhase; current: number; total: number }
   | { type: 'RESET' }
 
@@ -121,7 +146,7 @@ export const initialState: SyncState = {
 
 function recordProgress(
   current: Record<string, ProgressEntry> | null,
-  attachmentId: string,
+  key: string,
   progress: number,
   status: string
 ): Record<string, ProgressEntry> {
@@ -129,7 +154,7 @@ function recordProgress(
   const entry: ProgressEntry = finished
     ? { progress, status, completedAt: Date.now() }
     : { progress, status }
-  return { ...current, [attachmentId]: entry }
+  return { ...current, [key]: entry }
 }
 
 /** Returns the same reference when nothing expired, so the reducer can bail out. */
@@ -149,7 +174,10 @@ function pruneProgress(
 export function syncReducer(state: SyncState, action: SyncAction): SyncState {
   switch (action.type) {
     case 'STATUS_CHANGED': {
-      const leavingSyncing = state.status === 'syncing' && action.status !== 'syncing'
+      // Main sends a page's count up to 150 ms after the status leaves `syncing`, so a reset on
+      // leaving would let the last page's count carry into the next cycle. A cycle's counts
+      // start at zero when it starts.
+      const startingSync = state.status !== 'syncing' && action.status === 'syncing'
       // A pull that dies in a rethrowing failure category (offline, rate-limit,
       // auth) never reaches phase:'complete', so the last INITIAL_SYNC_PROGRESS
       // event would outlive its transfer and keep the skeleton and the
@@ -169,7 +197,7 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
         errorCategory: action.errorCategory ?? null,
         offlineSince: action.offlineSince ?? null,
         initialSyncProgress: transferEnded ? null : state.initialSyncProgress,
-        syncActivity: leavingSyncing ? { pushCount: 0, pullCount: 0 } : state.syncActivity
+        syncActivity: startingSync ? { pushCount: 0, pullCount: 0 } : state.syncActivity
       }
     }
     case 'SET_ERROR':
@@ -186,7 +214,7 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
         ...state,
         uploadProgress: recordProgress(
           state.uploadProgress,
-          action.attachmentId,
+          action.key,
           action.progress,
           action.status
         )
@@ -196,7 +224,7 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
         ...state,
         downloadProgress: recordProgress(
           state.downloadProgress,
-          action.attachmentId,
+          action.key,
           action.progress,
           action.status
         )
@@ -222,15 +250,15 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
       return { ...state, pendingCount: 0 }
     case 'CLOCK_SKEW_WARNING':
       return { ...state, clockSkewDetected: true }
-    case 'ITEM_SYNCED':
+    case 'RECORDS_PULLED':
       return {
         ...state,
-        // Main sets the first lastSyncAt when a pull completes. A pushed item,
-        // or an item applied mid-pull, must not stand in for it.
+        // Main sets the first lastSyncAt when a pull completes. Records applied
+        // mid-pull must not stand in for it.
         lastSyncAt: state.lastSyncAt === null ? null : action.lastSyncAt,
         syncActivity: {
-          pushCount: state.syncActivity.pushCount + (action.operation === 'push' ? 1 : 0),
-          pullCount: state.syncActivity.pullCount + (action.operation === 'pull' ? 1 : 0)
+          ...state.syncActivity,
+          pullCount: state.syncActivity.pullCount + action.count
         }
       }
     case 'INITIAL_SYNC_PROGRESS':
@@ -256,8 +284,6 @@ interface SyncContextValue {
   pause: (surface: SyncControlSurface) => Promise<void>
   resume: (surface: SyncControlSurface) => Promise<void>
   clearError: () => void
-  linkingRequest: LinkingRequestEvent | null
-  clearLinkingRequest: () => void
   dismissDeviceRevoked: () => void
   vaultRecovery: VaultRecoveryNeededEvent | null
   clearVaultRecovery: () => void
@@ -296,14 +322,10 @@ interface SyncProviderProps {
 }
 
 export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element {
-  const { state: authState, logout } = useAuth()
+  const { state: authState, logout, openEncryptionPrompt } = useAuth()
   const { t } = useT('errors')
   const { t: tSettings } = useT('settings')
   const [state, dispatch] = useReducer(syncReducer, initialState)
-  const [linkingRequest, setLinkingRequest] = useState<LinkingRequestEvent | null>(null)
-  // Main announces a scan from the sync socket and from its session poll, so
-  // one session can arrive twice. Once answered, it must not reopen the dialog.
-  const announcedLinkingSessionId = useRef<string | null>(null)
   const [vaultRecovery, setVaultRecovery] = useState<VaultRecoveryNeededEvent | null>(null)
   const [reauthRequired, setReauthRequired] = useState(false)
   const [vaultBinding, setVaultBinding] = useState<VaultBindingState>(NEUTRAL_BINDING)
@@ -321,7 +343,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
     const init = async (): Promise<void> => {
       try {
-        const status = await window.api.syncOps.getStatus()
+        const status = await syncService.getStatus()
         if (cancelled) return
         const error = status.error ? extractErrorMessage(status.error, '') : undefined
         dispatch({
@@ -343,19 +365,34 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     void init()
 
     // Main decides at runtime start, which can be before this window listens,
-    // so read the current answer as well as subscribing to changes.
+    // so read the current answer as well as subscribing to changes. A decision
+    // sent before the listener went live reaches nobody, so the answer is read
+    // again once it is live (#4270). A read issued before an event is older
+    // than that event and is dropped.
     const applyBinding = (next: VaultBindingState): void => {
       if (cancelled) return
       setVaultBinding(next)
       setBindingPromptDismissed(false)
     }
-    void window.api.syncOps
-      .getVaultBinding()
-      .then(applyBinding)
-      .catch(() => {})
+    let bindingEvents = 0
+    const readBinding = (): void => {
+      const issuedAfter = bindingEvents
+      void syncAccountService
+        .getVaultBinding()
+        .then((binding) => {
+          if (issuedAfter === bindingEvents) applyBinding(binding)
+        })
+        .catch((error: unknown) => log.warn('vault binding read failed', error))
+    }
+    readBinding()
 
     const cleanups: Array<() => void> = []
-    cleanups.push(window.api.onVaultBindingChanged(applyBinding))
+    cleanups.push(
+      onVaultBindingChanged((binding) => {
+        bindingEvents += 1
+        applyBinding(binding)
+      }, readBinding)
+    )
 
     // These toasts vanish in ten seconds; the same failures are kept in the
     // vault activity log, so the toast offers the way back to them.
@@ -365,42 +402,47 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     })
 
     cleanups.push(
-      window.api.onSyncStatusChanged((event) => {
-        if (cancelled) return
-        const error = event.error ? extractErrorMessage(event.error, '') : undefined
-        dispatch({
-          type: 'STATUS_CHANGED',
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- IPC status event type is unresolved here; main emits the SyncStatus set
-          status: event.status as SyncStatus,
-          lastSyncAt: event.lastSyncAt,
-          pendingCount: event.pendingCount,
-          error,
-          errorCategory: event.errorCategory,
-          offlineSince: event.offlineSince
-        })
-        if (event.errorCategory === 'storage_quota_exceeded') {
-          toast.error(t('sync.storageQuotaExceeded'), { duration: 10000 })
+      onSyncStatusChanged(
+        (event) => {
+          if (cancelled) return
+          const error = event.error ? extractErrorMessage(event.error, '') : undefined
+          dispatch({
+            type: 'STATUS_CHANGED',
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- IPC status event type is unresolved here; main emits the SyncStatus set
+            status: event.status as SyncStatus,
+            lastSyncAt: event.lastSyncAt,
+            pendingCount: event.pendingCount,
+            error,
+            errorCategory: event.errorCategory,
+            offlineSince: event.offlineSince
+          })
+          if (event.errorCategory === 'storage_quota_exceeded') {
+            toast.error(t('sync.storageQuotaExceeded'), { duration: 10000 })
+          }
+          if (event.errorCategory === 'file_too_large') {
+            toast.error(t('sync.fileTooLarge'), { duration: 10000 })
+          }
+          if (event.errorCategory === 'note_too_large') {
+            // An older main process sends no title; the unnamed message is the
+            // fallback, not the default.
+            toast.error(
+              event.errorNoteTitle
+                ? t('sync.noteTooLargeNamed', { title: event.errorNoteTitle })
+                : t('sync.noteTooLarge'),
+              { duration: 10000, action: activityAction() }
+            )
+          }
+        },
+        () => {
+          if (!cancelled) void init()
         }
-        if (event.errorCategory === 'file_too_large') {
-          toast.error(t('sync.fileTooLarge'), { duration: 10000 })
-        }
-        if (event.errorCategory === 'note_too_large') {
-          // An older main process sends no title; the unnamed message is the
-          // fallback, not the default.
-          toast.error(
-            event.errorNoteTitle
-              ? t('sync.noteTooLargeNamed', { title: event.errorNoteTitle })
-              : t('sync.noteTooLarge'),
-            { duration: 10000, action: activityAction() }
-          )
-        }
-      })
+      )
     )
 
     // Attachment upload failures were emitted to this channel with no listener,
     // so a 58-day outage was completely silent to the user. Surface it.
     cleanups.push(
-      window.api.onAttachmentUploadFailed((event) => {
+      onAttachmentUploadFailed((event) => {
         if (cancelled) return
         // A file over the plan limit has an actionable cause, and the generic
         // "it stays on this device" hides it. Older main processes send no
@@ -410,7 +452,13 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
           return
         }
         const filename = event.diskPath.split(/[\\/]/).pop() ?? event.diskPath
-        toast.error(t('sync.attachmentUploadFailed', { filename }), {
+        // A failed download leaves this device without the file, so the upload sentence
+        // ("It stays on this device") would be false.
+        const message =
+          event.direction === 'download'
+            ? t('sync.attachmentDownloadFailed', { filename })
+            : t('sync.attachmentUploadFailed', { filename })
+        toast.error(message, {
           duration: 10000,
           action: activityAction(),
           ...(event.reason ? { description: event.reason } : {})
@@ -419,11 +467,11 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onUploadProgress((event) => {
+      onUploadProgress((event) => {
         if (cancelled) return
         dispatch({
           type: 'UPLOAD_PROGRESS',
-          attachmentId: event.attachmentId,
+          key: event.diskPath ?? event.attachmentId,
           progress: event.progress,
           status: event.status
         })
@@ -431,11 +479,11 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onDownloadProgress((event) => {
+      onDownloadProgress((event) => {
         if (cancelled) return
         dispatch({
           type: 'DOWNLOAD_PROGRESS',
-          attachmentId: event.attachmentId,
+          key: event.diskPath ?? event.attachmentId,
           progress: event.progress,
           status: event.status
         })
@@ -443,7 +491,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onSessionExpired((event) => {
+      onSessionExpired((event) => {
         // An advisory keeps the session and retries on its own, so it must
         // not send the user into a sign-in they do not need (#2612).
         if (cancelled || !isSessionEndedReason(event.reason)) return
@@ -455,7 +503,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onDeviceRevoked((event) => {
+      onDeviceRevoked((event) => {
         if (cancelled) return
         dispatch({
           type: 'DEVICE_REVOKED',
@@ -466,28 +514,28 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onQueueCleared(() => {
+      onQueueCleared(() => {
         if (cancelled) return
         dispatch({ type: 'QUEUE_CLEARED' })
       })
     )
 
     cleanups.push(
-      window.api.onClockSkewWarning(() => {
+      onClockSkewWarning(() => {
         if (cancelled) return
         dispatch({ type: 'CLOCK_SKEW_WARNING' })
       })
     )
 
     cleanups.push(
-      window.api.onItemSynced((event) => {
+      onSyncedRecords('all', (items) => {
         if (cancelled) return
-        dispatch({ type: 'ITEM_SYNCED', lastSyncAt: Date.now(), operation: event.operation })
+        dispatch({ type: 'RECORDS_PULLED', lastSyncAt: Date.now(), count: items.length })
       })
     )
 
     cleanups.push(
-      window.api.onInitialSyncProgress((event) => {
+      onInitialSyncProgress((event) => {
         if (cancelled) return
         dispatch({
           type: 'INITIAL_SYNC_PROGRESS',
@@ -499,22 +547,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onLinkingRequest((event) => {
-        if (cancelled || event.sessionId === announcedLinkingSessionId.current) return
-        announcedLinkingSessionId.current = event.sessionId
-        setLinkingRequest(event)
-      })
-    )
-
-    cleanups.push(
-      window.api.onLinkingApproved(() => {
-        if (cancelled) return
-        setLinkingRequest(null)
-      })
-    )
-
-    cleanups.push(
-      window.api.onSecurityWarning((event) => {
+      onSecurityWarning((event) => {
         if (cancelled) return
         const message = event.permanent
           ? t('sync.securityQuarantinePermanent')
@@ -524,14 +557,17 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onCertificatePinFailed(() => {
+      onCertificatePinFailed(() => {
         if (cancelled) return
-        toast.error(t('sync.certificatePinPaused'), { duration: 15000 })
+        toast.error(t('sync.certificatePinPaused'), {
+          id: 'sync-certificate-pin-failed',
+          duration: 15000
+        })
       })
     )
 
     cleanups.push(
-      window.api.onVaultRecoveryNeeded((event) => {
+      onVaultRecoveryNeeded((event) => {
         if (cancelled) return
         setVaultRecovery(event)
       })
@@ -557,7 +593,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
   useEffect(() => {
     if (authState.status === 'authenticated' && state.sessionExpired) {
       dispatch({ type: 'CLEAR_ERROR' })
-      void window.api.syncOps.triggerSync().catch(() => {})
+      void syncService.triggerSync().catch(() => {})
     }
   }, [authState.status, state.sessionExpired])
 
@@ -581,19 +617,23 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
   const triggerSync = useCallback(async (): Promise<void> => {
     if (authState.status !== 'authenticated') return
+    if (pendingEncryptionAction(authState.encryptionState)) {
+      openEncryptionPrompt()
+      return
+    }
     try {
-      announceSyncNowResult(await window.api.syncOps.triggerSync(), t)
+      announceSyncNowResult(await syncService.triggerSync(), t)
     } catch (err) {
       dispatch({ type: 'SET_ERROR', error: extractErrorMessage(err, t('sync.triggerFailed')) })
     }
-  }, [authState.status, t])
+  }, [authState.status, authState.encryptionState, openEncryptionPrompt, t])
 
   // Main reports the pause in every status it sends, so these only ask for it.
   const pause = useCallback(
     async (surface: SyncControlSurface): Promise<void> => {
       if (authState.status !== 'authenticated') return
       try {
-        const result = await window.api.syncOps.pause(surface)
+        const result = await syncService.pause(surface)
         if (!result.success) toast.error(t('sync.pauseFailed'))
       } catch (err) {
         dispatch({ type: 'SET_ERROR', error: extractErrorMessage(err, t('sync.pauseFailed')) })
@@ -606,7 +646,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     async (surface: SyncControlSurface): Promise<void> => {
       if (authState.status !== 'authenticated') return
       try {
-        const result = await window.api.syncOps.resume(surface)
+        const result = await syncService.resume(surface)
         if (!result.success) toast.error(t('sync.resumeFailed'))
       } catch (err) {
         dispatch({ type: 'SET_ERROR', error: extractErrorMessage(err, t('sync.resumeFailed')) })
@@ -617,10 +657,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
 
   const clearError = useCallback(() => {
     dispatch({ type: 'CLEAR_ERROR' })
-  }, [])
-
-  const clearLinkingRequest = useCallback(() => {
-    setLinkingRequest(null)
   }, [])
 
   const dismissDeviceRevoked = useCallback(() => {
@@ -634,7 +670,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
   const resolveVaultBinding = useCallback(
     async (choice: VaultBindingChoice): Promise<void> => {
       try {
-        const result = await window.api.syncOps.resolveVaultBinding(choice)
+        const result = await syncAccountService.resolveVaultBinding(choice)
         // The IPC error envelope carries no state; keep the current one then.
         if (result.state) setVaultBinding(result.state)
         if (!result.success) {
@@ -658,8 +694,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       pause,
       resume,
       clearError,
-      linkingRequest,
-      clearLinkingRequest,
       dismissDeviceRevoked,
       vaultRecovery,
       clearVaultRecovery,
@@ -673,8 +707,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       pause,
       resume,
       clearError,
-      linkingRequest,
-      clearLinkingRequest,
       dismissDeviceRevoked,
       vaultRecovery,
       clearVaultRecovery,
@@ -709,7 +741,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
   const handleVaultRecovered = useCallback(() => {
     setVaultRecovery(null)
     toast.success(t('sync.vaultRecovered'), { duration: 6000 })
-    void window.api.syncOps.triggerSync().catch(() => {})
+    void syncService.triggerSync().catch(() => {})
   }, [t])
 
   return (
@@ -730,7 +762,12 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       <SessionExpiredDialog open={reauthRequired} onSignIn={handleSessionEndedSignIn} />
       <VaultBindingDialog
         state={
-          vaultBinding.status === 'needs-decision' && !bindingPromptDismissed ? vaultBinding : null
+          authState.encryptionState === 'ready' &&
+          !authState.encryptionPromptOpen &&
+          vaultBinding.status === 'needs-decision' &&
+          !bindingPromptDismissed
+            ? vaultBinding
+            : null
         }
         onChoose={resolveVaultBinding}
         onDismiss={() => setBindingPromptDismissed(true)}

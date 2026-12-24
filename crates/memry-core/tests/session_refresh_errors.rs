@@ -7,7 +7,8 @@
 //! Wired the way `AuthSession::new` wires it: one `TokenManager` refreshing
 //! over a provider-less client, behind the client every other call uses.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
 

@@ -1,0 +1,141 @@
+{
+  "name": "templates",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["templates"]
+    },
+    {
+      "argv": ["templates", "frob"]
+    },
+    {
+      "argv": ["--json", "templates", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "create",
+        "  Meeting  ",
+        "--description",
+        "Weekly sync",
+        "--icon",
+        "📅",
+        "--content",
+        "# Meeting\n\n- notes",
+        "--tag",
+        "work",
+        "--tag",
+        "Team"
+      ],
+      "capture": {
+        "m": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "templates", "create", "Daily"],
+      "capture": {
+        "d": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["templates", "create", "   "]
+    },
+    {
+      "argv": ["templates", "create"]
+    },
+    {
+      "argv": ["--json", "templates", "list"]
+    },
+    {
+      "argv": ["templates", "get", "{m}"]
+    },
+    {
+      "argv": ["--json", "templates", "get", "missing"]
+    },
+    {
+      "argv": ["--json", "templates", "get", "blank"]
+    },
+    {
+      "argv": ["templates", "get"]
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "update",
+        "{m}",
+        "--name",
+        "Standup",
+        "--content",
+        "# Standup",
+        "--tag",
+        "daily",
+        "--description",
+        "Each morning"
+      ],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "templates", "update", "{d}", "--icon", "🌅"]
+    },
+    {
+      "argv": ["templates", "update", "missing", "--name", "X"]
+    },
+    {
+      "argv": ["templates", "update", "blank", "--name", "X"]
+    },
+    {
+      "argv": ["templates", "update"]
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{d}", "Daily copy"],
+      "capture": {
+        "c": "id"
+      }
+    },
+    {
+      "argv": ["templates", "duplicate", "{d}"]
+    },
+    {
+      "argv": ["templates", "duplicate", "missing", "Copy"]
+    },
+    {
+      "argv": ["templates", "duplicate"]
+    },
+    {
+      "argv": ["templates", "delete", "{d}"]
+    },
+    {
+      "argv": ["--json", "templates", "delete", "{d}", "--yes"]
+    },
+    {
+      "argv": ["--json", "templates", "delete", "{d}", "--yes"]
+    },
+    {
+      "argv": ["--json", "templates", "delete", "blank", "--yes"]
+    },
+    {
+      "argv": ["templates", "delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "templates", "list"]
+    }
+  ]
+}

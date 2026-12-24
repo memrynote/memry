@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Vyberte složku trezoru",
-      "button": "Vybrat trezor"
+      "title": "Vyberte složku trezoru"
     },
     "exportPdf": {
       "title": "Exportovat jako PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Všechny soubory"
     },
     "exportCancelled": "Export zrušen",
+    "exportVaultChanged": "Během výběru umístění pro uložení byl otevřen jiný trezor. Exportujte poznámku znovu.",
     "dataDbRecovery": {
       "title": "Oprava databáze trezoru",
       "message": "Databáze aplikace Memry pro tento trezor je poškozená.",
@@ -57,16 +57,14 @@
       "default": "Připomenutí",
       "due": "Termín: {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Aktualizace nelze nainstalovat, když je aplikace memrynote spuštěna z tohoto umístění. Přesuňte ji do složky Aplikace a otevřete ji znovu."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Instaluje se aktualizace…",
+      "subtitleOpenAgain": "Za chvíli MemryNote znovu otevřete."
+    },
+    "webview2Missing": {
+      "title": "MemryNote nelze spustit",
+      "body": "MemryNote potřebuje k zobrazení svého okna Microsoft Edge WebView2 Runtime a ten v tomto počítači není. Stáhněte instalační program od společnosti Microsoft ({url}), spusťte ho a poté MemryNote znovu otevřete.\n\nOtevřít stránku pro stažení?",
+      "bodyInstallFailed": "MemryNote potřebuje k zobrazení svého okna Microsoft Edge WebView2 Runtime a jeho instalace se nezdařila. Stáhněte instalační program od společnosti Microsoft ({url}), spusťte ho a poté MemryNote znovu otevřete.\n\nOtevřít stránku pro stažení?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote instaluje Microsoft Edge WebView2 Runtime, který potřebuje k zobrazení svého okna. Může to trvat až dvě minuty."
+    },
     "failed": {
       "title": "Spuštění aplikace MemryNote se nepodařilo dokončit",
       "body": "K tomu může dojít, když je na disku velmi málo volného místa nebo když máte starší grafické ovladače. Zkuste uvolnit místo na disku a poté MemryNote znovu otevřít. Pokud se to bude opakovat, obvykle pomůže přeinstalace."
+    },
+    "crashed": {
+      "title": "MemryNote přestal fungovat",
+      "body": "Stránka se opakovaně zastavovala, a tak ji MemryNote přestal znovu načítat. Zavřením tohoto okna aplikaci ukončíte, pak MemryNote znovu otevřete. Pokud se to opakuje, obvykle pomůže přeinstalace.",
+      "details": "Proces stránky skončil {count}krát za minutu ({reason})."
+    },
+    "logFolder": "Protokoly: {path}",
+    "reloaded": "MemryNote se po pádu znovu načetl. Nedávné úpravy mohly být ztraceny."
+  },
+  "migration": {
+    "running": {
+      "title": "Přesouvání vašich dat",
+      "note": "Proběhne to jen jednou. Nechte MemryNote otevřený, dokud to neskončí."
+    },
+    "phase": {
+      "preparing": "Příprava…",
+      "secrets": "Přesouvání vašich tajných údajů…",
+      "vault": "Přesouvání trezoru {current} z {total}…",
+      "checking": "Kontrola vašich dat…"
+    },
+    "failed": {
+      "title": "Vaše data nebyla přesunuta",
+      "note": "Nic se neztratilo. Předchozí aplikace MemryNote a její data zůstala beze změny.",
+      "check": "Neúspěšná kontrola: {check}",
+      "electronRunning": "Předchozí aplikace MemryNote je stále otevřená. Ukončete ji a zkuste to znovu.",
+      "diskSpace": "Na disku není dost volného místa pro přesun vašich dat. Uvolněte místo a zkuste to znovu.",
+      "electronSchema": "Předchozí aplikace MemryNote nedokončila aktualizaci trezoru. Aktualizujte tuto aplikaci, jednou v ní trezor otevřete, ukončete ji a zkuste to znovu.",
+      "sharedStore": "Některé trezory sdílejí jednu historii synchronizace, a proto je nelze přesunout. Pro ně dál používejte předchozí aplikaci MemryNote.",
+      "vaultUnreachable": "Trezor teď nelze přečíst. Zkontrolujte, že je jeho disk připojený, a zkuste to znovu.",
+      "secrets": "Některé uložené přihlašovací údaje nešlo přečíst. Zkuste to znovu. Pokud se to opakuje, zkontrolujte, že je klíčenka odemčená.",
+      "secretsSignInAgain": "Některé uložené přihlašovací údaje nešlo přečíst. Zkuste to znovu a zkontrolujte, že je klíčenka odemčená. Nebo zvolte Přihlásit se znovu: poznámky a nastavení se přesunou hned a k synchronizaci se přihlásíte, až se MemryNote otevře. Znovu zadejte klíče poskytovatelů, které nešlo přečíst.",
+      "verification": "Kontrola přesunutých dat neprošla, a proto MemryNote nechal vše tak, jak bylo.",
+      "io": "Při přesunu dat se nepodařilo přečíst nebo zapsat soubor. Zkontrolujte, že je na disku volné místo a že do složek trezorů lze zapisovat, a zkuste to znovu.",
+      "sourceChanged": "Předchozí aplikace MemryNote během přesunu změnila svá data. Ukončete ji a zkuste to znovu.",
+      "coreFileExists": "Trezor už obsahuje data z této verze MemryNote, a proto nebyl nahrazen. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
+      "malformedRow": "Část dat předchozí aplikace je ve tvaru, který nelze přesunout. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
+      "deleteWithoutDevice": "Smazání v jednom trezoru ještě není synchronizované. Otevřete předchozí aplikaci MemryNote, přihlaste se, otevřete trezor, ve kterém ke smazání došlo, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "unreadableJournalDay": "Soubor dne deníku nelze přečíst, takže jeho text ještě není synchronizovaný: {file}. Opravte nebo odstraňte blok vlastností mezi řádky --- na začátku tohoto souboru. Pokud jde o odkaz na soubor mimo trezor nebo je soubor příliš velký na otevření, nahraďte ho běžným souborem v trezoru. Pak otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "unreadableJournalDayAny": "Soubor dne deníku nelze přečíst, takže jeho text ještě není synchronizovaný. Opravte nebo odstraňte blok vlastností mezi řádky --- na začátku tohoto souboru. Pokud jde o odkaz na soubor mimo trezor nebo je soubor příliš velký na otevření, nahraďte ho běžným souborem v trezoru. Pak otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "undrainedJournalDay": "Den deníku má změny, které ještě nejsou synchronizované: {file}. Otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "undrainedJournalDayAny": "Den deníku má změny, které ještě nejsou synchronizované. Otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "andMore": "{files} {count, plural, one {a # další} few {a # další} many {a # dalšího} other {a # dalších}}",
+      "deviceKeyMismatch": "Klíč zařízení předchozí aplikace neodpovídá registraci synchronizace tohoto zařízení, a proto přihlášení nebylo přesunuto. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
+      "keyVerifierMismatch": "Šifrovací klíč předchozí aplikace neodpovídá vašemu účtu, a proto přihlášení nebylo přesunuto. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
+      "targetOccupied": "Tato verze MemryNote už je přihlášená, a proto přihlášení předchozí aplikace nebylo přesunuto přes ni. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“."
+    },
+    "done": {
+      "title": "Vaše data jsou připravená",
+      "body": "Otevírání MemryNote…"
+    },
+    "retry": "Zkusit znovu",
+    "signInAgain": "Přihlásit se znovu",
+    "showDetails": "Zobrazit podrobnosti",
+    "reportMissing": "Zatím neexistuje žádná zpráva.",
+    "completed": {
+      "title": "Vaše data jsou v této verzi",
+      "body": "Vaše poznámky, nastavení a přihlášení jsou teď v této verzi MemryNote. Data předchozí aplikace zůstávají nedotčená v {path}."
+    },
+    "completedKept": {
+      "body": "Vaše poznámky, nastavení a přihlášení jsou teď v této verzi MemryNote. Data předchozí aplikace zůstávají nedotčená v {path}.\n\n{count, plural, one {Tento trezor si ponechává dříve přesunutou kopii, protože ho MemryNote už otevřel:} few {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} many {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} other {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:}}\n{vaults}\n\nZměny provedené potom v předchozí aplikaci MemryNote se nepřesunuly. Pořád tam jsou: proveďte je znovu v MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Některá data v těchto kategoriích se neimportovala:\n{categories}",
+      "held": "Některá plátna se importovala, ale jsou příliš velká pro synchronizaci.",
+      "metadata": "Metadata",
+      "calendar": "Kalendář",
+      "navigation": "Navigace",
+      "settings": "Nastavení"
+    },
+    "notice": {
+      "title": "Změny v předchozí aplikaci",
+      "body": "Trezor se změnil v předchozí aplikaci MemryNote poté, co byl přesunut do této verze. Tyto změny tu nejsou: zůstávají v datech předchozí aplikace v {path}. Synchronizované změny dorazí synchronizací."
     }
   }
 }

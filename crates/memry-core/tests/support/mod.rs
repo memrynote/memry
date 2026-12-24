@@ -17,8 +17,50 @@
 //! drift that no gate can see is the failure mode the whole vector scheme exists
 //! to prevent.
 
+use std::ops::Deref;
+
 use ciborium::value::Value;
+use memry_core::storage::{Db, open_data};
 use serde_json::Value as Json;
+
+#[cfg(feature = "markdown")]
+pub mod doc_case;
+#[cfg(feature = "markdown")]
+pub mod oracle;
+#[cfg(feature = "markdown")]
+pub mod vector_compare;
+#[cfg(feature = "markdown")]
+pub mod yaml_json;
+
+/// A unique scratch directory, removed when it goes out of scope. `tempfile` names it:
+/// a name built from `std::process::id()` collides across test binaries on Windows, which
+/// recycles process ids, and a database left by the earlier run leaks in.
+pub fn scratch_dir(label: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("memry-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+}
+
+/// A `data.db` in its own scratch directory. The database closes before the directory goes.
+pub struct ScratchDb {
+    db: Db,
+    _dir: tempfile::TempDir,
+}
+
+impl Deref for ScratchDb {
+    type Target = Db;
+
+    fn deref(&self) -> &Db {
+        &self.db
+    }
+}
+
+pub fn scratch_data_db(label: &str) -> ScratchDb {
+    let dir = scratch_dir(label);
+    let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+    ScratchDb { db, _dir: dir }
+}
 
 /// Loads a committed vector file by its name under
 /// `packages/contracts/test-vectors/`.
@@ -48,6 +90,9 @@ pub fn vector_file(name: &str) -> Json {
         }
         "crdt-update" => {
             include_str!("../../../../packages/contracts/test-vectors/crdt-update.json")
+        }
+        "crdt-compact" => {
+            include_str!("../../../../packages/contracts/test-vectors/crdt-compact.json")
         }
         "field-merge" => {
             include_str!("../../../../packages/contracts/test-vectors/field-merge.json")
@@ -86,8 +131,15 @@ pub fn vector_file(name: &str) -> Json {
         "block-edit" => {
             include_str!("../../../../packages/contracts/test-vectors/block-edit.json")
         }
+        "chunk-holds" => {
+            include_str!("../../../../packages/contracts/test-vectors/chunk-holds.json")
+        }
         "attachment-manifest" => {
             include_str!("../../../../packages/contracts/test-vectors/attachment-manifest.json")
+        }
+        "vault-name" => include_str!("../../../../packages/contracts/test-vectors/vault-name.json"),
+        "agent-envelope" => {
+            include_str!("../../../../packages/contracts/test-vectors/agent-envelope.json")
         }
         "delete-attestation" => {
             include_str!("../../../../packages/contracts/test-vectors/delete-attestation.json")
@@ -101,6 +153,9 @@ pub fn vector_file(name: &str) -> Json {
         "task-filtering" => {
             include_str!("../../../../packages/contracts/test-vectors/task-filtering.json")
         }
+        "task-completion-spawn" => {
+            include_str!("../../../../packages/contracts/test-vectors/task-completion-spawn.json")
+        }
         "journal" => include_str!("../../../../packages/contracts/test-vectors/journal.json"),
         "journal-merge" => {
             include_str!("../../../../packages/contracts/test-vectors/journal-merge.json")
@@ -113,6 +168,72 @@ pub fn vector_file(name: &str) -> Json {
         }
         "wiki-target-resolution" => {
             include_str!("../../../../packages/contracts/test-vectors/wiki-target-resolution.json")
+        }
+        "markdown-convert/frontmatter" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/frontmatter.json"
+        ),
+        "markdown-convert/markdown-class" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/markdown-class.json"
+        ),
+        "markdown-convert/note-stats" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/note-stats.json"
+        ),
+        "markdown-convert/pm-schema" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/pm-schema.json"
+        ),
+        "markdown-convert/md-to-html" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/md-to-html.json"
+        ),
+        "markdown-convert/html-to-blocks" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/html-to-blocks.json"
+        ),
+        "markdown-convert/serialize" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/serialize.json"
+        ),
+        "markdown-convert/memry-parse" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/memry-parse.json"
+        ),
+        "markdown-convert/layer-text" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/layer-text.json"
+        ),
+        "markdown-convert/layer-markers" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/layer-markers.json"
+        ),
+        "markdown-convert/layer-blocks" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/layer-blocks.json"
+        ),
+        "markdown-convert/layer-critic" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/layer-critic.json"
+        ),
+        "markdown-convert/seed-doc" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/seed-doc.json"
+        ),
+        "markdown-convert/grammar-corpus" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/grammar-corpus.json"
+        ),
+        "markdown-convert/seed-corpus" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/seed-corpus.json"
+        ),
+        "markdown-convert/roundtrip" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/roundtrip.json"
+        ),
+        "markdown-convert/serialize-doc" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/serialize-doc.json"
+        ),
+        "markdown-convert/blocks" => {
+            include_str!("../../../../packages/contracts/test-vectors/markdown-convert/blocks.json")
+        }
+        "markdown-convert/replace-body" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/replace-body.json"
+        ),
+        "markdown-convert/parse" => {
+            include_str!("../../../../packages/contracts/test-vectors/markdown-convert/parse.json")
+        }
+        "markdown-convert/blocknote-0.47.1" => include_str!(
+            "../../../../packages/contracts/test-vectors/markdown-convert/blocknote-0.47.1.json"
+        ),
+        "markdown-convert/yxml" => {
+            include_str!("../../../../packages/contracts/test-vectors/markdown-convert/yxml.json")
         }
         other => panic!("no committed vector file named {other}"),
     };

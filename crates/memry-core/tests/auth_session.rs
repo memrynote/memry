@@ -1,7 +1,8 @@
 //! The authentication tier, T098: chapter 02 over a scripted `Transport`, and
 //! data-model §C.1 edge for edge, failure edges included.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +11,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use http_fakes::*;
 use memry_core::api::auth::{
-    AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, transition,
+    AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, EncryptionKeyState,
+    transition,
 };
 use memry_core::api::errors::{ApiError, AuthError};
 use memry_core::crypto::sodium;
@@ -56,6 +58,7 @@ fn session_as(
         BASE.to_string(),
         "ios".to_string(),
         device,
+        None,
     )
     .unwrap()
 }
@@ -376,24 +379,212 @@ async fn a_verify_with_no_setup_token_falls_back_to_signed_out() {
     assert_eq!(session.state(), AuthState::SignedOut);
 }
 
+/// A wrong or expired code (`401 AUTH_INVALID_OTP`, `AUTH_OTP_EXPIRED`) keeps
+/// the attempt waiting for its code: a resend and the right code finish it.
+/// Taking the failure edge here left the pending address behind, so the right
+/// code was spent server-side and `SetupTokenIssued` was then refused from
+/// `SignedOut` with the setup token already stored.
 #[tokio::test]
-async fn a_rejected_code_returns_to_signed_out() {
+async fn a_rejected_code_keeps_the_attempt_and_the_right_code_finishes_it() {
     let transport = FakeTransport::new(vec![
         response(200, r#"{"success":true}"#),
         error_response(401, "AUTH_INVALID_OTP", "wrong code"),
+        error_response(401, "AUTH_OTP_EXPIRED", "expired"),
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(
+            200,
+            &format!(
+                r#"{{"success":true,"setupToken":"{}"}}"#,
+                setup_token("jti-1")
+            ),
+        ),
     ]);
-    let session = session(transport, FakeSecureStore::new());
+    let store = FakeSecureStore::new();
+    let session = session(transport.clone(), store.clone());
     session
         .request_email_code("kaan@example.com".to_string())
         .await
         .unwrap();
 
+    for code in ["000000", "123456"] {
+        let error = session
+            .verify_email_code(code.to_string())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                AuthError::Api {
+                    source: ApiError::Unauthorized { .. }
+                }
+            ),
+            "{error:?}"
+        );
+        assert_eq!(
+            session.state(),
+            AuthState::AwaitingOtp {
+                email: "kaan@example.com".to_string()
+            }
+        );
+    }
+    assert_eq!(session.resend_email_code_answer().await.unwrap(), Some(600));
+
+    assert_eq!(
+        session
+            .verify_email_code("654321".to_string())
+            .await
+            .unwrap(),
+        AuthState::SetupPending
+    );
+    assert!(store.text(SecureStoreKey::SetupToken).is_some());
+}
+
+/// A verify that is not a code judgement (here no setup token) ends the attempt,
+/// and once it has ended neither a resend nor a verify reaches the server: a
+/// code spent there could never land.
+#[tokio::test]
+async fn an_ended_attempt_sends_no_resend_and_no_verify() {
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true}"#),
+        response(200, r#"{"success":false}"#),
+    ]);
+    let session = session(transport.clone(), FakeSecureStore::new());
     session
-        .verify_email_code("000000".to_string())
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .unwrap_err();
+    assert_eq!(session.state(), AuthState::SignedOut);
+
+    let resend = session.resend_email_code().await.unwrap_err();
+    let verify = session
+        .verify_email_code("123456".to_string())
         .await
         .unwrap_err();
 
-    assert_eq!(session.state(), AuthState::SignedOut);
+    assert!(
+        matches!(resend, AuthError::InvalidState { .. }),
+        "{resend:?}"
+    );
+    assert!(
+        matches!(verify, AuthError::InvalidState { .. }),
+        "{verify:?}"
+    );
+    assert_eq!(transport.call_count(), 2);
+}
+
+/// Walks `SignedOut -> AwaitingOtp -> SetupPending` with `token` as the
+/// setup token the verify hands out.
+async fn setup_pending(
+    token: &str,
+    extra: Vec<
+        Result<memry_core::seams::transport::HttpResponse, memry_core::api::errors::TransportError>,
+    >,
+) -> (AuthSession, Arc<FakeTransport>, Arc<FakeSecureStore>) {
+    let mut script = vec![
+        response(200, r#"{"success":true}"#),
+        response(
+            200,
+            &format!(r#"{{"success":true,"setupToken":"{token}"}}"#),
+        ),
+    ];
+    script.extend(extra);
+    let transport = FakeTransport::new(script);
+    let store = FakeSecureStore::new();
+    let session = session(transport.clone(), store.clone());
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .unwrap();
+    (session, transport, store)
+}
+
+/// A setup that never registered a device (a failed registration, an expired
+/// grant) can be dropped for a new sign-in without a restart; only the setup
+/// token goes, the device key stays.
+#[tokio::test]
+async fn abandoning_a_setup_drops_only_the_setup_token() {
+    let (session, transport, store) = setup_pending(&setup_token("jti-1"), vec![]).await;
+    let device_key = store.get(SecureStoreKey::DeviceSigningKey).unwrap();
+    assert!(device_key.is_some());
+    store.put_text(SecureStoreKey::MasterKey, "master-key-of-this-device");
+    assert_eq!(session.abandon_setup().unwrap(), AuthState::SignedOut);
+    assert_eq!(store.text(SecureStoreKey::SetupToken), None);
+    assert_eq!(
+        store.get(SecureStoreKey::DeviceSigningKey).unwrap(),
+        device_key
+    );
+    assert_eq!(
+        store.text(SecureStoreKey::MasterKey).as_deref(),
+        Some("master-key-of-this-device")
+    );
+
+    // From `SetupExpired` too, after a new code.
+    transport.push(response(200, r#"{"success":true}"#));
+    transport.push(response(
+        200,
+        &format!(
+            r#"{{"success":true,"setupToken":"{}"}}"#,
+            setup_token("jti-2")
+        ),
+    ));
+    transport.push(error_response(401, "AUTH_INVALID_TOKEN", "spent"));
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .unwrap();
+    session.register_device().await.unwrap_err();
+    assert_eq!(session.state(), AuthState::SetupExpired);
+    assert_eq!(session.abandon_setup().unwrap(), AuthState::SignedOut);
+    assert!(matches!(
+        session.abandon_setup().unwrap_err(),
+        AuthError::InvalidState { .. }
+    ));
+}
+
+/// Electron's `ensureLiveSetupToken` (`sync/setup-token.ts:109-113`): a setup
+/// token whose `exp` has passed is renewed before it is spent, from
+/// `SetupPending`, with no `401` first.
+#[tokio::test]
+async fn a_setup_token_past_its_exp_is_renewed_before_use() {
+    let aged = jwt(json!({ "sub": "user-1", "jti": "jti-old", "exp": 1u64, "type": "setup" }));
+    let renewed = setup_token("jti-new");
+    let (session, transport, store) = setup_pending(
+        &aged,
+        vec![response(
+            200,
+            &format!(r#"{{"success":true,"setupToken":"{renewed}"}}"#),
+        )],
+    )
+    .await;
+    assert_eq!(session.state(), AuthState::SetupPending);
+
+    assert_eq!(
+        session.live_setup_token().await.unwrap(),
+        AuthState::SetupPending
+    );
+
+    let renewal = transport.calls_to("/auth/setup-token/renew");
+    assert_eq!(renewal.len(), 1);
+    assert_eq!(body_json(&renewal[0])["setupToken"], aged.as_str());
+    assert_eq!(store.text(SecureStoreKey::SetupToken), Some(renewed));
+    // A live token is left alone.
+    assert_eq!(
+        session.live_setup_token().await.unwrap(),
+        AuthState::SetupPending
+    );
+    assert_eq!(transport.call_count(), 3);
 }
 
 /// #2940: a 429 on verify judged no code, so the sign-in stays on the code
@@ -719,6 +910,139 @@ async fn signing_out_clears_every_entry() {
     assert_eq!(store.text(SecureStoreKey::AccessToken), None);
     assert_eq!(store.text(SecureStoreKey::RefreshToken), None);
     assert_eq!(store.text(SecureStoreKey::DeviceSigningKey), None);
+}
+
+/// A keychain that refuses the clear still ends the session: the user asked to
+/// be signed out, and the error names the failure for the shell to report. The
+/// refresh token it kept is not restored in this process, and signing in again
+/// still works.
+#[tokio::test]
+async fn a_sign_out_the_keychain_refuses_still_signs_out_and_reports_it() {
+    let mut extra = vec![response(200, "{}")];
+    extra.extend(sign_in_script("jti-2"));
+    let (session, _transport, store) = registered(extra).await;
+    store.fail_clear();
+
+    assert!(matches!(
+        session.sign_out().await.unwrap_err(),
+        AuthError::SecureStore { .. }
+    ));
+
+    assert_eq!(session.state(), AuthState::SignedOut);
+    assert!(
+        store.text(SecureStoreKey::RefreshToken).is_some(),
+        "the store kept them"
+    );
+    assert_eq!(session.restore().unwrap(), AuthState::SignedOut);
+
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .unwrap();
+    session.register_device().await.unwrap();
+    assert_eq!(session.state(), AuthState::Registered);
+}
+
+/// A sign-out from a state with no `SignedOutByUser` edge is refused before it
+/// touches the store: the attempt keeps its setup token and stays where it was.
+#[tokio::test]
+async fn a_sign_out_without_an_edge_leaves_the_store_and_the_state_alone() {
+    let mut script = sign_in_script("jti-1");
+    script.truncate(2);
+    let transport = FakeTransport::new(script);
+    let store = FakeSecureStore::new();
+    let session = session(transport.clone(), store.clone());
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .unwrap();
+    assert_eq!(session.state(), AuthState::SetupPending);
+
+    assert!(matches!(
+        session.sign_out().await.unwrap_err(),
+        AuthError::InvalidState { .. }
+    ));
+
+    assert_eq!(session.state(), AuthState::SetupPending);
+    assert!(store.text(SecureStoreKey::SetupToken).is_some());
+    assert!(
+        store
+            .get(SecureStoreKey::DeviceSigningKey)
+            .unwrap()
+            .is_some()
+    );
+    // The attempt keeps its nonce, so registration still presents it.
+    transport.push(response(
+        200,
+        r#"{"success":true,"deviceId":"device-1","accessToken":"access-1","refreshToken":"refresh-1"}"#,
+    ));
+    assert_eq!(
+        session.register_device().await.unwrap(),
+        AuthState::Registered
+    );
+    let body = body_json(&transport.calls()[2]);
+    assert!(body["sessionNonce"].is_string(), "{body}");
+}
+
+/// `knownDevice`, `needsSetup` and `isNewUser` reach the shell with the state,
+/// as Electron's verify handler reads them (`auth-device-handlers.ts:316-339`).
+#[tokio::test]
+async fn a_verified_code_reports_what_the_server_knows_about_the_device() {
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(
+            200,
+            &format!(
+                r#"{{"success":true,"setupToken":"{}","isNewUser":false,"needsSetup":false,"knownDevice":true}}"#,
+                setup_token("jti-1")
+            ),
+        ),
+    ]);
+    let session = session(transport, FakeSecureStore::new());
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+
+    let (state, answer) = session
+        .verify_email_code_answer("123456".to_string())
+        .await
+        .unwrap();
+
+    assert_eq!(state, AuthState::SetupPending);
+    assert_eq!(answer.known_device, Some(true));
+    assert_eq!(answer.needs_setup, Some(false));
+    assert_eq!(answer.is_new_user, Some(false));
+}
+
+/// The code's lifetime reaches the shell's countdown on a request and a resend
+/// (`otp-verification.tsx`); a body without it is not an error.
+#[tokio::test]
+async fn a_requested_code_reports_how_long_it_lives() {
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(200, r#"{"success":true,"expiresIn":540}"#),
+        response(200, r#"{"success":true}"#),
+    ]);
+    let session = session(transport, FakeSecureStore::new());
+
+    let (state, expires_in) = session
+        .request_email_code_answer("kaan@example.com".to_string())
+        .await
+        .unwrap();
+
+    assert!(matches!(state, AuthState::AwaitingOtp { .. }));
+    assert_eq!(expires_in, Some(600));
+    assert_eq!(session.resend_email_code_answer().await.unwrap(), Some(540));
+    assert_eq!(session.resend_email_code_answer().await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -1235,4 +1559,108 @@ async fn restoring_twice_is_not_a_second_sign_in() {
     let (live, _t, _s) = registered(vec![]).await;
     assert_eq!(live.mark_revoked().unwrap(), AuthState::Revoked);
     assert_eq!(live.restore().unwrap(), AuthState::Revoked);
+}
+
+#[tokio::test]
+async fn complete_account_setup_sends_confirmed_true() {
+    let (session, transport, _store) = registered(vec![response(200, r#"{"success":true}"#)]).await;
+
+    session
+        .complete_account_setup("c2FsdA==".to_string(), "dmVyaWZpZXI=".to_string())
+        .await
+        .expect("complete setup");
+
+    let call = transport.calls().pop().unwrap();
+    assert_eq!(call.method, "POST");
+    assert!(call.url.ends_with("/auth/setup"), "{}", call.url);
+    assert_eq!(
+        call.headers.get("authorization").map(String::as_str),
+        Some("Bearer access-1")
+    );
+    assert_eq!(
+        body_json(&call),
+        json!({
+            "kdfSalt": "c2FsdA==",
+            "keyVerifier": "dmVyaWZpZXI=",
+            "confirmed": true,
+        })
+    );
+}
+
+#[tokio::test]
+async fn native_provider_and_otp_carry_paid_and_key_state_leniently() {
+    let body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "isPaid": true,
+        "encryptionKeyState": "unconfigured",
+        "setupToken": setup_token("jti-paid"),
+    })
+    .to_string();
+    let (_, _, _, outcome) = provider_signed_in(response(200, &body)).await;
+    let outcome = outcome.expect("provider outcome");
+    assert_eq!(outcome.is_paid, Some(true));
+    assert_eq!(
+        outcome.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
+
+    let unknown_body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "encryptionKeyState": "future_state",
+        "setupToken": setup_token("jti-unknown"),
+    })
+    .to_string();
+    let (_, _, _, unknown_outcome) = provider_signed_in(response(200, &unknown_body)).await;
+    let unknown_outcome = unknown_outcome.expect("unknown state stays valid");
+    assert_eq!(unknown_outcome.is_paid, None);
+    assert_eq!(unknown_outcome.encryption_key_state, None);
+
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true}"#),
+        response(
+            200,
+            &json!({
+                "success": true,
+                "setupToken": setup_token("jti-otp"),
+                "isNewUser": false,
+                "needsSetup": false,
+                "isPaid": false,
+                "encryptionKeyState": "configured",
+            })
+            .to_string(),
+        ),
+    ]);
+    let session = session(transport, FakeSecureStore::new());
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    let (_, answer) = session
+        .verify_email_code_answer("123456".to_string())
+        .await
+        .unwrap();
+    assert_eq!(answer.is_paid, Some(false));
+    assert_eq!(
+        answer.encryption_key_state,
+        Some(EncryptionKeyState::Configured)
+    );
+}
+
+#[tokio::test]
+async fn key_material_reads_encryption_key_state() {
+    let (session, _transport, _store) = registered(vec![response(
+        200,
+        r#"{"kdfSalt":"c2FsdA==","keyVerifier":"dmVyaWZpZXI=","encryptionKeyState":"unconfigured"}"#,
+    )])
+    .await;
+
+    let material = session.key_material().await.expect("key material");
+    assert_eq!(
+        material.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
 }

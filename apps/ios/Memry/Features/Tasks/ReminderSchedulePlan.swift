@@ -49,10 +49,26 @@ struct ReminderNotification: Equatable, Sendable {
     }
 }
 
+enum NotificationRequestBudget {
+    static let total = 64
+    static let inbox = 4
+    static let reminders = total - inbox
+
+    static func limit(reserving slots: Int, otherRequests: Int) -> Int {
+        min(slots, max(0, total - otherRequests))
+    }
+
+    static func evictions(for identifier: String, pending: [String], limit: Int, candidates: [String]) -> [String]? {
+        let needed = max(0, pending.count + (pending.contains(identifier) ? 0 : 1) - limit)
+        guard candidates.count >= needed else { return nil }
+        return Array(candidates.prefix(needed))
+    }
+}
+
 /// The nearest unified window of schedulable reminders, calendar alerts, and follow-up repeats.
 struct ReminderSchedulePlan: Equatable, Sendable {
     /// iOS keeps 64 pending requests per app; four stay free for Inbox.
-    static let window = 60
+    static let window = NotificationRequestBudget.reminders
 
     let notifications: [ReminderNotification]
     /// Schedulable primary notifications past the window, waiting for a refill.
@@ -64,27 +80,27 @@ struct ReminderSchedulePlan: Equatable, Sendable {
         let calendarAlert: UpcomingCalendarAlert?
     }
 
-    /// Backwards-compatible reminder-only entry point.
     static func make(_ due: [DueReminderItem], now: Date, window: Int = window) -> ReminderSchedulePlan {
-        make(due: due, calendarAlerts: [], now: now, notificationsEnabled: true, repeatIntervalMinutes: nil, window: window)
+        make(due: due, now: now, window: window)
     }
 
     /// Unified 60-slot planner combining reminders, calendar event alerts, and repeats.
     static func make(
         due: [DueReminderItem],
         calendarAlerts: [UpcomingCalendarAlert] = [],
+        calendarVaultId: String? = nil,
         now: Date,
-        notificationsEnabled: Bool = true,
         repeatIntervalMinutes: Int? = nil,
+        pending: Set<String> = [],
         window: Int = window
     ) -> ReminderSchedulePlan {
-        guard notificationsEnabled, window > 0 else {
+        guard window > 0 else {
             return ReminderSchedulePlan(notifications: [], beyondWindow: 0)
         }
         let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
 
         var primaries: [PlannedPrimary] = due
-            .filter { $0.targetExists && !$0.targetCompleted && $0.fireAtMs > nowMs }
+            .filter { $0.targetExists && !$0.targetCompleted }
             .map { item in
                 let content = text(of: item)
                 let fireAt = Date(timeIntervalSince1970: TimeInterval(item.fireAtMs) / 1000)
@@ -99,11 +115,11 @@ struct ReminderSchedulePlan: Equatable, Sendable {
                 return PlannedPrimary(notification: notification, endAt: nil, calendarAlert: nil)
             }
 
-        for alert in calendarAlerts where alert.fireAtMs > nowMs && alert.endAtMs > nowMs {
+        for alert in calendarAlerts where alert.endAtMs > nowMs {
             let fireAt = Date(timeIntervalSince1970: TimeInterval(alert.fireAtMs) / 1000)
             let endAt = Date(timeIntervalSince1970: TimeInterval(alert.endAtMs) / 1000)
             primaries.append(PlannedPrimary(
-                notification: CalendarAlertFormat.notification(for: alert, fireAt: fireAt),
+                notification: CalendarAlertFormat.notification(for: alert, fireAt: fireAt, vaultId: calendarVaultId),
                 endAt: endAt,
                 calendarAlert: alert
             ))
@@ -116,19 +132,30 @@ struct ReminderSchedulePlan: Equatable, Sendable {
             return lhs.notification.identifier < rhs.notification.identifier
         }
 
-        let selectedPrimaries = Array(primaries.prefix(window))
-        let beyond = max(0, primaries.count - window)
+        var seen = Set<String>()
+        primaries = primaries.filter { seen.insert($0.notification.identifier).inserted }
+        let future = primaries.filter { $0.notification.fireAt > now }
+        let selectedPrimaries = Array(future.prefix(window))
+        let beyond = max(0, future.count - window)
         var scheduled = selectedPrimaries.map(\.notification)
 
         if let intervalMinutes = repeatIntervalMinutes, intervalMinutes > 0, scheduled.count < window {
             let intervalSeconds = TimeInterval(intervalMinutes * 60)
             var followUps: [ReminderNotification] = []
-            for entry in selectedPrimaries {
+            // A refill after the primary fires may retain its still-pending repeats,
+            // but must not recreate a repeat cleared by a notification action.
+            let active = primaries.filter { $0.notification.fireAt <= now }
+            for entry in selectedPrimaries + active {
                 for index in 1 ... CalendarNotificationIds.maxFollowUps {
                     let repeatFire = entry.notification.fireAt.addingTimeInterval(intervalSeconds * Double(index))
                     if let endAt = entry.endAt, repeatFire >= endAt { break }
+                    guard repeatFire > now else { continue }
+                    let id = CalendarNotificationIds.followUpIdentifier(base: entry.notification.identifier, index: index)
+                    guard entry.notification.fireAt > now || pending.contains(id) else { continue }
                     if let alert = entry.calendarAlert {
-                        followUps.append(CalendarAlertFormat.notification(for: alert, fireAt: repeatFire, followUpIndex: index))
+                        followUps.append(CalendarAlertFormat.notification(
+                            for: alert, fireAt: repeatFire, vaultId: calendarVaultId, followUpIndex: index
+                        ))
                     } else {
                         let base = entry.notification
                         followUps.append(ReminderNotification(
@@ -138,7 +165,7 @@ struct ReminderSchedulePlan: Equatable, Sendable {
                             title: base.title,
                             body: base.body,
                             fireAt: repeatFire,
-                            customIdentifier: CalendarNotificationIds.followUpIdentifier(base: base.identifier, index: index),
+                            customIdentifier: id,
                             categoryIdentifier: base.categoryIdentifier,
                             extraUserInfo: base.extraUserInfo
                         ))
@@ -156,7 +183,10 @@ struct ReminderSchedulePlan: Equatable, Sendable {
     }
 
     /// Never the reminder's note: iOS stores notification text in plaintext
-    /// outside the vault (spec 002 research R12).
+    /// outside the vault (spec 002 research R12), so the body stays generic.
+    /// The title names what the reminder is for. A journal reminder (D8) is
+    /// "Journal reminder" / "Revisit Thursday, September 24": the date only,
+    /// never the note or the entry's text.
     private static func text(of item: DueReminderItem) -> (title: String, body: String) {
         if item.reminder.targetType == "journal",
            let longDate = JournalCopy.notificationLongDate(item.reminder.targetId) {

@@ -125,8 +125,11 @@ inline tag, or by accepting a suggested tag.
 
 ### Deleting a tag
 
-**Delete tag** removes the tag from every note's tags row and removes its fields and template.
-Values stay on the notes as properties, and a `#tag` written in the text stays as plain text.
+**Delete tag** removes the tag from every note's tags row and from every task, and removes its
+fields and template. Values stay on the notes as properties, and a `#tag` written in the text
+stays as plain text. A note Memry can't update keeps the tag, and a warning names it; see
+[Renaming or Deleting Tags](/user-guide/notes/properties-tags#renaming-or-deleting-tags). To take
+a tag off one note, remove it from that note's tags row.
 
 ## On a note
 
@@ -181,6 +184,8 @@ Renaming a tag with fields works like any [tag rename](/user-guide/notes/propert
 - If the new name already exists, the two tags merge. The existing tag keeps its colour and
   fields.
 - Tags that extend the renamed tag, and relation fields that point at it, follow the new name.
+- A toast counts the notes as the rename goes. A note it can't update keeps the old name until
+  you rename the tag again or stop the rename.
 
 Renaming a **field** is different: it changes the frontmatter key in each note, as described in
 [Fields](#fields).

@@ -29,37 +29,55 @@ enum InboxNotificationIds {
 
 @MainActor
 enum InboxNotifications {
-    static let snoozeWindow = 3
+    private static let operations = NotificationOperations()
 
     /// Rebuilds the inbox's pending requests from the store's state.
     static func refresh(store: InboxStore) async {
-        let center = UNUserNotificationCenter.current()
-        guard await center.notificationSettings().authorizationStatus == .authorized else { return }
-        let pending = await center.pendingNotificationRequests().map(\.identifier)
-            .filter { $0.hasPrefix(InboxNotificationIds.prefix) && $0 != InboxNotificationIds.test }
-        center.removePendingNotificationRequests(withIdentifiers: pending)
-        let now = store.clock()
-        if let settings = await store.read({ try $0.reviewSettings() }), settings.enabled,
-           let count = store.stats?.reviewable, count > 0,
-           let fire = nextFire(settings.time, now: now) {
-            add(center, InboxNotificationIds.review, InboxCopy.reviewTitle(Int(count)), InboxCopy.reviewBody, at: fire)
-        }
-        let snoozed = await store.read { try $0.snoozed() } ?? []
-        let byMinute = Dictionary(grouping: snoozed.compactMap(\.snoozedUntilMs).filter { $0 > store.nowMs }) { $0 / 60_000 }
-        for minute in byMinute.keys.sorted().prefix(snoozeWindow) {
-            let count = byMinute[minute]?.count ?? 0
-            add(center, InboxNotificationIds.snoozePrefix + String(minute), InboxCopy.snoozeDueTitle(count),
-                InboxCopy.snoozeDueBody(count), at: Date(timeIntervalSince1970: TimeInterval(minute * 60)))
+        await operations.run {
+            let center = UNUserNotificationCenter.current()
+            guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+            let requests = await center.pendingNotificationRequests().map(\.identifier)
+            let pending = requests.filter { $0.hasPrefix(InboxNotificationIds.prefix) }
+            let limit = NotificationRequestBudget.limit(reserving: NotificationRequestBudget.inbox, otherRequests: requests.count - pending.count)
+            center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0 != InboxNotificationIds.test })
+            var slots = max(0, limit - (pending.contains(InboxNotificationIds.test) ? 1 : 0))
+            let now = store.clock()
+            if slots > 0, let settings = await store.read({ try $0.reviewSettings() }), settings.enabled,
+               let count = store.stats?.reviewable, count > 0,
+               let fire = nextFire(settings.time, now: now) {
+                _ = await add(center, InboxNotificationIds.review, InboxCopy.reviewTitle(Int(count)), InboxCopy.reviewBody, at: fire)
+                slots -= 1
+            }
+            let snoozed = await store.read { try $0.snoozed() } ?? []
+            let byMinute = Dictionary(grouping: snoozed.compactMap(\.snoozedUntilMs).filter { $0 > store.nowMs }) { $0 / 60_000 }
+            for minute in byMinute.keys.sorted().prefix(min(NotificationRequestBudget.inbox - 1, slots)) {
+                let count = byMinute[minute]?.count ?? 0
+                _ = await add(center, InboxNotificationIds.snoozePrefix + String(minute), InboxCopy.snoozeDueTitle(count),
+                              InboxCopy.snoozeDueBody(count), at: Date(timeIntervalSince1970: TimeInterval(minute * 60)))
+            }
         }
     }
 
     /// Settings › Send test notification (desktop's `testBody`).
     static func sendTest() async -> Bool {
-        let center = UNUserNotificationCenter.current()
         guard await authorize() else { return false }
-        add(center, InboxNotificationIds.test, InboxCopy.reviewTestTitle, InboxCopy.reviewTestBody,
-            at: Date().addingTimeInterval(2))
-        return true
+        return await operations.run {
+            let center = UNUserNotificationCenter.current()
+            let requests = await center.pendingNotificationRequests().map(\.identifier)
+            let pending = requests.filter { $0.hasPrefix(InboxNotificationIds.prefix) }
+            let limit = NotificationRequestBudget.limit(reserving: NotificationRequestBudget.inbox, otherRequests: requests.count - pending.count)
+            let test = InboxNotificationIds.test
+            let snoozes = pending.filter { $0.hasPrefix(InboxNotificationIds.snoozePrefix) }.sorted(by: >)
+            guard let evictions = NotificationRequestBudget.evictions(
+                for: test, pending: pending, limit: limit, candidates: snoozes
+            ) else {
+                Log.app.error("no available inbox notification slot")
+                return false
+            }
+            if !evictions.isEmpty { center.removePendingNotificationRequests(withIdentifiers: evictions) }
+            return await add(center, test, InboxCopy.reviewTestTitle, InboxCopy.reviewTestBody,
+                             at: Date().addingTimeInterval(2))
+        }
     }
 
     /// Asks once, when the user turns the reminder on or sends a test.
@@ -74,10 +92,12 @@ enum InboxNotifications {
 
     /// Drops everything the inbox scheduled (the vault closed).
     static func clearAll() async {
-        let center = UNUserNotificationCenter.current()
-        let ours = await center.pendingNotificationRequests().map(\.identifier)
-            .filter { $0.hasPrefix(InboxNotificationIds.prefix) }
-        center.removePendingNotificationRequests(withIdentifiers: ours)
+        await operations.run {
+            let center = UNUserNotificationCenter.current()
+            let ours = await center.pendingNotificationRequests().map(\.identifier)
+                .filter { $0.hasPrefix(InboxNotificationIds.prefix) }
+            center.removePendingNotificationRequests(withIdentifiers: ours)
+        }
     }
 
     /// The next `HH:MM` at or after now (today if still ahead, else tomorrow).
@@ -89,7 +109,7 @@ enum InboxNotifications {
         return today > now ? today : calendar.date(byAdding: .day, value: 1, to: today)
     }
 
-    private static func add(_ center: UNUserNotificationCenter, _ id: String, _ title: String, _ body: String, at date: Date) {
+    private static func add(_ center: UNUserNotificationCenter, _ id: String, _ title: String, _ body: String, at date: Date) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -97,6 +117,12 @@ enum InboxNotifications {
         content.userInfo = [InboxNotificationIds.routeKey: "1"]
         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            return true
+        } catch {
+            Log.app.error("inbox notification was not scheduled")
+            return false
+        }
     }
 }

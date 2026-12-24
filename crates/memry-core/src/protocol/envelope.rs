@@ -16,9 +16,10 @@
 //! 1. **The signed values are the base64 strings, not the ciphertext bytes**
 //!    (§4.8), which is why a flipped ciphertext byte fails as a *signature*
 //!    error rather than as an AEAD error.
-//! 2. **`cryptoVersion` is signed as the literal `1` and is not a wire field**
-//!    (§4.10). The server reconstructs the payload with its own constant, so
-//!    there is nothing for a client to declare and nothing to echo back.
+//! 2. **`cryptoVersion` is signed as the literal `1` and omitted on push**
+//!    (§4.10). On read paths (pull, inline changes, record packs), missing
+//!    reads as `1`, `1` is valid, `< 1` or non-integer is malformed, and `> 1`
+//!    is rejected as unsupported before signature verification (§0.2.1).
 //! 3. **An absent key must be absent, never present-with-null** (§4.6). A
 //!    canonical CBOR map with a key whose value is an empty map is a different
 //!    byte string from the same map with the key missing, so a `null` here is a
@@ -34,14 +35,17 @@
 use std::collections::BTreeMap;
 
 use ciborium::value::Value;
-use serde_json::{Map as JsonMap, Value as Json};
-use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
 use crate::api::errors::{CborError, CompressError, CryptoError};
 use crate::crypto::{cbor, keys, sodium};
 use crate::protocol::compress;
+
+mod wire;
+
+pub(crate) use wire::{CryptoVersionError, validate_crypto_version};
+pub use wire::{canonical_blob_json, content_hash, from_json, to_json, to_record_push_json};
 
 /// The literal a conforming client signs, chapter 04 §4.10.
 ///
@@ -97,6 +101,12 @@ pub enum EnvelopeError {
     /// The wire object is not a record envelope.
     #[error("malformed record envelope: {what}")]
     Malformed { what: String },
+
+    /// The wire envelope declares a `cryptoVersion` newer than this build
+    /// supports (chapter 00 §0.2.1). Raised at parse time before signature
+    /// verification so the record is never silently verified under v1.
+    #[error("crypto version {version} is not supported; please update the app")]
+    UnsupportedCryptoVersion { version: u64 },
 
     #[error("{source}")]
     Crypto {
@@ -159,8 +169,9 @@ impl SyncOperation {
 /// **omits them entirely when absent** and never sends `null`. The distinction
 /// is not cosmetic: it changes the signed bytes.
 ///
-/// `cryptoVersion` and `signedAt` are deliberately not modelled. The first is
-/// not a wire field (§4.10) and the second is unused (§4.8.2).
+/// `cryptoVersion` is validated at parse time (only `1` is constructible,
+/// chapter 00 §0.2.1) and `signedAt` is unused (§4.8.2), so neither is stored
+/// as a field here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordEnvelope {
     pub id: String,
@@ -428,171 +439,4 @@ pub fn signing_bytes(envelope: &RecordEnvelope) -> Result<Vec<u8>, EnvelopeError
         cbor::field_order::SYNC_ITEM,
         &signature_payload(envelope),
     )?)
-}
-
-/// The general `PushItem` shape, chapter 04 §4.6.
-///
-/// Absent fields are **omitted**, never `null`.
-pub fn to_json(envelope: &RecordEnvelope) -> Json {
-    let mut item = JsonMap::new();
-    item.insert("id".to_owned(), Json::String(envelope.id.clone()));
-    item.insert("type".to_owned(), Json::String(envelope.item_type.clone()));
-    item.insert(
-        "operation".to_owned(),
-        Json::String(envelope.operation.as_str().to_owned()),
-    );
-    item.insert(
-        "encryptedKey".to_owned(),
-        Json::String(envelope.encrypted_key.clone()),
-    );
-    item.insert(
-        "keyNonce".to_owned(),
-        Json::String(envelope.key_nonce.clone()),
-    );
-    item.insert(
-        "encryptedData".to_owned(),
-        Json::String(envelope.encrypted_data.clone()),
-    );
-    item.insert(
-        "dataNonce".to_owned(),
-        Json::String(envelope.data_nonce.clone()),
-    );
-    item.insert(
-        "signature".to_owned(),
-        Json::String(envelope.signature.clone()),
-    );
-    item.insert(
-        "signerDeviceId".to_owned(),
-        Json::String(envelope.signer_device_id.clone()),
-    );
-    if let Some(clock) = &envelope.clock {
-        let ticks: JsonMap<String, Json> = clock
-            .iter()
-            .map(|(device, tick)| (device.clone(), Json::from(*tick)))
-            .collect();
-        item.insert("clock".to_owned(), Json::Object(ticks));
-    }
-    if let Some(state_vector) = &envelope.state_vector {
-        item.insert("stateVector".to_owned(), Json::String(state_vector.clone()));
-    }
-    if let Some(deleted_at) = envelope.deleted_at {
-        item.insert("deletedAt".to_owned(), Json::from(deleted_at));
-    }
-    Json::Object(item)
-}
-
-/// The `POST /sync/push` body for one record, chapter 04 §4.6.
-///
-/// [`to_json`] minus `stateVector`: `RecordPushItemSchema` omits the field
-/// entirely, so a conforming client MUST NOT send it on a record push even
-/// though it exists on the general shape and inside the signature payload.
-pub fn to_record_push_json(envelope: &RecordEnvelope) -> Json {
-    let mut item = to_json(envelope);
-    if let Some(fields) = item.as_object_mut() {
-        fields.remove("stateVector");
-    }
-    item
-}
-
-/// Reads a wire envelope, chapter 04 §4.6 and §4.9.
-///
-/// Unknown keys are ignored rather than rejected: `cryptoVersion` and
-/// `signedAt` both appear on read paths and neither is signed (§4.8.2, §4.10),
-/// and chapter 13 §13.2.2 permits ignoring envelope keys a client does not
-/// know. It never relaxes the same rule for payload keys.
-pub fn from_json(value: &Json) -> Result<RecordEnvelope, EnvelopeError> {
-    let fields = value.as_object().ok_or_else(|| EnvelopeError::Malformed {
-        what: "not a JSON object".to_owned(),
-    })?;
-
-    // **The read envelope is not the write envelope**, and nothing said so
-    // until staging answered 500 corrupt items in a row. `POST /sync/push`
-    // takes the four ciphertext fields flat (§4.8); `POST /sync/pull` returns
-    // them nested under `blob`. Both spellings are accepted here, flat first,
-    // because the vectors pin the flat form and the wire uses the nested one.
-    // Chapter 05 §5.11.1 now carries the asymmetry.
-    let blob = fields.get("blob").and_then(Json::as_object);
-    let text = |key: &str| -> Result<String, EnvelopeError> {
-        fields
-            .get(key)
-            .or_else(|| blob.and_then(|blob| blob.get(key)))
-            .and_then(Json::as_str)
-            .map(str::to_owned)
-            .ok_or_else(|| EnvelopeError::Malformed {
-                what: format!("missing string field `{key}`"),
-            })
-    };
-
-    let clock = match fields.get("clock") {
-        None | Some(Json::Null) => None,
-        Some(Json::Object(ticks)) => {
-            let mut parsed = BTreeMap::new();
-            for (device, tick) in ticks {
-                let tick = tick.as_u64().ok_or_else(|| EnvelopeError::Malformed {
-                    what: format!("clock tick for `{device}` is not a non-negative integer"),
-                })?;
-                parsed.insert(device.clone(), tick);
-            }
-            Some(parsed)
-        }
-        Some(_) => {
-            return Err(EnvelopeError::Malformed {
-                what: "`clock` is not an object".to_owned(),
-            });
-        }
-    };
-
-    let deleted_at = match fields.get("deletedAt") {
-        None | Some(Json::Null) => None,
-        Some(number) => Some(number.as_i64().ok_or_else(|| EnvelopeError::Malformed {
-            what: "`deletedAt` is not an integer".to_owned(),
-        })?),
-    };
-
-    Ok(RecordEnvelope {
-        id: text("id")?,
-        item_type: text("type")?,
-        operation: SyncOperation::from_wire(fields.get("operation").and_then(Json::as_str))?,
-        encrypted_key: text("encryptedKey")?,
-        key_nonce: text("keyNonce")?,
-        encrypted_data: text("encryptedData")?,
-        data_nonce: text("dataNonce")?,
-        signature: text("signature")?,
-        signer_device_id: text("signerDeviceId")?,
-        clock,
-        state_vector: fields
-            .get("stateVector")
-            .and_then(Json::as_str)
-            .map(str::to_owned),
-        deleted_at,
-    })
-}
-
-/// The server's canonical JSON over the four blob fields, chapter 05 §5.9 A.
-///
-/// `JSON.stringify(payload, Object.keys(payload).sort())` with no whitespace,
-/// which gives `dataNonce, encryptedData, encryptedKey, keyNonce` — a
-/// **different** order from the CBOR sort in §5.9 B over the same four fields.
-/// These bytes are the R2 object itself.
-///
-/// No client needs this today. It is implemented so a future pack or manifest
-/// consumer does not have to rediscover which of the two orders it is.
-pub fn canonical_blob_json(envelope: &RecordEnvelope) -> String {
-    format!(
-        "{{\"dataNonce\":{},\"encryptedData\":{},\"encryptedKey\":{},\"keyNonce\":{}}}",
-        json_string(&envelope.data_nonce),
-        json_string(&envelope.encrypted_data),
-        json_string(&envelope.encrypted_key),
-        json_string(&envelope.key_nonce),
-    )
-}
-
-/// `contentHash`: lowercase hex SHA-256 of [`canonical_blob_json`]'s bytes
-/// (chapter 05 §5.9 A).
-pub fn content_hash(envelope: &RecordEnvelope) -> String {
-    hex::encode(Sha256::digest(canonical_blob_json(envelope).as_bytes()))
-}
-
-fn json_string(value: &str) -> String {
-    Json::String(value.to_owned()).to_string()
 }

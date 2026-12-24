@@ -15,11 +15,11 @@
 //! `journal_day_merge_devices.rs`, which follows
 //! apps/sync-server/src/services/sync.ts.
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -47,7 +47,6 @@ const BASE: &str = "https://sync.example.com";
 const MASTER_KEY: [u8; 32] = [7u8; 32];
 const DAY: &str = "j2026-06-09";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 type Clock = BTreeMap<String, u64>;
 
 fn now() -> i64 {
@@ -401,15 +400,17 @@ impl Dev {
         store
             .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
             .unwrap();
-        let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-        let dir: PathBuf = std::env::temp_dir().join(format!(
-            "memry-day-pictures-{name}-{}-{unique}",
-            std::process::id()
-        ));
+        let dir: PathBuf = support::scratch_dir("journal-day-pictures-devices").keep();
         std::fs::create_dir_all(&dir).unwrap();
         // Distinct vault ids: `pass_gate` is a process-global lock per vault id.
-        let vault =
-            Vault::open(format!("vault-{name}-{unique}"), dir.display().to_string()).unwrap();
+        let vault = Vault::open(
+            format!(
+                "vault-{name}-{}",
+                dir.file_name().and_then(|n| n.to_str()).unwrap_or_default()
+            ),
+            dir.display().to_string(),
+        )
+        .unwrap();
         let side = memry_core::storage::open_data(&dir.join("data.db")).unwrap();
         let transport = Arc::new(DeviceTransport {
             server: server.clone(),
@@ -429,6 +430,7 @@ impl Dev {
                     app_version: "1.0.0".to_string(),
                     vault_id: None,
                 },
+                None,
             )
             .unwrap(),
         );

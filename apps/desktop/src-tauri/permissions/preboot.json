@@ -1,0 +1,16 @@
+{
+  "permission": [
+    {
+      "identifier": "preboot",
+      "description": "The commands of the preboot window's migration view (public/preboot.js): its status, Try again, Sign in again and Show details. `registry::PREBOOT_COMMANDS` names the same four, and the window gate keeps them from every other window.",
+      "commands": {
+        "allow": [
+          "migration_open_report",
+          "migration_retry",
+          "migration_sign_in_again",
+          "migration_status"
+        ]
+      }
+    }
+  ]
+}

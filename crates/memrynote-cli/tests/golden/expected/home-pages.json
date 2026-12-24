@@ -1,0 +1,71 @@
+{
+  "name": "home-pages",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "home-pages",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "home-pages",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "home-pages"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote home-pages <list|get> [args]\n"
+    },
+    {
+      "argv": [
+        "home-pages",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote home-pages <list|get> [args]\n"
+    },
+    {
+      "argv": [
+        "home-pages",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing home page id\n"
+    },
+    {
+      "argv": [
+        "home-pages",
+        "get",
+        "board-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Home page not found: board-1\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "home-pages",
+        "get",
+        "board-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Home page not found: board-1\n"
+    }
+  ]
+}

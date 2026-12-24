@@ -7,14 +7,9 @@
 //! it waited, and the next pass skips them.
 //!
 //! The gate holds `data.db` until a writer is parked on it
-//! ([`Db::waiting`]), waits for the next wall-clock millisecond, then lands
+//! ([`Db::writers_waiting`]), waits for the next wall-clock millisecond, then lands
 //! another note and reindexes. Any stamp the writer took before it parked is
 //! below that note's stamp, so the watermark passes it every time.
-//!
-//! Each test binary compiles this module separately, so a helper only one of
-//! them needs is dead code in the other.
-
-#![allow(dead_code)]
 
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
@@ -144,7 +139,7 @@ impl Search {
             let parked = data.clone();
             data.call_blocking(move |conn| {
                 held_tx.send(()).expect("report the hold");
-                while parked.waiting() == 0 {
+                while parked.writers_waiting() == 0 {
                     std::thread::yield_now();
                 }
                 let at = wall_ms();

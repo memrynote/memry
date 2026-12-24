@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmDialog, endMenuFade, holdMenuFadeOut } from '@tests/utils/menu-fade'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -150,5 +153,67 @@ describe('DropdownMenuItem while its menu closes', () => {
     afterClick(item)
 
     expect(document.activeElement).toBe(field)
+  })
+})
+
+/**
+ * An item that opens a modal dialog must leave the window clickable when the
+ * dialog is answered before the menu's exit animation ends (#6908).
+ */
+describe('DropdownMenuContent with an item that opens a dialog', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    document.body.style.pointerEvents = ''
+  })
+
+  function Host(): React.JSX.Element {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger>trigger</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => setOpen(true)}>Delete</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <ConfirmDialog open={open} onClose={() => setOpen(false)} />
+      </>
+    )
+  }
+
+  const chooseDelete = async (user: ReturnType<typeof userEvent.setup>): Promise<Element> => {
+    await user.click(screen.getByText('trigger'))
+    const menu = screen.getByRole('menu')
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(menu.getAttribute('data-state')).toBe('closed')
+    return menu
+  }
+
+  it('restores body pointer events when the dialog closes during the fade', async () => {
+    holdMenuFadeOut()
+    const user = userEvent.setup()
+    render(<Host />)
+
+    const menu = await chooseDelete(user)
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    endMenuFade(menu)
+
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.body.style.pointerEvents).toBe('')
+  })
+
+  it('keeps the body locked while the dialog outlives the fade', async () => {
+    holdMenuFadeOut()
+    const user = userEvent.setup()
+    render(<Host />)
+
+    endMenuFade(await chooseDelete(user))
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(document.body.style.pointerEvents).toBe('none')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(document.body.style.pointerEvents).toBe('')
   })
 })

@@ -240,6 +240,17 @@ describe('ProjectCaptureInput — file import', () => {
 
     await waitFor(() => expect(mocks.showImportDialog).toHaveBeenCalledTimes(1))
   })
+
+  it('reports a picker that fails to open', async () => {
+    mocks.showImportDialog.mockRejectedValueOnce(new Error('dialog unavailable'))
+    const { rerender, props } = setup({ importSignal: 0 })
+
+    rerender(<ProjectCaptureInput {...props} importSignal={1} />)
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('dialog unavailable'))
+    expect(mocks.importFilesToProject).not.toHaveBeenCalled()
+    expect(props.onChanged).not.toHaveBeenCalled()
+  })
 })
 
 describe('ProjectCaptureInput — capability matrix', () => {

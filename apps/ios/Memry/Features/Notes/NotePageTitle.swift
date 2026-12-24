@@ -24,13 +24,7 @@ struct NotePageTitle: View {
                 iconColor: model.metadata?.iconColor,
                 canEdit: true,
                 rename: { metadataModel.save(title: $0, current: model.displayTitle) },
-                setIcon: { icon in
-                    Task {
-                        await metadataModel.setIcon(icon)
-                        await model.reload()
-                    }
-                },
-                setIconWithColor: { icon, color in
+                setIcon: { icon, color in
                     Task {
                         await metadataModel.setIcon(icon, iconColor: color)
                         await model.reload()

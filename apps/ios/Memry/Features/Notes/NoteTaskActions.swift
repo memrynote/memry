@@ -26,6 +26,8 @@ protocol NoteTaskWriting: Sendable {
     /// `convertChecklistsToTasks` setting; `nil` when the line stays a checkbox.
     func convertTypedChecklistItem(noteId: String, blockId: String, localNow: String) async throws
         -> String?
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand?
+    func replayTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) async throws -> NoteTaskCommand?
     /// Rewrites a task's linked notes, dropping `unlink` and adding `link`,
     /// for a task line moved to another note (desktop's `relinkTaskNotes`).
     func relinkNotes(taskId: String, unlink: String, link: String) async throws
@@ -82,6 +84,20 @@ struct CoreNoteTasks: NoteTaskWriting {
             Telemetry.shared.track(.taskCreated, surface: .tasks, action: "created", objectType: "task", result: .success)
         }
         return id
+    }
+
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand? {
+        let step = try await executor.run {
+            try tasks().applyNoteTaskCommand(noteId: noteId, expected: expected, text: text, base: base, localNow: localNow)
+        }
+        if step?.task != nil {
+            Telemetry.shared.track(.taskCreated, surface: .tasks, action: "created", objectType: "task", result: .success)
+        }
+        return step
+    }
+
+    func replayTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) async throws -> NoteTaskCommand? {
+        try await executor.run { try tasks().replayNoteTaskCommand(noteId: noteId, step: step, undo: undo) }
     }
 
     /// One read and one write, as desktop's: a task that is gone, or whose
@@ -193,6 +209,33 @@ final class NoteTaskActions {
         }
     }
 
+    func applyTaskCommand(expected: Block, text: String, base: String) async -> NoteTaskCommand? {
+        guard let tasks else { return nil }
+        return await taskCommand {
+            try await tasks.applyTaskCommand(
+                noteId: noteId, expected: expected, text: text, base: base, localNow: TaskDates.localInstant(clock())
+            )
+        }
+    }
+
+    func replayTaskCommand(_ step: NoteTaskCommand, undo: Bool) async -> NoteTaskCommand? {
+        guard let tasks else { return nil }
+        return await taskCommand { try await tasks.replayTaskCommand(noteId: noteId, step: step, undo: undo) }
+    }
+
+    private func taskCommand(_ write: @MainActor () async throws -> NoteTaskCommand?) async -> NoteTaskCommand? {
+        do {
+            guard let step = try await write() else {
+                failure = Self.refused
+                return nil
+            }
+            return step
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
     /// Points a moved task line's task at the note it moved to. Best effort,
     /// as desktop's: the block already moved, so a failure is logged rather
     /// than shown.
@@ -236,6 +279,8 @@ struct NoteTaskBridge {
     /// Turns a checklist item the user typed and left into a task, when
     /// desktop's editor would, by block id.
     var convertTyped: ((String) async -> Void)?
+    var applyTaskCommand: ((Block, String, String) async -> NoteTaskCommand?)?
+    var replayTaskCommand: ((NoteTaskCommand, Bool) async -> NoteTaskCommand?)?
     /// Nests a block under the one above it (desktop's Tab), by block id.
     var indent: ((String) -> Void)?
     /// Lifts a block one level (Shift-Tab), by block id.
@@ -272,6 +317,16 @@ extension NoteTaskBridge {
             }
             bridge.convert = { blockId in
                 if await tasks.convert(blockId: blockId) != nil { await didChange() }
+            }
+            bridge.applyTaskCommand = { block, text, base in
+                guard let step = await tasks.applyTaskCommand(expected: block, text: text, base: base) else { return nil }
+                await didChange()
+                return step
+            }
+            bridge.replayTaskCommand = { step, undo in
+                guard let next = await tasks.replayTaskCommand(step, undo: undo) else { return nil }
+                await didChange()
+                return next
             }
             bridge.convertTyped = { blockId in
                 if await tasks.convertTyped(blockId: blockId) { await didChange() }

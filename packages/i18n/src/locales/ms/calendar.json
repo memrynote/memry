@@ -89,32 +89,22 @@
     "color": "Warna",
     "default-color": "Warna lalai",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Padam acara?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Tidak dapat menjadualkan semula tugas",
       "could-not-remove-due-date": "Tidak dapat mengalih keluar tarikh akhir",
       "could-not-open-note": "Tidak dapat membuka nota"
-    },
-    "change-due": "Tarikh akhir {due}. Tukar tarikh atau masa",
-    "change-series-time": "Tarikh akhir {due}. Tukar masa semua kejadian",
-    "series-time-hint": "Ini ialah kejadian kemudian. Masanya terpakai untuk semua kejadian tugas."
+    }
   },
   "eventNotes": {
     "heading": "Nota",
@@ -415,6 +402,37 @@
       "other": "Berulang"
     }
   },
+  "series": {
+    "repeat": "Ulang",
+    "customRule": "Ditetapkan dalam apl lain. Pilih ulangan baharu untuk menggantikannya.",
+    "scope": {
+      "editTitle": "Edit acara berulang",
+      "moveTitle": "Alihkan acara berulang",
+      "deleteTitle": "Padam acara berulang",
+      "editDescription": "Gunakan perubahan pada",
+      "deleteDescription": "Padam",
+      "this": "Acara ini",
+      "following": "Acara ini dan acara seterusnya",
+      "all": "Semua acara",
+      "thisUnavailable": {
+        "repeatChanged": "Ulangan baharu digunakan pada acara ini dan acara seterusnya, atau semua acara.",
+        "provider": "Acara ini berada dalam kalendar Google atau CalDAV, yang tidak boleh mengubah satu acara dalam siri secara berasingan. Gunakan perubahan pada acara ini dan acara seterusnya, atau semua acara."
+      }
+    },
+    "errors": {
+      "saveFailed": "Tidak dapat menyimpan acara berulang. Cuba lagi.",
+      "deleteFailed": "Tidak dapat memadam acara berulang. Cuba lagi."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Tukar tarikh dan masa akhir: {when}",
+    "changeTime": "Tukar masa: {when}",
+    "timeOnlyHint": "Masa digunakan pada setiap ulangan tugasan ini.",
+    "undo": "Jadual semula tugasan berulang",
+    "errors": {
+      "couldNotSchedule": "Tidak dapat menjadual semula tugasan berulang. Cuba lagi."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Edit acara berulang",
-    "delete-title": "Padam acara berulang",
-    "description": "Pilih kejadian acara berulang ini yang akan menerima perubahan.",
-    "this": "Acara ini",
-    "following": "Acara ini dan seterusnya",
-    "all": "Semua acara",
-    "confirm": "OK",
-    "move-failed": "Acara berulang tidak dapat dialihkan. Ia tidak berubah.",
-    "this-unavailable": "{provider} belum boleh menyimpan perubahan untuk satu kejadian sahaja."
   }
 }

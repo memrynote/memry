@@ -77,7 +77,12 @@
       "openExternalFailed": "פתיחת הפתק נכשלה",
       "moved": "הפתק הועבר",
       "moveFailed": "העברת הפתק נכשלה",
-      "deleteFailed": "מחיקת הפתק נכשלה"
+      "deleteFailed": "מחיקת הפתק נכשלה",
+      "outsideEditReplaced": "ההקלדה שלך החליפה שינוי חיצוני. השינוי שמור בהיסטוריית הגרסאות.",
+      "showVersions": "הצגת גרסאות",
+      "notSaved": "השינויים שלך בפתק הזה לא נשמרו. הם נשארים בעורך, והעריכה הבאה שלך תנסה שוב.",
+      "notSavedClosed": "לא ניתן היה לשמור את השינויים האחרונים שלך בפתק הזה אחרי שהעורך שלו נסגר.",
+      "readOnlyUnsaved": "הפתק הזה הפך לקריאה בלבד לפני שהשינויים האחרונים שלך נשמרו. הם נשארים בעורך, לא שמורים."
     },
     "deleteDialogTitle": "{count, plural, one {מחיקת פתק} other {מחיקת # פתקים}}",
     "itemsCount": "{count, plural, one {פריט אחד} other {# פריטים}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "מסנכרן — ייתכן שתוכן הפתק עדיין בדרך",
+    "databaseReadOnly": "לקריאה בלבד. המכשיר הזה לא יכול לשמור שינויים.",
     "remoteBodyStuck": "ממתין לסנכרון — לקריאה בלבד עד שהתוכן המסונכרן של הפתק יגיע",
-    "remoteBodyOffline": "לא מקוון — לקריאה בלבד עד שהפתק יסונכרן",
     "remoteBodySignedOut": "התנתקת — לקריאה בלבד עד שתתחבר והפתק יסונכרן",
-    "remoteBodyVaultLocked": "לא ניתן לקרוא את מפתח ההצפנה של הכספת — לקריאה בלבד עד שהפתק יסונכרן",
     "taskRemoval": {
       "title": "{count, plural, one {משימה הוסרה מהפתק הזה} other {# משימות הוסרו מהפתק הזה}}",
       "description": "{count, plural, one {להשאיר אותה במשימות, או למחוק אותה מכל מקום?} other {להשאיר אותן במשימות, או למחוק אותן מכל מקום?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "גודל הטבלה. אפשר להשתמש בחצים כדי לבחור שורות ועמודות, ואז ללחוץ על Enter.",
         "size": "{rows, plural, one {שורה אחת} other {# שורות}} × {columns, plural, one {עמודה אחת} other {# עמודות}}"
+      },
+      "reorder": {
+        "rowUp": "העברת שורה למעלה",
+        "rowDown": "העברת שורה למטה",
+        "columnLeft": "העברת עמודה שמאלה",
+        "columnRight": "העברת עמודה ימינה"
       },
       "lines": {
         "deleteRows": "{count, plural, one {מחיקת שורה} other {מחיקת # שורות}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "קובץ מצורף שהודבק כבר לא נמצא בכספת שממנה הועתק, ולכן הבלוק שלו הושמט",
-      "attachmentFailed": "לא ניתן היה להביא קובץ מצורף שהודבק לפתק הזה, ולכן הבלוק שלו הושמט"
+      "attachmentFailed": "לא ניתן היה להביא קובץ מצורף שהודבק לפתק הזה, ולכן הבלוק שלו הושמט",
+      "filesUnreadable": "לא ניתן היה לקרוא את הקבצים שהועתקו. העתיקו אותם שוב במנהל הקבצים."
     },
     "checkboxTask": {
       "converted": "תיבת הסימון הפכה למשימה",
@@ -616,7 +627,8 @@
         "title": "העברת בלוק לפתק",
         "searchPlaceholder": "חיפוש בפתקים…",
         "noResults": "אין פתקים תואמים",
-        "failed": "העברת הבלוק נכשלה"
+        "failed": "העברת הבלוק נכשלה",
+        "targetNotTaken": "הפתק הזה גדול מדי או מכיל טקסט שהאפליקציה לא יכולה לקלוט, ולכן הבלוקים נשארו במקומם."
       },
       "moveToJournal": {
         "title": "העברה ליום ביומן",
@@ -834,6 +846,7 @@
     "expandSection": "הרחבת אזור הקישורים הנכנסים",
     "showMore": "הצגת {count} קישורים נכנסים נוספים",
     "more": "עוד {count}",
+    "moreInNote": "{count, plural, one {קישור נוסף אחד בפתק זה} two {עוד שני קישורים בפתק זה} other {עוד # קישורים בפתק זה}}",
     "viaProperty": "{property} ← {title}",
     "viaPortal": "מוצג בפורטל"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "בחירת גודל עמוד",
     "options": "אפשרויות",
     "includeMetadata": "הכללת מטא-נתונים (תגיות, תאריכים)",
+    "includeProperties": "כלול מאפיינים",
+    "includeComments": "כלול תגובות",
     "exporting": "מייצא…",
     "exported": "הייצוא הושלם!",
     "export": "ייצוא",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "יצירת התבנית נכשלה",
-      "saveFailed": "שמירת התבנית נכשלה"
+      "saveFailed": "שמירת התבנית נכשלה",
+      "duplicateFailed": "שכפול התבנית נכשל",
+      "deleteFailed": "מחיקת התבנית נכשלה"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "ביטול",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "שימוש בפתק: \"{title}\""
+      "usingNoteTitle": "שימוש בפתק: \"{title}\"",
+      "functionHelp": "פונקציות נוסחה"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "ניקוי הקיבוץ",
@@ -1280,8 +1298,6 @@
       "moveItems": "העברת {count} פריטים"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "מחיקת ",
-      "notes": "פתקים",
       "open": "פתיחה",
       "openInExternalEditor": "פתיחה בעורך חיצוני",
       "revealInSidebar": "הצגה בסרגל הצד",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "שינוי גודל ה-HTML המוטמע",
       "alignLeft": "יישור לשמאל",
       "alignCenter": "יישור למרכז",
-      "alignRight": "יישור לימין"
+      "alignRight": "יישור לימין",
+      "hashProgress": "מאמת... {percent}%",
+      "encryptProgress": "מצפין... {percent}%",
+      "uploadProgress": "מעלה {percent}%",
+      "downloadProgress": "מוריד {percent}%",
+      "uploadDone": "הועלה",
+      "downloadDone": "הורד",
+      "transferFailed": "נכשל"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "פתיחה בחלונית המשימות",
       "taskName": "שם המשימה…",
       "taskDeleted": "המשימה נמחקה",
       "loading": "טוען…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "פרויקט",
-      "priority": "עדיפות",
-      "dueDate": "תאריך יעד",
-      "cancel": "ביטול"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "אין URL לסרטון"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "עדכון הסימנייה נכשל",
       "failedToRemoveBookmark": "הסרת הסימנייה נכשלה",
       "failedToReorderBookmarks": "שינוי סדר הסימניות נכשל",
-      "failedToSave": "השמירה נכשלה",
-      "failedToRename": "שינוי השם נכשל",
-      "failedToUpdateEmoji": "עדכון האמוג׳י נכשל",
-      "failedToUpdateTags": "עדכון התגיות נכשל",
       "failedToSnoozeReminder": "השהיית התזכורת נכשלה",
       "failedToCreateFolder": "יצירת התיקייה נכשלה",
       "failedToLoadProperties": "טעינת המאפיינים נכשלה",
@@ -1724,8 +1737,11 @@
     "unlockNote": "שחרור הפתק",
     "lockFolder": "נעילת התיקייה",
     "unlockFolder": "שחרור התיקייה",
+    "lockingFolder": "נועל את התיקייה…",
+    "unlockingFolder": "מבטל את נעילת התיקייה…",
     "toggleFailed": "לא ניתן לשנות את הנעילה",
     "readOnlyIndicator": "נעול. לקריאה בלבד עבורך ועבור סוכנים.",
+    "excludedIndicator": "הפתק הזה נמצא בתיקייה מוחרגת.",
     "externalEditRestored": "“{title}” נעול, ולכן העריכה החיצונית שלו בוטלה",
     "externalEditRestoredHint": "הטקסט הערוך נשמר בהיסטוריית הגרסאות של הפתק."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "שינוי שם",
         "taken": "לתגית הזו כבר יש {name}.",
         "done": "השם של {from} שונה ל-{to} ב-{count, plural, one {פריט אחד} other {# פריטים}}.",
-        "skipped": "השם של {from} שונה ל-{to} ב-{count, plural, one {פריט אחד} other {# פריטים}}. {locked, plural, =0 {} one {פתק נעול אחד יושלם כשישוחרר.} other {# פתקים נעולים יושלמו כשישוחררו.}} {existing, plural, =0 {} one {בפתק אחד כבר היה {to} והוא שומר את שניהם.} other {ב-# פתקים כבר היה {to} והם שומרים את שניהם.}}"
+        "skipped": "השם של {from} שונה ל-{to} ב-{count, plural, one {פריט אחד} other {# פריטים}}. {locked, plural, =0 {} one {פתק נעול אחד יושלם כשישוחרר.} other {# פתקים נעולים יושלמו כשישוחררו.}} {existing, plural, =0 {} one {בפתק אחד כבר היה {to} והוא שומר את שניהם.} other {ב-# פתקים כבר היה {to} והם שומרים את שניהם.}}",
+        "kept": "השם של {from} שונה ל-{to} ב-{count, plural, one {פריט אחד} other {# פריטים}}. {kept, plural, =0 {} one {פתק אחד השתנה במהלך שינוי השם וישמור את {from} עד שהכספת תיפתח שוב.} other {# פתקים השתנו במהלך שינוי השם וישמרו את {from} עד שהכספת תיפתח שוב.}} {existing, plural, =0 {} one {בפתק אחד כבר היה {to} והוא שומר את שניהם.} other {ב-# פתקים כבר היה {to} והם שומרים את שניהם.}}"
       },
       "delete": {
         "button": "מחיקת התגית",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} תוסר מכל פתק שיש לו אותה בתגיות.",
         "statNotes": "הפתקים שומרים על הטקסט שלהם",
         "statValues": "הערכים נשארים כמאפיינים",
-        "plainText": "פתקים שמזכירים את #{tag} בטקסט שלהם שומרים אותה כטקסט רגיל.",
+        "alsoTasks": "{tasks, plural, one {משימה אחת תאבד} other {# משימות יאבדו}} גם את #{tag}.",
+        "bodyTagsStay": "#{tag} שכתובה בטקסט של פתקים נשארת, ולכן הפתקים האלה עדיין יופיעו תחת התגית.",
         "confirm": "מחיקת התגית",
         "done": "#{tag} נמחקה."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {בלוק נוסף אחד} other {# בלוקים נוספים}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "לא ניתן להעביר לאשפה",
+    "description": "לא ניתן להעביר את “{title}” לאשפה. למחוק לצמיתות? לא ניתן לבטל פעולה זו.",
+    "keep": "השאר את הפתק",
+    "deletePermanently": "מחק לצמיתות",
+    "kept": "הפתק נשמר. לא ניתן היה להעביר אותו לאשפה."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” הועברה, אבל היא השתנתה באותו רגע, ולכן הקישורים שלה לתמונות ולקבצים עדיין מצביעים על התיקייה הקודמת. בדקו אותם בפתק.",
+    "unreadable": "“{title}” הועברה, אבל Memry לא יכול לערוך את הקובץ שלה, ולכן הקישורים שלה לתמונות ולקבצים עדיין מצביעים על התיקייה הקודמת. עדכנו אותם ידנית.",
+    "several": "{count, plural, one {פתק אחד הועבר, אבל הקישורים שלו לתמונות ולקבצים עדיין מצביעים על התיקייה הקודמת. בדקו אותם בפתק.} other {# פתקים הועברו, אבל הקישורים שלהם לתמונות ולקבצים עדיין מצביעים על התיקיות הקודמות. בדקו אותם בכל פתק.}}",
+    "severalUnreadable": "{count, plural, one {פתק אחד הועבר, אבל הקישורים שלו לתמונות ולקבצים עדיין מצביעים על התיקייה הקודמת. Memry לא יכול לערוך חלק מהקבצים שלהם. עדכנו אותם ידנית.} other {# פתקים הועברו, אבל הקישורים שלהם לתמונות ולקבצים עדיין מצביעים על התיקיות הקודמות. Memry לא יכול לערוך חלק מהקבצים שלהם. עדכנו אותם ידנית.}}"
+  },
+  "folderRecovery": {
+    "title": "לא ניתן להעביר את התיקייה לאשפה",
+    "description": "לא ניתן להעביר את \"{folder}\" לאשפה. להעביר במקום זאת את כל התיקייה אל {recoveryRoot}? Memry לעולם אינה מוחקת תיקיות שחזור באופן אוטומטי.",
+    "keep": "שמור תיקייה",
+    "confirm": "העבר לתיקיית השחזור",
+    "kept": "התיקייה נשמרה. לא ניתן היה להעביר אותה לאשפה.",
+    "moved": "התיקייה \"{folder}\" הועברה אל {path}",
+    "retained": "התיקייה \"{folder}\" נשמרה ב-{path}, אך המחיקה לא הושלמה.",
+    "displaced": "נמצאו קבצים בלתי צפויים ב-{path}. שום דבר לא נמחק.",
+    "reveal": "הצג מיקום"
   }
 }

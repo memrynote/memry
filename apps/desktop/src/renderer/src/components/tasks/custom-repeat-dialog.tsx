@@ -85,7 +85,7 @@ const DayOfWeekPicker = ({ selectedDays, onChange }: DayOfWeekPickerProps): Reac
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
-            aria-label={`${DAY_NAMES[index]}${selectedDays.includes(index) ? ', selected' : ''}`}
+            aria-label={DAY_NAMES[index]}
             aria-pressed={selectedDays.includes(index)}
           >
             {name.charAt(0)}
@@ -142,7 +142,10 @@ const MonthlyRepeatOptions = ({
           onValueChange={(val) => onChange({ dayOfMonth: parseInt(val, 10) })}
           disabled={monthlyType !== 'dayOfMonth'}
         >
-          <SelectTrigger className="w-[80px] h-8">
+          <SelectTrigger
+            className="w-[80px] h-8"
+            aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.day')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -173,7 +176,10 @@ const MonthlyRepeatOptions = ({
           onValueChange={(val) => onChange({ weekOfMonth: parseInt(val, 10) })}
           disabled={monthlyType !== 'weekPattern'}
         >
-          <SelectTrigger className="w-[100px] h-8">
+          <SelectTrigger
+            className="w-[100px] h-8"
+            aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.repeatOn')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -189,7 +195,10 @@ const MonthlyRepeatOptions = ({
           onValueChange={(val) => onChange({ dayOfWeekForMonth: parseInt(val, 10) })}
           disabled={monthlyType !== 'weekPattern'}
         >
-          <SelectTrigger className="w-[120px] h-8">
+          <SelectTrigger
+            className="w-[120px] h-8"
+            aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.repeatOn')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -304,6 +313,7 @@ const RepeatEndOptions = ({
           onChange={(e) => onChange({ endCount: Math.max(1, parseInt(e.target.value, 10) || 1) })}
           disabled={endType !== 'count'}
           className="w-[70px] h-8"
+          aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.after')}
         />
         <span className="text-sm text-muted-foreground">
           {tPhaseF('phaseF.componentsTasksCustomRepeatDialog.occurrences')}
@@ -516,10 +526,14 @@ const CustomRepeatDialogInner = ({
             value={interval}
             onChange={(e) => setInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
             className="w-[60px] h-8"
+            aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.repeatEvery')}
           />
           {/* oxlint-disable-next-line typescript/no-unsafe-type-assertion -- options are the closed RepeatFrequency list */}
           <Select value={frequency} onValueChange={(val) => setFrequency(val as RepeatFrequency)}>
-            <SelectTrigger className="w-[100px] h-8">
+            <SelectTrigger
+              className="w-[100px] h-8"
+              aria-label={tPhaseF('phaseF.componentsTasksCustomRepeatDialog.frequency')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

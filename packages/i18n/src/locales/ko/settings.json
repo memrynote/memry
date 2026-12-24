@@ -96,9 +96,9 @@
       "languageRegion": "언어 및 지역",
       "privacy": "개인 정보 보호",
       "startupWindows": "시작 및 창",
-      "notifications": "Notifications",
       "newNotes": "새 노트",
-      "sticky": "스티키"
+      "sticky": "스티키",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "트레이로 최소화 설정을 업데이트하지 못했습니다."
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "선택한 폴더에 생성"
@@ -253,34 +277,6 @@
         "left": "왼쪽 가장자리",
         "right": "오른쪽 가장자리"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "모든 노트를 생성된 날짜에 종일 항목으로 캘린더에 표시",
       "error": "캘린더 노트 표시 설정을 업데이트하지 못했습니다."
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "저널 열기",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "레이아웃",
+        "notifications": "Notifications",
         "connected": "연결된 캘린더"
       },
       "addCalendar": "캘린더 추가",
@@ -1019,6 +1003,8 @@
         "offline": "오프라인",
         "connecting": "연결 중…",
         "localOnly": "로컬 전용",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {#개 보냄}}",
         "pulled": "{count, plural, other {#개 받음}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "선택 항목 가져오기"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "기기 불러오는 중…",
     "loadingAria": "기기 불러오는 중",
     "none": "아직 연결된 기기가 없습니다.",
     "linkNew": "새 기기 연결",
-    "linkNeedsPlan": {
-      "title": "기기를 연결하려면 동기화 요금제가 필요합니다",
-      "description": "연결된 기기는 동기화가 켜져 있을 때만 노트를 볼 수 있습니다. 요금제가 없으면 해당 기기에서 복구 문구로 로그인하세요. 그 기기는 자체 볼트를 유지합니다."
-    },
     "thisDevice": "이 기기",
     "lastSeen": "{time} 전에 마지막으로 확인됨",
     "notSyncedYet": "{time} 전에 로그인함, 아직 동기화되지 않음",
@@ -1370,11 +1400,8 @@
       "failed": "마지막 실행 실패 ·",
       "retry": "다시 시도",
       "retryError": "요약을 다시 시도하지 못했습니다",
-      "agentLabel": "요약을 작성하는 에이전트",
-      "agentAuto": "자동",
-      "agentError": "요약 에이전트를 변경하지 못했습니다",
       "noAgent": "에이전트를 찾을 수 없음 ·",
-      "openAgents": "에이전트 열기"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "내용으로 이미지 검색",
@@ -1383,6 +1410,8 @@
       "disabled": "이미지 검색을 껐습니다"
     },
     "unknownError": "알 수 없는 오류",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "음성 메모의 음성 인식 제공자",
       "memoNameModeDescription": "변환 후 음성 메모의 이름을 지정하는 방식",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "다운로드되지 않음"
       },
       "cacheHint": "앱과 함께 번들로 제공되지 않음 · 설정에서 다운로드됨 · 이 기기에 캐시됨",
+      "redownloadNotice": "이 버전은 새 음성 엔진을 사용하므로 Whisper Small을 다시 다운로드해야 합니다(약 490MB).",
       "preparing": "Whisper Small 준비 중…",
       "download": "Whisper Small 다운로드",
       "apiKey": "OpenAI API 키",
@@ -1453,7 +1483,7 @@
       "modelDescription": "재작성 및 요약을 위한 언어 모델",
       "selectModel": "모델 선택",
       "apiKey": "API 키",
-      "apiKeyDescription": "로컬에 저장되며 제공자에게만 전송됩니다.",
+      "apiKeyKeychainDescription": "OS 키체인에 저장되며 제공자에게만 전송됩니다.",
       "apiKeyPlaceholder": "{provider} API 키 입력",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "로컬 서버 주소",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API 키(선택 사항)",
       "customModelPlaceholder": "모델 ID",
       "connection": "연결",
-      "activePort": "포트 {port}에서 활성",
       "notConnected": "연결되지 않음",
       "test": "테스트",
       "connected": "연결되었습니다! 포트 {port}에서 서버 실행 중",
+      "connectedProvider": "{provider}에 연결됨",
       "connectFailed": "연결하지 못했습니다.",
       "testFailed": "연결 테스트 실패",
-      "updateFailed": "설정을 업데이트하지 못했습니다."
+      "updateFailed": "설정을 업데이트하지 못했습니다.",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "모델",
-      "agents": "에이전트",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "연결"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "태그 삭제",
       "deleteDescription": "{count, plural, other {항목 #개}}에서 “{name}” 태그를 제거하시겠습니까? 되돌릴 수 없습니다.",
+      "deleteTasks": "#{tag}이(가) 붙은 작업에서도 제거됩니다.",
       "mergeTitle": "태그 병합",
-      "mergeDescription": "“{source}” 태그가 지정된 모든 항목에 대상 태그가 대신 지정됩니다. 원본 태그는 삭제됩니다.",
+      "mergeRetags": "“{source}” 태그가 지정된 노트, 날짜, 작업에는 대신 대상 태그가 지정됩니다.",
+      "mergeBodyTagsStay": "노트 본문에 쓴 #{source}은(는) 그대로 남으므로 해당 노트는 이 태그를 유지합니다.",
       "targetPlaceholder": "대상 태그 선택…",
       "colorTitle": "“{name}” 색상 변경"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "#{oldName} 이름 변경 중: 노트 {done} / {total}개",
       "renamedBodySkipped": "\"{newName}\"은(는) 인라인 태그로 입력할 수 없으므로 노트 텍스트의 #{oldName}은(는) 그대로 유지됩니다",
       "renamedSomeFailed": "{count, plural, other {노트 #개}}를 업데이트하지 못했습니다. 해당 노트를 열고 태그를 다시 추가하세요",
+      "mergedSomeKept": "{count, plural, other {노트 #개}}를 업데이트하지 못했습니다. 마치려면 #{tag}을(를) 다시 병합하세요.",
+      "deletedSomeKept": "{count, plural, other {노트 #개}}를 업데이트하지 못했습니다. 마치려면 #{tag}을(를) 다시 삭제하세요.",
+      "mergedSomeStuck": "{count, plural, other {노트 #개}}를 업데이트하지 못했습니다. 아래 노트를 고친 다음 #{tag}을(를) 다시 병합하세요.",
+      "deletedSomeStuck": "{count, plural, other {노트 #개}}를 업데이트하지 못했습니다. 아래 노트를 고친 다음 #{tag}을(를) 다시 삭제하세요.",
+      "renameUnfinished": "#{oldName}을(를) #{newName}(으)로 바꾸는 작업이 {count, plural, other {노트 #개}}에서 끝나지 않았습니다. 마치려면 #{oldName}을(를) #{newName}(으)로 다시 바꾸세요.",
+      "renameUnfinishedMore": "{names} 외 {count, plural, other {#개}}",
+      "stopRename": "이 이름 변경 중지",
+      "renameStopped": "#{oldName}을(를) #{newName}(으)로 바꾸는 작업을 중지했습니다. 업데이트하지 못한 노트에는 #{oldName}이(가) 남습니다.",
+      "stopRenameFailed": "이름 변경을 중지하지 못했습니다",
       "deleteFailed": "태그를 삭제하지 못했습니다.",
       "deleted": "{count, plural, other {항목 #개}}에서 “{name}” 태그를 삭제했습니다.",
       "mergeFailed": "태그를 병합하지 못했습니다.",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "이전 볼트",
           "description": "사이드바의 이전 볼트로 이동"
+        },
+        "todayJournal": {
+          "label": "오늘의 저널",
+          "description": "오늘 항목으로 저널을 엽니다"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "이 기기의 키는 복원되었지만 이 볼트가 아직 계정과 동기화되도록 설정되지 않았습니다. 동기화 메뉴에서 동기화 방법을 선택하세요.",
         "vault-foreign": "이 기기의 키는 복원되었지만 이 볼트는 다른 계정에 속해 있습니다. 이 기기에서 로컬로만 유지됩니다.",
         "entitlement": "이 기기의 키는 복원되었지만 동기화에는 활성 Sync 요금제가 필요합니다.",
-        "unavailable": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. 다시 시도하며, 그래도 안 되면 Memry를 다시 시작하세요."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. 다시 시도하며, 그래도 안 되면 Memry를 다시 시작하세요.",
+        "unavailable-restart": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. Memry를 다시 시작하세요. 그래도 동기화가 시작되지 않으면 로그아웃한 후 다시 로그인하세요."
+      },
+      "statusLabel": "동기화 상태: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "태그 색상을 업데이트하지 못했습니다.",
       "failedToSendVerificationCode": "인증 코드를 보내지 못했습니다.",
       "invalidVerificationCode": "잘못된 인증 코드",
-      "accountSetupFailed": "계정 설정 실패",
       "failedToResendCode": "코드를 다시 보내지 못했습니다.",
       "failedToSetUpDevice": "기기를 설정하지 못했습니다.",
       "failedToConfirmRecoveryPhrase": "복구 문구를 확인하지 못했습니다.",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "에이전트 권한",
       "subtitle": "에이전트 채팅의 기본 액세스, 확인 방식, 로컬 제공자를 선택하세요."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "권한",
         "hint": "모든 에이전트 채팅에 적용",
         "access": "액세스",
-        "changes": "변경 사항"
+        "changes": "변경 사항",
+        "saveFailed": "변경 사항이 저장되지 않았습니다. 표시된 설정이 현재 적용 중인 설정입니다."
       },
       "runtimes": {
         "group": "에이전트 런타임",
@@ -2669,7 +2726,8 @@
         "hint": "이 컴퓨터의 OpenAI 호환 서버",
         "notChecked": "확인 안 됨",
         "optional": "선택 사항",
-        "fetchModels": "모델 불러오기"
+        "fetchModels": "모델 불러오기",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "항상 허용된 도구"

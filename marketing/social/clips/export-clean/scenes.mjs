@@ -1,39 +1,24 @@
 // Export a note to PDF and open the result. The note (vault.mjs) has a %% private comment %%, a
 // footnote and a checklist line (which the app tags with an internal block id in the file). The
 // PDF the app writes keeps the text and the numbered footnote and leaves the comment and the id
-// out. The native save dialog can't be filmed or driven, so setup answers the next
-// showSaveDialog call in the main process with a path in the vault; everything else is the app:
-// the export dialog, printToPDF, the watcher indexing the file, and the in-app PDF viewer.
-import { execFileSync } from 'node:child_process'
+// out. The native save dialog can't be filmed or driven, so setup queues a path in the vault as
+// the next save dialog's answer (the test-mode build's dialog queue); everything else is the app:
+// the export dialog, the PDF print, the watcher indexing the file, and the in-app PDF viewer.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, invoke, open, settle } from '../../engine/kit.mjs'
 import { NOTE } from './vault.mjs'
 
 const PDF = 'Hero summary for Lea'
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    { encoding: 'utf8' }
-  ).trim()
 
 let pdfPath
 export async function setup({ page }) {
-  const vault = (await page.evaluate(() => window.api.vault.getStatus())).path
+  const vault = (await invoke(page, 'vault_get_status')).path
   pdfPath = path.join(vault, 'Studio North', `${PDF}.pdf`)
   fs.rmSync(pdfPath, { force: true })
   await open(page, NOTE)
   await closeOtherTabs(page, NOTE)
-  mainEval(`(() => {
-    const { dialog } = process.mainModule.require('electron')
-    const real = dialog.showSaveDialog
-    dialog.showSaveDialog = async () => {
-      dialog.showSaveDialog = real
-      return { canceled: false, filePath: ${JSON.stringify(pdfPath)} }
-    }
-    return 'armed'
-  })()`)
+  await answerNextDialog(page, 'SaveFile', [pdfPath])
   await page
     .getByText('Keep as checkbox')
     .waitFor({ timeout: 8000 })

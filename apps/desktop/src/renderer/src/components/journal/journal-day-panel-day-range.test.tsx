@@ -47,10 +47,7 @@ vi.mock('@/services/tasks-service', () => ({
     list: vi.fn(async () => ({ tasks: [] })),
     getStats: vi.fn(async () => ({ overdue: 0 }))
   },
-  onTaskCreated: () => () => {},
-  onTaskUpdated: () => () => {},
-  onTaskDeleted: () => () => {},
-  onTaskCompleted: () => () => {}
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/contexts/tasks', () => ({

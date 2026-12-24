@@ -68,7 +68,7 @@ struct TasksDoneTodayTests {
             try vault.complete(done, at: Date(instant, strategy: .iso8601), zone: zone)
         }
         vault.store.clock = { now }
-        vault.store.zone = { zone }
+        vault.store.timeZone = { zone }
         await vault.store.load()
         await vault.store.selectTab(.today)
         return vault.store.todayProgress

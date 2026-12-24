@@ -4,14 +4,6 @@
 // section empty for the card dropped in on camera.
 import { addWorld, writeCanvas } from '../graph-edit/world.mjs'
 
-const STATUS = {
-  categories: {
-    todo: { label: 'To-do', options: [{ value: 'Draft', color: 'stone', default: true }] },
-    in_progress: { label: 'In progress', options: [{ value: 'In review', color: 'amber' }] },
-    done: { label: 'Complete', options: [{ value: 'Done', color: 'emerald' }] }
-  }
-}
-
 // Element order is the order "Lay out by property" fills a section in: Style guide first puts Hero
 // copy options in the Draft section's right column, clear of Excalidraw's style panel on the left.
 const CARDS = [
@@ -25,7 +17,13 @@ const CARDS = [
 
 export default function ({ cli, write }) {
   const n = addWorld(cli)
-  cli('properties', 'define', 'status', 'status', '--options', JSON.stringify(STATUS))
+  // A new status property has To-do "Not started" (the default), In progress "In Progress" and
+  // Complete "Done" and "Abandoned". Renamed and trimmed to the board's three statuses, each
+  // keeping its category, color and default.
+  cli('properties', 'define', 'status', 'status')
+  cli('properties', 'option-rename', 'status', 'Not started', 'Draft')
+  cli('properties', 'option-rename', 'status', 'In Progress', 'In review')
+  cli('properties', 'option-remove', 'status', 'Abandoned', '--yes')
   for (const [title, status] of CARDS)
     cli(
       'notes',

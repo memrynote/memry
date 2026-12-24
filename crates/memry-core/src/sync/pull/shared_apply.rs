@@ -1,68 +1,60 @@
-//! The decode and apply a pulled item and a packed one share: the first
-//! sync's by-id pulls ([`PullLoop::fetch_ids`]) and record pack entries
-//! (chapter 08 §8.4.2) go through one path, so neither drifts from the other.
+//! Record pack entries (chapter 08 §8.4.2) rebuilt as pull items go through
+//! the decode and apply of [`PullLoop::fetch_ids`], so neither drifts from
+//! the other.
+
+use std::collections::BTreeSet;
 
 use serde_json::{Value as Json, json};
 
+use super::{MAX_PULL_IDS, PullError, PullLoop, PullReport, typed_covers};
 use crate::api::errors::StorageError;
+use crate::crypto::agent_envelope::AtRestKey;
 use crate::protocol::http::SYNC_TYPES_HEADER;
-use crate::protocol::types::ArrivingItemType;
-use crate::storage::nested_tx;
-
-use super::{
-    MAX_PULL_IDS, PullError, PullLoop, PullReport, apply_items, sqlite_failed, still_open,
-    typed_covers,
-};
+use crate::protocol::types::{ArrivingItemType, PURGED_TOMBSTONES_SYNC_TYPE};
 use crate::sync::apply::{self, Pending};
-use crate::sync::pull_decode::{Decoding, now_ms};
+use crate::sync::delete_keep::VaultFiles;
+use crate::sync::driver::observer::AppliedFeed;
+use crate::sync::hardening::purged;
 
-/// The feed-only token that makes `POST /sync/pull` serve purged markers
-/// (`FEED_ONLY_SYNC_TYPES`, `packages/contracts/src/sync-api.ts:155`).
-const PURGED_TOMBSTONES_SYNC_TYPE: &str = "purged_tombstones";
+/// What `POST /sync/pull` answered for a named set of ids, nothing applied.
+pub(super) struct IdItems {
+    pub report: PullReport,
+    pub pending: Vec<Pending>,
+    /// The markers admitted for the pull's own rule ([`purged::applicable`]).
+    pub markers: purged::Entries,
+    /// The raw `purgedTombstones` entries of a request that declared them.
+    pub entries: Vec<Json>,
+    /// The ids of the chunks answered with a pull envelope.
+    pub answered: Vec<String>,
+}
 
 impl PullLoop {
-    /// Fetches, decodes and applies a named set of ids, **without touching
-    /// the record cursor**.
-    ///
-    /// The first sync's metadata pass (T122) drives this: its work list is
-    /// the `payload_state = 'metadata-only'` rows the refs pass recorded, not
-    /// a position in the feed, so there is no cursor to move and §5.14's page
-    /// breaker — which is about a page of the feed — does not apply. Every
-    /// other rule does: per-item validation, the §5.13 apply order, and one
-    /// corrupt item never poisoning its chunk mates.
-    pub async fn fetch_ids(&self, ids: &[String]) -> Result<PullReport, PullError> {
-        Ok(self.fetch_ids_declaring(ids, false).await?.0)
-    }
-
-    /// [`Self::fetch_ids`] that also declares `purged_tombstones` (chapter 05
-    /// §5.12.3), so the server answers an id whose tombstone it shed with a
-    /// marker instead of nothing. Answers the bodies' `purgedTombstones`
-    /// entries unread: nothing here applies a marker. The manifest reconcile
-    /// admits and verifies them against the rows it asked about.
-    pub(crate) async fn fetch_ids_with_markers(
+    /// The decoded items and the purged markers `POST /sync/pull` answers
+    /// for `ids`, nothing applied yet. `with_markers` declares
+    /// `purged_tombstones` on the request whatever the loop declares (chapter
+    /// 05 §5.12.3), so the server answers an id whose tombstone it shed with a
+    /// marker instead of nothing; those entries are answered raw in
+    /// [`IdItems::entries`] and none is admitted for the pull's own rule.
+    pub(super) async fn fetch_id_items(
         &self,
         ids: &[String],
-    ) -> Result<(PullReport, Vec<Json>), PullError> {
-        self.fetch_ids_declaring(ids, true).await
-    }
-
-    async fn fetch_ids_declaring(
-        &self,
-        ids: &[String],
-        markers: bool,
-    ) -> Result<(PullReport, Vec<Json>), PullError> {
-        let mut dropped_pages = 0;
+        with_markers: bool,
+    ) -> Result<IdItems, PullError> {
+        let mut report = PullReport::default();
+        let mut pending: Vec<Pending> = Vec::with_capacity(ids.len());
+        let mut markers = purged::Entries::default();
+        let mut entries = Vec::new();
+        let mut attested = false;
         // A chunk with no envelope is a server fault counted in
         // `dropped_pages`, so only the answered chunks' ids can be uncovered.
         let mut answered: Vec<String> = Vec::with_capacity(ids.len());
-        let mut entries = Vec::new();
-        let decoder = self.decoder();
+        // Each chunk decodes while the next one's request is out (#5231).
         let mut decoding = Vec::with_capacity(ids.len().div_ceil(MAX_PULL_IDS));
         for chunk in ids.chunks(MAX_PULL_IDS) {
-            let mut body = if markers {
+            let mut body = if with_markers {
                 let declared = format!(
                     "{},{PURGED_TOMBSTONES_SYNC_TYPE}",
-                    self.declaration.header_value()
+                    self.declaration.header_value_without_purged_tombstones()
                 );
                 let request = self
                     .request("POST", "/sync/pull")
@@ -70,44 +62,124 @@ impl PullLoop {
                     .json(&json!({ "itemIds": chunk }));
                 self.http.send_json::<Json>(request).await?
             } else {
-                self.fetch_bodies(chunk).await?
+                let body = self.fetch_bodies(chunk).await?;
+                markers.read(&body, chunk);
+                body
             };
-            let Some(items) = body.get_mut("items").and_then(Json::as_array_mut) else {
-                dropped_pages += 1;
+            attested |= body
+                .get("purgedTombstones")
+                .and_then(Json::as_array)
+                .is_some_and(|marked| {
+                    marked
+                        .iter()
+                        .any(|e| e.get("deleteAttestation").and_then(Json::as_str).is_some())
+                });
+            let Some(items) = Self::pulled_items(&mut body) else {
+                report.dropped_pages += 1;
                 continue;
             };
-            decoding.push(decoder.spawn(std::mem::take(items)));
             answered.extend_from_slice(chunk);
-            if let Some(Json::Array(marked)) = body.get_mut("purgedTombstones") {
+            report.blob_missing += lost_blobs(&body, chunk);
+            if with_markers && let Some(Json::Array(marked)) = body.get_mut("purgedTombstones") {
                 entries.append(marked);
             }
+            decoding.push(self.start_items(items, &mut report).await?);
         }
         // A v2 attestation names this vault: checked as v1 only, a valid
         // marker is refused and its row kept (chapter 04 §4.8.4, #5247). The
-        // ids are held instead, as for a failed pull.
-        if self.vault_id().is_none()
-            && entries
-                .iter()
-                .any(|e| e.get("deleteAttestation").and_then(Json::as_str).is_some())
-        {
+        // ids are held instead, as for a failed pull, on both paths.
+        if self.vault_id().is_none() && attested {
             return Err(StorageError::Failed {
                 what: "a purged marker is attested and this pull has no vault id to check it in"
                     .to_owned(),
             }
             .into());
         }
-        let (mut report, failed) = self.apply_decoded(decoding, &answered).await?;
-        report.dropped_pages = dropped_pages;
-        for (item, reason) in failed {
-            report.corrupt += 1;
-            self.record_corrupt(&item, &reason).await?;
-        }
-        Ok((report, entries))
+        pending.extend(self.take_decoded(decoding, &mut report).await?);
+        Ok(IdItems {
+            report,
+            pending,
+            markers,
+            entries,
+            answered,
+        })
+    }
+
+    /// Applies what [`Self::fetch_id_items`] decoded, in §5.13's order.
+    pub(super) async fn apply_fetched(
+        &self,
+        mut report: PullReport,
+        mut pending: Vec<Pending>,
+    ) -> Result<PullReport, PullError> {
+        pending.sort_by_key(|item| apply::apply_rank(item.item_type()));
+        let mut feed = AppliedFeed::default();
+        let (outcomes, _) = self.apply_all(pending, true, None, &mut feed).await?;
+        self.tell(feed).await;
+        report.applied += outcomes.applied;
+        report.deleted += outcomes.deleted;
+        report.skipped += outcomes.skipped;
+        report.corrupt += outcomes.corrupt;
+        report.expired += outcomes.expired;
+        report.purged_documents.extend(outcomes.purged_documents);
+        Ok(report)
     }
 
     /// The signing key [`super::RecordCipher::signing_key`] resolves.
     pub(crate) fn signing_key(&self, device_id: &str) -> Option<Vec<u8>> {
         self.cipher.signing_key(device_id)
+    }
+
+    /// [`Self::fetch_ids`] that also declares `purged_tombstones` (chapter 05
+    /// §5.12.3), so the server answers an id whose tombstone it shed with a
+    /// marker instead of nothing. Applies the pulled items but answers the
+    /// bodies' `purgedTombstones` entries unread: the manifest reconcile
+    /// admits and verifies them against the rows it asked about
+    /// ([`crate::sync::purged_markers`]).
+    pub(crate) async fn fetch_ids_with_markers(
+        &self,
+        ids: &[String],
+    ) -> Result<(PullReport, Vec<Json>), PullError> {
+        let IdItems {
+            mut report,
+            pending,
+            entries,
+            answered,
+            ..
+        } = self.fetch_id_items(ids, true).await?;
+        report.uncovered = answered
+            .iter()
+            .filter(|id| !typed_covers(&pending, id))
+            .count();
+        Ok((self.apply_fetched(report, pending).await?, entries))
+    }
+
+    /// The key a record applied outside a pull page is sealed under: the
+    /// manifest reconcile's removals.
+    pub(crate) fn at_rest_key(&self) -> AtRestKey {
+        self.at_rest.clone()
+    }
+
+    /// The vault folder a delete reads a note's file in, as the pull's own
+    /// deletes do ([`PullLoop::with_vault_files`]).
+    pub(crate) fn vault_files(&self) -> Option<VaultFiles> {
+        self.vault_files.clone()
+    }
+
+    /// The vault folder whose files hold the notes' bodies (desktop). A delete
+    /// over a body log that does not replay keeps the note's file text
+    /// instead ([`crate::sync::delete_keep`], #5343).
+    pub fn with_vault_root(self, root: std::path::PathBuf) -> Self {
+        self.with_vault_files(VaultFiles {
+            root,
+            own_writes: None,
+        })
+    }
+
+    /// The vault folder whose files hold the notes' bodies, and the bytes this device writes
+    /// to them itself, which a delete reads as taken ([`crate::sync::delete_keep`]).
+    pub fn with_vault_files(mut self, files: VaultFiles) -> Self {
+        self.vault_files = Some(files);
+        self
     }
 
     /// Whether this loop's declaration subscribes `item_type` (§5.3). A record
@@ -118,58 +190,32 @@ impl PullLoop {
         self.declaration.classify(item_type) != ArrivingItemType::Undeclared
     }
 
-    /// Applies pull items rebuilt from record pack entries (chapter 08
-    /// §8.4.2) through the same decode and apply as [`Self::fetch_ids`], in one
-    /// transaction. An item that fails to decode or verify is **not** recorded
-    /// corrupt: it is answered back, and the caller leaves it item-granular.
+    /// Applies pull items rebuilt from record pack entries through the same
+    /// decode and apply as [`Self::fetch_ids`], in one transaction. An item
+    /// that fails to decode or verify is **not** recorded corrupt: it is
+    /// answered back, and the caller leaves it item-granular.
     pub(crate) async fn apply_pack_items(
         &self,
         items: Vec<Json>,
     ) -> Result<(PullReport, Vec<Json>), PullError> {
-        let decoding = vec![self.decoder().spawn(items)];
-        let (report, failed) = self.apply_decoded(decoding, &[]).await?;
-        Ok((report, failed.into_iter().map(|(item, _)| item).collect()))
-    }
-
-    /// The one apply a pulled item and a packed one share: per-item decode,
-    /// §5.13's order, then every item in one transaction. Answers the items
-    /// that did not decode, each with its reason, and counts the `requested`
-    /// ids no decoded item covers in [`PullReport::uncovered`] (§5.12.1).
-    async fn apply_decoded(
-        &self,
-        decoding: Vec<Decoding>,
-        requested: &[String],
-    ) -> Result<(PullReport, Vec<(Json, String)>), PullError> {
         let mut report = PullReport::default();
-        let mut pending: Vec<Pending> = Vec::new();
+        let items = self.skip_quarantined(items, &mut report).await?;
+        let decoded_batch = self.decode_batch(items).await?;
+        let mut pending: Vec<Pending> = Vec::with_capacity(decoded_batch.len());
         let mut failed = Vec::new();
-        for chunk in decoding {
-            for (item, decoded) in chunk.finish().await? {
-                match decoded {
-                    Ok(decoded) => pending.push(decoded),
-                    Err(reason) => failed.push((item, reason)),
+        for (item, decoded) in decoded_batch {
+            match decoded {
+                Ok(decoded) => pending.push(decoded),
+                Err(error) => {
+                    let _corrupt = error.into_corrupt()?;
+                    failed.push(item);
                 }
             }
         }
-
-        report.uncovered = requested
-            .iter()
-            .filter(|id| !typed_covers(&pending, id))
-            .count();
         pending.sort_by_key(|item| apply::apply_rank(item.item_type()));
-        let clock_device = self.clock_device.clone();
-        let outcomes = self
-            .db
-            .call(move |conn| {
-                // #5849: stamped inside the hold that writes the rows.
-                let now = now_ms();
-                let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-                let totals = apply_items(&txn, pending, false, now, clock_device.as_deref())?;
-                still_open(&txn)?;
-                txn.commit().map_err(sqlite_failed)?;
-                Ok(totals)
-            })
-            .await?;
+        let mut feed = AppliedFeed::default();
+        let (outcomes, _) = self.apply_all(pending, true, None, &mut feed).await?;
+        self.tell(feed).await;
         report.applied += outcomes.applied;
         report.deleted += outcomes.deleted;
         report.skipped += outcomes.skipped;
@@ -178,4 +224,33 @@ impl PullLoop {
         report.purged_documents.extend(outcomes.purged_documents);
         Ok((report, failed))
     }
+}
+
+/// Counts the `answered` ids no item in `pending` covers into `report`: as
+/// `marked` when a purged tombstone entry `named` them, else as `uncovered`.
+pub(super) fn tally_unserved(
+    report: &mut PullReport,
+    answered: &[String],
+    pending: &[Pending],
+    named: &BTreeSet<String>,
+) {
+    for id in answered.iter().filter(|id| !typed_covers(pending, id)) {
+        if named.contains(id) {
+            report.marked += 1;
+        } else {
+            report.uncovered += 1;
+        }
+    }
+}
+
+/// How many ids of `chunk` the answer lists in `blobMissing` (§5.12.4).
+fn lost_blobs(body: &Json, chunk: &[String]) -> usize {
+    let Some(lost) = body.get("blobMissing").and_then(Json::as_array) else {
+        return 0;
+    };
+    let lost: BTreeSet<&str> = lost
+        .iter()
+        .filter_map(|entry| entry.get("id").and_then(Json::as_str))
+        .collect();
+    chunk.iter().filter(|id| lost.contains(id.as_str())).count()
 }

@@ -15,8 +15,8 @@
 //! **Dates are the caller's.** "Now" for anything calendar-shaped (today, a
 //! completion's anchor day) is the shell's local wall clock as
 //! `YYYY-MM-DDTHH:MM:SS`; stored instants (`completedAt`, `createdAt`) are the
-//! core's UTC clock, as desktop writes them. A page query also carries today's
-//! bounds as UTC instants, the range Done today reads `completedAt` in (#6189).
+//! core's UTC clock, as desktop writes them. The Today query also carries the
+//! shell's local day as UTC bounds so the core can compare completion stamps.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -27,9 +27,9 @@ use std::sync::Arc;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::task_records::{ProjectItem, TaskGroupItem, TaskItem};
-use crate::crypto::keys;
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::notes::failed;
 use crate::domain::task_filter::{
@@ -40,7 +40,7 @@ use crate::domain::task_records::{self, TaskRecord};
 use crate::domain::task_tree::TaskTree;
 use crate::domain::task_views::{self, DueWindow, Selection, TabCounts, ViewTask};
 use crate::domain::{journal, projects};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// The task surface over one opened vault.
@@ -55,23 +55,19 @@ impl Tasks {
     /// from the keychain's signing key exactly as `NotesWriter` does, so both
     /// write surfaces tick the same clock entry.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 
@@ -89,15 +85,13 @@ pub struct TaskViewQuery {
     pub sort_json: Option<String>,
     /// The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
     pub now: String,
-    /// Today in the shell's zone as UTC instants; `None` is `now`'s date read
-    /// as a UTC day.
-    pub today: Option<TaskDayBounds>,
+    /// The local day for the Today tab. `None` interprets `now`'s date as UTC.
+    pub today_bounds: Option<TaskDayBounds>,
     /// 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).
     pub week_starts_on: u32,
 }
 
-/// A local day as UTC epoch milliseconds, `[start_ms, end_ms)`: 23 or 25
-/// hours long on a clock change, so only the shell's calendar can draw it.
+/// A calendar day as UTC epoch milliseconds, inclusive start and exclusive end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct TaskDayBounds {
     pub start_ms: i64,
@@ -162,7 +156,7 @@ pub struct TaskLocationOption {
 impl Tasks {
     /// Every live task, archived ones included, in `position` order.
     pub fn all(&self) -> Result<Vec<TaskItem>, StorageError> {
-        self.db.call_blocking(|conn| {
+        self.db.read_blocking(|conn| {
             Ok(task_records::all(conn)?
                 .into_iter()
                 .map(TaskItem::from)
@@ -174,12 +168,12 @@ impl Tasks {
     /// elsewhere, or not pulled yet).
     pub fn get(&self, id: String) -> Result<Option<TaskItem>, StorageError> {
         self.db
-            .call_blocking(move |conn| Ok(task_records::get(conn, &id)?.map(TaskItem::from)))
+            .read_blocking(move |conn| Ok(task_records::get(conn, &id)?.map(TaskItem::from)))
     }
 
     /// Every project with its statuses; archived ones only when asked.
     pub fn projects(&self, include_archived: bool) -> Result<Vec<ProjectItem>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             let mut items = Vec::new();
             for project in projects::list(conn, include_archived)? {
                 let statuses = projects::statuses(conn, &project.id)?;
@@ -192,7 +186,7 @@ impl Tasks {
     /// One Tasks-page query, answered with desktop's rules end to end.
     pub fn view(&self, query: TaskViewQuery) -> Result<TaskViewResult, StorageError> {
         self.db
-            .call_blocking(move |conn| PageTasks::load(conn)?.view(&query))
+            .read_blocking(move |conn| PageTasks::load(conn)?.view(&query))
     }
 
     /// Many Tasks-page queries over one read of the vault, each answered as
@@ -200,7 +194,7 @@ impl Tasks {
     /// widget export asks a hundred at once (#4924), and a read per query
     /// made that seconds long.
     pub fn views(&self, queries: Vec<TaskViewQuery>) -> Result<Vec<TaskViewResult>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             let page = PageTasks::load(conn)?;
             queries.iter().map(|query| page.view(query)).collect()
         })
@@ -422,10 +416,11 @@ impl PageTasks {
         } else {
             match query.tab.as_str() {
                 "today" => {
-                    let today = query
-                        .today
-                        .map_or_else(|| task_views::utc_day(now), |day| day.start_ms..day.end_ms);
-                    task_views::completed_today(&scoped_views, today)
+                    let day = query.today_bounds.map_or_else(
+                        || task_views::utc_day(now),
+                        |bounds| bounds.start_ms..bounds.end_ms,
+                    );
+                    task_views::completed_today(&scoped_views, day)
                 }
                 "tomorrow" => {
                     task_views::completed_in_due_window(&scoped_views, DueWindow::Tomorrow, now)

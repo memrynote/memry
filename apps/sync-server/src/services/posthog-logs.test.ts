@@ -155,6 +155,27 @@ describe('desktopLogRecord', () => {
     expect(record.line.message).toBe('pull_page_dropped')
     expect(record.distinctId).toBe('installhash')
   })
+
+  it('preserves info breadcrumb level and renderer origin while still redacting', () => {
+    const record = desktopLogRecord(
+      {
+        ts: '2026-07-18T10:00:00.000Z',
+        level: 'info',
+        scope: 'Editor',
+        message: 'opened note for kaan@example.com',
+        origin: 'renderer',
+        fields: { view: 'split' }
+      },
+      { appVersion: '2026.7.18', buildChannel: 'production', platform: 'darwin', arch: 'arm64' },
+      'accthash'
+    )
+    expect(record.kind).toBe('log')
+    expect(record.level).toBe('info')
+    expect(record.line.origin).toBe('renderer')
+    expect(record.line.fields).toEqual({ view: 'split' })
+    expect(JSON.stringify(record.line)).not.toContain('kaan@example.com')
+    expect(record.distinctId).toBe('accthash')
+  })
 })
 
 describe('desktopErrorRecord', () => {

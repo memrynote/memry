@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
@@ -28,7 +29,7 @@ export function useFeatureFlags(): UseFeatureFlagsReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getFeaturesSettings()
+        const result = await settingsService.getFeaturesSettings()
         if (mounted) setFlags({ ...result, ...overridesRef.current })
       } catch (err) {
         if (mounted) setError(extractErrorMessage(err))
@@ -43,7 +44,7 @@ export function useFeatureFlags(): UseFeatureFlagsReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'features') {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
         const value = event.value as Partial<FeaturesSettings>
@@ -57,7 +58,7 @@ export function useFeatureFlags(): UseFeatureFlagsReturn {
   const setFlag = useCallback(async (feature: FeatureKey, value: boolean): Promise<boolean> => {
     const updates = { [feature]: value } as Partial<FeaturesSettings>
     try {
-      const result = await window.api.settings.setFeaturesSettings(updates)
+      const result = await settingsService.setFeaturesSettings(updates)
       if (result.success) {
         overridesRef.current = { ...overridesRef.current, ...updates }
         setFlags((prev) => ({ ...prev, ...updates }))

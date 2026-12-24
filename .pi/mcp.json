@@ -10,20 +10,9 @@
       "command": "~/.paper/bin/paper",
       "args": ["mcp"]
     },
-    "playwright-memry": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@playwright/mcp@latest",
-        "--cdp-endpoint",
-        "http://127.0.0.1:9222",
-        "--output-dir",
-        "/tmp/memry-playwright-mcp"
-      ]
-    },
     "webdriver-memry": {
       "command": "node",
-      "args": ["apps/desktop-tauri/scripts/webdriver-mcp.mjs"],
+      "args": ["apps/desktop/scripts/webdriver-mcp.mjs"],
       "env": {
         "MEMRY_WEBDRIVER_URL": "http://127.0.0.1:9222",
         "MEMRY_AGENT_SCREENSHOT_DIR": "/tmp/memry-webdriver-mcp"

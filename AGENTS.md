@@ -7,7 +7,7 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - **Zero knowledge.** The server stores ciphertext and the metadata it needs to route it. It never sees plaintext or keys. Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. A feature that needs the server to read content is a redesign, not a server change.
 - **Local first.** Each device's SQLite databases and vault files hold the user's data, and the app reads and writes them offline. Sync catches up later. Sync merges note and journal bodies as Yjs CRDTs, and tasks and projects with field-level vector clocks. Item metadata lives in D1 and encrypted payloads in R2, which keeps payloads clear of D1's 1 MB row limit.
 - **Shipped formats are contracts.** Devices on different app versions share one vault and one server. Anything persisted or exchanged between builds accepts data from older and newer versions. See [Compatibility](#compatibility).
-- **One core, native shells.** Desktop (Electron, TypeScript) is the reference implementation. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. iOS is a SwiftUI shell over the Rust core in `crates/memry-core`, which owns sync, crypto, CRDT, storage, and domain rules. Android is a Jetpack Compose shell over the same core (`apps/android`, [ADR 0002](docs/adr/0002-android-app.md)). The TypeScript and Rust implementations agree through `docs/protocol/` and the vectors in `packages/contracts/test-vectors/`, never by reading each other's code.
+- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop`, `crates/memry-desktop`, `crates/memry-ml`); iOS and Android use the same core through SwiftUI and Jetpack Compose, respectively. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
 - **One owner per responsibility.** Each decision and each piece of authoritative state has one owner. Callers use the owner's operations. Indexes and caches derive from the owner and can be rebuilt from it. Fix bad state where it is produced, not in every reader.
 
 ## Working agreement
@@ -33,6 +33,19 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - Verify a visual change in the running app and inspect the screenshots. Desktop has a sandboxed live app for this ([live-app verification](apps/desktop/AGENTS.md#live-app-verification)).
 - After two identical tooling failures with no new evidence, change approach or report the blocker. Retrying blindly or bypassing a guard is not a fix.
 
+## Subagents
+
+One agent owns a change from plan to proof, one issue or one stage of an epic per PR. The agent that writes the plan writes the code, so the plan changes as results arrive. Read the code you change or port yourself, since a summary is not a source. A change too big for one context splits into smaller stages, each its own PR with its own owner.
+
+Spawn a subagent only for a unit that needs little from the rest of the work and returns a compact result:
+
+- **Noisy runs.** CI logs, VM runs, fuzz and corpus runs, and broad surveys whose details you will not need. The subagent returns the verdict and the evidence behind it.
+- **Independent units.** Separate issues or stages with clean interfaces, each in its own worktree.
+- **Review.** A finished diff, read by an agent that did not write it, on another model when one is available.
+- **One-way doors.** Competing designs for a core schema, sync protocol, crypto, or migration change, explored in parallel and discarded after the pick.
+
+Planner, coder, and tester subagents pass each other lossy summaries, so this rule replaces any playbook step that hands implementation to a subagent, such as pstack's Feature step 4.
+
 ## One owner, complete cutover
 
 1. **Intent.** Reproduce the defect, then read the affected module, its callers, siblings, tests, and history until the violated invariant is clear. Before restoring a removed path, find out why it was removed (`git log -p -S <symbol>`).
@@ -51,7 +64,7 @@ These cross versions and must accept data written by older and newer builds:
 
 - Vault files on disk, including frontmatter and the `.memry/` folder.
 - The local SQLite databases. Migrations are hand-written and additive ([desktop databases](apps/desktop/AGENTS.md#databases)).
-- The sync protocol and its payloads, specified in `docs/protocol/` and implemented by desktop, the Rust core, and the sync server. The protocol has no negotiated version. Skew is handled only by the client header's version floor (chapter 11) and per-format version bytes (§0.2), so build on those.
+- The sync protocol and its payloads, defined in `packages/contracts` and `packages/contracts/test-vectors/` and implemented by desktop, the Rust core, and the sync server. The protocol has no negotiated version. Skew is handled only by the client header's version floor and per-format version bytes, so build on those.
 - The D1 schema, which is forward-only and additive ([sync server](apps/sync-server/AGENTS.md#compatibility)).
 - Settings shapes, local and synced.
 - Interfaces other programs call, such as the extension's loopback capture API, the Agent MCP tools, deep links, and the CLI's commands, flags, and output.
@@ -70,7 +83,7 @@ Renderer and main ship in one build, so an IPC contract change updates both side
 - oxlint caps JS/TS source files at 800 lines repo-wide (`max-lines`); `oxlint.config.mts` lists the exemptions (content, fixtures, and files with a TODO). `scripts/check-line-ceilings.mjs` caps Rust sources at 600 and iOS feature files at 400. Split a file at its ceiling before adding behavior to it.
 - Regenerate generated outputs, never hand-edit them. These pairs move together in one change:
   - `packages/contracts`, preload APIs, or main IPC handlers: run `pnpm ipc:generate`, then `pnpm ipc:check`.
-  - A format covered by conformance vectors: update the `docs/protocol/` chapter and regenerate that vector class ([crates guide](crates/AGENTS.md#conformance)).
+  - A format covered by conformance vectors: regenerate that vector class ([crates guide](crates/AGENTS.md#conformance)).
   - The UniFFI API of `crates/memry-core`: run `crates/memry-core/build-xcframework.sh` and commit the regenerated Swift bindings. CI rebuilds them and fails on any difference.
   - `packages/article-extract/src`: run `node scripts/generate-ios-article-extract.mjs` and commit the regenerated `apps/ios/Memry/Resources/article-extract.js`.
 
@@ -85,19 +98,29 @@ After code changes, run these with full output and fix every error before commit
 
 ```bash
 pnpm lint           # oxlint, type-aware, over the whole JS/TS repo, held by the ratchet below
-pnpm typecheck      # TypeScript 7 via oxlint --type-check: shared packages, cli, desktop, sync-server; desktop's pretypecheck adds check:contracts, check:architecture, ipc:check
+pnpm typecheck      # TypeScript 7 via oxlint --type-check: shared packages, desktop, sync-server; desktop's pretypecheck adds check:contracts, check:architecture, ipc:check:tables
 pnpm format:check   # oxfmt
 git diff --check
 ```
 
-- `pnpm typecheck` skips landing, extension, marketing-emails, iOS, Android, and Rust, and `pnpm lint` skips iOS, Android, and Rust. Their scoped guides name their gates.
+From `crates/` when Rust changed (the line-ceiling and test-timing checks run from the repo root):
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p <touched crates>
+node scripts/check-line-ceilings.mjs
+node scripts/check-test-timing.mjs
+```
+
+- `pnpm typecheck` covers the Tauri app (`apps/desktop`) and skips landing, extension, marketing-emails, iOS, Android, and Rust, and `pnpm lint` covers the Tauri renderer and skips iOS, Android, and Rust. Their scoped guides name their gates.
 - Lint config lives in `oxlint.config.mts`. A rule with a backlog is a warning held at the per-file counts in `scripts/lint-baseline.json`; `pnpm lint` fails on any error or on any count above the baseline. Fix a violation, then run `pnpm lint --update` to lower the baseline. Raising it (`--allow-increase`) needs Kaan's approval. When a rule's backlog reaches zero it becomes an error with no config edit.
 - `scripts/typecheck.mjs` checks exactly the files each tsconfig includes. Code that needs the TypeScript compiler API imports the `typescript-6` alias, because TypeScript 7 has no JS API.
 - A package with its own `test` script runs its tests there. The other shared packages run under desktop's `shared` Vitest project (`pnpm --filter @memry/desktop test:shared`).
 - Shared code has no app-only changes. A change in `packages/` keeps every consumer green, including desktop, the CLI, and the sync server.
 - A failing test is a defect until proven otherwise. Fix the owner and keep a regression test. Skipping, loosening, or deleting a test to get green needs Kaan's approval.
 - Tests protect user-visible behavior and contracts, not implementation details. Test the seam that can lose data through the real adapter. A mocked boundary supplements that test and is never evidence that the boundary works. A bug fix ships with a test that fails without the fix.
-- Pre-commit runs lint-staged (oxfmt, and oxlint errors without type information or fixes) and the whitespace, staged-secret, and renderer guard checks, plus `check:lockfile` and `ipc:check` when their inputs change. Pre-push checks the branch name. CI owns lint, typecheck, and tests, so they stay out of pre-push unless Kaan asks.
+- Pre-commit runs lint-staged (oxfmt, and oxlint errors without type information or fixes) and the whitespace, staged-secret, and renderer guard checks, plus `check:lockfile` and `ipc:check` when their inputs change. Pre-push refuses force pushes, re-runs the staged-secret scan and the oxfmt check over the files the pushed commits add or change, read at the pushed commit (so `--no-verify` commits are still checked), and checks the branch name. CI owns lint, typecheck, and tests, so they stay out of pre-push unless Kaan asks.
 
 ## Authority and safety
 
@@ -117,7 +140,7 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 - Keep new worktrees lean. The local Worktrunk hook links skills, copies env files and on APFS shares unchanged tracked files. Run `pnpm install` only for tasks that need JS dependencies. For omitted media (`marketing/`, `apps/ios/SpikeEvidence/`, `apps/landing/public/email/`, `apps/landing/public/demos/`), add only the required path in the worktree, e.g. `git sparse-checkout add '/apps/landing/public/demos/'`.
 - Before the first Rust build in a worktree, run `python3 ~/.config/worktrunk/memry-cow.py rust` from its root if the helper is installed. Default: host debug. Pass `release` or the actual iOS target/profile for other builds. The helper APFS-clones only the allowlisted Cargo cache directories (`deps`, `build`, `.fingerprint`) from the matching `.worktrees/seed-*` checkout (never the primary checkout) and drops fingerprints for workspace crates that differ from the seed. Keep build outputs local to each worktree; never symlink a writable target to another checkout.
 - Commit only files you changed in this session. Stage explicit paths (`git add <path>...`), and check `git status` before committing.
-- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `android`, `core`, `sync`, `cli`, `extension`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
+- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `android`, `core`, `sync`, `cli`, `extension`, `raycast`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
 - Never run `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git commit --no-verify`.
 - On a rebase conflict, resolve only files you modified. For a conflict in any other file, abort and ask. Never force push.
 - Name a branch for its change, such as `fix/folder-view-load-all-pages`. Rename a tool-branded or random name (`codex/`, `claude/`, `cursor/`, `t3code`) before pushing, since pre-push rejects them.
@@ -126,32 +149,31 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 
 Read the matching guide in full before starting. Commands and details live there.
 
-- Desktop app, local databases, IPC, native modules, and the shared TypeScript packages: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
+- Desktop app (Tauri v2), renderer, IPC command/event rules, and live-app verification: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
 - iOS app: [apps/ios/AGENTS.md](apps/ios/AGENTS.md).
 - Android app: [apps/android/AGENTS.md](apps/android/AGENTS.md).
 - Rust core, UniFFI bindings, and conformance vectors: [crates/AGENTS.md](crates/AGENTS.md).
 - Sync server, D1, and R2: [apps/sync-server/AGENTS.md](apps/sync-server/AGENTS.md).
-- Sync wire format: `docs/protocol/`. Every normative sentence cites `path:line`, and `packages/contracts` wins a disagreement until the chapter is amended.
-- CLI: [apps/cli/AGENTS.md](apps/cli/AGENTS.md).
+- Sync wire schemas and conformance vectors: `packages/contracts` and `packages/contracts/test-vectors/`.
+- CLI: [crates/memrynote-cli/AGENTS.md](crates/memrynote-cli/AGENTS.md).
 - Browser extension: [apps/extension/AGENTS.md](apps/extension/AGENTS.md).
+- Raycast extension: [apps/raycast/AGENTS.md](apps/raycast/AGENTS.md).
 - Docs site: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).
 - Landing site: [apps/landing/AGENTS.md](apps/landing/AGENTS.md).
 - Marketing emails: [apps/marketing-emails/AGENTS.md](apps/marketing-emails/AGENTS.md).
 - UI work in any app: [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Product apps share the product register. `apps/landing` is the brand register, and neither borrows the other's typography, mascots, or CTA treatment. WCAG AA, reduced motion, and RTL apply everywhere.
 - Test suites, known gotchas, and desktop releases: `apps/docs/src/contribute/` (`testing.md`, `gotchas.md`, `releasing.md`).
-- Library, framework, SDK, or CLI documentation: [docs/agents/context7.md](docs/agents/context7.md).
-- Opening a PR: [docs/agents/contributing.md](docs/agents/contributing.md).
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `memrynote/memry` (via `gh`). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `memrynote/memry` (via `gh`).
 
 ### Triage labels
 
-Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. A step issue carries its epic label (`tauri` for #3517 or `android` for #4550), one `area:*` label matching `Area:` in its first line, and one triage label.
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md`.

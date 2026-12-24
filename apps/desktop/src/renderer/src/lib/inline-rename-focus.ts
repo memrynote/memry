@@ -25,13 +25,28 @@ export function isMenuFocusSteal(event: FocusEvent<HTMLElement>): boolean {
 }
 
 /**
+ * True when a field's blur came from the app window losing focus, not from the
+ * user moving elsewhere in the app. Switching to another window is not
+ * clicking away. Chromium (WebView2 on Windows) blurs the focused field when
+ * the window is deactivated and focuses it again on return, so a field that
+ * commits or closes on blur ended on alt-tab, a notification or another app's
+ * window opening (#3919). WebKit (macOS, Linux) fires no `focusout` there, so
+ * React never sees that blur and the field already stayed.
+ */
+export function isWindowBlur(event: FocusEvent<HTMLElement>): boolean {
+  return !event.currentTarget.ownerDocument.hasFocus()
+}
+
+/**
  * `onBlur` for an inline rename field: keep the field when a closing menu is
- * pulling focus away, otherwise let the caller commit.
+ * pulling focus away or the app window itself lost focus ([`isWindowBlur`]),
+ * otherwise let the caller commit.
  */
 export function handleInlineRenameBlur(
   event: FocusEvent<HTMLInputElement>,
   commit: () => void
 ): void {
+  if (isWindowBlur(event)) return
   if (isMenuFocusSteal(event)) {
     event.currentTarget.focus()
     return
@@ -50,19 +65,17 @@ export function stopInlineRenameKeyPropagation(event: KeyboardEvent<HTMLInputEle
   if (!isAppChord) event.stopPropagation()
 }
 
-const F2_BLOCKED_CONTAINERS = '[role="menu"], [role="dialog"], [role="alertdialog"]'
-
-type F2KeyboardEventLike = Pick<
-  KeyboardEvent | globalThis.KeyboardEvent,
-  'defaultPrevented' | 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'target'
->
-
 /**
- * True when a keydown is an unmodified `F2` intended to start renaming the
- * focused item, rather than a modifier chord or a keystroke inside an editable
- * control, menu, or dialog.
+ * True for an unmodified `F2` press aimed at a focusable item (not an active
+ * text field, menu, or dialog). Shared across vault list and tree surfaces so
+ * Finder/Explorer-style rename behaves consistently everywhere.
  */
-export function isF2RenameEvent(event: F2KeyboardEventLike): boolean {
+export function isF2RenameEvent(
+  event: Pick<
+    KeyboardEvent | globalThis.KeyboardEvent,
+    'defaultPrevented' | 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'target'
+  >
+): boolean {
   if (
     event.defaultPrevented ||
     event.key !== 'F2' ||
@@ -73,20 +86,18 @@ export function isF2RenameEvent(event: F2KeyboardEventLike): boolean {
   ) {
     return false
   }
-  const { target } = event
+  const target = event.target
   if (target instanceof HTMLElement) {
     if (
       target.tagName === 'INPUT' ||
       target.tagName === 'TEXTAREA' ||
       target.isContentEditable ||
       target.contentEditable === 'true' ||
-      target.contentEditable === 'plaintext-only'
+      target.contentEditable === 'plaintext-only' ||
+      target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')
     ) {
       return false
     }
-  }
-  if (target instanceof Element && target.closest(F2_BLOCKED_CONTAINERS) !== null) {
-    return false
   }
   return true
 }

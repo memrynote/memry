@@ -1,52 +1,38 @@
 {
-  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
   "include": [
-    "electron.vite.config.*",
-    "src/main/**/*",
-    "src/preload/**/*",
-    "src/test/**/*",
-    "../../packages/contracts/src/**/*",
-    "../../packages/domain-inbox/src/**/*",
-    "../../packages/domain-tasks/src/**/*",
-    "../../packages/db-schema/src/**/*",
-    "../../packages/storage-data/src/**/*",
-    "../../packages/rpc/src/**/*",
-    "../../packages/sync-core/src/**/*",
-    "../../packages/shared/src/**/*"
+    "vite.config.ts",
+    "vitest.config.ts",
+    "scripts/**/*"
   ],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.test.mjs",
+    "scripts/i18n/fixtures/**"
+  ],
   "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noImplicitAny": false,
+    "noImplicitReturns": true,
+    "sourceMap": false,
     "allowImportingTsExtensions": true,
+    "allowJs": false,
     "noEmit": true,
-    "types": ["electron-vite/node", "vitest/globals"],
-    "paths": {
-      "@memry/contracts": ["../../packages/contracts/src/index.ts"],
-      "@memry/contracts/*": ["../../packages/contracts/src/*"],
-      "@memry/app-core": ["../../packages/app-core/src/index.ts"],
-      "@memry/app-core/*": ["../../packages/app-core/src/*"],
-      "@memry/cli": ["../../apps/cli/src/run.ts"],
-      "@memry/cli/*": ["../../apps/cli/src/*"],
-      "@memry/domain-inbox": ["../../packages/domain-inbox/src/index.ts"],
-      "@memry/domain-inbox/*": ["../../packages/domain-inbox/src/*"],
-      "@memry/domain-notes": ["../../packages/domain-notes/src/index.ts"],
-      "@memry/domain-notes/*": ["../../packages/domain-notes/src/*"],
-      "@memry/domain-tasks": ["../../packages/domain-tasks/src/index.ts"],
-      "@memry/domain-tasks/*": ["../../packages/domain-tasks/src/*"],
-      "@memry/db-schema": ["../../packages/db-schema/src/index.ts"],
-      "@memry/db-schema/*": ["../../packages/db-schema/src/*"],
-      "@memry/storage-data": ["../../packages/storage-data/src/index.ts"],
-      "@memry/storage-data/*": ["../../packages/storage-data/src/*"],
-      "@memry/rpc": ["../../packages/rpc/src/index.ts"],
-      "@memry/rpc/*": ["../../packages/rpc/src/*"],
-      "@memry/sync-core": ["../../packages/sync-core/src/index.ts"],
-      "@memry/sync-core/*": ["../../packages/sync-core/src/*"],
-      "@memry/shared": ["../../packages/shared/src/index.ts"],
-      "@memry/shared/*": ["../../packages/shared/src/*"],
-      "@main/database/queries/notes": ["./src/main/database/queries/notes/index.ts"],
-      "@main/database/queries/settings": ["./src/main/database/queries/settings.ts"],
-      "@main/database/queries/tasks": ["./src/main/database/queries/tasks.ts"],
-      "@main/*": ["./src/main/*"],
-      "@tests/*": ["./tests/*"]
-    }
+    "types": [
+      "node",
+      "vitest/globals"
+    ]
   }
 }

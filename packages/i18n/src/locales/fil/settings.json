@@ -96,9 +96,9 @@
       "languageRegion": "Wika at rehiyon",
       "privacy": "Pagkapribado",
       "startupWindows": "Pagsisimula at mga window",
-      "notifications": "Notifications",
       "newNotes": "Mga bagong tala",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Hindi ma-update ang pag-minimize sa tray"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Gumawa sa loob ng napiling folder"
@@ -253,34 +277,6 @@
         "left": "Kaliwang gilid",
         "right": "Kanang gilid"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Ipakita ang bawat tala sa kalendaryo bilang buong-araw na item sa araw na ginawa ito",
       "error": "Hindi ma-update ang pagpapakita ng mga tala sa kalendaryo"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Buksan ang Talaarawan",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Mga nakakonektang kalendaryo"
       },
       "addCalendar": "Magdagdag ng kalendaryo",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Kumokonekta…",
         "localOnly": "Lokal lang",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# naipadala} other {# naipadala}}",
         "pulled": "{count, plural, one {# natanggap} other {# natanggap}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Kunin ang napili"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Nilo-load ang mga device…",
     "loadingAria": "Nilo-load ang mga device",
     "none": "Wala pang naka-link na device",
     "linkNew": "Mag-link ng bagong device",
-    "linkNeedsPlan": {
-      "title": "Kailangan ng sync plan para mag-link",
-      "description": "Makikita lang ng naka-link na device ang mga tala mo kapag naka-on ang sync. Kung walang plano, mag-sign in doon gamit ang recovery phrase mo at mananatili ang sarili nitong vault."
-    },
     "thisDevice": "Ang device na ito",
     "lastSeen": "Huling nakita {time} ang nakalipas",
     "notSyncedYet": "Nag-sign in {time} ang nakalipas, hindi pa naka-sync",
@@ -1370,11 +1400,8 @@
       "failed": "Nabigo ang huling takbo ·",
       "retry": "Subukan ulit",
       "retryError": "Hindi masubukang ulitin ang pagbubuod",
-      "agentLabel": "Agent na sumusulat ng mga buod",
-      "agentAuto": "Auto",
-      "agentError": "Hindi nabago ang agent ng buod",
       "noAgent": "Walang nahanap na agent ·",
-      "openAgents": "Buksan ang Mga Agent"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Maghanap ng mga larawan ayon sa nilalaman",
@@ -1383,6 +1410,8 @@
       "disabled": "Naka-off ang paghahanap ng larawan"
     },
     "unknownError": "Hindi kilalang error",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Provider ng speech-to-text para sa mga voice memo",
       "memoNameModeDescription": "Kung paano pinapangalanan ang mga voice memo pagkatapos ng transkripsyon",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Hindi pa na-download"
       },
       "cacheHint": "Hindi kasama sa app · Dina-download mula sa Mga setting · Naka-cache sa device na ito",
+      "redownloadNotice": "Gumagamit ang bersyong ito ng bagong voice engine, kaya kailangang i-download muli ang Whisper Small (mga 490 MB).",
       "preparing": "Inihahanda ang Whisper Small…",
       "download": "I-download ang Whisper Small",
       "apiKey": "OpenAI API key",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Modelo ng wika para sa muling pagsulat at pagbubuod",
       "selectModel": "Pumili ng modelo",
       "apiKey": "API key",
-      "apiKeyDescription": "Nakaimbak nang lokal, ipinapadala lang sa provider",
+      "apiKeyKeychainDescription": "Naka-store sa iyong OS keychain, ipinapadala lang sa provider",
       "apiKeyPlaceholder": "Ilagay ang API key ng {provider}",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "Lokal na address ng server",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API key (opsyonal)",
       "customModelPlaceholder": "Model ID",
       "connection": "Koneksyon",
-      "activePort": "Aktibo sa port {port}",
       "notConnected": "Hindi nakakonekta",
       "test": "Subukan",
       "connected": "Nakakonekta! Tumatakbo ang server sa port {port}",
+      "connectedProvider": "Nakakonekta sa {provider}",
       "connectFailed": "Hindi makakonekta",
       "testFailed": "Nabigo ang pagsubok sa koneksyon",
-      "updateFailed": "Hindi ma-update ang setting"
+      "updateFailed": "Hindi ma-update ang setting",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Mga modelo",
-      "agents": "Mga agent",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Pagkonekta"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Tanggalin ang tag",
       "deleteDescription": "Alisin ang “{name}” sa {count, plural, one {# item} other {# item}}? Hindi na ito maibabalik.",
+      "deleteTasks": "Mawawala rin ang #{tag} sa mga gawaing may ganitong tag.",
       "mergeTitle": "Pagsamahin ang tag",
-      "mergeDescription": "Ita-tag ulit gamit ang target na tag ang lahat ng item na may tag na “{source}”. Tatanggalin ang source na tag.",
+      "mergeRetags": "Ang mga tala, araw, at gawaing may tag na “{source}” ay bibigyan na lang ng target na tag.",
+      "mergeBodyTagsStay": "Mananatili ang #{source} na nakasulat sa teksto ng tala, kaya mananatili ito sa mga talang iyon.",
       "targetPlaceholder": "Piliin ang target na tag…",
       "colorTitle": "Baguhin ang kulay para sa “{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Pinapalitan ang pangalan ng #{oldName}: {done} / {total} tala",
       "renamedBodySkipped": "Hindi maitatype bilang inline tag ang \"{newName}\", kaya nananatiling nakasulat ang #{oldName} sa teksto ng tala",
       "renamedSomeFailed": "Hindi ma-update ang {count, plural, one {# tala} other {# tala}}. Buksan {count, plural, one {ito} other {ang mga ito}} at idagdag ulit ang tag",
+      "mergedSomeKept": "Hindi ma-update ang {count, plural, one {# tala} other {# tala}}. Pagsamahin ulit ang #{tag} para matapos.",
+      "deletedSomeKept": "Hindi ma-update ang {count, plural, one {# tala} other {# tala}}. Burahin ulit ang #{tag} para matapos.",
+      "mergedSomeStuck": "Hindi ma-update ang {count, plural, one {# tala} other {# tala}}. Ayusin ang mga tala sa ibaba, saka pagsamahin ulit ang #{tag}.",
+      "deletedSomeStuck": "Hindi ma-update ang {count, plural, one {# tala} other {# tala}}. Ayusin ang mga tala sa ibaba, saka burahin ulit ang #{tag}.",
+      "renameUnfinished": "Hindi natapos ang pagpapalit ng pangalan ng #{oldName} sa #{newName} para sa {count, plural, one {# tala} other {# tala}}. Palitan ulit ang pangalan ng #{oldName} sa #{newName} para matapos ito.",
+      "renameUnfinishedMore": "{names} at {count, plural, one {# pa} other {# pa}}",
+      "stopRename": "Ihinto ang pagpapalit ng pangalan na ito",
+      "renameStopped": "Itinigil ang pagpapalit ng pangalan ng #{oldName} sa #{newName}. Mananatili ang #{oldName} sa mga talang hindi na-update.",
+      "stopRenameFailed": "Hindi maihinto ang pagpapalit ng pangalan",
       "deleteFailed": "Hindi matanggal ang tag",
       "deleted": "Tinanggal ang “{name}” mula sa {count, plural, one {# item} other {# item}}",
       "mergeFailed": "Hindi mapagsama ang mga tag",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Nakaraang vault",
           "description": "Lumipat sa nakaraang vault sa sidebar"
+        },
+        "todayJournal": {
+          "label": "Talaarawan ngayong araw",
+          "description": "Buksan ang talaarawan sa entry ngayong araw"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Naibalik na ang mga key ng device na ito, pero hindi pa naka-set ang vault na ito na mag-sync sa iyong account. Piliin sa sync menu kung paano ito isi-sync.",
         "vault-foreign": "Naibalik na ang mga key ng device na ito, pero sa ibang account ang vault na ito. Mananatili itong lokal sa device na ito.",
         "entitlement": "Naibalik na ang mga key ng device na ito, pero kailangan ng sync ng aktibong Sync plan.",
-        "unavailable": "Naibalik na ang mga key ng device na ito, pero hindi nagsimula ang sync. Susubukan itong ulitin; i-restart ang Memry kung hindi."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Naibalik na ang mga key ng device na ito, pero hindi nagsimula ang sync. Susubukan itong ulitin; i-restart ang Memry kung hindi.",
+        "unavailable-restart": "Naibalik na ang mga key ng device na ito, pero hindi nagsimula ang sync. I-restart ang Memry; kung hindi pa rin magsimula ang sync, mag-sign out at mag-sign in ulit."
+      },
+      "statusLabel": "Status ng pag-sync: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Hindi ma-update ang kulay ng tag",
       "failedToSendVerificationCode": "Hindi maipadala ang verification code",
       "invalidVerificationCode": "Di-wastong verification code",
-      "accountSetupFailed": "Nabigo ang pag-setup ng account",
       "failedToResendCode": "Hindi maipadala ulit ang code",
       "failedToSetUpDevice": "Hindi ma-set up ang device",
       "failedToConfirmRecoveryPhrase": "Hindi makumpirma ang recovery phrase",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Mga pahintulot ng agent",
       "subtitle": "Piliin ang default na access, mga kumpirmasyon, at mga lokal na provider para sa Agent Chat."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Mga pahintulot",
         "hint": "Nalalapat sa bawat usapan sa Agent Chat",
         "access": "Access",
-        "changes": "Mga pagbabago"
+        "changes": "Mga pagbabago",
+        "saveFailed": "Hindi na-save ang pagbabago. Ang ipinapakitang setting ang umiiral."
       },
       "runtimes": {
         "group": "Mga runtime ng agent",
@@ -2669,7 +2726,8 @@
         "hint": "Server na tugma sa OpenAI sa computer na ito",
         "notChecked": "Hindi pa nasusuri",
         "optional": "Opsyonal",
-        "fetchModels": "Kunin ang mga modelo"
+        "fetchModels": "Kunin ang mga modelo",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Mga tool na laging pinapayagan"

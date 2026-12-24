@@ -1,0 +1,370 @@
+{
+  "name": "settings",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "settings",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "settings",
+        "groups"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "tabs"
+      ],
+      "exit": 0,
+      "stdout": "{\"restoreSessionOnStart\":true,\"tabCloseButton\":\"hover\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "noteEditor"
+      ],
+      "exit": 0,
+      "stdout": "{\"toolbarMode\":\"floating\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "features"
+      ],
+      "exit": 0,
+      "stdout": "{\"home\":true,\"inbox\":true,\"journal\":true,\"tasks\":true,\"calendar\":true,\"graph\":true,\"spatialCanvas\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "inbox"
+      ],
+      "exit": 0,
+      "stdout": "{\"reviewReminderEnabled\":false,\"reviewReminderTime\":\"18:00\",\"imageFilingMode\":\"embed\",\"imageFilingModeRemembered\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "sticky"
+      ],
+      "exit": 0,
+      "stdout": "{\"defaultKind\":\"last\",\"lastKind\":\"note\",\"tuckEdge\":\"right\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "graph"
+      ],
+      "exit": 0,
+      "stdout": "{\"layout\":\"forceatlas2\",\"showLabels\":false,\"showEdgeLabels\":false,\"animateLayout\":true,\"showTagEdges\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "voiceTranscription"
+      ],
+      "exit": 0,
+      "stdout": "{\"provider\":\"local\",\"memoNameMode\":\"transcript\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "backup"
+      ],
+      "exit": 0,
+      "stdout": "{\"autoBackup\":false,\"frequencyHours\":24,\"maxBackups\":5,\"lastBackupAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "calendar.ics"
+      ],
+      "exit": 0,
+      "stdout": "{\"agentReadEventsConsent\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "calendar.caldav"
+      ],
+      "exit": 0,
+      "stdout": "{\"agentReadEventsConsent\":null,\"pushEventsToProvider\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "graphViews"
+      ],
+      "exit": 0,
+      "stdout": "{\"views\":[],\"lastState\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "tagSearches"
+      ],
+      "exit": 0,
+      "stdout": "{\"searches\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "settings",
+        "group",
+        "features"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"home\": true,\n  \"inbox\": true,\n  \"journal\": true,\n  \"tasks\": true,\n  \"calendar\": true,\n  \"graph\": true,\n  \"spatialCanvas\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "group",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown settings group: bogus\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "group"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing group name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "ai"
+      ],
+      "exit": 0,
+      "stdout": "{\"enabled\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "settings",
+        "ai"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"enabled\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "settings",
+        "get",
+        "ai.enabled"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "settings",
+        "get",
+        "ai.enabled"
+      ],
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "settings",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing setting key\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing setting key\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set-group"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing group name\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set-group",
+        "general",
+        "[1]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "settings group update must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set-group",
+        "bogus",
+        "{}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown settings group: bogus\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set-ai"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing AI enabled value\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "set-ai",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "AI enabled value must be true or false\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "delete",
+        "ai.enabled"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a setting\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing setting key\n"
+    },
+    {
+      "argv": [
+        "settings"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] settings list|groups|group|set-group|ai|set-ai|get|set|delete\n"
+    },
+    {
+      "argv": [
+        "settings",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] settings list|groups|group|set-group|ai|set-ai|get|set|delete\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "locale",
+        "get"
+      ],
+      "exit": 0,
+      "stdout": "\"en\"\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "locale",
+        "get"
+      ],
+      "exit": 0,
+      "stdout": "en\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "locale",
+        "set"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing locale code\n"
+    }
+  ]
+}

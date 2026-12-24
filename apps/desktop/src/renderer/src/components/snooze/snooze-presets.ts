@@ -8,6 +8,7 @@
  */
 
 import type { ClockFormat } from '@/lib/time-format'
+import { getActiveLocale } from '@/lib/active-locale'
 import { formatTimeOfDay } from '@/lib/time-format'
 
 // ============================================================================
@@ -264,10 +265,10 @@ export function formatSnoozeTime(date: Date, clockFormat: ClockFormat = '12h'): 
   } else if (diffDays === 1) {
     return `Tomorrow at ${timeStr}`
   } else if (diffDays < 7) {
-    const dayName = date.toLocaleDateString(undefined, { weekday: 'long' })
+    const dayName = date.toLocaleDateString(getActiveLocale(), { weekday: 'long' })
     return `${dayName} at ${timeStr}`
   } else {
-    const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    const dateStr = date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
     return `${dateStr}, ${formatTimeOfDay(date, clockFormat)}`
   }
 }

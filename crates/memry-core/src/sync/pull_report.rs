@@ -4,6 +4,7 @@
 //! under the line ceiling. Nothing here does I/O.
 
 use crate::api::errors::{ApiError, StorageError};
+use crate::protocol::envelope::CryptoVersionError;
 
 /// What a pull pass failed with. A per-item failure is **not** one of these:
 /// it is a count in [`PullReport`].
@@ -19,6 +20,23 @@ pub enum PullError {
         #[from]
         source: StorageError,
     },
+    /// A pulled envelope declared a `cryptoVersion` newer than this build
+    /// supports (chapter 00 §0.2.1). Hard error: the cursor holds.
+    #[error("crypto version {version} is not supported; please update the app")]
+    UnsupportedCryptoVersion { version: u64 },
+    /// A pulled envelope declared an invalid `cryptoVersion` (`< 1` or
+    /// non-integer, chapter 00 §0.2.1). Hard error: the cursor holds.
+    #[error("malformed record envelope: {what}")]
+    InvalidCryptoVersion { what: String },
+}
+
+impl From<CryptoVersionError> for PullError {
+    fn from(error: CryptoVersionError) -> Self {
+        match error {
+            CryptoVersionError::Invalid(what) => Self::InvalidCryptoVersion { what },
+            CryptoVersionError::Unsupported(version) => Self::UnsupportedCryptoVersion { version },
+        }
+    }
 }
 
 /// What one pass did. Counts rather than a boolean, because the breaker needs
@@ -67,4 +85,12 @@ pub struct PullReport {
     /// cover an id here, and ids of a non-envelope answer count in
     /// `dropped_pages` instead. The feed pull never sets it.
     pub uncovered: usize,
+    /// Ids a pull by id asked for that the answer listed in `blobMissing`
+    /// (§5.12.4): the server holds a live row whose payload is lost, which is
+    /// never a delete. `uncovered` still counts them.
+    pub blob_missing: usize,
+    /// Ids a pull by id asked for that no decoded item covers and a purged
+    /// tombstone entry names (§5.12.3): the server deleted the item and shed
+    /// its tombstone. Only [`super::PullLoop::fetch_ids`] sets it.
+    pub marked: usize,
 }

@@ -1,7 +1,7 @@
 // memrynote at a glance: one idea followed from the inbox to the graph. What happens on screen
 // in each scene of narration.json.
 // ctx: page, rec (glide/click/type/key/center/mark), L, at(phrase, offset), end(), zoom, zoomOn,
-// unzoom, caret, sleep. Coordinates are CSS px in the 1600x900 window.
+// unzoom, caret, sleep. Coordinates are CSS px in the 1440x810 window.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -26,7 +26,8 @@ const day = (offset = 0) => {
 
 /** The vault the running app has open: agent-app copies the tutorial vault for each run. */
 const vaultPath = () =>
-  JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app.json'), 'utf8')).vaultPath
+  JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+    .vaultPath
 const vaultText = (rel) => {
   const f = path.join(vaultPath(), rel)
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''
@@ -410,17 +411,22 @@ export const scenes = {
     await rec.glide(...Object.values(await rec.center(block)), 500)
   },
 
-  async canvas({ page, rec, at, zoom: _zoom, sleep }) {
+  async canvas({ page, rec, at, zoom: _zoom, L, sleep }) {
     await rec.glide(...Object.values(await rec.center(page.getByText(/^Canvases/i).first())), 400)
     await sleep(250)
     await rec.click(page.getByRole('button', { name: 'New canvas' }).first(), { pause: 60 })
     await page.getByRole('button', { name: 'Add card' }).waitFor({ timeout: 4000 })
     await sleep(150)
-    // A new board opens at 100%; at 70% the three cards and their arrows fit. The cursor
-    // is on the button after the first click, so the other two need no glide.
+    // Cards land right of the board's center, so in the 1440x810 window the last one ran past
+    // the edge with the sidebar open. Folding it (the toggle right of the forward button) gives
+    // the board the width; the graph scene needs only the rail.
+    await rec.click(L('[aria-label="Browser forward"]'), { dx: 30, pause: 40 })
+    await sleep(300)
+    // A new board opens at 100%; at 60% the three cards and their arrows fit. The cursor is on
+    // the button after the first click, so the others need no glide.
     const zoomOut = page.getByRole('button', { name: 'Zoom out' })
     await rec.click(zoomOut, { pause: 20 })
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       await sleep(90)
       await zoomOut.click()
     }
@@ -450,7 +456,7 @@ export const scenes = {
     // Frame the three cards, so the arrows read at film size.
     const [x0, x1] = [Math.min(...cards.map((c) => c.x)), Math.max(...cards.map((c) => c.x + c.w))]
     const [y0, y1] = [Math.min(...cards.map((c) => c.y)), Math.max(...cards.map((c) => c.y + c.h))]
-    zoom((x0 + x1) / 2, (y0 + y1) / 2, Math.min(1.9, 1400 / (x1 - x0), 760 / (y1 - y0)))
+    zoom((x0 + x1) / 2, (y0 + y1) / 2, Math.min(1.9, 1360 / (x1 - x0), 740 / (y1 - y0)))
     await at('draw arrows', -0.4)
     const arrow = async (a, b) => {
       await rec.click(page.locator('label[title^="Arrow"]'), { pause: 30 })
@@ -509,7 +515,10 @@ export const checks = [
   [
     'Inbox triaged into two notes',
     (q) => {
-      const rows = q(`SELECT title, filed_action FROM inbox_items`)
+      // The seed leaves one capture waiting for the Home widget (vault/seed.mjs); it stays put.
+      const rows = q(
+        `SELECT title, filed_action FROM inbox_items WHERE title IN ('${LINK_TITLE}', '${IDEA}')`
+      )
       if (rows.length !== 2 || rows.some((r) => r.filed_action !== 'folder'))
         return JSON.stringify(rows)
       if (!vaultText(`${LINK_TITLE}.md`) || !vaultText(`${IDEA}.md`)) return 'note files missing'

@@ -1,0 +1,16 @@
+[
+  {
+    "case": "`home-pages list|get` and `icons list|add|rename|delete` when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read and wrote the tables with no device.",
+    "rust": "Both groups open the vault through the app's owners (memry_desktop::home::HomeBoards, memry_desktop::notes::icons::Library), which are built under a device, so even their reads exit 1 with `Open MemryNote once, then run this command again.` `bookmarks` reads run without it.",
+    "approval": "Accepted in REVIEW-7493 (#7493 comment 7642075109, OWNER-35-LIBRARY, #3552); decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/library.rs home_pages_and_icons_need_device_id_pub_and_bookmark_reads_do_not"
+  },
+  {
+    "case": "`home-pages list|get`: a widget or cover key the app does not read",
+    "typescript": "Printed a widget that has coordinates as stored, with every key, and the cover as stored (apps/cli/src/app-core/home-pages.ts:34-68).",
+    "rust": "Prints the app's board view (memry_desktop::home::HomePageView): each widget as `{id,type,x,y,w,h,config}`, and of the cover only `ref`, `focus`, `focusX`, `zoom`, `height`, `credit`, `creditUrl` and `attachmentId`, a field of the wrong type left out. A key a newer build added stays in the record and is not printed. A board the app wrote prints the same bytes.",
+    "approval": "Accepted in REVIEW-7493 (#7493 comment 7642075109, OWNER-35-LIBRARY, #3552); decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/library.rs home_pages_print_the_apps_board_view"
+  }
+]

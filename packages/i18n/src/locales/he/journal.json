@@ -196,8 +196,7 @@
     "fileNotFound": "הקובץ לא נמצא: {target}",
     "openLinkedItemFailed": "פתיחת הפריט המקושר נכשלה",
     "errorPrefix": "שגיאה:",
-    "deleteFailed": "מחיקת רשומת היומן נכשלה",
-    "bookmarkFailed": "עדכון הסימנייה נכשל"
+    "deleteFailed": "מחיקת רשומת היומן נכשלה"
   },
   "export": {
     "noteTitle": "יומן - {day} ב-{month} {year}"

@@ -1,6 +1,7 @@
 // A sketch inside a note: /whiteboard adds a board under Homepage Ideas' first line, the hero layout
 // it describes is drawn in it (photo, two lines of copy, a button), and an existing canvas is
 // embedded live with @ → Embed.
+import { invoke } from '../../engine/kit.mjs'
 import { hideSidebar, openAlone, vaultFile } from '../graph-edit/ui.mjs'
 
 const NOTE = 'Homepage Ideas'
@@ -24,7 +25,7 @@ async function waitForEmbeddings(page) {
   let last = -1
   let stable = 0
   for (let i = 0; i < 180 && stable < 3; i++) {
-    const { embeddingCount } = await page.evaluate(() => window.api.settings.getAIModelStatus())
+    const { embeddingCount } = await invoke(page, 'ai_get_model_status')
     stable = embeddingCount > 40 && embeddingCount === last ? stable + 1 : 0
     last = embeddingCount
     await page.waitForTimeout(1000)

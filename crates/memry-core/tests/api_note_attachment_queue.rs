@@ -5,12 +5,10 @@
 //! Real `HttpClient`, `AuthSession`, SQLite, the filesystem and chapter 14
 //! crypto; only the transport and secure store are fakes.
 
-mod http_fakes;
-mod stamp_gate;
+use crate::{http_fakes, stamp_gate};
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -33,19 +31,10 @@ const MASTER_KEY: [u8; 32] = [7u8; 32];
 const SIGNING_SEED: [u8; 32] = [11u8; 32];
 const BYTES: &[u8] = b"a picture taken offline";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 type Scripted = Result<HttpResponse, TransportError>;
 
 fn scratch_dir() -> PathBuf {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-api-note-attachment-queue-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
-    dir
+    crate::support::scratch_dir("api-note-attachment-queue").keep()
 }
 
 fn store() -> Arc<FakeSecureStore> {
@@ -91,6 +80,7 @@ fn launch_over(dir: &Path, store: &Arc<FakeSecureStore>, transport: Arc<FakeTran
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );

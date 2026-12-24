@@ -6,10 +6,10 @@ prose walkthrough, see [Command Line](/user-guide/cli).
 ## Synopsis
 
 ```bash
-memrynote [--vault <path>] [--json] <command> [subcommand] [args] [flags]
+memrynote [--vault <path>] [--json] [--stdin-json] <command> [subcommand] [args] [flags]
 ```
 
-The 26 top-level commands are listed in the [usage error](https://github.com/memrynote/memry/blob/main/apps/cli/src/run.ts)
+The 26 top-level commands are listed in the [usage error](https://github.com/memrynote/memry/blob/main/crates/memrynote-cli/src/lib.rs)
 when you run `memrynote` with no arguments:
 
 ```
@@ -19,16 +19,51 @@ bookmarks | saved-filters | calendar | sync | agent | graph | search |
 canvas | home-pages | icons | import | readwise
 ```
 
+The usage error does not list [`version`](#app-version), which prints the app version.
+
 ## Global flags
 
 | Flag             | Type    | Description                                                    |
 | ---------------- | ------- | -------------------------------------------------------------- |
 | `--vault <path>` | path    | Override the default vault for this call.                      |
 | `--json`         | boolean | Emit machine-readable JSON instead of a human-formatted block. |
+| `--stdin-json`   | boolean | Read more arguments from stdin as JSON. See below.             |
 
 The CLI reads the default vault from your desktop **Settings → Command Line →
 Default vault**. With multiple vaults configured, you must pick one either via
 `memrynote vault use <name>` or `--vault <path>` per call.
+
+### Arguments on stdin
+
+On the command line, every argument that starts with `--` is a flag, and the word `true`
+after a flag is also read as an extra argument. Text that starts with `--`, text that is
+`true`, and text longer than the operating system allows in arguments cannot be passed
+as arguments. With `--stdin-json`, the CLI reads the rest of the arguments from stdin as
+one UTF-8 JSON object:
+
+```json
+{ "positionals": ["text", "more text"], "flags": { "title": "A title", "tag": ["a", "b"] } }
+```
+
+- Both keys are optional. The command and subcommand still come from the command line.
+- `positionals` are added after the positionals on the command line.
+- Each entry of `flags` sets the flag `--<name>`. A list gives the flag once per value,
+  for flags such as `--tag` that can repeat. Values on stdin come after the values on
+  the command line, so for a flag that takes one value, the stdin value is used.
+- Every value is plain text. `"--yes"` and `"true"` are text, not a flag or a switch.
+- `--vault`, `--json` and `--stdin-json` stay on the command line.
+- The input can be at most 64 MiB and hold at most 1,000 flag names.
+- Any other input fails with `Invalid --stdin-json input: <reason>` and exit code `1`:
+  input that is not JSON or not UTF-8, any other key, a value that is not a string or a
+  list of strings, or a flag name that is given twice, is empty or starts with `-`.
+
+The CLI reads stdin only when `--stdin-json` is given, and then reads until the input
+ends.
+
+```bash
+printf '{"positionals":["--json is a flag"]}' | memrynote --json --stdin-json inbox capture
+printf '{"positionals":["Plan"],"flags":{"content":"true"}}' | memrynote --stdin-json notes create
+```
 
 ## Output conventions
 
@@ -39,6 +74,18 @@ method's return value is emitted on a single line. Delete commands return
 
 Commands that change or remove data are marked **destructive** below. Every
 destructive command requires `--yes` and exits non-zero without it.
+
+---
+
+## version {#app-version}
+
+```
+memrynote version
+```
+
+Prints the app version, the same version as `memrynote --version` and the desktop app's
+About screen. With `--json` it prints `{ "version": "<version>" }`. It opens no vault and
+works when no vault is set up.
 
 ---
 
@@ -878,9 +925,9 @@ Returns `{ exists: boolean }` for a folder path.
 | `--project <id>`                 | string     | Project id.                                                                                                                                                |
 | `--status <id/null>`             | string     | Status id; `null` for inbox.                                                                                                                               |
 | `--parent <id/null>`             | string     | Parent task id.                                                                                                                                            |
-| `--due <YYYY-MM-DD>`             | string     | Due date.                                                                                                                                                  |
-| `--due-time <HH:MM>`             | string     | Due time.                                                                                                                                                  |
-| `--start <YYYY-MM-DD>`           | string     | Start date.                                                                                                                                                |
+| `--due <YYYY-MM-DD/null>`        | string     | Due date; `null` clears it on `update`.                                                                                                                    |
+| `--due-time <HH:MM/null>`        | string     | Due time; `null` clears it and the duration on `update`.                                                                                                   |
+| `--start <YYYY-MM-DD/null>`      | string     | Start date; `null` clears it on `update`.                                                                                                                  |
 | `--repeat <json>`                | JSON       | Recurrence config.                                                                                                                                         |
 | `--repeat-from <due/completion>` | string     | Recurrence anchor.                                                                                                                                         |
 | `--source-note <id>`             | string     | Originating note.                                                                                                                                          |
@@ -927,7 +974,8 @@ memrynote tasks list --project proj_1 --due-before 2026-01-01 --sort-by due --so
 
 ### update
 
-Positional `<id>`. Same flags as `create`; only specified flags are written.
+Positional `<id>`. Same flags as `create`; only specified flags are written. Clearing the due
+date keeps the due time and duration.
 
 ### done / complete
 
@@ -936,6 +984,48 @@ Marks a task complete.
 | Positional | Description |
 | ---------- | ----------- |
 | `<id>`     | Task id.    |
+
+The output is the task record with two more keys:
+
+- `nextOccurrence` is the record of the next occurrence. When the task repeats, completing it clears its `repeatConfig` and creates the next occurrence under a new id. The key is `null` for a task that does not repeat and for the last occurrence of a series.
+- `undo` is the input that `undo-done` takes on stdin to undo this completion, or `null` when the task was already complete. It has the shape `{ "positionals": ["<id>"], "flags": { ... } }`. Its flags hold what the completion overwrote: `status` (the status before), `repeat` (the `repeatConfig` the completion cleared, as JSON text) and `next` (the `nextOccurrence` id). A flag is left out when the completion did not change that value.
+
+### undo-done
+
+Undoes `done`, as the app's Undo does. The task reopens and gets back its status and its `repeatConfig`. If completing the task created a next occurrence, that occurrence is deleted, so one open task is left. This also works for the last occurrence of a series.
+
+The command keeps no state between calls. Pass it the `undo` object that `done` printed, unchanged, on stdin:
+
+```bash
+memrynote --json tasks done <id> | jq -c '.undo' | memrynote --json --stdin-json tasks undo-done
+```
+
+| Positional | Description                |
+| ---------- | -------------------------- |
+| `<id>`     | The task `done` completed. |
+
+| Flag              | Type   | Description                                                                                                                                                        |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--next <id>`     | string | The occurrence that completing the task created. Without `--repeat`, the task's `repeatConfig` is read from this occurrence.                                       |
+| `--status <id>`   | string | The status before `done`, which must be an open status of the task's project. Without it, the task reopens in the project's default open status, as `reopen` does. |
+| `--repeat <json>` | JSON   | The `repeatConfig` before `done`.                                                                                                                                  |
+
+The output is the reopened task's record.
+
+`undo-done` writes nothing and exits with `1` in these cases:
+
+- The task is not completed.
+- The task has a `repeatConfig` again since `done`.
+- `--next` names a task that this completion did not create. The occurrence must have the task's project, parent and title, and must have been created by the same write that completed the task. It must also carry the series and due date that completing the task gives.
+- The next occurrence was edited, completed or given subtasks since `done`.
+- A reminder, bookmark or project link now points at the next occurrence.
+- `--status` is a done status or belongs to another project.
+- `--repeat` is a `repeatConfig` that `tasks update --repeat` would refuse.
+- `--repeat` is passed without `--next` while the occurrence the completion created still exists. Pass the printed `undo` unchanged instead.
+
+In the last three cases, deleting the next occurrence would lose that work, so change the occurrence by hand instead.
+
+Completing the same task on another device before the two devices sync can also clash with an undo. After the sync you may get two series, or lose that other completion. The app's own Undo behaves the same way, but `undo-done` can run long after `done`, so the window is wider.
 
 ### reopen
 
@@ -1928,19 +2018,27 @@ Lists supported locales.
 
 ### create
 
-| Positional      | Description                        |
-| --------------- | ---------------------------------- |
-| `<target-type>` | `note`, `journal`, or `highlight`. |
-| `<target-id>`   | Id of the targeted entity.         |
+| Positional      | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| `<target-type>` | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `<target-id>`   | Id of the targeted entity. See the target table below.  |
 
-| Flag                      | Type   | Required | Description             |
-| ------------------------- | ------ | -------- | ----------------------- |
-| `--at <ISO>`              | string | yes      | Fire time.              |
-| `--title <text>`          | string |          |                         |
-| `--note <text>`           | string |          |                         |
-| `--highlight-text <text>` | string |          | For `highlight` target. |
-| `--highlight-start <n>`   | number |          | Character offset.       |
-| `--highlight-end <n>`     | number |          | Character offset.       |
+| Target type | `<target-id>`                       | Target-specific flags                                                                     |
+| ----------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `note`      | Note id.                            | None.                                                                                     |
+| `journal`   | Journal date, `YYYY-MM-DD`.         | None.                                                                                     |
+| `highlight` | Id of the note that holds the text. | `--highlight-text` (required), `--highlight-start`, `--highlight-end`.                    |
+| `task`      | Task id.                            | None.                                                                                     |
+| `note_date` | Id of the note that holds the date. | None. The CLI has no anchor flag, so the reminder is not tied to a date pill in the note. |
+
+| Flag                      | Type   | Required             | Description                                 |
+| ------------------------- | ------ | -------------------- | ------------------------------------------- |
+| `--at <ISO>`              | string | yes                  | Fire time.                                  |
+| `--title <text>`          | string |                      |                                             |
+| `--note <text>`           | string |                      |                                             |
+| `--highlight-text <text>` | string | for `highlight` only | Highlighted text. Only `highlight` targets. |
+| `--highlight-start <n>`   | number |                      | Character offset. Only `highlight` targets. |
+| `--highlight-end <n>`     | number |                      | Character offset. Only `highlight` targets. |
 
 ### get
 
@@ -1962,22 +2060,22 @@ Lists supported locales.
 
 ### list
 
-| Flag                   | Type   | Description                                        |
-| ---------------------- | ------ | -------------------------------------------------- |
-| `--target-type <name>` | string | `note`, `journal`, or `highlight`.                 |
-| `--target-id <id>`     | string |                                                    |
-| `--status <name>`      | string | `pending`, `triggered`, `dismissed`, or `snoozed`. |
-| `--from <ISO>`         | string | Window start.                                      |
-| `--to <ISO>`           | string | Window end.                                        |
-| `--limit <n>`          | number | Default `50`.                                      |
-| `--offset <n>`         | number | Default `0`.                                       |
+| Flag                   | Type   | Description                                             |
+| ---------------------- | ------ | ------------------------------------------------------- |
+| `--target-type <name>` | string | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `--target-id <id>`     | string |                                                         |
+| `--status <name>`      | string | `pending`, `triggered`, `dismissed`, or `snoozed`.      |
+| `--from <ISO>`         | string | Window start.                                           |
+| `--to <ISO>`           | string | Window end.                                             |
+| `--limit <n>`          | number | Default `50`.                                           |
+| `--offset <n>`         | number | Default `0`.                                            |
 
 ### for-target
 
-| Positional      | Description                        |
-| --------------- | ---------------------------------- |
-| `<target-type>` | `note`, `journal`, or `highlight`. |
-| `<target-id>`   | Entity id.                         |
+| Positional      | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| `<target-type>` | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `<target-id>`   | Entity id, as for `create`.                             |
 
 ### due
 
@@ -2266,11 +2364,16 @@ Returns the active Google calendar configuration.
 
 Returns events from all selected sources in a window.
 
-| Flag                   | Type    | Required | Description                 |
-| ---------------------- | ------- | -------- | --------------------------- |
-| `--start <ISO>`        | string  | yes      | Window start.               |
-| `--end <ISO>`          | string  | yes      | Window end.                 |
-| `--include-unselected` | boolean |          | Include unselected sources. |
+| Flag                                      | Type    | Required | Description                                                                                      |
+| ----------------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `--start <ISO>`                           | string  | yes      | Window start.                                                                                    |
+| `--end <ISO>`                             | string  | yes      | Window end.                                                                                      |
+| `--include-unselected`                    | boolean |          | Include unselected sources.                                                                      |
+| `--include-task-occurrences <true/false>` | boolean |          | Include the upcoming due dates of repeating tasks, as read-only items with `isOccurrence: true`. |
+| `--include-completed-tasks <true/false>`  | boolean |          | Include completed tasks.                                                                         |
+
+Both task flags default to `false`, and the flag alone means `true`. Set both to get what the
+calendar's week view shows. With `--stdin-json`, pass them as `"true"` or `"false"`.
 
 ### external list
 
@@ -2654,7 +2757,8 @@ anything. To rebuild the search index, run [`vault reindex`](#reindex).
 ### (free text)
 
 Any other subcommand or arguments are joined with spaces and treated as a search
-query. Results are an array of `{ kind, id, title, path?, snippet? }`. Notes, journal
+query. To search for a word that is also a subcommand, such as `stats` or `tags`,
+pass the text with `--query`. Results are an array of `{ kind, id, title, path?, snippet? }`. Notes, journal
 entries, tasks and inbox items that the full-text index knows come first, ranked like
 the desktop search (matching alias, then words next to each other, then relevance), and
 a substring scan adds what the index has not caught up with. Text, quoted phrases and
@@ -2662,6 +2766,7 @@ a substring scan adds what the index has not caught up with. Text, quoted phrase
 
 | Flag                | Description                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--query <text>`    | Search for this text instead of the words. Cannot be combined with words.                                           |
 | `--type <kind>`     | Only these kinds: `note`, `journal`, `task`, `inbox`, `reminder`, `template`, `calendar`. Repeat or comma-separate. |
 | `--tag <tag>`       | Only items with any of these tags. Repeat or comma-separate. Leading `#` is ignored.                                |
 | `--from <date>`     | Only items modified at or after this ISO date or time.                                                              |
@@ -2681,7 +2786,13 @@ memrynote search project plan
 memrynote --json search "encryption nonce"
 memrynote search zebra --type note --tag animals --folder Zoo/ --limit 10
 memrynote search "weekly review" --from 2026-01-01 --to 2026-01-31
+memrynote --json search --query stats --type task
 ```
+
+A subcommand comes first: `memrynote search stats --query review` prints the index
+statistics. On the command line, `--query` goes right after `search`, before the other
+flags. To search for text that starts with `--`, pass it on stdin:
+`printf '{"flags":{"query":"--force"}}' | memrynote --stdin-json search`.
 
 ---
 
@@ -2884,15 +2995,3 @@ The most common error messages are:
 - `Pass --yes to delete a <thing>` — a destructive command needs the safety flag.
 - `Multiple vaults found. Choose one with memrynote vault use ... or run with --vault <path>.`
 - `No default vault configured. Open memrynote and choose Settings > Command Line > Default vault, or run with --vault <path>.`
-
----
-
-## Environment variables
-
-| Variable               | Meaning                                                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MEMRY_MIGRATIONS_DIR` | Directory holding `drizzle-data/` and `drizzle-index/`. An escape hatch — the CLI finds them on its own, both from a packaged install and from a source checkout. Set it only if it ever reports that it could not. |
-
-If a command fails with `Could not find the drizzle-data migrations folder`, the
-error lists every path that was checked; point `MEMRY_MIGRATIONS_DIR` at the
-right one and please open an issue, since finding them should not need help.

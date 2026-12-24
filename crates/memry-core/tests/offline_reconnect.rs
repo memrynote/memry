@@ -27,10 +27,11 @@
 //! core guarantees is that the call succeeds immediately and completely. The
 //! seam's own doc comment claims more than the core currently wires.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use http_fakes::{FakeTransport, RecordingSleeper, response};
@@ -54,15 +55,12 @@ const DOC_ID: &str = "abc123def456";
 
 // ---------------------------------------------------------------- fixtures
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-reconnect-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-reconnect-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }

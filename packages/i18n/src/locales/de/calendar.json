@@ -89,32 +89,22 @@
     "color": "Farbe",
     "default-color": "Standardfarbe",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Termin löschen?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Aufgabe konnte nicht neu geplant werden",
       "could-not-remove-due-date": "Das Fälligkeitsdatum konnte nicht entfernt werden",
       "could-not-open-note": "Notiz konnte nicht geöffnet werden"
-    },
-    "change-due": "Fällig {due}. Datum oder Uhrzeit ändern",
-    "change-series-time": "Fällig {due}. Uhrzeit aller Wiederholungen ändern",
-    "series-time-hint": "Dies ist eine spätere Wiederholung. Ihre Uhrzeit gilt für alle Wiederholungen der Aufgabe."
+    }
   },
   "eventNotes": {
     "heading": "Notizen",
@@ -415,6 +402,37 @@
       "other": "Wiederholt sich"
     }
   },
+  "series": {
+    "repeat": "Wiederholen",
+    "customRule": "In einer anderen App festgelegt. Wähle eine neue Wiederholung, um sie zu ersetzen.",
+    "scope": {
+      "editTitle": "Serientermin bearbeiten",
+      "moveTitle": "Serientermin verschieben",
+      "deleteTitle": "Serientermin löschen",
+      "editDescription": "Änderungen anwenden auf",
+      "deleteDescription": "Löschen",
+      "this": "Dieser Termin",
+      "following": "Dieser und alle folgenden Termine",
+      "all": "Alle Termine",
+      "thisUnavailable": {
+        "repeatChanged": "Eine neue Wiederholung gilt für diesen und alle folgenden Termine oder für alle Termine.",
+        "provider": "Dieser Termin liegt in einem Google- oder CalDAV-Kalender, der einen einzelnen Termin einer Serie nicht separat ändern kann. Wende die Änderung auf diesen und alle folgenden Termine oder auf alle Termine an."
+      }
+    },
+    "errors": {
+      "saveFailed": "Der Serientermin konnte nicht gespeichert werden. Versuche es erneut.",
+      "deleteFailed": "Der Serientermin konnte nicht gelöscht werden. Versuche es erneut."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Fälligkeitsdatum und -zeit ändern: {when}",
+    "changeTime": "Zeit ändern: {when}",
+    "timeOnlyHint": "Die Uhrzeit gilt für jede Wiederholung dieser Aufgabe.",
+    "undo": "Wiederkehrende Aufgabe neu planen",
+    "errors": {
+      "couldNotSchedule": "Die wiederkehrende Aufgabe konnte nicht neu geplant werden. Versuche es erneut."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Wiederkehrenden Termin bearbeiten",
-    "delete-title": "Wiederkehrenden Termin löschen",
-    "description": "Wähle, auf welche Termine dieser Serie sich die Änderung auswirkt.",
-    "this": "Dieser Termin",
-    "following": "Dieser und alle folgenden Termine",
-    "all": "Alle Termine",
-    "confirm": "OK",
-    "move-failed": "Der wiederkehrende Termin konnte nicht verschoben werden. Er ist unverändert.",
-    "this-unavailable": "{provider} kann Änderungen an nur einem Termin noch nicht speichern."
   }
 }

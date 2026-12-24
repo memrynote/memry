@@ -16,26 +16,32 @@ import type { ZodType } from 'zod'
 
 import { SettingsSyncPayloadSchema } from '../settings-sync'
 import {
+  AgentConversationSyncPayloadSchema,
+  AgentMessageSyncPayloadSchema,
   BookmarkSyncPayloadSchema,
   CalendarBindingSyncPayloadSchema,
   CalendarEventSyncPayloadSchema,
   CalendarExternalEventSyncPayloadSchema,
   CalendarSourceSyncPayloadSchema,
+  CanvasFolderSyncPayloadSchema,
   CanvasSyncPayloadSchema,
   CustomIconSyncPayloadSchema,
   FilterSyncPayloadSchema,
   FolderConfigSyncPayloadSchema,
+  HomePageSyncPayloadSchema,
   InboxSyncPayloadSchema,
   JournalSyncPayloadSchema,
   NoteSyncPayloadSchema,
   ProjectSyncPayloadSchema,
   PropertyDefinitionSyncPayloadSchema,
   ReminderSyncPayloadSchema,
+  StickyDraftSyncPayloadSchema,
   TagCategorySyncPayloadSchema,
   TagDefinitionSyncPayloadSchema,
   TaskActivitySyncPayloadSchema,
   TaskSyncPayloadSchema,
-  TemplateSyncPayloadSchema
+  TemplateSyncPayloadSchema,
+  VaultLockSyncPayloadSchema
 } from '../sync-payloads'
 import { loadVectorFile } from './vector-loader'
 
@@ -60,7 +66,13 @@ const SCHEMAS: Record<string, ZodType> = {
   calendar_external_event: CalendarExternalEventSyncPayloadSchema,
   calendar_binding: CalendarBindingSyncPayloadSchema,
   bookmark: BookmarkSyncPayloadSchema,
-  canvas: CanvasSyncPayloadSchema
+  canvas: CanvasSyncPayloadSchema,
+  vault_lock: VaultLockSyncPayloadSchema,
+  canvas_folder: CanvasFolderSyncPayloadSchema,
+  home_page: HomePageSyncPayloadSchema,
+  sticky_draft: StickyDraftSyncPayloadSchema,
+  agent_conversation: AgentConversationSyncPayloadSchema,
+  agent_message: AgentMessageSyncPayloadSchema
 }
 
 interface Case {
@@ -74,7 +86,7 @@ interface Case {
 }
 
 const vectors = loadVectorFile<{
-  meta: { caseCount: number; subscribedTypes: string[] }
+  meta: { caseCount: number; subscribedTypes: string[]; desktopOnlyTypes: string[] }
   groups: Array<{ type: string; cases: Case[] }>
 }>('payload-schemas.json')
 
@@ -96,18 +108,26 @@ function reemitFromProjection(storedJson: string, schema: ZodType): string {
 }
 
 describe('payload-schemas vectors', () => {
-  it('carries the recorded case count, four per subscribed type', () => {
+  it('carries the recorded case count, four per type', () => {
     const total = vectors.groups.reduce((n, g) => n + g.cases.length, 0)
     expect(total).toBe(vectors.meta.caseCount)
-    expect(vectors.groups).toHaveLength(21)
+    expect(vectors.groups).toHaveLength(27)
     for (const group of vectors.groups) expect(group.cases).toHaveLength(4)
   })
 
-  it('covers exactly the twenty-one subscribed types', () => {
-    expect(vectors.groups.map((g) => g.type).toSorted()).toEqual(
-      [...vectors.meta.subscribedTypes].toSorted()
-    )
-    expect(Object.keys(SCHEMAS).toSorted()).toEqual([...vectors.meta.subscribedTypes].toSorted())
+  it('covers the twenty-one subscribed types and the six desktop-only types', () => {
+    expect(vectors.meta.subscribedTypes).toHaveLength(21)
+    expect(vectors.meta.desktopOnlyTypes).toEqual([
+      'vault_lock',
+      'canvas_folder',
+      'home_page',
+      'sticky_draft',
+      'agent_conversation',
+      'agent_message'
+    ])
+    const covered = [...vectors.meta.subscribedTypes, ...vectors.meta.desktopOnlyTypes].toSorted()
+    expect(vectors.groups.map((g) => g.type).toSorted()).toEqual(covered)
+    expect(Object.keys(SCHEMAS).toSorted()).toEqual(covered)
   })
 
   for (const group of vectors.groups) {

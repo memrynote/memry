@@ -32,6 +32,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
+import { getActiveLocale } from '@/lib/active-locale'
 import { Focus, Image, PenTool, Save } from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -253,7 +254,7 @@ export function MindMapView({
       ])
 
       const generatedLabel = t('mindMap.toolbar.snapshotOn', {
-        date: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date())
+        date: new Intl.DateTimeFormat(getActiveLocale(), { dateStyle: 'medium' }).format(new Date())
       })
       const scene = toCanvasScene(
         mintSnapshotElements(map, { noteId, generatedLabel, wikiHrefs, labels: destinations })

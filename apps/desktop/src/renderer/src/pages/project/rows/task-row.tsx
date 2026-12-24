@@ -13,7 +13,6 @@ interface TaskRowProps {
   project: Project
   onOpen: (taskId: string) => void
   onStatusChange: (taskId: string, statusId: string) => void
-  onToggleComplete: (taskId: string) => void
   onPriorityChange: (taskId: string, priority: Priority) => void
   /** False where a column of its own already says when the task is due. */
   showDue?: boolean
@@ -30,7 +29,6 @@ export const TaskRow = ({
   project,
   onOpen,
   onStatusChange,
-  onToggleComplete,
   onPriorityChange,
   showDue = true
 }: TaskRowProps): React.JSX.Element => {
@@ -48,7 +46,6 @@ export const TaskRow = ({
             statuses={project.statuses}
             isCompleted={isDone}
             onStatusChange={(statusId) => onStatusChange(task.id, statusId)}
-            onToggleComplete={() => onToggleComplete(task.id)}
           />
           <InlinePriorityPopover
             priority={task.priority}

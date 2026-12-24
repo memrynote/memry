@@ -5,7 +5,7 @@ import type { i18n as I18nInstance } from 'i18next'
 import type { ReactElement, ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRendererI18n } from '@memry/i18n/renderer'
-import type { TaskActivityEntry } from '@memry/rpc/tasks'
+import type { TaskActivityEntry } from '@memry/contracts/tasks-api'
 
 const getActivity = vi.fn()
 let activityListener: ((event: { taskId: string }) => void) | null = null

@@ -38,6 +38,7 @@ import {
   parsePlaybackPosition,
   shouldResumePlayback
 } from '@/pages/file-view-state'
+import { toMediaUrl } from '@/lib/memry-file-url'
 
 // ============================================================================
 // Types
@@ -84,6 +85,7 @@ interface AudioProgressProps {
  * resolution rather than stepping.
  */
 const AudioProgress = memo(function AudioProgress({ audioRef, duration }: AudioProgressProps) {
+  const { t: tInbox } = useT('inbox')
   const [currentTime, setCurrentTime] = useState(0)
 
   useEffect(() => {
@@ -116,6 +118,7 @@ const AudioProgress = memo(function AudioProgress({ audioRef, duration }: AudioP
         step={0.1}
         onValueChange={handleSeek}
         className="cursor-pointer"
+        aria-label={tInbox('content.seek')}
       />
       <div className="flex justify-between text-xs text-muted-foreground">
         <span>{formatTime(currentTime)}</span>
@@ -285,7 +288,7 @@ export function AudioPlayer({
 
   return (
     <div className={cn('flex h-full flex-col bg-muted/20 min-h-0', className)}>
-      <audio ref={audioRef} src={src} preload="metadata" aria-label={fileName}>
+      <audio ref={audioRef} src={toMediaUrl(src)} preload="metadata" aria-label={fileName}>
         <track kind="captions" />
       </audio>
 
@@ -318,6 +321,7 @@ export function AudioPlayer({
                 size="lg"
                 onClick={togglePlay}
                 className="h-16 w-16 rounded-full p-0"
+                aria-label={isPlaying ? tInbox('content.pause') : tInbox('content.play')}
               >
                 {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8 ms-1" />}
               </Button>
@@ -335,7 +339,13 @@ export function AudioPlayer({
 
             {/* Volume control */}
             <div className="flex items-center justify-center gap-3">
-              <Button variant="ghost" size="sm" onClick={toggleMute} className="h-8 w-8 p-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={toggleMute}
+                className="h-8 w-8 p-0"
+                aria-label={isMuted ? tInbox('content.unmute') : tInbox('content.mute')}
+              >
                 <VolumeIcon className="h-4 w-4" />
               </Button>
               <Slider
@@ -344,6 +354,7 @@ export function AudioPlayer({
                 step={0.01}
                 onValueChange={handleVolumeChange}
                 className="w-24 cursor-pointer"
+                aria-label={tInbox('content.volume')}
               />
             </div>
           </div>

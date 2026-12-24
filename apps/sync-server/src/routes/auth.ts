@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { jwtVerify, createRemoteJWKSet, SignJWT } from 'jose'
 
 import { z } from 'zod'
@@ -14,7 +14,8 @@ import {
   RenewSetupTokenRequestSchema,
   EmailChangeRequestSchema,
   EmailChangeVerifySchema,
-  DeleteAccountRequestSchema
+  DeleteAccountRequestSchema,
+  type EncryptionKeyState
 } from '@memry/contracts/auth-api'
 import { buildOtpEmailHtml } from '../emails/otp-template'
 import { safeBase64Decode } from '../lib/encoding'
@@ -48,8 +49,10 @@ import {
   getUserByEmail,
   getUserById,
   updateUser,
-  updateUserEmail
+  updateUserEmail,
+  type User
 } from '../services/user'
+import { resolveEncryptionKeyState, setupUserEncryptionKey } from '../services/user-encryption'
 import { signCheckoutToken } from '../services/checkout-token'
 import {
   applyPlanChange,
@@ -63,7 +66,8 @@ import {
 import {
   ensureLocalAdminPaidSyncAccess,
   ensureLocalAdminPaidSyncAccessForUser,
-  getSyncEntitlement
+  getSyncEntitlement,
+  isPaidSyncEntitlementActive
 } from '../services/entitlements'
 import { captureBusinessEvent, captureServerError, safeWaitUntil } from '../services/analytics'
 import { addSignupToIosBetaSegment } from '../services/ios-beta'
@@ -247,6 +251,82 @@ const resolveGoogleClient = (
   return { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
 }
 
+const resolveAuthAccountState = async (
+  db: D1Database,
+  user: Pick<User, 'id' | 'kdf_salt' | 'key_confirmed_at'>
+): Promise<{ isPaid: boolean; encryptionKeyState: EncryptionKeyState }> => {
+  const [entitlement, encryptionKeyState] = await Promise.all([
+    getSyncEntitlement(db, user.id),
+    resolveEncryptionKeyState(db, user)
+  ])
+  return {
+    isPaid: isPaidSyncEntitlementActive(entitlement),
+    encryptionKeyState
+  }
+}
+
+interface CompleteSignInParams {
+  user: User
+  email: string
+  isNewUser: boolean
+  sessionNonce?: string
+  devicePublicKey?: string
+  includeKnownDevice: boolean
+  analyticsProperties: Record<string, string>
+}
+
+const completeSignIn = async (
+  c: Context<AppContext>,
+  {
+    user,
+    email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice,
+    analyticsProperties
+  }: CompleteSignInParams
+): Promise<Response> => {
+  await ensureLocalAdminPaidSyncAccess(
+    c.env.DB,
+    c.env.ENVIRONMENT,
+    email,
+    user.id,
+    c.env.LOCAL_ADMIN_SYNC_EMAILS
+  )
+
+  const [{ isPaid, encryptionKeyState }, setupToken, knownDevice] = await Promise.all([
+    resolveAuthAccountState(c.env.DB, user),
+    signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
+      devicePublicKey
+    }),
+    includeKnownDevice && Boolean(user.kdf_salt)
+      ? isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)
+      : Promise.resolve(false)
+  ])
+
+  safeWaitUntil(
+    c,
+    captureBusinessEvent(
+      c.env,
+      isNewUser ? 'user_signed_up' : 'user_logged_in',
+      user.id,
+      analyticsProperties
+    )
+  )
+  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
+
+  return c.json({
+    success: true,
+    isNewUser,
+    needsSetup: !user.kdf_salt,
+    ...(includeKnownDevice ? { knownDevice } : {}),
+    isPaid,
+    encryptionKeyState,
+    setupToken
+  })
+}
+
 export const auth = new Hono<AppContext>()
 
 // POST /otp/request
@@ -281,33 +361,15 @@ auth.post('/otp/verify', otpIpRateLimit, async (c) => {
   })
 
   await updateUser(c.env.DB, user.id, { email_verified: 1 })
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
+
+  return completeSignIn(c, {
+    user,
     email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const setupToken = await signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-    devicePublicKey
-  })
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
-      auth_method: 'otp'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
     isNewUser,
-    needsSetup: !user.kdf_salt,
-    knownDevice:
-      Boolean(user.kdf_salt) && (await isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)),
-    setupToken
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: true,
+    analyticsProperties: { auth_method: 'otp' }
   })
 })
 
@@ -397,34 +459,17 @@ auth.post('/oauth/:provider/callback', async (c) => {
     authProviderId: claims.sub
   })
 
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
-    claims.email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const setupToken = await signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-    devicePublicKey
-  })
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
+  return completeSignIn(c, {
+    user,
+    email: claims.email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: true,
+    analyticsProperties: {
       auth_method: 'oauth',
       auth_provider: 'google'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
-    isNewUser,
-    needsSetup: !user.kdf_salt,
-    knownDevice:
-      Boolean(user.kdf_salt) && (await isActiveDeviceKey(c.env.DB, user.id, devicePublicKey)),
-    setupToken
+    }
   })
 })
 
@@ -467,33 +512,18 @@ auth.post('/oauth/:provider/native', async (c) => {
     authProviderId: claims.sub
   })
 
-  await ensureLocalAdminPaidSyncAccess(
-    c.env.DB,
-    c.env.ENVIRONMENT,
-    claims.email,
-    user.id,
-    c.env.LOCAL_ADMIN_SYNC_EMAILS
-  )
-
-  const setupToken = await signSetupToken(user.id, c.env.JWT_PRIVATE_KEY, sessionNonce, {
-    devicePublicKey
-  })
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, isNewUser ? 'user_signed_up' : 'user_logged_in', user.id, {
+  return completeSignIn(c, {
+    user,
+    email: claims.email,
+    isNewUser,
+    sessionNonce,
+    devicePublicKey,
+    includeKnownDevice: false,
+    analyticsProperties: {
       auth_method: 'oauth',
       auth_provider: 'google',
       surface: 'mobile'
-    })
-  )
-  if (isNewUser) safeWaitUntil(c, addSignupToIosBetaSegment(c.env, user.email))
-
-  return c.json({
-    success: true,
-    isNewUser,
-    needsSetup: !user.kdf_salt,
-    setupToken
+    }
   })
 })
 
@@ -711,7 +741,8 @@ auth.get('/recovery-info', setupAuthMiddleware, async (c) => {
 
   return c.json({
     kdfSalt: user.kdf_salt,
-    keyVerifier: user.key_verifier
+    keyVerifier: user.key_verifier,
+    encryptionKeyState: await resolveEncryptionKeyState(c.env.DB, user)
   })
 })
 
@@ -733,7 +764,8 @@ auth.get('/key-verifier', authMiddleware, async (c) => {
 
   return c.json({
     kdfSalt: user.kdf_salt,
-    keyVerifier: user.key_verifier
+    keyVerifier: user.key_verifier,
+    encryptionKeyState: await resolveEncryptionKeyState(c.env.DB, user)
   })
 })
 
@@ -793,8 +825,10 @@ auth.get('/recovery', recoveryIpRateLimit, async (c) => {
   return c.json(response)
 })
 
-// POST /setup — requires authenticated device (access token). The kdf_salt null
-// check ensures this can only succeed once per account, preventing race conditions.
+// POST /setup — requires authenticated device (access token). Legacy clients
+// only write while `kdf_salt IS NULL`. Clients sending `confirmed: true` stamp
+// `key_confirmed_at` and may atomically replace a legacy unconfirmed key only
+// when zero synced cloud rows exist for the user.
 auth.post('/setup', authMiddleware, async (c) => {
   const body = await c.req.json()
   const parsed = FirstDeviceSetupRequestSchema.safeParse(body)
@@ -803,15 +837,16 @@ auth.post('/setup', authMiddleware, async (c) => {
   }
 
   const userId = c.get('userId')!
-  const { kdfSalt, keyVerifier } = parsed.data
+  const { kdfSalt, keyVerifier, confirmed } = parsed.data
 
-  const result = await c.env.DB.prepare(
-    'UPDATE users SET kdf_salt = ?, key_verifier = ?, updated_at = ? WHERE id = ? AND kdf_salt IS NULL'
-  )
-    .bind(kdfSalt, keyVerifier, Math.floor(Date.now() / 1000), userId)
-    .run()
+  const updated = await setupUserEncryptionKey(c.env.DB, {
+    userId,
+    kdfSalt,
+    keyVerifier,
+    confirmed
+  })
 
-  if ((result.meta.changes ?? 0) === 0) {
+  if (!updated) {
     const user = await getUserById(c.env.DB, userId)
     if (!user) {
       throw new AppError(ErrorCodes.NOT_FOUND, 'User not found', 404)

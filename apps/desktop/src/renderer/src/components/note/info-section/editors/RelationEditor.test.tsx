@@ -1,3 +1,4 @@
+import { events } from '../../../../../../generated/bindings'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
@@ -346,13 +347,14 @@ describe('RelationEditor — emoji and navigation', () => {
   })
 
   it('sends the calendar the event date as well as the id, so it can move its range', async () => {
+    const startAt = '2026-08-30T12:00:00.000Z'
     mockResolveRefs([
       ref({
         uri: 'memry://event/evt_1',
         targetType: 'event',
         targetId: 'evt_1',
         title: 'Lunch',
-        startAt: '2026-08-30T12:00:00.000Z'
+        startAt
       })
     ])
     renderWithI18n(<RelationEditor value={['memry://event/evt_1']} onChange={vi.fn()} />)
@@ -364,9 +366,16 @@ describe('RelationEditor — emoji and navigation', () => {
     // The calendar's anchorDate is a local YYYY-MM-DD string, NOT an instant:
     // parseLocalDate splits on '-' and passes the parts to new Date(y, m, d),
     // so a full ISO timestamp produces NaN and the range memo throws
-    // `RangeError: Invalid time value`, killing the tab. Midday UTC keeps this
-    // assertion on the same local day in every real timezone.
-    expect(tab.viewState.focusDate).toBe('2026-08-30')
+    // `RangeError: Invalid time value`, killing the tab. Real zones span
+    // UTC-12 to UTC+14, so no fixed instant has one local day everywhere:
+    // the expected day comes from the instant in the zone the test runs in.
+    const local = new Date(startAt)
+    const expectedDay = [
+      local.getFullYear(),
+      String(local.getMonth() + 1).padStart(2, '0'),
+      String(local.getDate()).padStart(2, '0')
+    ].join('-')
+    expect(tab.viewState.focusDate).toBe(expectedDay)
     // Both calendar effects short-circuit on a consumed token, so a fresh one
     // is what makes a repeat click work at all.
     expect(typeof tab.viewState.focusedAt).toBe('number')
@@ -437,8 +446,12 @@ describe('RelationEditor — emoji and navigation', () => {
 
     mockResolveRefs([{ ...ghost, exists: true, title: '2026-11-08' }])
     act(() => {
-      const callback = vi.mocked(window.api.onJournalExternalChange).mock.calls.at(-1)?.[0]
-      callback?.({ date: '2026-11-08', type: 'modified' })
+      const callback = vi.mocked(events.journalExternalChangeEvent.listen).mock.lastCall![0]
+      callback({
+        event: 'journal-external-change-event',
+        id: 1,
+        payload: { date: '2026-11-08', type: 'modified' }
+      })
     })
 
     await waitFor(() => expect(screen.queryByTestId('relation-chip-unwritten')).toBeNull())

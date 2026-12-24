@@ -1,0 +1,3 @@
+# The Windows shims of the stub CLIs, npm's cmd-shim shape: cmd.exe reads labels (GOTO, CALL)
+# reliably only with CRLF line endings.
+*.cmd text eol=crlf

@@ -26,15 +26,12 @@ pinned below them.
 
 ### Snoozed View
 
-A separate view tab lists currently snoozed items and reminder rows generated from fired note reminders. Snoozed rows show a wakes-in countdown. From a snoozed row you can:
+Snoozed items are not a separate view tab. In the **Inbox** view, the alarm-clock button in the header is a toggle: its tooltip reads **Show snoozed items**, and a badge counts the upcoming entries. Click it and the list is replaced by two sections:
 
-- **Wake now** — return to the inbox immediately
-- **Reschedule** — pick a different wake time
-- **Cancel snooze** — also returns to inbox
+- **Upcoming**: snoozed items and scheduled reminders, soonest first, each with its wake date and time.
+- **Past**: reminders that have already fired, newest first, each with how long ago it fired.
 
-Every countdown refreshes once a minute off a single shared tick, and again as
-soon as the app returns to the foreground, so a long snoozed list stays accurate
-without one timer per row.
+Click a snoozed item to open it in the detail panel. Click a reminder to open the note, journal day, or task it points to. Click the button again (**Hide snoozed items**) to return to the inbox list.
 
 ### When the Wake Fires
 
@@ -54,17 +51,15 @@ Archived items leave the active inbox but stay in your vault. They're still:
 
 Archive is non-destructive. To truly remove an item, use **Delete**.
 
-### Archiving from a Triage Card
-
-The fastest path: <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a triage card archives and slides to the next.
-
 ### Archiving from the List
 
-Each row has a context menu with **Archive**. Multi-select rows for bulk archive.
+The fastest path: press <kbd>Delete</kbd> or <kbd>Backspace</kbd> on the focused row. The item is archived and focus moves to the next one. You can also hover a row and click its **Archive** button, or press **Archive** at the bottom of the detail panel.
+
+To archive several items, select them and press **Archive** in the bar at the bottom of the inbox. See [Processing the Inbox](/user-guide/inbox/triage#working-on-many-items).
 
 ### Restoring from Archive
 
-Archived view → row context menu → **Move to inbox** brings the item back as pending.
+In the **Archived** view, hover a row and click **Restore to inbox**, or open the item and press **Restore**. The item comes back as pending.
 
 ## Snooze vs Archive
 
@@ -81,5 +76,5 @@ Snooze in the inbox is the same picker used for tasks and note reminders. See [S
 ## See Also
 
 - [Capturing to Inbox](/user-guide/inbox/capturing)
-- [Triage Mode](/user-guide/inbox/triage)
+- [Processing the Inbox](/user-guide/inbox/triage)
 - [Snooze & Reminders](/user-guide/snooze-reminders)

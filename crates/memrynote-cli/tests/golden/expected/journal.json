@@ -1,0 +1,309 @@
+{
+  "name": "journal",
+  "steps": [
+    {
+      "argv": [
+        "journal"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] journal get|write|append|delete|month|heatmap|stats|context|tags|streak|properties\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] journal get|write|append|delete|month|heatmap|stats|context|tags|streak|properties\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "get",
+        "2025-01-02"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "get",
+        "2025-01-02"
+      ],
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "write"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal date\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "append"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal date\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "delete",
+        "2025-01-02"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a journal entry\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "delete",
+        "2025-01-02",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "month"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal year\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "month",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "month",
+        "2025",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "month",
+        "2025"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "heatmap"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal year\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "heatmap",
+        "2025"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "stats"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal year\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "stats",
+        "2025"
+      ],
+      "exit": 0,
+      "stdout": "{\"year\":2025,\"entries\":0,\"words\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "stats",
+        "0x7e9"
+      ],
+      "exit": 0,
+      "stdout": "{\"year\":2025,\"entries\":0,\"words\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "stats",
+        "2025"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"year\": 2025,\n  \"entries\": 0,\n  \"words\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "context"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing journal date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "context",
+        "2025-01-02"
+      ],
+      "exit": 0,
+      "stdout": "{\"date\":\"2025-01-02\",\"tasks\":[],\"events\":[],\"overdueCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "streak"
+      ],
+      "exit": 0,
+      "stdout": "{\"current\":0,\"longest\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "streak"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"current\": 0,\n  \"longest\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "journal",
+        "properties"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing from date (YYYY-MM-DD)\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "properties",
+        "2025-1-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid from date (YYYY-MM-DD): 2025-1-1\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "properties",
+        "2025-01-01",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid to date (YYYY-MM-DD): nope\n"
+    },
+    {
+      "argv": [
+        "journal",
+        "properties",
+        "2025-01-01",
+        ""
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid to date (YYYY-MM-DD): \n"
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "properties",
+        "2025-01-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"rows\":[],\"properties\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "journal",
+        "properties",
+        "2025-01-01",
+        "2025-12-31"
+      ],
+      "exit": 0,
+      "stdout": "{\"rows\":[],\"properties\":[]}\n",
+      "stderr": ""
+    }
+  ]
+}

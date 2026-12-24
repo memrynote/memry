@@ -1,0 +1,220 @@
+{
+  "name": "tags-schema",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "tags", "schema"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "show", "Person"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "Person"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Employee", "--color", "#222222"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Person", "--color", "#111111"]
+    },
+    {
+      "argv": ["--json", "notes", "create", "Ada", "--tag", "Person", "--content", "ada body"],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "create", "Grace", "--tag", "person", "--content", "grace body"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tags", "schema", "add-field", "Person", "Role", "--type", "text"]
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Shelf",
+        "--type",
+        "select",
+        "--options",
+        "Reading, Done,,Later "
+      ]
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Employer",
+        "--type",
+        "relation",
+        "--target",
+        "Company",
+        "--many",
+        "--inverse",
+        "Staff"
+      ]
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Born",
+        "--type",
+        "date",
+        "--index",
+        "0"
+      ]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "role", "--type", "text"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "Tags", "--type", "text"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "Size"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "Size", "--type", "colour"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "Size", "--type", "number", "--index", "-1"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person", "Boss", "--type", "relation"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Person"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "show", "person"]
+    },
+    {
+      "argv": ["tags", "schema", "show", "Person"]
+    },
+    {
+      "argv": ["tags", "schema", "show", "Nobody"]
+    },
+    {
+      "argv": ["tags", "schema", "show"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "move-field", "Person", "Shelf", "0"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "move-field", "Person", "Shelf", "0"]
+    },
+    {
+      "argv": ["tags", "schema", "move-field", "Person", "Missing", "0"]
+    },
+    {
+      "argv": ["tags", "schema", "move-field", "Person", "Shelf", "first"]
+    },
+    {
+      "argv": ["tags", "schema", "move-field", "Person", "Shelf"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "set-relation", "Person", "Employer", "--target", "Org"]
+    },
+    {
+      "argv": ["tags", "schema", "set-relation", "Person", "Employer"]
+    },
+    {
+      "argv": ["tags", "schema", "set-relation", "Person", "Nope", "--target", "Org"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "set-template", "Person", "none"]
+    },
+    {
+      "argv": ["tags", "schema", "set-template", "Person", "missing-template", "--autofill"]
+    },
+    {
+      "argv": ["tags", "schema", "set-template", "Person"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "add-field", "Employee", "Badge", "--type", "number"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "set-extends", "Employee", "Person"]
+    },
+    {
+      "argv": ["tags", "schema", "set-extends", "Person", "Employee"]
+    },
+    {
+      "argv": ["tags", "schema", "set-extends", "Employee", "none"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "set-extends", "Employee", "none", "--yes"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "set-extends", "Employee", "Person"]
+    },
+    {
+      "argv": ["tags", "schema", "set-extends", "Employee", "Nobody"]
+    },
+    {
+      "argv": ["tags", "schema", "set-extends", "Employee"]
+    },
+    {
+      "argv": ["tags", "schema", "add-field", "Employee", "Role", "--type", "text"]
+    },
+    {
+      "argv": ["tags", "schema", "remove-field", "Employee", "Role"]
+    },
+    {
+      "argv": ["tags", "schema", "remove-field", "Person", "Role"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "remove-field", "Person", "Role", "--yes"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "remove-field", "Person", "Missing", "--yes"]
+    },
+    {
+      "argv": ["tags", "schema", "remove-field", "Person"]
+    },
+    {
+      "argv": ["tags", "schema", "rename-field", "Person", "Shelf", "Rack"]
+    },
+    {
+      "argv": ["tags", "schema", "add-preset", "person"]
+    },
+    {
+      "argv": ["--json", "tags", "schema"]
+    },
+    {
+      "argv": ["tags", "schema"]
+    },
+    {
+      "argv": ["--json", "tags", "list"]
+    }
+  ]
+}

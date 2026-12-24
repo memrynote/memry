@@ -96,9 +96,9 @@
       "languageRegion": "Sprog og område",
       "privacy": "Privatliv",
       "startupWindows": "Opstart og vinduer",
-      "notifications": "Notifications",
       "newNotes": "Nye noter",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Kunne ikke opdatere indstillingen for minimering til systembakken"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Opret i den valgte mappe"
@@ -253,34 +277,6 @@
         "left": "Venstre kant",
         "right": "Højre kant"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Vis alle noter i kalenderen som heldagselementer på den dag, de blev oprettet",
       "error": "Kunne ikke opdatere indstillingen for noter i kalenderen"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Åbn dagbog",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Forbundne kalendere"
       },
       "addCalendar": "Tilføj kalender",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Forbinder…",
         "localOnly": "Kun lokalt",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# sendt} other {# sendt}}",
         "pulled": "{count, plural, one {# hentet} other {# hentet}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Hent valgte"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Indlæser enheder…",
     "loadingAria": "Indlæser enheder",
     "none": "Ingen tilknyttede enheder endnu",
     "linkNew": "Tilknyt ny enhed",
-    "linkNeedsPlan": {
-      "title": "Tilknytning kræver et synkroniseringsabonnement",
-      "description": "En tilknyttet enhed ser kun dine noter, når synkronisering er slået til. Uden et abonnement logger du ind der med din gendannelsessætning, og enheden beholder sin egen boks."
-    },
     "thisDevice": "Denne enhed",
     "lastSeen": "Sidst set for {time} siden",
     "notSyncedYet": "Logget ind for {time} siden, ikke synkroniseret endnu",
@@ -1370,11 +1400,8 @@
       "failed": "Seneste kørsel mislykkedes ·",
       "retry": "Prøv igen",
       "retryError": "Kunne ikke forsøge opsummeringen igen",
-      "agentLabel": "Agent, der skriver opsummeringer",
-      "agentAuto": "Automatisk",
-      "agentError": "Kunne ikke ændre opsummeringsagenten",
       "noAgent": "Ingen agent fundet ·",
-      "openAgents": "Åbn agenter"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Søg i billeder efter indhold",
@@ -1383,6 +1410,8 @@
       "disabled": "Billedsøgning slået fra"
     },
     "unknownError": "Ukendt fejl",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Tale-til-tekst-udbyder til stemmememoer",
       "memoNameModeDescription": "Hvordan stemmememoer navngives efter transskription",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Ikke hentet"
       },
       "cacheHint": "Ikke inkluderet i appen · Hentes fra Indstillinger · Cachelagret på denne enhed",
+      "redownloadNotice": "Denne version bruger en ny stemmemotor, så Whisper Small skal downloades igen (ca. 490 MB).",
       "preparing": "Forbereder Whisper Small…",
       "download": "Hent Whisper Small",
       "apiKey": "API-nøgle til OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Sprogmodel til omskrivning og opsummering",
       "selectModel": "Vælg en model",
       "apiKey": "API-nøgle",
-      "apiKeyDescription": "Gemt lokalt, sendes kun til udbyderen",
+      "apiKeyKeychainDescription": "Gemmes i systemets nøglering, sendes kun til udbyderen",
       "apiKeyPlaceholder": "Indtast API-nøgle til {provider}",
       "ollamaUrl": "Ollama-URL",
       "ollamaUrlDescription": "Lokal serveradresse",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API-nøgle (valgfri)",
       "customModelPlaceholder": "Model-ID",
       "connection": "Forbindelse",
-      "activePort": "Aktiv på port {port}",
       "notConnected": "Ikke forbundet",
       "test": "Test",
       "connected": "Forbundet! Serveren kører på port {port}",
+      "connectedProvider": "Forbundet til {provider}",
       "connectFailed": "Kunne ikke oprette forbindelse",
       "testFailed": "Forbindelsestest mislykkedes",
-      "updateFailed": "Kunne ikke opdatere indstillingen"
+      "updateFailed": "Kunne ikke opdatere indstillingen",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modeller",
-      "agents": "Agenter",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Forbind"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Slet tag",
       "deleteDescription": "Vil du fjerne »{name}« fra {count, plural, one {# element} other {# elementer}}? Det kan ikke fortrydes.",
+      "deleteTasks": "Opgaver med #{tag} mister det også.",
       "mergeTitle": "Flet tag",
-      "mergeDescription": "Alle elementer, der er tagget med »{source}«, bliver tagget med måltagget i stedet. Kildetagget slettes.",
+      "mergeRetags": "Noter, dage og opgaver, der er tagget med »{source}«, får måltagget i stedet.",
+      "mergeBodyTagsStay": "#{source} skrevet i noternes tekst bliver stående, så de noter beholder det.",
       "targetPlaceholder": "Vælg måltag…",
       "colorTitle": "Skift farve for »{name}«"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Omdøber #{oldName}: {done} / {total} noter",
       "renamedBodySkipped": "»{newName}« kan ikke skrives som et tag i teksten, så #{oldName} i notetekst står, som det er skrevet",
       "renamedSomeFailed": "Kunne ikke opdatere {count, plural, one {# note} other {# noter}}. Åbn {count, plural, one {den} other {dem}}, og tilføj tagget igen",
+      "mergedSomeKept": "Kunne ikke opdatere {count, plural, one {# note} other {# noter}}. Flet #{tag} igen for at gøre det færdigt.",
+      "deletedSomeKept": "Kunne ikke opdatere {count, plural, one {# note} other {# noter}}. Slet #{tag} igen for at gøre det færdigt.",
+      "mergedSomeStuck": "Kunne ikke opdatere {count, plural, one {# note} other {# noter}}. Ret noterne nedenfor, og flet derefter #{tag} igen.",
+      "deletedSomeStuck": "Kunne ikke opdatere {count, plural, one {# note} other {# noter}}. Ret noterne nedenfor, og slet derefter #{tag} igen.",
+      "renameUnfinished": "Omdøbningen af #{oldName} til #{newName} blev ikke færdig for {count, plural, one {# note} other {# noter}}. Omdøb #{oldName} til #{newName} igen for at gøre den færdig.",
+      "renameUnfinishedMore": "{names} og {count, plural, one {# mere} other {# mere}}",
+      "stopRename": "Stop denne omdøbning",
+      "renameStopped": "Omdøbningen af #{oldName} til #{newName} er stoppet. Noter, der ikke kunne opdateres, beholder #{oldName}.",
+      "stopRenameFailed": "Kunne ikke stoppe omdøbningen",
       "deleteFailed": "Kunne ikke slette tagget",
       "deleted": "»{name}« slettet fra {count, plural, one {# element} other {# elementer}}",
       "mergeFailed": "Kunne ikke flette taggene",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Forrige boks",
           "description": "Gå til forrige boks i sidebjælken"
+        },
+        "todayJournal": {
+          "label": "Dagens dagbog",
+          "description": "Åbn dagbogen på dagens indlæg"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Denne enheds nøgler er gendannet, men denne boks er endnu ikke sat til at synkronisere med din konto. Vælg, hvordan den skal synkroniseres, fra synkroniseringsmenuen.",
         "vault-foreign": "Denne enheds nøgler er gendannet, men denne boks tilhører en anden konto. Den forbliver lokal på denne enhed.",
         "entitlement": "Denne enheds nøgler er gendannet, men synkronisering kræver en aktiv Sync-plan.",
-        "unavailable": "Denne enheds nøgler er gendannet, men synkroniseringen kunne ikke starte. Den prøver igen; genstart Memry, hvis den ikke gør."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Denne enheds nøgler er gendannet, men synkroniseringen kunne ikke starte. Den prøver igen; genstart Memry, hvis den ikke gør.",
+        "unavailable-restart": "Denne enheds nøgler er gendannet, men synkroniseringen kunne ikke starte. Genstart Memry; hvis synkroniseringen stadig ikke starter, så log ud og log ind igen."
+      },
+      "statusLabel": "Synkroniseringsstatus: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Kunne ikke opdatere tagfarven",
       "failedToSendVerificationCode": "Kunne ikke sende bekræftelseskoden",
       "invalidVerificationCode": "Ugyldig bekræftelseskode",
-      "accountSetupFailed": "Kontoopsætning mislykkedes",
       "failedToResendCode": "Kunne ikke sende koden igen",
       "failedToSetUpDevice": "Kunne ikke konfigurere enheden",
       "failedToConfirmRecoveryPhrase": "Kunne ikke bekræfte gendannelsessætningen",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Agenttilladelser",
       "subtitle": "Vælg standardadgang, bekræftelser og lokale udbydere til Agentchat."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Tilladelser",
         "hint": "Gælder for alle agentchats",
         "access": "Adgang",
-        "changes": "Ændringer"
+        "changes": "Ændringer",
+        "saveFailed": "Ændringen blev ikke gemt. Den viste indstilling er den, der gælder."
       },
       "runtimes": {
         "group": "Kørselsmiljøer for agenter",
@@ -2669,7 +2726,8 @@
         "hint": "OpenAI-kompatibel server på denne computer",
         "notChecked": "Ikke tjekket",
         "optional": "Valgfri",
-        "fetchModels": "Hent modeller"
+        "fetchModels": "Hent modeller",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Altid tilladte værktøjer"

@@ -1,6 +1,6 @@
 # Local Storage (Dual SQLite)
 
-memrynote stores all workspace data locally in two SQLite databases via better-sqlite3 and Drizzle ORM.
+The desktop app keeps a vault's data in two SQLite databases in the vault's `.memry/core/` folder, beside the vault's Markdown files. The file formats inside the vault are shared by the Tauri app (`apps/desktop`) and the Electron app (`apps/desktop`) it replaces. [The Tauri app](#the-tauri-app) describes where the Tauri app keeps its data. The Electron app's own databases stay on disk only as a backup that the Tauri app never opens ([Databases](#databases)). The other sections describe the Electron app's behaviour unless they say otherwise.
 
 ## Why Two Databases
 
@@ -12,6 +12,85 @@ Splitting them buys three properties:
 1. **Crash isolation.** Rebuilding the index database never threatens user data.
 2. **Cheap reset.** The index can be dropped and rebuilt without re-uploading anything to sync.
 3. **Performance.** Heavy read indexes and FTS triggers don't compete with the write path on the data DB.
+
+## The Tauri app
+
+The Tauri app keeps the same split, but the databases belong to the Rust core, `crates/memry-core`, and have the core's schema. The iPhone app uses the same schema. One owner opens a vault: `memry_desktop::session::Session` (`crates/memry-desktop-kernel/src/session/mod.rs`).
+
+### Databases
+
+| File                           | Holds                                                                                                                                                                       | Rebuilt from                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `<vault>/.memry/core/data.db`  | Notes, journals, tasks, projects, inbox, settings, the note bodies' update log (`yjs_updates`, `yjs_snapshots`) and the sync state (`sync_items`, `outbox`, `sync_cursors`) | Nothing. It is the source of record |
+| `<vault>/.memry/core/index.db` | Full-text search (tag search included), links, note statistics, extracted file text and the embedding vectors                                                               | `data.db` and the vault files       |
+
+The migrations are the SQL files in `crates/memry-core/src/storage/migrations/data/` and `index/`. `data.db` only migrates forward. `index.db` is moved aside and rebuilt when it is damaged, newer than the build, fails a migration of its own, or lacks `fts_inbox` (`crates/memry-core/src/storage/index_db.rs`). The old file becomes `index.db.corrupt-<ms>`, `.newer-<ms>` or `.old-<ms>`, and only the newest of each kind is kept. The embedding vectors live in `sqlite-vec` tables of `index.db` (`crates/memry-core/src/storage/vec.rs`). Those tables are created when the index opens, never by a migration, so an index migration cannot drop them.
+
+Each database has one writer connection and four read-only reader connections (`READER_COUNT` in `crates/memry-core/src/storage/pool.rs`). A list or a note read does not wait behind a sync write. Every connection runs the pragmas in `crates/memry-core/src/storage/pragmas.rs`: WAL, `synchronous = NORMAL`, `temp_store = MEMORY`, `mmap_size = 0`, and the Electron app's cache sizes. A reader also runs `query_only`, so a write sent to a reader fails instead of corrupting the file.
+
+A damaged `data.db` stops the open. The app asks the user once per session. **Repair** keeps the damaged file as `data.db.corrupt-<timestamp>`, builds a fresh database and copies back every table it can read. A damaged `index.db` is rebuilt without asking, because it is derived. The core keeps no CRDT store outside `data.db`: a note's document is the replay of its update log in `data.db`, as [CRDT & Notes Sync](/architecture/crdt#the-tauri-editor) explains.
+
+The Electron app's `<vault>/.memry/data.db` and `index.db` stay on disk. The first launch after the update copies them and imports the copies into `.memry/core/` (`crates/memry-desktop/src/electron_import/vault_db/mod.rs`). After that, the Tauri app never opens them. If `.memry/core/data.db` itself is an Electron database, the open fails with `foreign_schema` and leaves the file alone.
+
+### Vault folder
+
+```
+<vault>/
+├─ <folders and notes>.md
+├─ journal/
+├─ attachments/           # files of the notes, attachments/<noteId>/
+├─ canvases/              # one .excalidraw file per canvas
+└─ .memry/
+   ├─ config.json         # vault settings and portable preferences
+   ├─ activity.jsonl      # activity log
+   ├─ icons/              # custom icons
+   ├─ home-covers/        # home board covers
+   ├─ moves/              # folder moves in flight
+   ├─ uploads/            # attachment uploads in flight
+   ├─ core/
+   │  ├─ data.db          # plus data.db-wal and data.db-shm
+   │  └─ index.db
+   ├─ data.db             # the Electron app's database, never opened
+   └─ index.db            # the Electron app's index, never opened
+```
+
+Most names are constants in `crates/memry-desktop-kernel/src/vault/layout.rs`, shared with the Electron app. In the same crate, `config.json` is in `vault/config/mod.rs`, `activity.jsonl` in `vault/activity/disk.rs`, and `core` in `electron_import/vault_db/mod.rs`. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
+
+### App data folder
+
+State that is not part of one vault lives in Tauri's `app_data_dir()` for the identifier `com.memrynote.memry`:
+
+| OS      | App data folder                                                                       | Log folder                                                                                      |
+| ------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/com.memrynote.memry`                                   | `~/Library/Logs/com.memrynote.memry`                                                            |
+| Windows | `%APPDATA%\com.memrynote.memry`                                                       | `%LOCALAPPDATA%\com.memrynote.memry\logs`                                                       |
+| Linux   | `$XDG_DATA_HOME/com.memrynote.memry`, by default `~/.local/share/com.memrynote.memry` | `$XDG_DATA_HOME/com.memrynote.memry/logs`, by default `~/.local/share/com.memrynote.memry/logs` |
+
+`MEMRY_APP_DATA_DIR` replaces the app data folder and `MEMRY_TEST_LOG_DIR` replaces the log folder (`crates/memry-desktop-kernel/src/paths.rs`). A device profile (`MEMRY_DEVICE`) adds `.<device>` to the identifier, so each profile has its own folders.
+
+The app data folder holds:
+
+- `memry-config.json`: the known vaults, the current vault, the startup theme and zoom, and the window bounds. It has the shape of the Electron file of the same name (`crates/memry-desktop-kernel/src/registry/config.rs`).
+- `telemetry.json`, `telemetry-event-queue.json`, `telemetry-log-queue.json` and `session-marker.json`: telemetry settings, queues and the crash marker.
+- `crash-dumps/`: minidumps from the crash monitor. They never upload.
+- `models/transformers/` and `models/voice-transcription/`: the downloaded embedding and Whisper models.
+- `ocr-languages/` and `ocr-cache/`: OCR language data.
+- `webview/`: the web view's storage on Windows and Linux. On macOS 14 and later, WKWebView keeps a data store per app data folder. macOS 13 has one store for the app.
+- `electron-import.json` and `electron-import-report.json`: the marker and the report of the first-launch import of Electron data.
+
+`main.log` in the log folder rotates at 5 MiB and keeps five files.
+
+### OS keychain
+
+Secrets never go into a database or a file. `memry_desktop::seams::secure_store` (`crates/memry-desktop-kernel/src/seams/secure_store/mod.rs`) stores them in the OS keychain:
+
+| OS      | Store                                     |
+| ------- | ----------------------------------------- |
+| macOS   | Keychain                                  |
+| Windows | Credential Manager                        |
+| Linux   | Secret Service, for example gnome-keyring |
+
+The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop app](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
 
 ## Vault Markdown Files
 
@@ -28,32 +107,24 @@ no user keys has no YAML block at all.
 - **Rebuilds don't re-identify notes.** Indexing an unknown path adopts the canonical id from
   `note_metadata` by path before minting a fresh one, so dropping and rebuilding the index DB
   preserves note identity.
-- **External renames match by content hash.** The file watcher pairs a delete with a following add
-  inside a short window using the cached content hash (identical-content collisions match FIFO),
-  since files carry no embedded id to match on. A removal under a folder the app itself is moving
-  or deleting waits until that change ends, however long it takes, because the app re-keys or
-  deletes those rows itself (`src/main/vault/app-folder-changes.ts`).
-- **An outside header edit pushes the note record.** `note_cache.frontmatter_hash` holds the hash
-  of the parsed frontmatter each row was built from. When the watcher takes an outside edit whose
+- **The Tauri app** keeps the same file format with other tables. A note's path, size and
+  hash live in `note_files` in `<vault>/.memry/core/data.db`, and its id, title and folder in
+  the core record, never in `note_metadata`. Its watcher is `crates/memry-desktop-kernel/src/vault/watch/`,
+  and its note, folder and journal operations are in [Notes and Folders](/architecture/notes-and-folders).
+  [Vault Files](/architecture/vault-files#the-watcher) describes how the watcher matches an
+  external rename by content hash, and why a vault that goes away (its `.memry/core/data.db`
+  is no longer a file) deletes no notes.
+- **An outside header edit pushes the right record.** `note_frontmatter_hashes.frontmatter_hash`
+  in `index.db` (and `note_cache.frontmatter_hash` in Electron) holds the hash of the parsed
+  frontmatter each row was built from. When the watcher takes an outside edit whose parsed
   frontmatter hash differs from the row's (a cover, tag, alias or property changed on disk), it
-  enqueues a note push, since only the note record carries those fields to peers. A journal day
-  is never pushed as a note: its header edit pushes the journal record instead. A body-only edit
-  keeps the hash and syncs through the CRDT alone. A row with no hash yet (older index, unread
-  frontmatter) pushes on its first outside edit. The watcher also remembers the hash it last
-  pushed per note, so a header reverted before the row is rewritten still pushes
-  (`src/main/vault/outside-header-push.ts`, #6675).
-- **A vanished vault is not a deleted vault.** A vault on a removable or network drive that is
-  away for a moment, or a vault folder renamed away, makes the watcher see every file removed at
-  once. A removal becomes a delete only while `<vault>/.memry/data.db` is still a file
-  (`isVaultReachable` in `src/main/vault/init.ts`), checked when the removal arrives and again
-  when the rename window ends. While the vault is away the watcher drops removals, queues no
-  delete and polls for the vault every two seconds. When it is back the watcher restarts, since
-  chokidar hears nothing after its root was moved, and rescans: an indexed file that is gone takes
-  the normal delete path, a file newer than its index stamp takes the change path, and a file the
-  index does not know takes the add path (`src/main/vault/watcher.ts`). The rescan lists the gone,
-  new and changed files before it starts any delete, then issues the deletes and the adds back to
-  back, so a note renamed while the vault was away matches its old id by content hash inside the
-  rename window however long the vault takes to walk.
+  updates and enqueues a note push, since only the note record carries those fields to peers. A
+  journal day is never pushed as a note: its header edit pushes the journal record instead. A
+  body-only edit (or raw YAML formatting drift) keeps the hash and syncs through the CRDT alone.
+  A row with no hash yet (older index, unread frontmatter) checks the header on its first outside
+  edit. The identity also remembers the hash it last took per note, so a header reverted before
+  the index row is rewritten still pushes
+  (`crates/memry-desktop-kernel/src/notes/identity/outside_header.rs`, #6766).
 
 ## Derived State Projections
 
@@ -98,21 +169,6 @@ pass receives a cancellation signal when the vault closes, and the close waits f
 to unwind before the databases are closed; a pass requested after the close has started never
 reaches a projector. This keeps vault switching and app quit bounded no matter how many repairs
 are in flight.
-
-## Where the Files Live
-
-Inside the vault directory (chosen during [first run](/guide/first-run)):
-
-```
-<vault>/
-├─ data.db           # primary database
-├─ data.db-wal       # write-ahead log
-├─ index.db          # derived database
-├─ index.db-wal
-├─ attachments/      # file payloads
-├─ canvases/         # one .excalidraw file per canvas + library.excalidrawlib
-└─ leveldb/          # y-leveldb store for Yjs CRDTs
-```
 
 ## Vault Config Cache
 
@@ -164,13 +220,15 @@ legacy source.
 ## App Config File
 
 App-level state that must be readable before any vault opens lives in a single JSON file,
-`<userData>/memry-config.json` (`src/main/store.ts`): the known-vault list, current vault,
-locale, sync state, cached entitlement, capture allowlist, updater preferences and the last
-main-window geometry.
+`memry-config.json` in the [app data folder](#app-data-folder): the known-vault list, current
+vault, locale, sync state, cached entitlement, capture allowlist, updater preferences and the
+last main-window geometry. It has the shape of the Electron app's file of the same name, so the
+first-launch import copies the Electron file as it is.
 
-It is read once into an in-memory cache and every `store.set` rewrites the **whole**
-pretty-printed file synchronously. That makes the file cheap to read but expensive to write,
-so high-frequency writers must batch.
+Every write rewrites the **whole** file atomically (temp file, fsync, rename) under one lock,
+so writers in this and other processes never interleave, and a key the build does not know
+round-trips untouched (`crates/memry-desktop-kernel/src/registry/config.rs`). That makes the file
+cheap to read but expensive to write, so high-frequency writers must batch.
 
 ### Window Geometry
 
@@ -251,6 +309,11 @@ Drizzle schemas live in `packages/db-schema`. Tables of note:
 - `properties`, `property_values`
 - `sync_items`, `sync_pull_cursor`, `sync_outbox` (sync state)
 - `field_clocks` JSON column on tasks and projects (per-field vector clocks)
+
+The Tauri app uses none of these tables. Its schema is the core's, migrated from
+`crates/memry-core/src/storage/migrations/data/` and `index/`. The note tables are listed in
+[Which note a file is](/architecture/notes-and-folders#which-note-a-file-is), and `note_stats`
+(index migration `0005`) holds the counts and snippet Electron kept in `note_cache`.
 
 ### Graph Queries
 
@@ -358,7 +421,7 @@ Two helper processes do the heavy work, both at low OS priority and closed after
 
 - **OCR.** A utility process (`ocr-worker.ts`) runs one Tesseract worker with the languages
   `ocr-languages.ts` hands it: English from `out/main/tessdata/`, unpacked from `app.asar`, as
-  tesseract.js `langPath`, and the downloaded languages from `userData/ocr-languages/` as its
+  tesseract.js `langPath`, and the downloaded languages from the app data folder's `ocr-languages/` as its
   `cachePath` with `cacheMethod: 'readOnly'`. A change of languages starts a new worker. `ocr-reader.ts` turns each image upright, grey
   and on white, doubles a small one (under 1600 px) and caps a large one at 4000 px before
   Tesseract reads it. Under Node, tesseract.js 7.0.0 loads the full `tesseract-core*.js` builds
@@ -386,8 +449,8 @@ hash the manifest already records.
 `src/main/file-text/ocr-languages.ts` owns the languages on desktop. The choice lives in the
 machine-local `memry-config.json` as `ocrLanguages`. Null means the app language plus English, so
 it follows the app language until the user picks. English is always on.
-`ocr-language-data.ts` pins every downloadable file's `{bytes, sha256}` as the manifest records
-it. `syncOcrLanguages` converges `userData/ocr-languages/` on the choice, one file at a time. It
+`packages/contracts/src/ocr-language-data.ts` pins every downloadable file's `{bytes, sha256}` as the manifest records
+it. `syncOcrLanguages` converges the app data folder's `ocr-languages/` on the choice, one file at a time. It
 deletes files of languages not chosen, checks a file an earlier run left against its pin, and
 downloads the rest with `net.fetch` from the sync server URL into a temp file. A file is renamed
 to `<lang>.traineddata` only when its size and sha256 match. OCR reads a downloaded language only
@@ -402,6 +465,8 @@ pnpm db:generate    # propose SQL from schema diff
 pnpm db:push        # apply pending migrations
 pnpm db:studio      # open GUI
 ```
+
+These commands and the Drizzle journal belong to the Electron app. The Tauri app's migrations are the SQL files in `crates/memry-core/src/storage/migrations/`.
 
 > Migrations are hand-written from `0020` onward — see [Common Gotchas](/contribute/gotchas).
 
@@ -428,6 +493,7 @@ Notes are plain `.md` files in the vault, and the write path is built around byt
 - Every save site compares against the on-disk bytes first; identical content skips the write entirely — no mtime churn, no watcher echo, no sync item, no snapshot.
 - The raw frontmatter block is captured at parse time and re-emitted verbatim unless a property/tag edit actually happened; only then is the block re-stringified.
 - CRLF vs LF and the presence of a final newline are detected per file and preserved. New files get LF with a single trailing newline.
+- A frontmatter block whose closing `---` ends the file, with no line end after it, gets the file's line end before a body is written below it. Without it the fence would run into the body (`---added`) and the whole block would read back as body text (#3800). Protocol chapter 12 §12.4.2 specifies the rule, and the `block-at-eof-*` cases of `markdown-convert/frontmatter.json` hold the TypeScript and Rust writers to it.
 
 A golden round-trip test suite (`apps/desktop/src/main/vault/byte-preservation.golden.test.ts`) holds this contract against adversarial files (YAML comments/anchors, CRLF, BOM, missing final newline, Obsidian syntax).
 
@@ -438,7 +504,7 @@ Atomic writes retry transient `EBUSY`/`EPERM`/`EACCES` failures with bounded bac
 Attachments and vault media reach the renderer through the custom `memry-file://local/<absolute path>` protocol, never `file://`.
 
 - URLs are built in the renderer by `toMemryFileUrl` (`src/renderer/src/lib/memry-file-url.ts`): backslashes normalized to slashes, a guaranteed leading slash before Windows drive letters (`memry-file://local/C:/...`), and per-segment percent-encoding so spaces and non-ASCII filenames round-trip. Building URLs by string concatenation is a Windows-fatal bug — the drive letter gets parsed as the URL host and the handler receives a relative path.
-- The main-process handler decodes the path and serves it only if it resolves inside an allowlist (the open vault and `userData`). Containment is checked with the platform separator (`isPathInsideDirs` in `src/main/lib/external-url.ts`); a plain `startsWith(dir + '/')` never matches Windows backslash paths.
+- The main-process handler decodes the path and serves it only if it resolves inside an allowlist (the open vault and the [app data folder](#app-data-folder)). Containment is checked with the platform separator (`isPathInsideDirs` in `src/main/lib/external-url.ts`); a plain `startsWith(dir + '/')` never matches Windows backslash paths.
 - `window.open` on a memry-file URL never opens a window or reaches `shell.openExternal`: the main process resolves the path with the same rules and, if it passes the directory check, opens the file in the OS default app via `shell.openPath`.
 - In-window navigation is guarded the same way: a `will-frame-navigate` listener on every window's webContents (`src/main/index.ts`, policy in `src/main/lib/frame-navigation.ts`) pins the main frame to the local app document (the packaged `file://` page, or the dev-server origin in dev) plus `memry-file:`. External `http(s)`/`mailto` links cancel the navigation and open in the OS browser; `javascript:`, `data:`, `file:` and unknown schemes are denied outright. Subframes stay permissive for `http(s)` — the CSP `frame-src` directive is the origin gate for embeds like youtube-nocookie — while local and script schemes remain blocked there too.
 
@@ -459,7 +525,8 @@ Desktop writes these paths relative to the note. Mobile may write the same
 attachment as `attachments/<noteId>/filename`, relative to the vault root.
 Desktop accepts both forms when it reads a note. It treats the second form as a
 vault-root path only when `<noteId>` matches the note being read. Other plain
-relative paths keep their note-relative meaning.
+relative paths resolve beside the note first. For an `attachments/` ref without
+a `..` segment, a missing local file falls back to the shared file under the vault root.
 
 `saveAttachment` (`src/main/vault/attachments.ts`) builds that ref for every caller — the editor's paste/drop, sidebar drops, and every importer — by looking the note's own path up in the index. A note the index cannot place (an importer writing assets before the note exists) falls back to the absolute URL and logs it; that is the shape attachments had before, so nothing is left worse off. Attachment bytes are unaffected either way: sync moves them by the note's `attachments/<noteId>/` folder, not by parsing URLs.
 
@@ -470,7 +537,7 @@ The relative ref resolves back to a `memry-file://` URL at render time only, so 
 
 - Built-in image/video/audio blocks go through BlockNote's `resolveFileUrl` (`createNoteFileUrlResolver` → `resolveNoteRelativeUrl`).
 - The `file` block is a custom spec that renders its own URL, so the same resolver reaches it through `note-file-url-context.tsx`. The resolved URL is never written back to the block's props — that would put the machine path back into the markdown.
-- The resolved URL's query carries only the note id and the raw ref, never the note path or title. The `memry-file://` and `memry-html://` handlers look the note path up in the index by id and serve the file `resolveVaultRef` (`main/vault/attachment-ref.ts`) names; an id the index does not know serves the URL's own path. The upload scanner and PDF and HTML export use the same function. That function checks the disk, which the renderer's synchronous resolver cannot: a nested note's `attachments/…` ref with nothing beside the note falls back to the vault root's `attachments/`.
+- In Electron, the resolved URL's query carries only the note id and the raw ref, never the note path or title. The `memry-file://` and `memry-html://` handlers look the note path up in the index by id and serve the file `resolveVaultRef` (`main/vault/attachment-ref.ts`) names; an id the index does not know serves the URL's own path. The upload scanner and PDF and HTML export use the same function. That function checks the disk, which the renderer's synchronous resolver cannot: a nested note's `attachments/…` ref with nothing beside the note falls back to the vault root's `attachments/`.
 - Only the note page passes the note's path as a prop; the journal, canvas cards and a project's home note look it up by note id, from the same index row the write side reads.
 
 Because note-relative refs point from the note's folder and attachments stay under `attachments/<noteId>/`, moving a note to a different folder would leave those refs pointing at the wrong place. `moveNote` therefore re-points them: it resolves each note-relative ref against the _old_ note folder and expresses the same target relative to the new one (`rewriteNoteRefsForMove` in `@memry/editor-schema/note-refs`, shared with the CLI's `notes move`). A mobile root-relative ref for the moved note stays unchanged. When a block moves to another note, the same function converts that root-relative ref to a ref relative to the target note. The function covers both the `![alt](ref)` image embed and the `<!-- file:{"url":…} -->` marker, whose other members stay byte-identical. Refs with a URL scheme, root-anchored refs, refs that climb above the vault root, and wiki-links stay exactly as written by this function. Inbound path-form wiki-links (`[[Folder/Note]]`) are a separate rewrite: `moveNote`, `renameNote` and a folder rename (`moveIndexedNotesWithFolder`) all call `rewriteInboundWikiLinks` in `vault/rename-link-rewrite.ts`, which rewrites each source note through the shared `rewriteWikiLinksToNote`.
@@ -630,7 +697,7 @@ A toggle nested under a _list item_ still reaches markdown through the block-nes
 
 ## Concurrency
 
-better-sqlite3 is synchronous and single-process. The main process is the only writer. The renderer never touches SQLite directly — all reads and writes go through IPC.
+The renderer never touches SQLite directly: all reads and writes go through IPC. Each database has one writer connection and four read-only readers in the app process, as [Databases](#databases) describes.
 
 ## Background Polling (Shared Minute Tick)
 
@@ -653,7 +720,7 @@ on the shared tick — do not start another interval.
 
 ## SQLite Memory Budget
 
-The desktop main process opens both databases with bounded SQLite page caches:
+The Electron main process opens both databases with bounded SQLite page caches. The Tauri app uses the same cache sizes (`crates/memry-core/src/storage/pragmas.rs`). The benchmark below was run on the Electron app.
 
 - `data.db`: `PRAGMA cache_size = -8000` (about 8 MiB)
 - `index.db`: `PRAGMA cache_size = -16000` (about 16 MiB)
@@ -700,42 +767,3 @@ is merely waiting its turn. The wait queue itself is capped at 256 requests — 
 work is rejected with a "busy" error rather than growing the queue, which callers surface as a
 missing thumbnail or basic file metadata. Every request is settled exactly once, including when the
 worker crashes or is stopped.
-
-## CRDT Store Preflight
-
-The Yjs store (`leveldb/`) is opened through `classic-level`, a native binding that can abort the
-whole process instead of throwing — no JS error, nothing to catch. So it is exercised in a disposable
-child process first (`crdt-preflight.ts`), against the real store directory, and only loaded in main
-if that child survives. A store whose on-disk state aborts the binding (a torn LDB or MANIFEST from a
-past crash) is quarantined to `leveldb.broken-<timestamp>` and re-probed once on a fresh directory: if
-that passes, the data was the problem and the fresh store is kept; if it fails too, the binding is the
-problem and the original is moved back.
-
-When neither works, the CRDT layer runs **in memory**. Notes still load from vault markdown and still
-write back to disk — markdown remains the source of truth — but merge history is not persisted across
-launches. The log line is:
-
-```
-CRDT persistence unavailable — continuing in-memory (notes still load from vault files)
-```
-
-The child is forked twice on failure. The first attempt is an Electron `utilityProcess`; on some
-Windows installs that dies during Chromium/crashpad startup before any of our code runs, which says
-nothing about the store, so it is retried as a plain node child (`ELECTRON_RUN_AS_NODE`) that boots no
-Chromium at all. Which transport produced the verdict matters when reading telemetry: a failure
-reported with `transport: node` means the Chromium-free fallback failed too, so the binding is broken
-on that machine rather than the utility process merely failing to start.
-
-Because the preflight child is _expected_ to die in the recovered case, its `child-process-gone` report
-(`Utility:crashed:CrdtPreflight`) does not indicate breakage. The event that does is
-`app_error_seen` with `errorCode: CRDT_PERSISTENCE_UNAVAILABLE:<stage>`, emitted only when the store
-genuinely could not be opened.
-
-## better-sqlite3 ABI Quirk
-
-The native module must match the JS runtime. If you see `ERR_DLOPEN_FAILED`, rebuild for the right target:
-
-- **Node tests**: `pnpm rebuild better-sqlite3`
-- **Electron app / E2E**: `bash apps/desktop/scripts/ensure-native.sh electron`
-
-Using the Node fix for Electron leaves vault open silently failing — the app falls through to the welcome screen.

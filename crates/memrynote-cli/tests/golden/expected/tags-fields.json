@@ -1,0 +1,646 @@
+{
+  "name": "tags-fields",
+  "steps": [
+    {
+      "argv": [
+        "tags",
+        "fill-status",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Filling fields asks an AI model and needs the AI settings and disclosure from the desktop app. It needs the Memry desktop app.\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "fill-fields",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Filling fields asks an AI model and needs the AI settings and disclosure from the desktop app. It needs the Memry desktop app.\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote tags impact remove-field|rename-field|delete-tag|set-extends|become-objects ...\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote tags impact remove-field|rename-field|delete-tag|set-extends|become-objects ...\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "remove-field",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing field name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "rename-field"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing field name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "delete-tag"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "set-extends",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing parent tag (or \"none\")\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "become-objects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Company",
+        "--color",
+        "#111111"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Company\",\"color\":\"#111111\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Person",
+        "--color",
+        "#222222"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Person\",\"color\":\"#222222\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Company",
+        "Industry",
+        "--type",
+        "text"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"company\",\"changed\":true,\"schema\":{\"name\":\"Company\",\"key\":\"company\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Industry\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"company\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Industry\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"company\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Employer",
+        "--type",
+        "relation",
+        "--target",
+        "Company"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Born",
+        "--type",
+        "date"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Lone",
+        "--content",
+        "Nothing links here"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Lone.md\",\"title\":\"Lone\",\"content\":\"Nothing links here\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":3,\"snippet\":\"Nothing links here\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "remove-field",
+        "Person",
+        "Born"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"remove-field\",\"filled\":0,\"empty\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "impact",
+        "remove-field",
+        "Person",
+        "Born"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"kind\": \"remove-field\",\n  \"filled\": 0,\n  \"empty\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "rename-field",
+        "Industry"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"rename-field\",\"notes\":0,\"tasks\":0,\"tags\":[\"company\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "rename-field",
+        "Nothing"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"rename-field\",\"notes\":0,\"tasks\":0,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "delete-tag",
+        "Company"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"delete-tag\",\"notes\":0,\"tasks\":0,\"values\":0,\"fields\":1,\"templateName\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "delete-tag",
+        "Nobody"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"delete-tag\",\"notes\":0,\"tasks\":0,\"values\":0,\"fields\":0,\"templateName\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "set-extends",
+        "Person",
+        "Company"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"set-extends\",\"notes\":0,\"gained\":[\"Industry\"],\"lost\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "set-extends",
+        "Person",
+        "none"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"set-extends\",\"notes\":0,\"gained\":[],\"lost\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "impact",
+        "become-objects",
+        "person"
+      ],
+      "exit": 0,
+      "stdout": "{\"kind\":\"become-objects\",\"notes\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "objects"
+      ],
+      "exit": 0,
+      "stdout": "{\"matches\":[],\"complete\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "objects",
+        "--query",
+        "ac"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"matches\": [],\n  \"complete\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "objects",
+        "Company"
+      ],
+      "exit": 0,
+      "stdout": "{\"matches\":[],\"complete\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "objects",
+        "Nobody",
+        "--query",
+        "x"
+      ],
+      "exit": 0,
+      "stdout": "{\"matches\":[],\"complete\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "objects",
+        "--limit",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"matches\":[],\"complete\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "objects",
+        "--limit",
+        "many"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: many\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "linked-here",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "linked-here",
+        "Lone.md",
+        "--limit",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "linked-here",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: missing\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "linked-here"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "linked-here",
+        "{n}",
+        "--limit"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: true\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "set-icon",
+        "Person",
+        "icon:User"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"icon\":\"icon:User\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "set-icon",
+        "Company",
+        "🏢"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"tag\": \"company\",\n  \"icon\": \"🏢\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "set-icon",
+        "person",
+        "--clear"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"icon\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "set-icon",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass an icon (an emoji or \"icon:Name\") or --clear\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "set-icon"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "pin",
+        "Person",
+        "{n}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note <id1> does not have the tag: Person\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "pin",
+        "Person",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "pin",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "pin"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "unpin",
+        "Company",
+        "{n}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note <id1> does not have the tag: Company\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "unpin",
+        "Company",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "unpin"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "reorder"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "At least one tag is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "reorder",
+        "Person",
+        "Company"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"tags\":[{\"tag\":\"person\",\"categoryId\":null,\"sortOrder\":0},{\"tag\":\"company\",\"categoryId\":null,\"sortOrder\":1}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "create",
+        "People"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"People\",\"sortOrder\":0,\"tagCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "reorder",
+        "Person",
+        "Company",
+        "--category",
+        "{p}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"tags\":[{\"tag\":\"person\",\"categoryId\":\"<id2>\",\"sortOrder\":0},{\"tag\":\"company\",\"categoryId\":\"<id2>\",\"sortOrder\":1}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"name\":\"People\",\"sortOrder\":0,\"tagCount\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "reorder",
+        "Company",
+        "Person"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"tags\":[{\"tag\":\"company\",\"categoryId\":\"<id2>\",\"sortOrder\":0},{\"tag\":\"person\",\"categoryId\":\"<id2>\",\"sortOrder\":1}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "reorder",
+        "Person",
+        "--category",
+        "none"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"success\": true,\n  \"tags\": [\n    {\n      \"tag\": \"person\",\n      \"categoryId\": null,\n      \"sortOrder\": 0\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "reorder",
+        "Person",
+        "--category",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag category not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "categories",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"name\":\"People\",\"sortOrder\":0,\"tagCount\":1}]\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
   type DragOverEvent,
   type DragStartEvent
 } from '@dnd-kit/core'
+import { MotionConfig } from 'motion/react'
 import { TagsHubPage } from './tags-hub'
 import type * as CoreModule from '@dnd-kit/core'
 
@@ -59,7 +60,8 @@ const dndMocks = vi.hoisted(() => ({
   onDragMove: null as null | ((event: DragMoveEvent) => void),
   onDragOver: null as null | ((event: DragOverEvent) => void),
   onDragEnd: null as null | ((event: DragEndEvent) => void),
-  measuring: null as null | { droppable?: { strategy?: unknown } }
+  measuring: null as null | { droppable?: { strategy?: unknown } },
+  dropAnimation: undefined as unknown
 }))
 
 vi.mock('@dnd-kit/core', async () => {
@@ -84,7 +86,10 @@ vi.mock('@dnd-kit/core', async () => {
     // The overlay portals to the body and would duplicate every chip in the
     // queries below; the ghost's own rendering is covered by
     // `tag-chip-item.test.tsx`.
-    DragOverlay: (): ReactNode => null
+    DragOverlay: (props: { dropAnimation?: unknown }): ReactNode => {
+      dndMocks.dropAnimation = props.dropAnimation
+      return null
+    }
   }
 })
 
@@ -117,6 +122,27 @@ describe('TagsHubPage', () => {
   it('stops continuous droppable re-measuring while dragging', () => {
     render(<TagsHubPage />)
     expect(dndMocks.measuring?.droppable?.strategy).toBe(MeasuringStrategy.BeforeDragging)
+  })
+
+  // Settings > Appearance > Reduce motion = On reaches the page only through
+  // app-managers.tsx's MotionConfig; the OS preference (matchMedia) stays off.
+  it('drops the ghost without the fly-back animation when the app setting reduces motion', () => {
+    render(
+      <MotionConfig reducedMotion="always">
+        <TagsHubPage />
+      </MotionConfig>
+    )
+    expect(window.matchMedia('(prefers-reduced-motion)').matches).toBe(false)
+    expect(dndMocks.dropAnimation).toBeNull()
+  })
+
+  it('keeps the fly-back animation when neither the setting nor the OS reduces motion', () => {
+    render(
+      <MotionConfig reducedMotion="user">
+        <TagsHubPage />
+      </MotionConfig>
+    )
+    expect(dndMocks.dropAnimation).toMatchObject({ duration: 180 })
   })
 
   // Regression for React #185 ("Maximum update depth exceeded") on the tag hub,

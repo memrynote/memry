@@ -10,20 +10,17 @@ struct AuthRootView: View {
     /// The process's one root (`AppComposition`), which a background entry
     /// may have started before this view existed.
     let startup: AuthStartup
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var gate: EncryptionGateCoordinator?
     @State private var unlock: RecoveryPhraseViewModel?
     @State private var link: DeviceLinkingViewModel?
     @State private var vaults: VaultSelectionViewModel?
-    /// First-device setup, for an account that may have no key material at all.
-    ///
-    /// **This is the branch a fresh signup was missing.** Before it, a
-    /// registered device with no master key was always sent to the unlock
-    /// screen and asked for 24 words — words an account nobody had finished
-    /// setting up has never had. The model asks the server which case it is;
-    /// this holds it while it does.
+    /// Whether the held `vaults` model was built for synced (`true`) or
+    /// local-only (`false`) mode, so completing setup/unlock swaps to synced.
+    @State private var vaultsAllowSync: Bool?
+    /// First-device or paid-activation setup for an account whose recovery key
+    /// is unconfigured.
     @State private var setup: AccountSetupViewModel?
-    /// Set once the setup model has answered "this account already has keys",
-    /// so the question is asked once per screen rather than on every route.
-    @State private var setupSettled = false
     /// Whether the two welcome screens have been through once on this install.
     ///
     /// A presentation preference, so `@AppStorage` and not the keychain: it
@@ -50,41 +47,16 @@ struct AuthRootView: View {
             case .starting:
                 LaunchView()
             case let .ready(model):
-                // T152. A registered device with no master key is a locked
-                // vault, and the phrase is one of its two ways in (T153/T154
-                // is the other). Built in `onChange` rather than in the body:
-                // a model minted per render would throw away what the user had
-                // typed on every keystroke.
                 // T159. The account's own affordances, wrapped around whatever
                 // is on screen: the way out under everything, the revoked
                 // screen instead of everything.
                 AccountShell(state: model.state, account: startup.account) {
-                    if let vaults = Self.shownVaults(vaults, in: model.state) {
+                    if model.state == .registered {
+                        registeredContent(for: model)
+                    } else if let vaults = Self.shownVaults(vaults, in: model.state) {
                         VaultListView(model: vaults, reconnect: model.state == .sessionExpired ? {
                             reconnecting = true
                         } : nil)
-                    } else if let setup {
-                        AccountSetupView(
-                            model: setup,
-                            onEstablished: {
-                                // The key is in the store now, which is the
-                                // same ending a correct phrase has: the next
-                                // question is which vault.
-                                self.setup = nil
-                                setupSettled = true
-                                route(for: model.state)
-                            },
-                            onAlreadyConfigured: {
-                                self.setup = nil
-                                setupSettled = true
-                                route(for: model.state)
-                            }
-                        )
-                    } else if let unlock {
-                        // T153/T154. The phrase and the nearby computer are
-                        // the two ways into the same locked vault, offered
-                        // together rather than one behind the other.
-                        UnlockRouteView(phrase: unlock, link: link)
                     } else {
                         entry(model)
                     }
@@ -92,21 +64,34 @@ struct AuthRootView: View {
                 .sheet(isPresented: $reconnecting) {
                     SignInView(model: model, onBack: { reconnecting = false })
                 }
+                .environment(\.encryptionGate, gate)
                 .onChange(of: model.state, initial: true) { _, state in
                     route(for: state)
+                }
+                .onChange(of: gate?.presentation) { _, _ in
+                    syncPresentation(for: model.state)
+                }
+                .task(id: model.state == .registered) {
+                    guard model.state == .registered else { return }
+                    ensureGate(for: model.state)
+                    await gate?.checkInitial()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active, model.state == .registered else { return }
+                    Task { await gate?.refreshIfNeeded() }
                 }
                 // T155. The phrase screen's success is what ends it: the master
                 // key is in the store, so §C.2's `Unlocking -> Unlocked` has
                 // happened and the next question is which vault.
-                .onChange(of: unlock?.isUnlocked ?? false) { _, _ in
-                    route(for: model.state)
+                .onChange(of: unlock?.isUnlocked ?? false) { _, unlocked in
+                    guard unlocked else { return }
+                    gate?.markUnlocked()
                 }
                 // T153/T154. A completed link ends the unlock step exactly as
-                // a correct phrase does: the master key is in the store, so
-                // §C.2's `Unlocking -> Unlocked` has happened by the other
-                // road and the next question is still which vault.
-                .onChange(of: link?.isLinked ?? false) { _, _ in
-                    route(for: model.state)
+                // a correct phrase does: the master key is in the store.
+                .onChange(of: link?.isLinked ?? false) { _, linked in
+                    guard linked else { return }
+                    gate?.markUnlocked()
                 }
             case let .unavailable(error):
                 AuthUnavailableView(error: error)
@@ -115,6 +100,29 @@ struct AuthRootView: View {
         // In-app feedback sends through the session, signed in or not.
         .environment(\.feedbackSession, startup.session)
         .task { await startup.begin() }
+    }
+
+    @ViewBuilder
+    private func registeredContent(for model: SignInViewModel) -> some View {
+        if let setup {
+            AccountSetupView(
+                model: setup,
+                onEstablished: { gate?.markSetupCompleted() },
+                onAlreadyConfigured: { gate?.markAlreadyConfigured() },
+                onDismiss: { gate?.dismissSetupForSession() }
+            )
+        } else if let unlock {
+            UnlockRouteView(
+                phrase: unlock,
+                link: link,
+                onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil
+            )
+        } else if let vaults = Self.shownVaults(vaults, in: model.state) {
+            VaultListView(model: vaults)
+        } else {
+            LaunchView()
+                .preference(key: SignOutHostedKey.self, value: true)
+        }
     }
 
     /// Everything before a registered session: the welcome pages, the choice
@@ -179,10 +187,17 @@ struct AuthRootView: View {
         }
     }
 
+    /// Sets up or tears down the registered session's gate and models.
     private func route(for state: AuthState) {
         guard state == .registered else {
-            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) { wantsSignIn = true }
+            // "Sign in again" on an expired session signs out first. The
+            // sign-in form is what the user asked for, not the welcome pages
+            // or a local vault.
+            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) {
+                wantsSignIn = true
+            }
             if state == .revoked { reconnecting = false }
+            gate = nil
             unlock = nil
             link = nil
             if state == .sessionExpired {
@@ -190,41 +205,80 @@ struct AuthRootView: View {
                     vaults = startup.localVaultModel()
                 }
                 vaults?.pauseSync()
+                vaultsAllowSync = nil
             } else {
                 vaults = nil
+                vaultsAllowSync = nil
             }
             setup = nil
-            setupSettled = false
+            let billing = StoreKitBilling.shared
+            billing.entitlementChanged = nil
+            billing.account = nil
             return
         }
         reconnecting = false
-        if unlock?.isUnlocked == true || link?.isLinked == true || startup.isAlreadyUnlocked() {
-            unlock = nil
-            link = nil
-            setup = nil
-            // A device holding the master key has nothing to set up, and must
-            // not spend a round trip asking.
-            setupSettled = true
-        } else if !setupSettled {
-            // **Nothing else is built until this answers.** The setup model is
-            // asking the server whether the account has key material at all,
-            // and every screen after it depends on which answer comes back.
-            // Building the vault list beside it is what put "No vaults yet" in
-            // front of a brand-new account instead of its recovery phrase: the
-            // body renders the vault list first, so the phrase screen existed
-            // and was never reached.
-            if setup == nil { setup = startup.accountSetupModel(for: state) }
-            return
-        } else if unlock == nil {
-            unlock = startup.unlockModel(for: state)
-            link = startup.linkModel(for: state)
-        }
-        // Signed in: the local vault now lives in the account's list.
+        // Signed in: the local vault now lives inside the signed-in session.
         everSignedIn = true
         wantsSignIn = false
         localVaults = nil
-        if setup == nil, unlock == nil, vaults == nil {
-            vaults = startup.vaultModel(for: state)
+        ensureGate(for: state)
+        syncPresentation(for: state)
+    }
+
+    private func ensureGate(for state: AuthState) {
+        guard gate == nil, let created = startup.encryptionGate(for: state) else { return }
+        gate = created
+        let billing = StoreKitBilling.shared
+        billing.entitlementChanged = { [weak created] status in
+            created?.receiveStoreKitBilling(status)
+        }
+        if let session = startup.session {
+            billing.account = SessionBillingAccount(session: session)
+        }
+        billing.start()
+    }
+
+    /// Reconciles the held view models with `gate.presentation`.
+    ///
+    /// Models are held rather than re-minted on every render, because each owns
+    /// work in progress: a phrase half-typed, a vault half-opened. The vault
+    /// model is built only when `gate.presentation` is `.vaults`, never beside
+    /// a pending setup or unlock screen.
+    private func syncPresentation(for state: AuthState) {
+        guard state == .registered, let gate else { return }
+        switch gate.presentation {
+        case .checking:
+            setup = nil
+            unlock = nil
+            link = nil
+            vaults = nil
+            vaultsAllowSync = nil
+        case let .setup(planName):
+            unlock = nil
+            link = nil
+            vaults = nil
+            vaultsAllowSync = nil
+            if setup == nil {
+                setup = startup.accountSetupModel(for: state, planName: planName)
+            }
+        case .unlock:
+            setup = nil
+            vaults = nil
+            vaultsAllowSync = nil
+            if unlock == nil {
+                unlock = startup.unlockModel(for: state)
+                link = startup.linkModel(for: state)
+            }
+        case let .vaults(allowsSync):
+            setup = nil
+            unlock = nil
+            link = nil
+            if vaults == nil || vaultsAllowSync != allowsSync {
+                vaults = allowsSync
+                    ? startup.vaultModel(for: state)
+                    : startup.signedInLocalVaultModel(for: state)
+                vaultsAllowSync = allowsSync
+            }
         }
     }
 }

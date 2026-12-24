@@ -3,7 +3,7 @@
 //! simulator's calls, against `sync::journal_merge`. The committed JSON is
 //! the only input.
 
-mod support;
+use crate::support;
 
 use memry_core::sync::journal_merge::{
     field_clocks_for_edit, field_clocks_for_wholesale, merge_journal_fields,

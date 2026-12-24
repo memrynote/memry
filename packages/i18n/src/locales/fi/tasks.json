@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Holvin juurikansio",
-      "noNote": "Ei muistiinpanoa"
+      "noNote": "Ei muistiinpanoa",
+      "thisWeek": "Tällä viikolla",
+      "later": "Myöhemmin",
+      "noDueDate": "Ei eräpäivää",
+      "noProject": "Ei projektia",
+      "yesterday": "Eilen",
+      "earlier": "Aiemmin",
+      "uncategorized": "Luokittelematon"
     },
     "dueDate": {
       "any": "Mikä tahansa eräpäivä",
@@ -291,7 +298,8 @@
         "title": "Ei mitään ajoitettuna",
         "subtitle": "Vedä tehtäviä tähän ajoittaaksesi ne uudelleen"
       }
-    }
+    },
+    "columnRegion": "Sarake {title}, {count, plural, one {# tehtävä} other {# tehtävää}}"
   },
   "toasts": {
     "projectUpdated": "Projekti päivitetty",
@@ -452,7 +460,10 @@
       "removeDate": "Poista päivämäärä",
       "clearTime": "Tyhjennä kellonaika",
       "addTime": "Lisää kellonaika",
-      "time": "Aika"
+      "time": "Aika",
+      "today": "Tänään",
+      "tomorrow": "Huomenna",
+      "nextWeek": "Ensi viikolla"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Poistetaanko \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "muuta tehtävää",
       "task": "tehtävä"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Pudota tänne"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioriteetti: "
@@ -638,10 +646,6 @@
       "search": "Hae…",
       "selected": "valittu"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Suodata prioriteetin mukaan",
-      "priority": "Prioriteetti"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Pikasuodattimet:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Esimerkki: ”Osta maitoa !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Pikavaihtoehdot:"
+      "quickOptions": "Pikavaihtoehdot:",
+      "insertOption": "Lisää {option}: {description}",
+      "dueToday": "Erääntyy tänään",
+      "dueTomorrow": "Erääntyy huomenna",
+      "highPriority": "Korkea prioriteetti",
+      "lowPriority": "Matala prioriteetti",
+      "setProject": "Aseta projekti"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "valmiina"
+      "completed": "valmiina",
+      "ariaLabel": "Toistuva: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Valitse toistotaajuus",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Ei tulevia tehtäviä",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Seuraavan 7 päivän aikana erääntyvät tehtävät näkyvät täällä. Suunnittele viikkosi lisäämällä tehtäviä.",
       "addTask2": "Lisää tehtävä"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Tehtävä: {title}",
+      "ariaLabelCompleted": "Tehtävä: {title}, valmis",
+      "selectTask": "Valitse {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Lisää tehtävä osioon {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Kirjoita yleiskatsaus tästä projektista…",
       "createError": "Yleiskatsauksen luominen epäonnistui",
       "clearError": "Yleiskatsauksen tyhjentäminen epäonnistui",
-      "loadError": "Yleiskatsauksen lataaminen epäonnistui",
-      "saveError": "Yleiskatsauksen tallentaminen epäonnistui"
+      "loadError": "Yleiskatsauksen lataaminen epäonnistui"
     }
   },
   "itemProjects": {

@@ -77,7 +77,12 @@
       "openExternalFailed": "Impossibile aprire la nota",
       "moved": "Nota spostata",
       "moveFailed": "Impossibile spostare la nota",
-      "deleteFailed": "Impossibile eliminare la nota"
+      "deleteFailed": "Impossibile eliminare la nota",
+      "outsideEditReplaced": "Quello che hai scritto ha sostituito una modifica esterna. È salvata nella cronologia delle versioni.",
+      "showVersions": "Mostra versioni",
+      "notSaved": "Le modifiche a questa nota non sono state salvate. Restano nell’editor e la prossima modifica riproverà.",
+      "notSavedClosed": "Le ultime modifiche a questa nota non sono state salvate dopo la chiusura del suo editor.",
+      "readOnlyUnsaved": "Questa nota è diventata di sola lettura prima che le ultime modifiche fossero salvate. Restano nell’editor, non salvate."
     },
     "deleteDialogTitle": "{count, plural, one {Elimina nota} other {Elimina # note}}",
     "itemsCount": "{count, plural, one {# elemento} many {# elementi} other {# elementi}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Sincronizzazione in corso: il contenuto di questa nota potrebbe non essere ancora arrivato",
+    "databaseReadOnly": "Sola lettura. Questo dispositivo non può salvare le modifiche.",
     "remoteBodyStuck": "In attesa della sincronizzazione — sola lettura finché non arriva il contenuto sincronizzato della nota",
-    "remoteBodyOffline": "Offline — sola lettura finché la nota non si sincronizza",
     "remoteBodySignedOut": "Disconnesso — sola lettura finché non accedi e la nota non si sincronizza",
-    "remoteBodyVaultLocked": "Impossibile leggere la chiave di crittografia di questo vault — sola lettura finché la nota non si sincronizza",
     "taskRemoval": {
       "title": "{count, plural, one {Attività rimossa da questa nota} other {# attività rimosse da questa nota}}",
       "description": "{count, plural, one {Vuoi mantenerla in Attività o eliminarla ovunque?} other {Vuoi mantenerle in Attività o eliminarle ovunque?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Dimensione tabella. Usa le frecce per scegliere righe e colonne, poi premi Invio.",
         "size": "{rows, plural, one {# riga} other {# righe}} × {columns, plural, one {# colonna} other {# colonne}}"
+      },
+      "reorder": {
+        "rowUp": "Sposta riga in alto",
+        "rowDown": "Sposta riga in basso",
+        "columnLeft": "Sposta colonna a sinistra",
+        "columnRight": "Sposta colonna a destra"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Elimina riga} other {Elimina # righe}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Un allegato incollato non è più nel vault da cui è stato copiato, quindi il suo blocco è stato omesso",
-      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso"
+      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso",
+      "filesUnreadable": "Impossibile leggere i file copiati. Copiali di nuovo nel tuo file manager."
     },
     "checkboxTask": {
       "converted": "Casella di controllo trasformata in attività",
@@ -616,7 +627,8 @@
         "title": "Sposta il blocco in una nota",
         "searchPlaceholder": "Cerca note…",
         "noResults": "Nessuna nota corrispondente",
-        "failed": "Impossibile spostare il blocco"
+        "failed": "Impossibile spostare il blocco",
+        "targetNotTaken": "Questa nota è troppo grande o contiene testo che l’app non riesce ad accettare, quindi i blocchi sono rimasti dove erano."
       },
       "moveToJournal": {
         "title": "Sposta in un giorno del diario",
@@ -834,6 +846,7 @@
     "expandSection": "Espandi la sezione dei link in entrata",
     "showMore": "Mostra altri {count} link in entrata",
     "more": "Altri {count}",
+    "moreInNote": "{count, plural, one {Ancora # link in questa nota} other {Ancora # link in questa nota}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Mostrato in un portale"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Seleziona le dimensioni della pagina",
     "options": "Opzioni",
     "includeMetadata": "Includi metadati (tag, date)",
+    "includeProperties": "Includi proprietà",
+    "includeComments": "Includi commenti",
     "exporting": "Esportazione…",
     "exported": "Esportato!",
     "export": "Esporta",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Impossibile creare il modello",
-      "saveFailed": "Impossibile salvare il modello"
+      "saveFailed": "Impossibile salvare il modello",
+      "duplicateFailed": "Impossibile duplicare il modello",
+      "deleteFailed": "Impossibile eliminare il modello"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Annulla",
       "namePlaceholder": "giorni_fino_alla_scadenza",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Nota utilizzata: “{title}”"
+      "usingNoteTitle": "Nota utilizzata: “{title}”",
+      "functionHelp": "Funzioni delle formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rimuovi raggruppamento",
@@ -1280,8 +1298,6 @@
       "moveItems": "Sposta {count} elementi"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Elimina ",
-      "notes": "note",
       "open": "Apri",
       "openInExternalEditor": "Apri nell'editor esterno",
       "revealInSidebar": "Mostra nella barra laterale",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Ridimensiona il contenuto HTML incorporato",
       "alignLeft": "Allinea a sinistra",
       "alignCenter": "Allinea al centro",
-      "alignRight": "Allinea a destra"
+      "alignRight": "Allinea a destra",
+      "hashProgress": "Verifica... {percent}%",
+      "encryptProgress": "Crittografia... {percent}%",
+      "uploadProgress": "Caricamento {percent}%",
+      "downloadProgress": "Download {percent}%",
+      "uploadDone": "Caricato",
+      "downloadDone": "Scaricato",
+      "transferFailed": "Non riuscito"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Apri nel pannello delle attività",
       "taskName": "Nome dell'attività…",
       "taskDeleted": "Attività eliminata",
       "loading": "Caricamento…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Progetto",
-      "priority": "Priorità",
-      "dueDate": "Data di scadenza",
-      "cancel": "Annulla"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Nessun URL del video"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Impossibile attivare/disattivare il segnalibro",
       "failedToRemoveBookmark": "Impossibile rimuovere il segnalibro",
       "failedToReorderBookmarks": "Impossibile riordinare i segnalibri",
-      "failedToSave": "Impossibile salvare",
-      "failedToRename": "Impossibile rinominare",
-      "failedToUpdateEmoji": "Impossibile aggiornare l'emoji",
-      "failedToUpdateTags": "Impossibile aggiornare i tag",
       "failedToSnoozeReminder": "Impossibile posticipare il promemoria",
       "failedToCreateFolder": "Impossibile creare la cartella",
       "failedToLoadProperties": "Impossibile caricare le proprietà",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Sblocca nota",
     "lockFolder": "Blocca cartella",
     "unlockFolder": "Sblocca cartella",
+    "lockingFolder": "Blocco della cartella…",
+    "unlockingFolder": "Sblocco della cartella…",
     "toggleFailed": "Impossibile cambiare il blocco",
     "readOnlyIndicator": "Bloccata. Sola lettura per te e per gli agenti.",
+    "excludedIndicator": "Questa nota si trova in una cartella esclusa.",
     "externalEditRestored": "“{title}” è bloccata, quindi la modifica esterna è stata annullata",
     "externalEditRestoredHint": "Il testo modificato è salvato nella cronologia versioni della nota."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Rinomina",
         "taken": "Questo tag ha già {name}.",
         "done": "{from} rinominato in {to} in {count, plural, one {# elemento} other {# elementi}}.",
-        "skipped": "{from} rinominato in {to} in {count, plural, one {# elemento} other {# elementi}}. {locked, plural, =0 {} one {# nota bloccata si completa quando viene sbloccata.} other {# note bloccate si completano quando vengono sbloccate.}} {existing, plural, =0 {} one {# nota aveva già {to} e conserva entrambi.} other {# note avevano già {to} e conservano entrambi.}}"
+        "skipped": "{from} rinominato in {to} in {count, plural, one {# elemento} other {# elementi}}. {locked, plural, =0 {} one {# nota bloccata si completa quando viene sbloccata.} other {# note bloccate si completano quando vengono sbloccate.}} {existing, plural, =0 {} one {# nota aveva già {to} e conserva entrambi.} other {# note avevano già {to} e conservano entrambi.}}",
+        "kept": "{from} rinominato in {to} in {count, plural, one {# elemento} other {# elementi}}. {kept, plural, =0 {} one {# nota è cambiata durante la rinomina e mantiene {from} finché la cassaforte non viene riaperta.} other {# note sono cambiate durante la rinomina e mantengono {from} finché la cassaforte non viene riaperta.}} {existing, plural, =0 {} one {# nota aveva già {to} e conserva entrambi.} other {# note avevano già {to} e conservano entrambi.}}"
       },
       "delete": {
         "button": "Elimina tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} verrà rimosso da ogni nota che lo ha nei suoi tag.",
         "statNotes": "note mantengono il testo",
         "statValues": "valori restano come proprietà",
-        "plainText": "Le note che menzionano #{tag} nel testo lo mantengono come testo semplice.",
+        "alsoTasks": "#{tag} viene rimosso anche da {tasks, plural, one {# attività} other {# attività}}.",
+        "bodyTagsStay": "#{tag} scritto nel testo delle note resta, quindi quelle note compaiono ancora sotto il tag.",
         "confirm": "Elimina tag",
         "done": "#{tag} eliminato."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# altro blocco} other {# altri blocchi}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Impossibile spostare nel cestino",
+    "description": "“{title}” non può essere spostata nel cestino. Eliminarla definitivamente? L'operazione non può essere annullata.",
+    "keep": "Mantieni nota",
+    "deletePermanently": "Elimina definitivamente",
+    "kept": "La nota è stata mantenuta. Non è stato possibile spostarla nel cestino."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” è stata spostata, ma in quel momento stava cambiando, quindi i suoi link a immagini e file puntano ancora alla vecchia cartella. Controllali nella nota.",
+    "unreadable": "“{title}” è stata spostata, ma Memry non può modificarne il file, quindi i suoi link a immagini e file puntano ancora alla vecchia cartella. Aggiornali a mano.",
+    "several": "{count, plural, one {# nota è stata spostata, ma i suoi link a immagini e file puntano ancora alla vecchia cartella. Controllali nella nota.} many {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Controllali in ogni nota.} other {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Controllali in ogni nota.}}",
+    "severalUnreadable": "{count, plural, one {# nota è stata spostata, ma i suoi link a immagini e file puntano ancora alla vecchia cartella. Memry non può modificare alcuni dei loro file. Aggiornali a mano.} many {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Memry non può modificare alcuni dei loro file. Aggiornali a mano.} other {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Memry non può modificare alcuni dei loro file. Aggiornali a mano.}}"
+  },
+  "folderRecovery": {
+    "title": "Impossibile spostare la cartella nel cestino",
+    "description": "Impossibile spostare «{folder}» nel cestino. Vuoi spostare l'intera cartella in {recoveryRoot}? Memry non elimina mai automaticamente le cartelle di ripristino.",
+    "keep": "Mantieni cartella",
+    "confirm": "Sposta nella cartella di ripristino",
+    "kept": "La cartella è stata mantenuta. Non è stato possibile spostarla nel cestino.",
+    "moved": "Spostata «{folder}» in {path}",
+    "retained": "«{folder}» è stata mantenuta in {path}, ma l'eliminazione non è stata completata.",
+    "displaced": "Sono stati trovati file imprevisti in {path}. Non è stato eliminato nulla.",
+    "reveal": "Mostra posizione"
   }
 }

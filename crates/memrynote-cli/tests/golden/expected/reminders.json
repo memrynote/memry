@@ -1,0 +1,645 @@
+{
+  "name": "reminders",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[],\"total\":0,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "count-pending"
+      ],
+      "exit": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "due"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "note",
+        "note-1",
+        "--at",
+        "2099-01-02T09:00:00.000Z",
+        "--title",
+        "Call",
+        "--note",
+        "bring docs"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "task",
+        "task-1",
+        "--at",
+        "2099-01-01T09:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "highlight",
+        "note-1",
+        "--at",
+        "2099-01-03T09:00:00.000Z",
+        "--highlight-text",
+        "a quote",
+        "--highlight-start",
+        "4",
+        "--highlight-end",
+        "11"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"targetType\":\"highlight\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":\"a quote\",\"highlightStart\":4,\"highlightEnd\":11,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "create",
+        "highlight",
+        "note-1",
+        "--at",
+        "2099-01-03T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Highlight reminders require --highlight-text\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "create",
+        "note",
+        "  ",
+        "--at",
+        "2099-01-03T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder target id is required\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "create",
+        "note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder target id is required\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "create",
+        "bogus",
+        "x",
+        "--at",
+        "2099-01-03T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder target type must be note, journal, highlight, task, or note_date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "get",
+        "{call}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "get",
+        "{call}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id1>\",\n  \"targetType\": \"note\",\n  \"targetId\": \"note-1\",\n  \"remindAt\": \"<iso>\",\n  \"anchorId\": null,\n  \"highlightText\": null,\n  \"highlightStart\": null,\n  \"highlightEnd\": null,\n  \"title\": \"Call\",\n  \"note\": \"bring docs\",\n  \"status\": \"pending\",\n  \"triggeredAt\": null,\n  \"dismissedAt\": null,\n  \"snoozedUntil\": null,\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing reminder id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id3>\",\"targetType\":\"highlight\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":\"a quote\",\"highlightStart\":4,\"highlightEnd\":11,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":3,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "list",
+        "--target-type",
+        "task"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"reminders\": [\n    {\n      \"id\": \"<id2>\",\n      \"targetType\": \"task\",\n      \"targetId\": \"task-1\",\n      \"remindAt\": \"<iso>\",\n      \"anchorId\": null,\n      \"highlightText\": null,\n      \"highlightStart\": null,\n      \"highlightEnd\": null,\n      \"title\": null,\n      \"note\": null,\n      \"status\": \"pending\",\n      \"triggeredAt\": null,\n      \"dismissedAt\": null,\n      \"snoozedUntil\": null,\n      \"createdAt\": \"<iso>\",\n      \"modifiedAt\": \"<iso>\"\n    }\n  ],\n  \"total\": 1,\n  \"hasMore\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--target-type",
+        "task"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":1,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "list",
+        "--target-type",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder target type must be note, journal, highlight, task, or note_date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--target-id",
+        "note-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id3>\",\"targetType\":\"highlight\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":\"a quote\",\"highlightStart\":4,\"highlightEnd\":11,\"title\":null,\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--status",
+        "pending",
+        "--limit",
+        "1",
+        "--offset",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":3,\"hasMore\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "list",
+        "--status",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid reminder status: bogus\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--from",
+        "2099-01-02T00:00:00.000Z",
+        "--to",
+        "2099-01-02T23:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":1,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "list",
+        "--limit",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "for-target",
+        "note",
+        "note-1"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call\",\"note\":\"bring docs\",\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "for-target",
+        "task",
+        "nothing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "for-target",
+        "bogus",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder target type must be note, journal, highlight, task, or note_date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "update",
+        "{call}",
+        "--title",
+        "Call back",
+        "--note",
+        "null"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call back\",\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "update",
+        "{call}",
+        "--at",
+        "2099-02-01T09:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call back\",\"note\":null,\"status\":\"pending\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "update",
+        "missing",
+        "--title",
+        "x"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing reminder id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "snooze",
+        "{task}",
+        "--until",
+        "2099-01-05T09:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"snoozed\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":\"<iso>\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "snooze",
+        "{quote}",
+        "2099-01-06T09:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"targetType\":\"highlight\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":\"a quote\",\"highlightStart\":4,\"highlightEnd\":11,\"title\":null,\"note\":null,\"status\":\"snoozed\",\"triggeredAt\":null,\"dismissedAt\":null,\"snoozedUntil\":\"<iso>\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "snooze",
+        "missing",
+        "--until",
+        "2099-01-05T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder not found: missing\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "snooze"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing reminder id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "due"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "upcoming"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "upcoming",
+        "--days",
+        "3"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "count-pending"
+      ],
+      "exit": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "count-pending"
+      ],
+      "exit": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "dismiss",
+        "{call}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call back\",\"note\":null,\"status\":\"dismissed\",\"triggeredAt\":null,\"dismissedAt\":\"<iso>\",\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "dismiss",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder not found: missing\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "dismiss"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing reminder id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "count-pending"
+      ],
+      "exit": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "bulk-dismiss",
+        "{task}",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"dismissedCount\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "bulk-dismiss"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"dismissedCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "bulk-dismiss",
+        "",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"dismissedCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--status",
+        "dismissed"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"dismissed\",\"triggeredAt\":null,\"dismissedAt\":\"<iso>\",\"snoozedUntil\":\"<iso>\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call back\",\"note\":null,\"status\":\"dismissed\",\"triggeredAt\":null,\"dismissedAt\":\"<iso>\",\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "delete",
+        "{quote}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a reminder\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "delete",
+        "{quote}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing reminder id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "get",
+        "{quote}"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"reminders\":[{\"id\":\"<id2>\",\"targetType\":\"task\",\"targetId\":\"task-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":null,\"note\":null,\"status\":\"dismissed\",\"triggeredAt\":null,\"dismissedAt\":\"<iso>\",\"snoozedUntil\":\"<iso>\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"targetType\":\"note\",\"targetId\":\"note-1\",\"remindAt\":\"<iso>\",\"anchorId\":null,\"highlightText\":null,\"highlightStart\":null,\"highlightEnd\":null,\"title\":\"Call back\",\"note\":null,\"status\":\"dismissed\",\"triggeredAt\":null,\"dismissedAt\":\"<iso>\",\"snoozedUntil\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "reminders"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] reminders create|get|update|list|for-target|due|upcoming|dismiss|snooze|count-pending|bulk-dismiss|delete\n"
+    },
+    {
+      "argv": [
+        "reminders",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] reminders create|get|update|list|for-target|due|upcoming|dismiss|snooze|count-pending|bulk-dismiss|delete\n"
+    }
+  ]
+}

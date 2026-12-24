@@ -67,6 +67,15 @@ pub enum AttachmentError {
     /// caller cannot accidentally treat it as a transport hiccup and retry.
     #[error("the manifest signer {device_id} could not be resolved")]
     UnresolvableSigner { device_id: String },
+    /// The manifest names another attachment than the one asked for (§14.7).
+    ///
+    /// The signature does not catch it: another attachment's manifest is
+    /// validly signed too, and taking it would land that file's bytes under
+    /// this id (#5652) or free its chunks (#5664). Not the server saying the
+    /// attachment is gone, as a 404 is: a caller keeps its work for a later
+    /// pass.
+    #[error("manifest names attachment {named}, not {asked}")]
+    WrongManifest { asked: String, named: String },
     /// A chunk arrived shorter than its nonce.
     #[error("chunk {hash} is {len} bytes, too short to carry a {CHUNK_NONCE_LEN}-byte nonce")]
     ChunkTooShort { hash: String, len: usize },
@@ -99,6 +108,9 @@ pub enum AttachmentError {
     /// told immediately.
     #[error("this file needs {chunks} chunks and a session allows {cap}")]
     TooManyChunks { chunks: usize, cap: usize },
+    /// A chunk size of zero frames nothing (§14.2).
+    #[error("the chunk size is zero")]
+    ZeroChunkSize,
 }
 
 /// Maps a signer device id to its Ed25519 public key.
@@ -136,17 +148,15 @@ pub struct PresignedBatch {
     pub expires_at: i64,
 }
 
-/// Fetches one attachment's manifest and opens it.
-///
-/// The signature check, the unwrap and the decrypt all happen inside
-/// [`open_manifest`], in that order.
-pub async fn fetch_manifest(
+/// Fetches one attachment's encrypted manifest envelope without verifying or
+/// opening it. Callers must verify via [`open_manifest`] before trusting its
+/// contents; checking `signer_device_id` first lets an ownership probe skip a
+/// foreign or removed signer whose key is no longer resolvable (#6721).
+pub async fn fetch_encrypted_manifest(
     client: &HttpClient,
     vault_id: &str,
     attachment_id: &str,
-    vault_key: &[u8],
-    signers: &dyn SignerResolver,
-) -> Result<(AttachmentManifest, Vec<u8>), AttachmentError> {
+) -> Result<EncryptedAttachmentManifest, AttachmentError> {
     let wire: ManifestWire = client
         .send_json(
             ApiRequest::get(&format!("/sync/attachments/{attachment_id}/manifest"))
@@ -155,7 +165,22 @@ pub async fn fetch_manifest(
                 .retry(RetryPolicy::polled()),
         )
         .await?;
-    open_manifest(&wire.into(), vault_key, signers)
+    Ok(wire.into())
+}
+
+/// Fetches one attachment's manifest and opens it.
+///
+/// The signature check, the unwrap, the decrypt and the id check all happen
+/// inside [`open_manifest`], in that order.
+pub async fn fetch_manifest(
+    client: &HttpClient,
+    vault_id: &str,
+    attachment_id: &str,
+    vault_key: &[u8],
+    signers: &dyn SignerResolver,
+) -> Result<(AttachmentManifest, Vec<u8>), AttachmentError> {
+    let envelope = fetch_encrypted_manifest(client, vault_id, attachment_id).await?;
+    open_manifest(&envelope, attachment_id, vault_key, signers)
 }
 
 /// The stored manifests of up to [`MANIFEST_BATCH_CAP`] attachments in one
@@ -189,13 +214,18 @@ pub async fn fetch_manifests_batch(
     }
 }
 
-/// Opens a fetched manifest, single or batched alike (§14.4.1).
+/// Opens the manifest fetched for `attachment_id`, single or batched alike
+/// (§14.4.1).
 ///
 /// The signature check, the unwrap and the decrypt all happen inside
 /// [`super::attachment_manifest::decrypt`], in that order, and this function
-/// does not have the pieces to do them in any other.
+/// does not have the pieces to do them in any other. A manifest whose own `id`
+/// is not `attachment_id` is then refused with
+/// [`AttachmentError::WrongManifest`] (§14.7), before any caller requests a
+/// chunk, writes a byte or reads its chunk hashes.
 pub fn open_manifest(
     envelope: &EncryptedAttachmentManifest,
+    attachment_id: &str,
     vault_key: &[u8],
     signers: &dyn SignerResolver,
 ) -> Result<(AttachmentManifest, Vec<u8>), AttachmentError> {
@@ -209,6 +239,12 @@ pub fn open_manifest(
 
     let (manifest, file_key) =
         super::attachment_manifest::decrypt(envelope, vault_key, &signer_public_key)?;
+    if manifest.id != attachment_id {
+        return Err(AttachmentError::WrongManifest {
+            asked: attachment_id.to_owned(),
+            named: manifest.id,
+        });
+    }
     Ok((manifest, file_key.to_vec()))
 }
 
@@ -436,141 +472,4 @@ pub fn hex_sha256(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::protocol::attachment_manifest::AttachmentChunkRef;
-
-    const FILE_KEY: [u8; 32] = [7u8; 32];
-
-    /// Frames a chunk the way a writer does: `nonce ‖ ciphertext`.
-    fn framed(plaintext: &[u8], nonce: [u8; 24]) -> Vec<u8> {
-        let ciphertext = sodium::aead_encrypt(plaintext, None, &nonce, &FILE_KEY).expect("encrypt");
-        let mut out = nonce.to_vec();
-        out.extend_from_slice(&ciphertext);
-        out
-    }
-
-    fn manifest_of(parts: &[&[u8]]) -> AttachmentManifest {
-        let whole: Vec<u8> = parts.concat();
-        AttachmentManifest {
-            id: "att-1".to_owned(),
-            filename: "f.bin".to_owned(),
-            mime_type: "application/octet-stream".to_owned(),
-            size: whole.len() as u64,
-            checksum: hex_sha256(&whole),
-            chunks: parts
-                .iter()
-                .enumerate()
-                .map(|(index, part)| AttachmentChunkRef {
-                    index: index as u32,
-                    hash: hex_sha256(part),
-                    encrypted_hash: format!("{index:064}"),
-                    size: part.len() as u64,
-                })
-                .collect(),
-            chunk_size: 8 * 1024 * 1024,
-            created_at: 0,
-        }
-    }
-
-    #[test]
-    fn a_chunk_round_trips_through_the_frame() {
-        let plaintext = b"the quick brown fox";
-        let bytes = framed(plaintext, [1u8; 24]);
-        let decoded =
-            decode_chunk(&bytes, &FILE_KEY, 0, &hex_sha256(plaintext), 19).expect("decode");
-        assert_eq!(decoded, plaintext);
-    }
-
-    /// §14.3: the ciphertext hash proves the server returned what it was
-    /// asked for; only the plaintext hash proves it decrypts to the right
-    /// content. A reader that skipped this accepts a chunk from another file
-    /// that happens to decrypt under the same key.
-    #[test]
-    fn a_chunk_whose_plaintext_hash_disagrees_is_refused() {
-        let bytes = framed(b"actually other bytes", [1u8; 24]);
-        let error = decode_chunk(&bytes, &FILE_KEY, 3, &hex_sha256(b"expected"), 20)
-            .expect_err("must refuse");
-        assert!(matches!(
-            error,
-            AttachmentError::ChunkHashMismatch { index: 3 }
-        ));
-    }
-
-    #[test]
-    fn a_chunk_shorter_than_its_nonce_is_refused() {
-        let error = decode_chunk(&[0u8; 12], &FILE_KEY, 0, "whatever", 0).expect_err("must refuse");
-        assert!(matches!(
-            error,
-            AttachmentError::ChunkTooShort { len: 12, .. }
-        ));
-    }
-
-    #[test]
-    fn a_file_assembles_in_index_order_and_checks_out() {
-        let parts: [&[u8]; 3] = [b"alpha", b"beta", b"gamma"];
-        let manifest = manifest_of(&parts);
-        // Deliberately out of order, as concurrent fetches land.
-        let decoded = vec![
-            (2u32, parts[2].to_vec()),
-            (0u32, parts[0].to_vec()),
-            (1u32, parts[1].to_vec()),
-        ];
-        assert_eq!(
-            assemble(&manifest, decoded).expect("assemble"),
-            b"alphabetagamma"
-        );
-    }
-
-    /// The failure this catches is a reader that concatenated in arrival
-    /// order: the bytes are all present and the file is wrong.
-    #[test]
-    fn a_file_assembled_from_the_wrong_bytes_fails_its_checksum() {
-        let parts: [&[u8]; 2] = [b"alpha", b"beta"];
-        let manifest = manifest_of(&parts);
-        let decoded = vec![(0u32, b"alpha".to_vec()), (1u32, b"BETA".to_vec())];
-        assert!(matches!(
-            assemble(&manifest, decoded),
-            Err(AttachmentError::ChecksumMismatch)
-        ));
-    }
-
-    #[test]
-    fn a_missing_chunk_names_itself() {
-        let parts: [&[u8]; 2] = [b"alpha", b"beta"];
-        let manifest = manifest_of(&parts);
-        let decoded = vec![(0u32, b"alpha".to_vec())];
-        assert!(matches!(
-            assemble(&manifest, decoded),
-            Err(AttachmentError::MissingChunk { .. })
-        ));
-    }
-
-    /// §14.9 again, at the decode boundary: a writer that chose a 2-byte chunk
-    /// size produces chunks a reader assuming 8 MiB would mis-size.
-    #[test]
-    fn a_reader_sizes_a_chunk_from_the_manifest_and_not_from_a_constant() {
-        let plaintext = b"ab";
-        let bytes = framed(plaintext, [1u8; 24]);
-        // The right size, from the manifest.
-        assert!(decode_chunk(&bytes, &FILE_KEY, 0, &hex_sha256(plaintext), 2).is_ok());
-        // A reader that believed the desktop constant.
-        assert!(matches!(
-            decode_chunk(
-                &bytes,
-                &FILE_KEY,
-                0,
-                &hex_sha256(plaintext),
-                8 * 1024 * 1024
-            ),
-            Err(AttachmentError::ChunkSizeMismatch { .. })
-        ));
-    }
-
-    #[test]
-    fn the_presign_cap_is_the_contract_cap() {
-        // §14.6. Stated here so a change to the constant is a failing test
-        // rather than a silently over-long request the server rejects.
-        assert_eq!(PRESIGN_BATCH_CAP, 1024);
-    }
-}
+mod tests;

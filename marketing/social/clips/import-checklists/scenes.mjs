@@ -3,46 +3,22 @@
 // imported note every checkbox is a task row, the checked ones arrive checked, and the nested
 // ones stay under their parent.
 //
-// The native folder picker can't be filmed or driven, so setup answers the next picker call in
-// the main process with the folder's path; "Choose folder…" and everything after it is the
-// real app. The importer only reads the folder.
+// The native folder picker can't be filmed or driven, so setup queues the folder's path as the
+// next picker's answer (the test-mode build's dialog queue); "Choose folder…" and everything
+// after it is the real app. The importer only reads the folder.
 //
 // Known gap in v2026-10-15 (reported, not shown): checked items get completedAt but no done
 // status, so the Tasks page and the project hub list them as open. The clip stays in the note,
 // where they are checked, and its captions claim only that.
-import { execFileSync } from 'node:child_process'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
 
 const FOLDER = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../vault/assets/import-checklists-notes'
 )
 const NOTE = 'Studio North launch'
-
-/** The running app's main process, through agent-app.mjs (clip.mjs set the slot's ports). */
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
-
-/** Off camera: the next native file picker returns `paths` instead of opening. */
-function answerNextPicker(paths) {
-  mainEval(`(() => {
-    const { dialog } = process.mainModule.require('electron')
-    const real = dialog.showOpenDialog
-    dialog.showOpenDialog = async () => {
-      dialog.showOpenDialog = real
-      return { canceled: false, filePaths: ${JSON.stringify(paths)} }
-    }
-    return 'armed'
-  })()`)
-}
 
 /** The sidebar row named `name` (the same text shows in tabs and breadcrumbs too). */
 async function sidebarRow(page, name) {
@@ -77,7 +53,7 @@ export async function setup({ page }) {
     await page.mouse.wheel(0, 60)
     await page.waitForTimeout(40)
   }
-  answerNextPicker([FOLDER])
+  await answerNextDialog(page, 'OpenFolder', [FOLDER])
   await settle(page, 1000, 700)
 }
 

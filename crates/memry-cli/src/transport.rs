@@ -93,7 +93,7 @@ impl Transport for NativeTransport {
         let response = wire
             .send()
             .await
-            .map_err(|err| classify(&err, timeout_ms, started))?;
+            .map_err(|err| classify(err, timeout_ms, started))?;
         let status = response.status().as_u16();
         // Lowercase keys, as the seam's contract requires. `reqwest` already
         // lowercases them; the explicit fold is what keeps that true if it ever
@@ -112,7 +112,7 @@ impl Transport for NativeTransport {
         let body = response
             .bytes()
             .await
-            .map_err(|err| classify(&err, timeout_ms, started))?
+            .map_err(|err| classify(err, timeout_ms, started))?
             .to_vec();
 
         Ok(HttpResponse {
@@ -254,12 +254,14 @@ async fn pump(
 /// One `reqwest` failure in the seam's vocabulary.
 ///
 /// `reqwest` does not say which timer fired, so the elapsed time does: short
-/// of the deadline, it was the idle limit.
+/// of the deadline, it was the idle limit. The URL is dropped first: a
+/// presigned URL's query is a credential, and `reqwest` prints it.
 fn classify(
-    error: &reqwest::Error,
+    error: reqwest::Error,
     timeout_ms: u64,
     started: tokio::time::Instant,
 ) -> TransportError {
+    let error = error.without_url();
     if error.is_timeout() {
         let deadline = Duration::from_millis(timeout_ms);
         let elapsed_ms = if started.elapsed() >= deadline || timeout_ms <= IDLE_TIMEOUT_MS {
@@ -269,7 +271,7 @@ fn classify(
         };
         return TransportError::Timeout { elapsed_ms };
     }
-    if let Some(what) = tls_failure(error) {
+    if let Some(what) = tls_failure(&error) {
         return TransportError::Tls { what };
     }
     TransportError::Failed {

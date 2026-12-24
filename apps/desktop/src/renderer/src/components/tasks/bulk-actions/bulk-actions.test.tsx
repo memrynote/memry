@@ -32,6 +32,7 @@ const labels: Record<string, string> = {
   setDueDateFor: 'Set due date for ',
   selectADateToSetAsTheDueDateForAllSelectedTasks: 'Select a date.',
   alsoSetTime: 'Also set time',
+  time: 'Time',
   setDueDate: 'Set due date'
 }
 
@@ -318,7 +319,7 @@ describe('bulk action components', () => {
     expect(screen.getByRole('button', { name: 'Set due date' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Pick date' }))
     fireEvent.click(screen.getByLabelText('Also set time'))
-    fireEvent.change(screen.getByDisplayValue('12:00'), { target: { value: '09:30' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '09:30' } })
     fireEvent.click(screen.getByRole('button', { name: 'Set due date' }))
 
     expect(onConfirm).toHaveBeenCalledWith(new Date('2026-06-01T00:00:00.000Z'), '09:30')

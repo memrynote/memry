@@ -3,15 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../generated/bindings'
 
 import { ListView } from './list-view'
+import { useInboxKeyboard } from '@/hooks/use-inbox-keyboard'
+import { openLink } from '@/lib/external-link-guard'
 import type { InboxItemListItem, InboxItemType } from '@/types'
 
 const mocks = vi.hoisted(() => ({
   retryTranscription: vi.fn(),
   updateInboxItem: vi.fn(),
-  inputFocused: false,
-  windowOpen: vi.fn()
+  inputFocused: false
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
@@ -123,26 +125,20 @@ vi.mock('@/components/inbox', () => ({
   )
 }))
 
-const createItem = (id: string, type: InboxItemType, title: string): InboxItemListItem =>
-  ({
-    id,
-    type,
-    title,
-    rawContent: title,
-    content: title,
-    createdAt: new Date(),
-    status: 'pending',
-    viewedAt: undefined,
-    snoozedUntil: null,
-    archivedAt: null,
-    sourceUrl: type === 'link' ? 'https://example.com/story' : null,
-    metadata: null,
-    thumbnailUrl: null,
-    transcription: null,
-    transcriptionStatus: null,
-    duration: null,
-    attachments: []
-  }) as InboxItemListItem
+const createItem = (id: string, type: InboxItemType, title: string): InboxItemListItem => ({
+  id,
+  type,
+  title,
+  content: title,
+  createdAt: new Date(),
+  sourceUrl: type === 'link' ? 'https://example.com/story' : null,
+  thumbnailUrl: null,
+  tags: [],
+  isStale: false,
+  processingStatus: 'complete',
+  transcription: null,
+  transcriptionStatus: null
+})
 
 const renderListView = (overrides: Partial<React.ComponentProps<typeof ListView>> = {}) => {
   const queryClient = new QueryClient({
@@ -181,11 +177,10 @@ describe('ListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.inputFocused = false
-    window.api.notes.getFolders.mockResolvedValue([{ path: 'Work' }, { path: 'Archive/Read' }])
-    Object.defineProperty(window, 'open', {
-      value: mocks.windowOpen,
-      writable: true
-    })
+    vi.mocked(commands.notesGetFolders).mockResolvedValue(
+      ['Work', 'Archive/Read'].map((path) => ({ path, icon: null, iconColor: null }))
+    )
+    vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
   it('drives keyboard preview, focus, archive, range selection, and external open shortcuts', async () => {
@@ -207,13 +202,6 @@ describe('ListView', () => {
       new Set(['item-1', 'item-2', 'item-3'])
     )
 
-    await user.keyboard('{ArrowUp}o')
-    expect(mocks.windowOpen).toHaveBeenCalledWith(
-      'https://example.com/story',
-      '_blank',
-      'noopener,noreferrer'
-    )
-
     await user.click(screen.getByRole('button', { name: 'retry item-2' }))
     expect(mocks.retryTranscription).toHaveBeenCalledWith('item-2')
   })
@@ -222,7 +210,7 @@ describe('ListView', () => {
     const user = userEvent.setup()
     const props = renderListView()
 
-    await waitFor(() => expect(window.api.notes.getFolders).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesGetFolders).toHaveBeenCalled())
 
     await user.keyboard('f')
     await waitFor(() => expect(screen.getByText('quick file item-1')).toBeInTheDocument())
@@ -259,9 +247,6 @@ describe('ListView', () => {
     await user.keyboard('{Escape}')
     expect(props.onSelectionChange).toHaveBeenLastCalledWith(new Set())
 
-    await user.keyboard('{Delete}')
-    expect(props.onArchive).toHaveBeenLastCalledWith('item-1')
-
     await user.keyboard('{End}')
     expect(props.onFocusedItemChange).toHaveBeenLastCalledWith('item-3')
 
@@ -282,7 +267,7 @@ describe('ListView', () => {
     const user = userEvent.setup()
     const props = renderListView()
 
-    await waitFor(() => expect(window.api.notes.getFolders).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesGetFolders).toHaveBeenCalled())
 
     await user.keyboard('f')
     await waitFor(() => expect(screen.getByText('quick file item-1')).toBeInTheDocument())
@@ -306,5 +291,80 @@ describe('ListView', () => {
     await user.keyboard('f')
     fireEvent.mouseDown(document.body)
     expect(screen.queryByText('quick file item-1')).not.toBeInTheDocument()
+  })
+})
+
+// The inbox page mounts ListView and useInboxKeyboard together, both on the
+// focused item; each key must reach exactly one of them.
+describe('ListView with the inbox page keyboard hook', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.inputFocused = false
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([])
+    vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
+  })
+
+  const renderInboxPage = (selectedItemIds: Set<string>) => {
+    const items = [
+      createItem('item-1', 'link', 'First link'),
+      createItem('item-2', 'voice', 'Voice note')
+    ]
+    const page = {
+      onArchiveFocusedItem: vi.fn(),
+      onOpenBulkArchiveDialog: vi.fn()
+    }
+    const PageKeyboard = (): null => {
+      useInboxKeyboard({
+        enabled: true,
+        isDetailPanelOpen: false,
+        isBulkOverlayOpen: false,
+        isInBulkMode: selectedItemIds.size > 0,
+        focusedItemId: 'item-1',
+        items,
+        onRefresh: vi.fn(),
+        onArchiveFocusedItem: page.onArchiveFocusedItem,
+        onOpenBulkFile: vi.fn(),
+        onOpenBulkTag: vi.fn(),
+        onOpenBulkSnooze: vi.fn(),
+        onOpenBulkArchiveDialog: page.onOpenBulkArchiveDialog,
+        onOpenSourceUrl: (url: string) => openLink(url)
+      })
+      return null
+    }
+    render(<PageKeyboard />)
+    const list = renderListView({ items, selectedItemIds, focusedItemId: 'item-1' })
+    return { ...page, onArchive: list.onArchive }
+  }
+
+  it('opens a focused link row once on O', async () => {
+    const user = userEvent.setup()
+    renderInboxPage(new Set())
+
+    await user.keyboard('o')
+
+    expect(commands.shellOpenLink).toHaveBeenCalledTimes(1)
+    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://example.com/story')
+  })
+
+  it('archives the focused item once on Delete and moves focus to the next item', async () => {
+    const user = userEvent.setup()
+    const page = renderInboxPage(new Set())
+
+    await user.keyboard('{Delete}')
+
+    expect(page.onArchive).not.toHaveBeenCalled()
+    expect(page.onArchiveFocusedItem).toHaveBeenCalledTimes(1)
+    expect(page.onArchiveFocusedItem).toHaveBeenCalledWith('item-1', 'item-2')
+  })
+
+  it('asks to archive the selection on Delete in bulk mode and leaves the focused item alone', async () => {
+    const user = userEvent.setup()
+    const page = renderInboxPage(new Set(['item-2']))
+
+    await user.keyboard('{Delete}')
+
+    expect(page.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+    expect(page.onArchive).not.toHaveBeenCalled()
+    expect(page.onArchiveFocusedItem).not.toHaveBeenCalled()
   })
 })

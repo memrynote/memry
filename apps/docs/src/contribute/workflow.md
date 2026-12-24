@@ -40,27 +40,33 @@ One **logical** change per commit. Use the atomic-commit skill (`/atomic-commit`
 - Body has **Summary** and **Test plan** as a checklist.
 - Push with `-u` on the first push to set upstream.
 
-Use `gh pr create` to keep formatting clean. PR CI enforces:
+Use `gh pr create` to keep formatting clean. On a pull request, these checks run:
 
-- Lint + typecheck CI gate
-- Tests (vitest) gate
-- IPC contract check gate
-- Visual review for renderer changes
+- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step runs the Electron app's `ipc:check` and, for the Tauri app, only the generated-tables check (`ipc:check:tables`).
+- `IPC bindings` (`desktop-tauri-ci.yml`): `pnpm --filter @memry/desktop ipc:check`. It builds `memry-tauri-bindings` with cargo and diffs its output against `src/generated/bindings.ts`, so a stale generated binding fails here. `Desktop Tauri CI gate` requires it.
+- `Renderer tests (1/3)` to `(3/3)` (`desktop-tauri-ci.yml`): the desktop-tauri Vitest suite in three shards, plus its script tests and the export-icon check.
+- The `Build` and `E2E` jobs (`desktop-tauri-ci.yml`), on the platforms described below.
+- `Desktop Tauri CI gate` (`desktop-tauri-ci.yml`): fails when any job above failed or was cancelled.
+- `React Doctor` (`react-doctor.yml`): scans the React code the pull request changes for correctness, performance, security and accessibility issues, and fails on errors. It skips diffs that only touch `apps/docs`, `apps/ios`, `crates` or `packages/swift`.
 
-Full E2E (Playwright) runs on `main` pushes.
+No job reviews the UI visually. Check a renderer change in the running app yourself: start it as described in the Run section of [Desktop app (Tauri)](/contribute/desktop-tauri#run-it).
+
+The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`. A pull request into `feat/tauri-v2` runs the `linux-x64` and `windows-x64` specs only when it changes nothing but e2e files, or with the `full-ci` label. It runs the `macos-arm64` specs when the diff can break macOS. The pull request run is the only check before the merge: `feat/tauri-v2` has no merge queue. Every 6 hours a scheduled run tests the head of `feat/tauri-v2` on every platform, so an e2e failure the pull request skipped shows up within 6 hours of the merge, in the `post-merge-ci` issue. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
+
+## Pre-push hook
+
+A commit made with `--no-verify` skips pre-commit, so the pre-push hook re-runs the secret scan and the oxfmt check over the files the pushed commits add or change, as they are in the pushed commit. Apart from that, it only refuses force pushes and tool-branded branch names. Lint, typecheck, and test suites run in GitHub Actions.
 
 ## Pre-Land Checks
 
 GitHub Actions run lint, typecheck, and test suites. For faster local feedback before pushing, run focused checks for the area you touched:
 
 ```bash
-pnpm typecheck:node     # main process
-pnpm typecheck:web      # renderer
-pnpm --filter @memry/desktop typecheck:test   # test files (see Testing)
-pnpm --filter @memry/desktop test
+pnpm --filter @memry/desktop typecheck   # renderer, Vite config and scripts, e2e specs
+pnpm --filter @memry/desktop test        # renderer unit tests (Vitest)
 ```
 
-These skip the flaky `ipc:check` pre-hook and the pre-existing `sync-telemetry.ts` typecheck error.
+`typecheck` first runs the app's `ipc:check:tables` (the menu table and the OCR language data), not the Rust bindings. Run `pnpm ipc:check` to build the `export-bindings` binary with cargo and check `src/generated/bindings.ts`; CI runs it in the `IPC bindings` job.
 
 ## Shipping
 

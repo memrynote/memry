@@ -96,9 +96,9 @@
       "languageRegion": "Limbă și regiune",
       "privacy": "Confidențialitate",
       "startupWindows": "Pornire și ferestre",
-      "notifications": "Notifications",
       "newNotes": "Notițe noi",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Nu s-a putut actualiza minimizarea în zona de notificare"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Creează în dosarul selectat"
@@ -253,34 +277,6 @@
         "left": "Marginea stângă",
         "right": "Marginea dreaptă"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Afișează fiecare notiță în calendar ca element pe toată ziua, în ziua în care a fost creată",
       "error": "Nu s-a putut actualiza afișarea notițelor în calendar"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Deschide jurnalul",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Aspect",
+        "notifications": "Notifications",
         "connected": "Calendare conectate"
       },
       "addCalendar": "Adaugă un calendar",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Se conectează…",
         "localOnly": "Doar local",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# element trimis} few {# elemente trimise} other {# de elemente trimise}}",
         "pulled": "{count, plural, one {# element primit} few {# elemente primite} other {# de elemente primite}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Preia selecția"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Se încarcă dispozitivele…",
     "loadingAria": "Se încarcă dispozitivele",
     "none": "Încă nu există dispozitive asociate",
     "linkNew": "Asociază un dispozitiv nou",
-    "linkNeedsPlan": {
-      "title": "Asocierea necesită un plan de sincronizare",
-      "description": "Un dispozitiv asociat vede notițele tale doar când sincronizarea este activată. Fără un plan, conectează-te pe el cu fraza de recuperare și își va păstra propriul seif."
-    },
     "thisDevice": "Acest dispozitiv",
     "lastSeen": "Văzut ultima dată acum {time}",
     "notSyncedYet": "Conectat acum {time}, încă nesincronizat",
@@ -1370,11 +1400,8 @@
       "failed": "Ultima rulare a eșuat ·",
       "retry": "Reîncearcă",
       "retryError": "Rezumarea nu a putut fi reîncercată",
-      "agentLabel": "Agentul care scrie rezumatele",
-      "agentAuto": "Automat",
-      "agentError": "Agentul de rezumare nu a putut fi schimbat",
       "noAgent": "Nu s-a găsit niciun agent ·",
-      "openAgents": "Deschide Agenți"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Caută imagini după conținut",
@@ -1383,6 +1410,8 @@
       "disabled": "Căutarea de imagini este dezactivată"
     },
     "unknownError": "Eroare necunoscută",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Furnizor de transcriere pentru memourile vocale",
       "memoNameModeDescription": "Cum sunt denumite memourile vocale după transcriere",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Nu a fost descărcat"
       },
       "cacheHint": "Nu este livrat cu aplicația · Descărcat din Setări · Memorat în cache pe acest dispozitiv",
+      "redownloadNotice": "Această versiune folosește un motor vocal nou, așa că Whisper Small trebuie descărcat din nou (aproximativ 490 MB).",
       "preparing": "Se pregătește Whisper Small…",
       "download": "Descarcă Whisper Small",
       "apiKey": "Cheia API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Model de limbaj pentru rescriere și rezumare",
       "selectModel": "Selectați un model",
       "apiKey": "Cheia API",
-      "apiKeyDescription": "Stocată local, trimisă numai furnizorului",
+      "apiKeyKeychainDescription": "Stocată în depozitul de chei al sistemului, trimisă numai furnizorului",
       "apiKeyPlaceholder": "Introduceți cheia API {provider}",
       "ollamaUrl": "URL Ollama",
       "ollamaUrlDescription": "Adresa serverului local",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Cheie API (opțional)",
       "customModelPlaceholder": "ID model",
       "connection": "Conexiune",
-      "activePort": "Activ pe portul {port}",
       "notConnected": "Nu este conectat",
       "test": "Testează",
       "connected": "Conectat! Serverul rulează pe portul {port}",
+      "connectedProvider": "Conectat la {provider}",
       "connectFailed": "Nu s-a putut conecta",
       "testFailed": "Testul de conectare a eșuat",
-      "updateFailed": "Nu s-a putut actualiza setarea"
+      "updateFailed": "Nu s-a putut actualiza setarea",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modele",
-      "agents": "Agenți",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Conectare"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Ștergeți eticheta?",
       "deleteDescription": "Eliminați „{name}” din {count, plural, one {# element} few {# elemente} other {# de elemente}}? Acțiunea nu poate fi anulată.",
+      "deleteTasks": "Sarcinile cu #{tag} o pierd și ele.",
       "mergeTitle": "Combinați eticheta",
-      "mergeDescription": "Toate elementele etichetate cu „{source}” vor primi eticheta țintă. Eticheta sursă va fi ștearsă.",
+      "mergeRetags": "Notițele, zilele și sarcinile etichetate cu „{source}” primesc în schimb eticheta țintă.",
+      "mergeBodyTagsStay": "#{source} scrisă în textul notițelor rămâne, așa că acele notițe o păstrează.",
       "targetPlaceholder": "Selectează eticheta țintă…",
       "colorTitle": "Schimbați culoarea pentru „{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Se redenumește #{oldName}: {done} / {total} notițe",
       "renamedBodySkipped": "„{newName}” nu poate fi scris ca etichetă în text, deci #{oldName} din textul notițelor rămâne cum a fost scris",
       "renamedSomeFailed": "{count, plural, one {# notiță nu a putut fi actualizată. Deschide-o și adaugă din nou eticheta} few {# notițe nu au putut fi actualizate. Deschide-le și adaugă din nou eticheta} other {# de notițe nu au putut fi actualizate. Deschide-le și adaugă din nou eticheta}}",
+      "mergedSomeKept": "{count, plural, one {# notiță nu a putut fi actualizată} few {# notițe nu au putut fi actualizate} other {# de notițe nu au putut fi actualizate}}. Combină din nou #{tag} pentru a termina.",
+      "deletedSomeKept": "{count, plural, one {# notiță nu a putut fi actualizată} few {# notițe nu au putut fi actualizate} other {# de notițe nu au putut fi actualizate}}. Șterge din nou #{tag} pentru a termina.",
+      "mergedSomeStuck": "{count, plural, one {# notiță nu a putut fi actualizată} few {# notițe nu au putut fi actualizate} other {# de notițe nu au putut fi actualizate}}. Corectează notițele de mai jos, apoi combină din nou #{tag}.",
+      "deletedSomeStuck": "{count, plural, one {# notiță nu a putut fi actualizată} few {# notițe nu au putut fi actualizate} other {# de notițe nu au putut fi actualizate}}. Corectează notițele de mai jos, apoi șterge din nou #{tag}.",
+      "renameUnfinished": "Redenumirea #{oldName} în #{newName} nu s-a încheiat pentru {count, plural, one {# notiță} few {# notițe} other {# de notițe}}. Redenumește din nou #{oldName} în #{newName} ca să o finalizezi.",
+      "renameUnfinishedMore": "{names} și încă {count, plural, one {#} few {#} other {#}}",
+      "stopRename": "Oprește această redenumire",
+      "renameStopped": "Redenumirea #{oldName} în #{newName} a fost oprită. Notițele care nu au putut fi actualizate păstrează #{oldName}.",
+      "stopRenameFailed": "Redenumirea nu a putut fi oprită",
       "deleteFailed": "Nu s-a putut șterge eticheta",
       "deleted": "S-a șters „{name}” din {count, plural, one {# element} few {# elemente} other {# de elemente}}",
       "mergeFailed": "Nu s-au putut combina etichetele",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Seiful anterior",
           "description": "Treci la seiful anterior din bara laterală"
+        },
+        "todayJournal": {
+          "label": "Jurnalul de azi",
+          "description": "Deschide jurnalul la intrarea de astăzi"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Cheile acestui dispozitiv au fost restaurate, dar acest seif nu este încă setat să se sincronizeze cu contul tău. Alege cum să-l sincronizezi din meniul de sincronizare.",
         "vault-foreign": "Cheile acestui dispozitiv au fost restaurate, dar acest seif aparține altui cont. Rămâne local pe acest dispozitiv.",
         "entitlement": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea necesită un plan Sync activ.",
-        "unavailable": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea nu a putut porni. Va reîncerca; repornește Memry dacă nu reușește."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea nu a putut porni. Va reîncerca; repornește Memry dacă nu reușește.",
+        "unavailable-restart": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea nu a putut porni. Repornește Memry; dacă sincronizarea tot nu pornește, deconectează-te și conectează-te din nou."
+      },
+      "statusLabel": "Stare sincronizare: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Nu s-a putut actualiza culoarea etichetei",
       "failedToSendVerificationCode": "Nu s-a putut trimite codul de verificare",
       "invalidVerificationCode": "Cod de verificare nevalid",
-      "accountSetupFailed": "Configurarea contului a eșuat",
       "failedToResendCode": "Nu s-a putut retrimite codul",
       "failedToSetUpDevice": "Nu s-a putut configura dispozitivul",
       "failedToConfirmRecoveryPhrase": "Nu s-a putut confirma fraza de recuperare",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Permisiunile agentului",
       "subtitle": "Alegeți accesul implicit, confirmările și furnizorii locali pentru chatul cu agentul."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Permisiuni",
         "hint": "Se aplică tuturor conversațiilor cu agentul",
         "access": "Acces",
-        "changes": "Modificări"
+        "changes": "Modificări",
+        "saveFailed": "Modificarea nu a fost salvată. Setarea afișată este cea în vigoare."
       },
       "runtimes": {
         "group": "Medii de rulare pentru agenți",
@@ -2669,7 +2726,8 @@
         "hint": "Server compatibil OpenAI pe acest computer",
         "notChecked": "Neverificat",
         "optional": "Opțional",
-        "fetchModels": "Preia modelele"
+        "fetchModels": "Preia modelele",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Instrumente permise întotdeauna"

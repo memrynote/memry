@@ -37,7 +37,7 @@ export const RepeatIndicator = ({
   const indicator = (
     <span
       className={cn('inline-flex items-center text-task-repeat', className)}
-      aria-label={`Repeating: ${displayText}`}
+      aria-label={tPhaseF('phaseF.componentsTasksRepeatIndicator.ariaLabel', { rule: displayText })}
     >
       <Repeat className={iconSize} aria-hidden="true" />
     </span>

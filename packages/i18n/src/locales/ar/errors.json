@@ -13,34 +13,42 @@
     "invalidPath": "المسار المحدد ليس موقعًا صالحًا للخزنة.",
     "permissionDenied": "تم رفض الإذن. تأكد من أن لديك حق الوصول إلى هذا المجلد.",
     "alreadyExists": "توجد خزنة بالفعل في هذا الموقع.",
-    "corrupted": "يبدو أن هذه الخزنة تالفة. حاول الاستعادة من نسخة احتياطية."
+    "corrupted": "يبدو أن هذه الخزنة تالفة. حاول الاستعادة من نسخة احتياطية.",
+    "journalFormatIncomplete": "لا يمكن لتنسيق التاريخ هذا تسمية كل يوم، لذلك لم يُحفظ. أدرج السنة والشهر واليوم.",
+    "journalFolderInvalid": "لا يمكن حفظ اليوميات في هذا المجلد، لذلك لم يُحفظ التغيير. اختر مجلدًا ظاهرًا غير مستبعد وليس رابطًا.",
+    "journalFolderRespelled": "يختلف اسم مجلد اليوميات في حالة الأحرف فقط، لذا لم يُحفظ التغيير. أعد تسمية المجلد من الشريط الجانبي بدلاً من ذلك.",
+    "journalDaysNotRenamed": "لم يُحفظ التغيير لأنه تعذّر نقل بعض أيام اليوميات إليه ({count}). ربما يحمل ملف ما الاسم الجديد لأحد الأيام بالفعل.",
+    "journalUnlisted": "تعذّرت قراءة مجلد اليوميات، لذلك لم يُحفظ التغيير. تحقق من أن لديك صلاحية الوصول إليه.",
+    "excludeUnwatched": "تم حفظ المجلدات المستبعدة، لكن التغييرات التي تُجرى خارج التطبيق لن تظهر حتى تعيد فتح الخزنة.",
+    "journalChangeWaits": "لم يكتمل تغيير سابق لمجلد اليوميات أو تنسيق التاريخ. أعد فتح الخزنة لإكماله، ثم حاول مرة أخرى.",
+    "journalFolderHeld": "نُقل مجلد اليوميات خارج التطبيق، ولا يمكن لأيامه أن تتبعه إلى هناك بعد. أعد المجلد إلى مكانه أو انقله إلى مجلد عادي واحد في الخزنة، ثم حاول مرة أخرى.",
+    "journalMovesWait": "لم يكتمل نقل ملاحظة أو مجلد. أعد فتح الخزنة لإكماله، ثم غيّر إعداد اليوميات مرة أخرى.",
+    "journalChangeUnrecorded": "تعذّر تجهيز تغيير اليوميات، لذلك لم يُنقل أي يوم من اليوميات واحتُفظ بإعدادك المحفوظ. حاول مرة أخرى.",
+    "settingsUnreadable": "لا يمكن نقل المجلدات ما دام ملف إعدادات الخزنة (.memry/config.json) غير قابل للقراءة. أصلح هذا الملف، ثم حاول مرة أخرى.",
+    "settingsUnreadableDelete": "لا يمكن حذف المجلدات ما دام ملف إعدادات الخزنة (.memry/config.json) غير قابل للقراءة. أصلح هذا الملف، ثم حاول مرة أخرى.",
+    "settingsUnreadableJournalDay": "لا يمكن إنشاء أيام اليوميات ما دام ملف إعدادات الخزنة (.memry/config.json) غير قابل للقراءة. أصلح هذا الملف، ثم حاول مرة أخرى.",
+    "electronNotImported": "تحتوي هذه الخزنة على بيانات من تطبيق MemryNote السابق لم تُنقل بعد، لذا لا يمكن فتحها هنا. شغّل MemryNote على الكمبيوتر الذي استخدمت فيه التطبيق السابق لينقل الخزنة، ثم انسخ ذلك المجلد أو زامنه إلى هنا وافتحه مرة أخرى. إذا كانت هذه الخزنة تتزامن مع حسابك، فيمكنك اختيار «فتح من مزامنة Memrynote» بدلاً من ذلك.",
+    "electronNotMoved": "تحتوي هذه الخزنة على بيانات من تطبيق MemryNote السابق لم تُنقل بعد، لذا لا يمكن فتحها هنا. انقلها الآن لفتحها في هذا التطبيق.",
+    "electronReimportUnavailable": "لا يمكن إعادة استيراد هذه الخزنة: فهي تحتوي على ملاحظات بالفعل، أو لم يعد مجلدها يحتوي على بيانات من تطبيق MemryNote السابق. لم يتغير شيء.",
+    "electronReimportHeld": "تحتوي هذه الخزنة بالفعل على بيانات في هذا التطبيق، لذا لا يمكن إعادة استيرادها من هذا المجلد: فإعادة الاستيراد ستخفي تلك البيانات. تبقى ملفاتك وبياناتك كما هي."
   },
   "note": {
     "notFound": "تعذّر العثور على هذه الملاحظة. ربما تم حذفها.",
+    "excluded": "هذه الملاحظة في مجلد مستبعد، لذا لا يمكن تغييرها.",
     "invalidFrontmatter": "تحتوي هذه الملاحظة على بيانات تعريف غير صالحة ولا يمكن قراءتها.",
+    "invalidTitle": "يجب أن يتراوح طول عنوان الملاحظة بين 1 و200 حرف.",
     "duplicateId": "توجد ملاحظة بهذا المعرف بالفعل.",
     "writeFailed": "تعذّر حفظ هذه الملاحظة. تحقق من مساحة القرص والأذونات.",
     "readFailed": "تعذّر قراءة هذه الملاحظة. قد يكون الملف مقفلًا أو تالفًا.",
     "deleteFailed": "تعذّر حذف هذه الملاحظة. تحقق من أذونات الملف.",
     "invalidPath": "مسار الملاحظة غير صالح.",
     "createFailed": "تعذّر إنشاء الملاحظة",
-    "updateFailed": "تعذّر تحديث الملاحظة",
     "renameFailed": "تعذّر إعادة تسمية الملاحظة",
-    "moveFailed": "تعذّر نقل الملاحظة",
-    "applyTemplateFailed": "تعذّر تطبيق القالب",
-    "appendBlocksFailed": "تعذّر نقل الكتلة إلى تلك الملاحظة",
-    "appendIntoCaseTwin": "تشترك تلك الملاحظة في ملفها مع ملاحظة يختلف اسمها فقط في حالة الأحرف. أعد تسمية إحداهما، ثم انقل الكتلة مرة أخرى.",
-    "appendIntoBinary": "لا يمكن نقل الكتلة إلا إلى ملاحظة، وليس إلى ملف صورة أو PDF أو صوت أو فيديو.",
     "appendToJournalFailed": "تعذّر نقل الكتلة إلى يوم اليوميات هذا",
     "appendToSameJournalDay": "الكتلة موجودة بالفعل في هذا اليوم.",
-    "caseTwinMoveRefused": "تشترك هذه الملاحظة في ملفها مع ملاحظة يختلف اسمها فقط في حالة الأحرف، لذا لا يمكن نقلها بهذه الطريقة. أعد تسمية الملاحظة الأخرى أو انقلها، أو احذف النسخة التي لا تحتاجها.",
     "exportPdfFailed": "تعذّر التصدير إلى PDF",
-    "exportHtmlFailed": "تعذّر التصدير إلى HTML",
-    "restoreVersionFailed": "تعذّر استعادة الإصدار",
-    "deleteVersionFailed": "تعذّر حذف الإصدار",
     "reorderFailed": "تعذّر إعادة ترتيب الملاحظات",
-    "importFilesFailed": "تعذّر استيراد الملفات",
-    "setLocalOnlyFailed": "تعذّر تعيين الملاحظة كمحلية فقط"
+    "tooLargeToSync": "هذه الملاحظة أكبر من أن تُزامَن، لذا تبقى على هذا الجهاز. سيحل تقسيمها إلى ملاحظات أصغر هذه المشكلة."
   },
   "database": {
     "connectionFailed": "تعذّر الاتصال بقاعدة البيانات المحلية. حاول إعادة تشغيل التطبيق.",
@@ -61,25 +69,24 @@
     "writeFailed": "تعذّر حفظ المرفق. تحقق من مساحة القرص.",
     "diskFull": "لا توجد مساحة كافية على القرص لحفظ هذا المرفق. حرّر بعض المساحة وسيكتمل تنزيله.",
     "deleteFailed": "تعذّر حذف المرفق.",
-    "uploadFailed": "تعذّر رفع المرفق",
-    "uploadProgressFailed": "تعذّر جلب تقدّم الرفع",
-    "downloadFailed": "تعذّر تنزيل المرفق",
     "downloadGone": "لم يعد هذا الملف موجودًا على خادم المزامنة. إذا كان لا يزال على جهاز آخر، فأضِفه مرة أخرى من ذلك الجهاز.",
     "downloadMissing": "هذا الملف غير موجود على خادم المزامنة بعد. افتحه مرة أخرى غدًا للتحقق.",
     "downloadNeedsSync": "المزامنة لا تعمل، لذا يتعذّر تنزيل هذا الملف. سيُنزَّل تلقائيًا عند تشغيل المزامنة.",
-    "downloadProgressFailed": "تعذّر جلب تقدّم التنزيل",
     "exceedsMaxSize": "الملف كبير جدًا: {size} يتجاوز الحد المسموح به {limit}",
-    "exceedsPlanLimit": "حجم الملف أكبر مما يسمح به اشتراكك: {size} يتجاوز {limit}",
     "emptyFile": "لا يمكن رفع ملف فارغ",
-    "emptyNotAttached": "هذا الملف فارغ، لذلك لم يُرفق. إذا لصقت صورة، فانسخها مرة أخرى ثم الصقها.",
     "textInMediaFile": "يحتوي هذا الملف على نص بدلًا من الوسائط التي يدل عليها اسمه"
   },
   "crdt": {
-    "persistenceDegradedTitle": "لا يتم الاحتفاظ بسجل التعديلات على هذا الجهاز",
-    "persistenceDegradedBody": "ملاحظاتك في أمان — فهي محفوظة في خزنتك كملفات عادية، وما زالت تُفتح وتُحفظ بشكل طبيعي. لا يعمل في الذاكرة إلا سجل التعديلات المحلي وحالة الدمج على هذا الجهاز، لذا يبدآن من جديد في كل مرة يُفتح فيها memrynote.",
+    "databaseReadOnlyTitle": "لا يمكن لهذا الجهاز حفظ التغييرات",
+    "databaseReadOnlyBody": "لا يستطيع memrynote الكتابة في مجلد .memry في هذه الخزنة أو في الملفات الموجودة فيه، لذا تُفتح الملاحظات للقراءة فقط. اجعلها قابلة للكتابة، ثم أعد تشغيل memrynote.",
+    "editsNotSavedTitle": "تعذّر حفظ أحدث تعديلاتك على هذه الملاحظة",
+    "editsNotSavedBody": "يواصل memrynote المحاولة ما دامت الملاحظة مفتوحة. إذا أغلقتها، فانسخ ما كتبته أولًا.",
     "writebackFailedTitle": "تعذّر تحديث ملف ملاحظة على القرص",
     "writebackFailedTitleNamed": "تعذّر تحديث «{title}» على القرص",
-    "writebackFailedBody": "لم يتغيّر الملف على القرص. يبقى تعديلك مفتوحًا في memrynote ما دام التطبيق يعمل، وسيحاول memrynote مجددًا مع تعديلك التالي."
+    "writebackFailedTitleMany": "تعذّر تحديث ملفات ملاحظات على القرص: {count}",
+    "writebackFailedBody": "لم يتغيّر الملف على القرص. يبقى تعديلك مفتوحًا في memrynote ما دام التطبيق يعمل، وسيحاول memrynote مجددًا مع تعديلك التالي.",
+    "writebackFailedFrontmatterBody": "لا يمكن قراءة بيانات frontmatter في الملف (الكتلة بين السطرين --- في أعلاه)، لذا يترك memrynote الملف دون تغيير. تبقى تعديلاتك في memrynote. إصلاح الملف خارج memrynote يستبدلها بنص الملف، لذا انسخ ما تحتاج إليه أولًا.",
+    "writebackFailedFrontmatterBodyMany": "لا يمكن قراءة بيانات frontmatter في هذه الملفات (الكتلة بين السطرين --- في أعلى كل ملف)، لذا يترك memrynote الملفات دون تغيير. تبقى تعديلاتك في memrynote. إصلاح الملفات خارج memrynote يستبدلها بنص الملفات، لذا انسخ ما تحتاج إليه أولًا."
   },
   "encryption": {
     "failed": "تعذّر تشفير البيانات. قد يلزم إعادة إنشاء مفاتيحك.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "إحدى الملاحظات أكبر من أن تُزامَن. سيحل تقسيمها إلى ملاحظات أصغر هذه المشكلة.",
     "noteTooLargeNamed": "الملاحظة «{title}» أكبر من أن تُزامَن. سيحل تقسيمها إلى ملاحظات أصغر هذه المشكلة.",
     "attachmentUploadFailed": "تعذّرت مزامنة المرفق «{filename}». سيبقى على هذا الجهاز.",
+    "attachmentDownloadFailed": "تعذّر تنزيل المرفق \"{filename}\" على هذا الجهاز.",
     "paymentRequired": "يلزم اشتراك مزامنة مدفوع لاستخدام المزامنة المشفّرة المستضافة.",
     "vaultLimitExceeded": "يتيح اشتراكك مزامنة عدد من الخزائن أقل مما يحتويه هذا الحساب، لذا تبقى هذه الخزنة على هذا الجهاز. أزل خزنة من حسابك في الإعدادات ← الحساب، أو انتقل إلى اشتراك أعلى.",
     "certificatePinFailed": "فشل الاتصال الآمن. تحقق من اتصال الشبكة الخاصة بك.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "تعذّر التحقق من أحد عناصر المزامنة، وتم عزله لأسباب أمنية.",
     "securityQuarantineRetry": "تعذّر التحقق من توقيع أحد عناصر المزامنة، وستتم إعادة المحاولة.",
     "certificatePinPaused": "تعذّر التحقق من الاتصال الآمن بخادم المزامنة. تم إيقاف المزامنة مؤقتًا لحمايتك.",
-    "vaultRecovered": "تمت استعادة مفتاح الخزنة. ستُستأنف المزامنة.",
-    "serverUnreachable": "تعذّر الاتصال بخادم المزامنة. يرجى التحقق من اتصالك بالإنترنت.",
-    "keyPersistenceFailed": "تعذّر حفظ مفتاح التشفير بأمان. تم التراجع عن تسجيل الجهاز. حاول مرة أخرى.",
-    "historyFetchFailed": "تعذّر جلب سجل المزامنة",
-    "updateSyncedSettingFailed": "تعذّر تحديث الإعداد المزامَن",
-    "requestTimedOut": "انتهت مهلة طلب المزامنة. يرجى التحقق من اتصالك بالإنترنت."
+    "vaultRecovered": "تمت استعادة مفتاح الخزنة. ستُستأنف المزامنة."
   },
   "googleCalendar": {
     "requestRejected": "رفضت Google هذا العنصر. تحقق من تاريخه ووقته، ثم حاول مرة أخرى.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar غير متاح مؤقتًا. حاول مرة أخرى بعد قليل."
   },
   "agent": {
-    "runtimeStarting": "بيئة تشغيل الوكيل قيد البدء. حاول مرة أخرى.",
-    "conversationBusy": "المحادثة مشغولة"
+    "runtimeStarting": "بيئة تشغيل الوكيل قيد البدء. حاول مرة أخرى."
   },
   "ai": {
     "inlineDisabled": "التحرير المضمّن بالذكاء الاصطناعي معطّل",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "أضف مفتاح API الخاص بـ {provider} في الإعدادات ← الذكاء الاصطناعي لاستخدام أدوات الكتابة.",
     "apiKeyInvalid": "تم رفض مفتاح API الخاص بـ {provider}. تحقق منه في الإعدادات ← الذكاء الاصطناعي.",
     "ollamaUnreachable": "Ollama غير قيد التشغيل. شغّله بالأمر \"ollama serve\"، أو اختر مزوّدًا آخر في الإعدادات ← الذكاء الاصطناعي.",
-    "providerUnreachable": "تعذّر الوصول إلى {provider}. تحقق من اتصالك بالإنترنت وحاول مرة أخرى."
+    "providerUnreachable": "تعذّر الوصول إلى {provider}. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
+    "keychainUnavailable": "تعذّر على memrynote الوصول إلى سلسلة مفاتيح النظام، لذا لم تتم قراءة مفتاح API للذكاء الاصطناعي أو حفظه. افتح سلسلة المفاتيح وحاول مرة أخرى."
   },
   "auth": {
     "notAuthenticated": "لم تتم المصادقة",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "انتهت مهلة تسجيل الدخول قبل أن يكتمل ربط هذا الجهاز. سجّل الدخول مرة أخرى، ثم امسح الرمز مجددًا.",
     "linkAccountMismatch": "هذا الجهاز مسجّل الدخول بحساب Memry مختلف عن الجهاز الذي يعرض الرمز. سجّل الدخول هنا بحساب ذلك الجهاز، أو اعرض رمزًا على جهاز مسجّل الدخول بهذا الحساب.",
     "invalidRecoveryPhraseFormat": "تنسيق عبارة الاسترداد غير صالح",
+    "linkCodeExpired": "انتهت صلاحية رمز الربط هذا. اعرض رمزًا جديدًا على جهازك الآخر وامسحه.",
+    "linkSecretInvalid": "هذا الرمز ليس الرمز الذي يعرضه جهازك الآخر. اعرض رمزًا جديدًا على جهازك الآخر وامسحه.",
+    "linkCodeTaken": "استخدم جهاز آخر رمز الربط هذا بالفعل. اعرض رمزًا جديدًا على جهازك الآخر وامسحه.",
+    "linkCodeInactive": "رمز الربط هذا لم يعد نشطًا. فقد استُخدم أو أُلغي أو استُبدل برمز أحدث. اعرض رمزًا جديدًا على جهازك الآخر وامسحه.",
     "recoveryPhraseMismatch": "عبارة الاسترداد غير مطابقة. حاول مرة أخرى.",
     "cannotRemoveCurrentDevice": "لا يمكن إزالة الجهاز الحالي",
-    "requestOtpFailed": "تعذّر طلب رمز التحقق",
-    "verifyOtpFailed": "تعذّر التحقق من رمز التحقق",
-    "resendOtpFailed": "تعذّر إعادة إرسال رمز التحقق",
-    "linkDeviceQrFailed": "تعذّر ربط الجهاز عبر رمز QR",
-    "completeLinkingFailed": "تعذّر إكمال الربط",
-    "finalizeVaultChoiceFailed": "تعذّر إنهاء اختيار الخزنة",
-    "pickFolderFailed": "تعذّر اختيار المجلد",
-    "linkRecoveryPhraseFailed": "تعذّر الربط عبر عبارة الاسترداد",
-    "approveLinkingFailed": "تعذّر الموافقة على الربط",
-    "fetchSasCodeFailed": "تعذّر جلب رمز SAS",
-    "removeDeviceFailed": "تعذّر إزالة الجهاز",
-    "renameDeviceFailed": "تعذّر إعادة تسمية الجهاز",
     "initiateOAuthFailed": "تعذّر بدء OAuth",
     "retryOAuthFailed": "تعذّرت إعادة فتح متصفح تسجيل الدخول. ابدأ تسجيل الدخول من جديد.",
     "oauthExpired": "انتهت صلاحية تسجيل الدخول. حاول مرة أخرى.",
     "oauthInvalidResponse": "تعذّر الحصول على رابط تسجيل دخول صالح. حاول مرة أخرى.",
     "oauthCancelled": "أُلغي تسجيل الدخول عبر Google. حاول مرة أخرى.",
-    "setupFirstDeviceOAuthFailed": "تعذّر إعداد الجهاز الأول عبر OAuth",
-    "confirmRecoveryPhraseFailed": "تعذّر تأكيد عبارة الاسترداد"
+    "setupFirstDeviceOAuthFailed": "تعذّر إعداد الجهاز الأول عبر OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "العنصر مضاف بالفعل إلى الإشارات المرجعية",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "يمكن تحديد مصادر التقويم فقط",
     "onlyGoogleSourcesRetryable": "يمكن إعادة المحاولة لمصادر تقويم Google فقط",
     "googleNotConnected": "Google Calendar غير متصل على هذا الجهاز",
-    "syncFailed": "فشلت المزامنة",
-    "createEventFailed": "تعذّر إنشاء حدث التقويم",
-    "updateEventFailed": "تعذّر تحديث حدث التقويم",
-    "deleteEventFailed": "تعذّر حذف حدث التقويم",
-    "updateSourceSelectionFailed": "تعذّر تحديث مصادر التقويم المحددة",
-    "updateSubscriptionFailed": "تعذّر تحديث التقويم المشترك فيه",
-    "connectProviderFailed": "تعذّر توصيل مزوّد التقويم",
-    "disconnectProviderFailed": "تعذّر فصل مزوّد التقويم",
-    "refreshProviderFailed": "تعذّر تحديث مزوّد التقويم",
-    "listGoogleCalendarsFailed": "تعذّر سرد تقويمات Google",
-    "setDefaultGoogleCalendarFailed": "تعذّر تعيين تقويم Google الافتراضي",
-    "retryGoogleSourceSyncFailed": "تعذّر إعادة محاولة مزامنة مصدر Google Calendar",
-    "promoteExternalEventFailed": "تعذّر تحويل حدث التقويم الخارجي",
-    "onlyCalendarSourcesRetryable": "يمكن إعادة المحاولة لمصادر التقويم فقط",
-    "invalidProviderSettings": "إعدادات مزوّد التقويم غير صالحة",
-    "getExternalEventFailed": "تعذّر تحميل هذا الحدث. لا يزال في تقويمك؛ حاول فتحه مرة أخرى.",
-    "listLinkedNotesFailed": "تعذّر تحميل الملاحظات المرتبطة بهذا الحدث.",
-    "getSeriesScopesFailed": "تعذّر التحقق من التكرارات التي يمكن أن يشملها هذا التغيير. الحدث لم يتغير."
+    "onlyCalendarSourcesRetryable": "يمكن إعادة المحاولة لمصادر التقويم فقط"
   },
   "canvasFolder": {
     "exists": "يوجد مجلد لوحات بهذا الاسم هنا بالفعل.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "تعذّر إنشاء المجلد",
-    "renameFailed": "تعذّر إعادة تسمية المجلد",
-    "renameCaseTwins": "يحتوي هذا المجلد على ملاحظات تشترك في ملف مع ملاحظة يختلف اسم مجلدها فقط في حالة الأحرف. أعد تسمية تلك الملاحظات أو انقلها أولًا، ثم أعد تسمية المجلد.",
     "deleteFailed": "تعذّر حذف المجلد",
+    "keptNotPulled": "يحتوي هذا المجلد على ملاحظة حُذف ملفها خارج memrynote، ولم تتم مزامنة نصها مع هذا الجهاز بعد، لذا لا يمكن نقلها إلى سلة المهملات. لم يُحذف أي شيء. انتظر حتى تكتمل المزامنة، أو احذف تلك الملاحظة بمفردها أولًا.",
+    "keptUnwritable": "يحتوي هذا المجلد على ملاحظة حُذف ملفها خارج memrynote، ولا يمكن حفظ نصها في ملف لنقله إلى سلة المهملات. لم يُحذف أي شيء. احذف تلك الملاحظة بمفردها أولًا.",
+    "trashUnavailable": "تعذّر نقل هذا المجلد إلى سلة المهملات. لم يُحذف أي شيء لا يزال بداخله.",
     "deleteCaseTwins": "هذا المجلد ومجلد بالاسم نفسه مكتوب بطريقة مختلفة، كاختلاف حالة الأحرف، هما مجلد واحد على القرص، لذا سيؤدي حذفه إلى حذف الملاحظات في كليهما. احذف الملاحظات التي لا تحتاجها واحدة تلو الأخرى بدلًا من ذلك.",
-    "deleteWindowsName": "ينتهي اسم هذا المجلد بنقطة أو مسافة يتجاهلها Windows، لذا قد يؤدي حذفه إلى حذف مجلد آخر أيضًا. احذف الملاحظات الموجودة فيه واحدة تلو الأخرى بدلًا من ذلك.",
-    "setConfigFailed": "تعذّر ضبط إعدادات المجلد"
-  },
-  "folderView": {
-    "setConfigFailed": "تعذّر ضبط الإعدادات",
-    "setViewFailed": "تعذّر ضبط العرض",
-    "deleteViewFailed": "تعذّر حذف العرض"
+    "recoveryUnresolved": "تعذّر التحقق من هذا المجلد في موقع الاسترداد الخاص به. لم يُحذف أي شيء.",
+    "recoveryExpired": "لم يعد تأكيد استرداد هذا المجلد صالحاً. حاول حذف المجلد مرة أخرى."
   },
   "importer": {
-    "fileSelectionFailed": "تعذّر اختيار الملف",
-    "importFailed": "فشل الاستيراد",
-    "cancelFailed": "فشل الإلغاء",
-    "previewFailed": "فشلت المعاينة",
-    "listFailed": "تعذّر سرد أدوات الاستيراد",
-    "appleNotesFoldersFailed": "تعذّر قراءة مجلدات Apple Notes",
-    "appleNotesPasswordFailed": "تعذّر التحقق من كلمة مرور Notes.",
-    "onenoteStatusFailed": "تعذّر قراءة حالة الاتصال بـOneNote",
-    "onenoteConnectFailed": "تعذّر تسجيل الدخول إلى Microsoft",
-    "onenoteDisconnectFailed": "تعذّر فصل حساب Microsoft",
-    "onenoteNotebooksFailed": "تعذّر تحميل دفاتر OneNote",
-    "readwiseStatusFailed": "تعذّرت قراءة حالة اتصال Readwise",
-    "readwiseConnectFailed": "تعذّر الاتصال بـ Readwise",
     "readwiseInvalidToken": "لم يقبل Readwise هذا الرمز. انسخه مرة أخرى من readwise.io/access_token.",
     "readwiseRateLimited": "يقيّد Readwise الطلبات حاليًا. حاول مرة أخرى بعد دقيقة.",
     "readwiseUnreachable": "تعذّر الوصول إلى Readwise. تحقق من اتصالك وحاول مرة أخرى.",
-    "readwiseDisconnectFailed": "تعذّر قطع اتصال Readwise",
-    "readwiseSyncFailed": "تعذّر بدء مزامنة Readwise",
     "readwiseRunUnavailable": "لا تتم مزامنة Readwise على هذا الجهاز.",
     "readwiseRunInProgress": "استيراد Readwise قيد التشغيل بالفعل. حاول مرة أخرى عند انتهائه.",
-    "readwiseOptionsFailed": "تعذّر حفظ إعدادات Readwise",
     "readwiseNotConnected": "Readwise غير متصل. الصق رمز الوصول أولًا.",
     "readwiseSyncsElsewhere": "تتم مزامنة Readwise على جهاز آخر. شغّل هذا الأمر هناك.",
     "readwiseBookCommandFailed": "تعذّر إكمال أمر Readwise",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "جهاز آخر",
     "readwiseNotReady": "لم ينتهِ Memry من المزامنة مع أجهزتك الأخرى بعد. حاول مرة أخرى بعد قليل.",
     "readwiseNeedsSync": "فعّل المزامنة لنقل Readwise بين الأجهزة.",
-    "readwiseClaimNotDelivered": "تعذّر إبلاغ أجهزتك الأخرى حتى الآن. تحقق من اتصالك وحاول مرة أخرى.",
-    "readwiseTakeOverFailed": "تعذّر نقل Readwise إلى هذا الجهاز",
-    "readwiseCancelFailed": "تعذّر إلغاء مزامنة Readwise"
+    "readwiseClaimNotDelivered": "تعذّر إبلاغ أجهزتك الأخرى حتى الآن. تحقق من اتصالك وحاول مرة أخرى."
   },
   "project": {
     "createFailed": "تعذّر إنشاء المشروع",
-    "updateFailed": "تعذّر تحديث المشروع",
-    "deleteFailed": "تعذّر حذف المشروع",
-    "archiveFailed": "تعذّر أرشفة المشروع",
-    "reorderFailed": "تعذّر إعادة ترتيب المشاريع",
-    "linkItemFailed": "تعذّر ربط العنصر",
-    "unlinkItemFailed": "تعذّر إلغاء ربط العنصر",
-    "captureLinkFailed": "تعذّر التقاط الرابط",
-    "importFilesFailed": "تعذّر استيراد الملفات",
-    "updatePinnedFailed": "تعذّر تحديث حالة التثبيت",
-    "setHomeNoteFailed": "تعذّر تعيين الملاحظة الرئيسية",
-    "listForItemFailed": "تعذّر سرد المشاريع لهذا العنصر"
+    "reorderFailed": "تعذّر إعادة ترتيب المشاريع"
   },
   "property": {
-    "entityNotFound": "لم يتم العثور على العنصر",
     "notFound": "لم يُعثر على الخاصية «{name}»",
     "alreadyExists": "الخاصية «{name}» موجودة بالفعل",
     "setFailed": "تعذّر ضبط الخصائص",
     "renameFailed": "تعذّر إعادة تسمية الخاصية",
-    "createDefinitionFailed": "تعذّر إنشاء تعريف الخاصية",
-    "updateDefinitionFailed": "تعذّر تحديث تعريف الخاصية",
-    "setCalendarVisibilityFailed": "تعذّر ضبط ظهور خاصية التقويم",
-    "definitionsFileUnreadable": "لا يمكن حفظ تغييرات الخصائص لأن الملف .memry/properties.md غير قابل للقراءة. أصلح هذا الملف أو أزله، ثم حاول مرة أخرى."
+    "definitionsFileUnreadable": "لا يمكن حفظ تغييرات الخصائص لأن الملف .memry/properties.md غير قابل للقراءة. أصلح هذا الملف أو أزله، ثم حاول مرة أخرى.",
+    "definitionsFileWriteFailed": "لا يمكن حفظ تغييرات الخصائص لأنه تعذّرت الكتابة في الملف .memry/properties.md.",
+    "noteChanged": "تغيّرت هذه الملاحظة أثناء حفظ خصائصها. حاول مرة أخرى.",
+    "noteNotPulled": "لم تنتهِ مزامنة نص هذه الملاحظة بعد، لذا لا يمكن تغيير خصائصها الآن.",
+    "optionExists": "«{value}» خيار موجود بالفعل في هذه الخاصية. اختر اسمًا آخر.",
+    "optionRenameUnfinished": "لم تغيّر إعادة تسمية «{from}» إلى «{to}» في {property} {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. ما زالت تحتوي على «{from}»: عيّنها يدويًا."
   },
   "reminder": {
     "notFound": "لم يتم العثور على التذكير",
-    "createFailed": "تعذّر إنشاء التذكير",
-    "updateFailed": "تعذّر تحديث التذكير",
-    "dismissFailed": "تعذّر إغلاق التذكير",
-    "snoozeFailed": "تعذّر تأجيل التذكير",
-    "dismissAllFailed": "تعذّر إغلاق التذكيرات"
+    "createFailed": "تعذّر إنشاء التذكير"
   },
   "savedFilter": {
     "notFound": "لم يتم العثور على عامل التصفية المحفوظ"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "خزنة غير معروفة",
     "modelAlreadyLoading": "النموذج قيد التحميل بالفعل",
-    "modelLoadFailed": "تعذّر تحميل النموذج",
-    "voiceModelDownloadFailed": "تعذّر تنزيل النموذج الصوتي",
-    "terminalCommandInstallFailed": "تعذّر تثبيت أمر الطرفية",
-    "terminalCommandUninstallFailed": "تعذّر إلغاء تثبيت أمر الطرفية"
+    "modelLoadFailed": "تعذّر تحميل النموذج"
   },
   "tag": {
     "renameInProgress": "لا تزال إعادة تسمية #{from} إلى #{to} قيد التشغيل. حاول مرة أخرى عند انتهائها.",
+    "editInProgress": "لا يزال تغيير آخر في الوسوم قيد التشغيل. حاول مرة أخرى عند انتهائه.",
+    "renameUnfinished": "لم تكتمل إعادة تسمية #{from} إلى #{to} في {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. أعد تسمية #{from} إلى #{to} مرة أخرى لإكمالها.",
     "mergeSameTag": "الوسم المصدر والوسم الهدف متطابقان",
     "categoryNameRequired": "اسم الفئة مطلوب",
     "pinNoteFailed": "تعذّر تثبيت الملاحظة",
     "unpinNoteFailed": "تعذّر إلغاء تثبيت الملاحظة",
     "renameFailed": "تعذّر إعادة تسمية الوسم",
-    "updateColorFailed": "تعذّر تحديث لون الوسم",
-    "updateIconFailed": "تعذّر تحديث أيقونة الوسم",
-    "deleteFailed": "تعذّر حذف الوسم",
-    "removeFromNoteFailed": "تعذّر إزالة الوسم من الملاحظة",
-    "mergeFailed": "تعذّر دمج الوسوم",
-    "reorderFailed": "تعذّر إعادة ترتيب الوسوم",
-    "listCategoriesFailed": "تعذّر سرد فئات الوسوم",
-    "createCategoryFailed": "تعذّر إنشاء فئة الوسوم",
-    "renameCategoryFailed": "تعذّر إعادة تسمية فئة الوسوم",
-    "deleteCategoryFailed": "تعذّر حذف فئة الوسوم"
+    "deleteFailed": "تعذّر حذف الوسم"
   },
   "task": {
     "createFailed": "تعذّر إنشاء المهمة",
@@ -341,31 +273,16 @@
     "deleteFailed": "تعذّر حذف المهمة",
     "completeFailed": "تعذّر إكمال المهمة",
     "uncompleteFailed": "تعذّر إلغاء إكمال المهمة",
-    "archiveFailed": "تعذّر أرشفة المهمة",
-    "unarchiveFailed": "تعذّر إلغاء أرشفة المهمة",
-    "moveFailed": "تعذّر نقل المهمة",
     "reorderFailed": "تعذّر إعادة ترتيب المهام",
-    "duplicateFailed": "تعذّر إنشاء نسخة من المهمة",
-    "convertToSubtaskFailed": "تعذّر التحويل إلى مهمة فرعية",
-    "convertToTaskFailed": "تعذّر التحويل إلى مهمة",
-    "completeManyFailed": "تعذّر إكمال المهام",
-    "deleteManyFailed": "تعذّر حذف المهام",
     "moveManyFailed": "تعذّر نقل المهام",
-    "archiveManyFailed": "تعذّر أرشفة المهام",
     "projectMissing": "لم يعد ذلك المشروع موجودًا",
     "invalidParent": "لا يمكن وضع المهمة هناك"
   },
   "taskStatus": {
-    "createFailed": "تعذّر إنشاء الحالة",
-    "updateFailed": "تعذّر تحديث الحالة",
-    "deleteFailed": "تعذّر حذف الحالة",
-    "reorderFailed": "تعذّر إعادة ترتيب الحالات"
+    "createFailed": "تعذّر إنشاء الحالة"
   },
   "template": {
     "createFailed": "تعذّر إنشاء القالب",
-    "updateFailed": "تعذّر تحديث القالب",
-    "deleteFailed": "تعذّر حذف القالب",
-    "duplicateFailed": "تعذّر إنشاء نسخة من القالب",
     "nameTaken": "يوجد قالب باسم «{name}» بالفعل. اختر اسمًا مختلفًا."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} يأخذ حقوله بالفعل من هذا الوسم",
     "unreadableSchema": "غيّر إصدار أحدث من Memry هذا الوسم. حدّث Memry لتحريره",
     "relationTargetRequired": "اختر الوسم الذي تشير إليه هذه العلاقة",
-    "renameRunning": "لا تزال إعادة تسمية حقل أخرى قيد الإنهاء ({from} إلى {to}). حاول مرة أخرى بعد انتهائها."
+    "renameRunning": "لا تزال إعادة تسمية حقل أخرى قيد الإنهاء ({from} إلى {to}). حاول مرة أخرى بعد انتهائها.",
+    "renameTaskUnreadable": "لا يمكن متابعة إعادة تسمية الحقل من {from} إلى {to}: هذا الإصدار من Memry لا يستطيع قراءة هذه المهام: {tasks}. حدّث Memry ثم حاول مرة أخرى."
   }
 }

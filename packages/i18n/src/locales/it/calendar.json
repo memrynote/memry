@@ -89,32 +89,22 @@
     "color": "Colore",
     "default-color": "Colore predefinito",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Eliminare l'evento?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Impossibile riprogrammare l'attività",
       "could-not-remove-due-date": "Impossibile rimuovere la data di scadenza",
       "could-not-open-note": "Impossibile aprire la nota"
-    },
-    "change-due": "Scadenza {due}. Cambia data o ora",
-    "change-series-time": "Scadenza {due}. Cambia l’ora di tutte le occorrenze",
-    "series-time-hint": "Questa è un’occorrenza successiva. Il suo orario vale per tutte le occorrenze dell’attività."
+    }
   },
   "eventNotes": {
     "heading": "Note",
@@ -415,6 +402,37 @@
       "other": "Si ripete"
     }
   },
+  "series": {
+    "repeat": "Ripeti",
+    "customRule": "Impostato in un'altra app. Scegli una nuova ripetizione per sostituirlo.",
+    "scope": {
+      "editTitle": "Modifica evento ricorrente",
+      "moveTitle": "Sposta evento ricorrente",
+      "deleteTitle": "Elimina evento ricorrente",
+      "editDescription": "Applica le modifiche a",
+      "deleteDescription": "Elimina",
+      "this": "Solo questo evento",
+      "following": "Questo e i successivi eventi",
+      "all": "Tutti gli eventi",
+      "thisUnavailable": {
+        "repeatChanged": "Una nuova ripetizione si applica a questo e ai successivi eventi, oppure a tutti.",
+        "provider": "Questo evento si trova in un calendario Google o CalDAV, che non può modificare un solo evento di una serie. Applica la modifica a questo e ai successivi eventi, oppure a tutti."
+      }
+    },
+    "errors": {
+      "saveFailed": "Impossibile salvare l'evento ricorrente. Riprova.",
+      "deleteFailed": "Impossibile eliminare l'evento ricorrente. Riprova."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambia data e ora di scadenza: {when}",
+    "changeTime": "Cambia ora: {when}",
+    "timeOnlyHint": "L'ora si applica a ogni ripetizione di questa attività.",
+    "undo": "Riprogramma attività ricorrente",
+    "errors": {
+      "couldNotSchedule": "Impossibile riprogrammare l'attività ricorrente. Riprova."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Modifica evento ricorrente",
-    "delete-title": "Elimina evento ricorrente",
-    "description": "Scegli a quali occorrenze di questo evento ricorrente si applica la modifica.",
-    "this": "Questo evento",
-    "following": "Questo evento e quelli successivi",
-    "all": "Tutti gli eventi",
-    "confirm": "OK",
-    "move-failed": "Impossibile spostare l’evento ricorrente. Non è stato modificato.",
-    "this-unavailable": "{provider} non può ancora salvare una modifica per una sola occorrenza."
   }
 }

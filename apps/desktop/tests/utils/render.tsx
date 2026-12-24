@@ -7,7 +7,6 @@ import type { ReactElement, ReactNode } from 'react'
 import type { RenderOptions, RenderResult } from '@testing-library/react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { vi } from 'vitest'
 import { DayPanelProvider } from '@/contexts/day-panel-context'
 import { CalendarViewProvider } from '@/contexts/calendar-view-context'
 
@@ -123,77 +122,6 @@ export function createWrapper(options: WrapperOptions = {}) {
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  }
-}
-
-// ============================================================================
-// Mock Window API Utilities
-// ============================================================================
-
-/**
- * Get the mocked window.api for assertions.
- */
-export function getMockApi() {
-  return (window as unknown as { api: Record<string, unknown> }).api
-}
-
-/**
- * Reset all window.api mocks.
- */
-export function resetMockApi(): void {
-  const api = getMockApi()
-  if (!api) return
-
-  // Recursively reset all mock functions
-  function resetObject(obj: Record<string, unknown>): void {
-    for (const key of Object.keys(obj)) {
-      const value = obj[key]
-      if (typeof value === 'function' && 'mockClear' in value) {
-        ;(value as ReturnType<typeof vi.fn>).mockClear()
-      } else if (typeof value === 'object' && value !== null) {
-        resetObject(value as Record<string, unknown>)
-      }
-    }
-  }
-
-  resetObject(api)
-}
-
-/**
- * Configure mock responses for window.api methods.
- *
- * @example
- * ```tsx
- * configureMockApi({
- *   'notes.list': { notes: [], total: 0, hasMore: false },
- *   'notes.get': (id) => id === 'note-1' ? { id: 'note-1', title: 'Test' } : null
- * })
- * ```
- */
-export function configureMockApi(config: Record<string, unknown>): void {
-  const api = getMockApi()
-  if (!api) return
-
-  for (const [path, value] of Object.entries(config)) {
-    const parts = path.split('.')
-    let current = api
-
-    for (let i = 0; i < parts.length - 1; i++) {
-      current = current[parts[i]] as Record<string, unknown>
-    }
-
-    const methodName = parts[parts.length - 1]
-    const mock = current[methodName]
-
-    if (mock && typeof mock === 'function' && 'mockImplementation' in mock) {
-      if (typeof value === 'function') {
-        ;(mock as ReturnType<typeof vi.fn>).mockImplementation(
-          value as (...args: unknown[]) => unknown
-        )
-      } else {
-        ;(mock as ReturnType<typeof vi.fn>).mockResolvedValue(value)
-      }
-    }
   }
 }
 

@@ -16,7 +16,7 @@ RUN arch="$(dpkg --print-architecture | sed 's/amd64/x64/')" \
        | tar -xJ -C /usr/local --strip-components=1 \
     && npm install -g corepack@latest && corepack enable
 
-# Rust toolchain matches crates/rust-toolchain.toml; rustup installs its pinned components on first use.
+# Rust toolchain matches rust-toolchain.toml at the repo root; rustup installs its pinned components on first use.
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.98.1 \
     && rustup component add clippy rustfmt

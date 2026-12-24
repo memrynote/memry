@@ -14,14 +14,62 @@
 //! the rest: a missing id is `MalformedResponse`, a missing `lastSyncAt` is
 //! `None`.
 
-use serde_json::Value as Json;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value as Json, json};
 
 use crate::api::errors::ApiError;
+use crate::crypto::vault_name::SealedText;
 use crate::protocol::auth::DeviceFormFactor;
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
 
 /// `deviceName`'s server bound (`RenameDeviceSchema`, 1..=100).
 pub const DEVICE_NAME_MAX_CHARS: usize = 100;
+
+/// Whether the account's recovery key has been explicitly confirmed by the user.
+///
+/// Absent or unknown wire values read as `None` so older servers and future
+/// states never fail auth or billing deserialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum EncryptionKeyState {
+    Unconfigured,
+    Configured,
+}
+
+impl EncryptionKeyState {
+    /// Parses the wire string (`"unconfigured"` or `"configured"`).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "unconfigured" => Some(Self::Unconfigured),
+            "configured" => Some(Self::Configured),
+            _ => None,
+        }
+    }
+}
+
+/// Reads `encryptionKeyState` from a JSON response object. Absent, null,
+/// non-string, and unknown string values all read as `None`.
+pub fn read_encryption_key_state(body: &Json) -> Option<EncryptionKeyState> {
+    body.get("encryptionKeyState")
+        .and_then(Json::as_str)
+        .and_then(EncryptionKeyState::parse)
+}
+
+/// Lenient serde deserializer for `Option<EncryptionKeyState>` wire fields:
+/// absent, null, non-string, or an unknown string reads as `None` instead of
+/// failing deserialization.
+pub(crate) fn deserialize_encryption_key_state<'de, D>(
+    deserializer: D,
+) -> Result<Option<EncryptionKeyState>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<Json>::deserialize(deserializer)?;
+    Ok(value
+        .as_ref()
+        .and_then(Json::as_str)
+        .and_then(EncryptionKeyState::parse))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AccountDevice {
@@ -76,6 +124,10 @@ pub struct BillingStatus {
     /// The account has a web billing customer, so `billing_portal_url` can
     /// answer. Optional because older servers omit it.
     pub can_manage_billing: Option<bool>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent from older servers or unknown wire values read as `None`.
+    #[uniffi(default = None)]
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 fn malformed(path: &str, what: &str) -> ApiError {
@@ -85,12 +137,12 @@ fn malformed(path: &str, what: &str) -> ApiError {
     }
 }
 
-fn int(row: &Json, key: &str) -> Option<i64> {
+pub(crate) fn int(row: &Json, key: &str) -> Option<i64> {
     row.get(key)
         .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
 }
 
-fn text(row: &Json, key: &str) -> Option<String> {
+pub(crate) fn text(row: &Json, key: &str) -> Option<String> {
     row.get(key).and_then(Json::as_str).map(str::to_owned)
 }
 
@@ -167,6 +219,7 @@ pub(crate) fn read_billing(body: &Json) -> Option<BillingStatus> {
         will_renew: body.get("willRenew").and_then(Json::as_bool),
         app_account_token: apple_account,
         can_manage_billing: body.get("canManageBilling").and_then(Json::as_bool),
+        encryption_key_state: read_encryption_key_state(body),
     })
 }
 
@@ -219,6 +272,33 @@ pub async fn billing(http: &HttpClient) -> Result<BillingStatus, ApiError> {
         .await?;
     read_billing(&body)
         .ok_or_else(|| malformed("/auth/billing", "expected { plan, status, limits }"))
+}
+
+/// `PUT /sync/vaults/:vaultId/icon`, chapter 05 §5.11.1: `Some` sets the
+/// sealed icon, `None` resets to the default (both fields `null`). The write is
+/// last writer wins on `icon_updated_at` (epoch ms), so the answer is the
+/// server's `applied`: `false` means a newer change was already stored.
+pub async fn set_vault_icon(
+    http: &HttpClient,
+    vault_id: &str,
+    icon: Option<&SealedText>,
+    icon_updated_at: i64,
+) -> Result<bool, ApiError> {
+    let path = format!("/sync/vaults/{}/icon", segment(vault_id)?);
+    let body: Json = http
+        .send_json(
+            ApiRequest::new("PUT", &path)
+                .auth(Auth::Session)
+                .json(&json!({
+                    "encryptedIcon": icon.map(|sealed| &sealed.ciphertext),
+                    "iconNonce": icon.map(|sealed| &sealed.nonce),
+                    "iconUpdatedAt": icon_updated_at,
+                })),
+        )
+        .await?;
+    body.get("applied")
+        .and_then(Json::as_bool)
+        .ok_or_else(|| malformed(&path, "expected { applied: boolean }"))
 }
 
 pub async fn delete_vault(http: &HttpClient, vault_id: &str) -> Result<(), ApiError> {
@@ -303,6 +383,29 @@ mod tests {
         assert_eq!(store.can_manage_billing, Some(false));
         assert!(store.app_account_token.is_some() && store.manage_url.is_some());
         assert!(read_billing(&json!({"plan":"plus"})).is_none());
+    }
+
+    #[test]
+    fn billing_reads_encryption_key_state_leniently() {
+        let base = |extra: Json| {
+            let mut body = json!({"plan":"plus","status":"active","limits":{}});
+            if let Some(obj) = extra.as_object() {
+                body.as_object_mut().unwrap().extend(obj.clone());
+            }
+            read_billing(&body).expect("billing").encryption_key_state
+        };
+        assert_eq!(
+            base(json!({"encryptionKeyState":"unconfigured"})),
+            Some(EncryptionKeyState::Unconfigured)
+        );
+        assert_eq!(
+            base(json!({"encryptionKeyState":"configured"})),
+            Some(EncryptionKeyState::Configured)
+        );
+        assert_eq!(base(json!({})), None);
+        assert_eq!(base(json!({"encryptionKeyState":null})), None);
+        assert_eq!(base(json!({"encryptionKeyState":"pending"})), None);
+        assert_eq!(base(json!({"encryptionKeyState":42})), None);
     }
 
     #[test]

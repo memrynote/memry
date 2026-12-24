@@ -5,13 +5,13 @@
 //! Every write first checks, in its own transaction, that the body it fetched
 //! for is still the document's body ([`HeldBody`], #5356).
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::epoch::{self, Epoch, Epochs, HeldBody};
-use crate::crdt::update_log::Namespace;
+use crate::crdt::update_log;
 use crate::storage::nested_tx;
-use crate::sync::store;
+use crate::sync::{outbox, store};
 
 use super::{BodyPull, BodyPullError, crdt_cursor_scope, now_ms};
 
@@ -66,7 +66,9 @@ impl BodyPull {
         let stored = self
             .db
             .call(move |conn| {
-                // #5849: stamped inside the hold that writes the log rows.
+                // Stamped under the writer, not before waiting for it: a body entry's stamp is
+                // then later than every read of the body that did not see it, which the
+                // desktop write-back's stamp relies on (`domain::note_files::NoteFile::indexed_at`).
                 let created_at = now_ms();
                 let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
                 let Some(body) = held(&txn, &doc, epoch)? else {
@@ -77,6 +79,7 @@ impl BodyPull {
                         .map_err(crdt_failed)?;
                 }
                 store::write_cursor(&txn, &scope, Some(&last.to_string()), created_at)?;
+                outbox::release_parked(&txn, &doc, None)?;
                 txn.commit().map_err(sqlite_failed)?;
                 Ok(true)
             })
@@ -100,7 +103,7 @@ impl BodyPull {
         let stored = self
             .db
             .call(move |conn| {
-                // #5849: stamped inside the hold that writes the rows.
+                // Under the writer, as `store_updates` stamps.
                 let now = now_ms();
                 let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
                 let Some(body) = held(&txn, &doc, epoch)? else {
@@ -135,7 +138,7 @@ impl BodyPull {
         let stored = self
             .db
             .call(move |conn| {
-                // #5849: stamped inside the hold that writes the rows.
+                // Under the writer, as `store_updates` stamps.
                 let now = now_ms();
                 let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
                 let mut stored = Vec::with_capacity(baselines.len());
@@ -185,7 +188,7 @@ impl BodyPull {
         let stored = self
             .db
             .call(move |conn| {
-                // #5849: stamped inside the hold that writes the rows.
+                // Under the writer, as `store_updates` says why.
                 let now = now_ms();
                 let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
                 let mut stored = Vec::with_capacity(runs.len());
@@ -212,6 +215,7 @@ impl BodyPull {
                             .map_err(crdt_failed)?;
                     }
                     store::write_cursor(&txn, &scope, Some(&last.to_string()), now)?;
+                    outbox::release_parked(&txn, doc_id, None)?;
                     stored.push(updates.len());
                 }
                 txn.commit().map_err(sqlite_failed)?;
@@ -320,15 +324,7 @@ pub(super) fn pack_freshness(
     if cursor.is_some_and(|cursor| cursor >= sequence_num) {
         return Ok(Freshness::Stale);
     }
-    let stored: Option<String> = conn
-        .prepare_cached("SELECT server_revision FROM yjs_snapshots WHERE doc_id = ?1")
-        .and_then(|mut statement| {
-            statement
-                .query_row(params![Namespace::Server.row_id(doc_id)], |row| row.get(0))
-                .optional()
-        })
-        .map_err(sqlite_failed)?
-        .flatten();
+    let stored = update_log::server_revision(conn, doc_id)?;
     if stored.as_deref() == Some(revision) {
         return Ok(Freshness::Stale);
     }
@@ -361,6 +357,7 @@ fn put_baseline(
         let scope = crdt_cursor_scope(body.doc_id());
         store::write_cursor(body.conn(), &scope, Some(&sequence_num.to_string()), now)?;
     }
+    outbox::release_parked(body.conn(), body.doc_id(), None)?;
     Ok(())
 }
 

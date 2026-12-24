@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, other {# pengingat lain sudah tiba waktunya}}",
     "moreRemindersDueHint": "Lihat panel pengingat untuk detailnya",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Indeks pencarian diperbaiki",
-    "searchIndexRepairedHint": "Sebagian indeks pencarian rusak, jadi Memry membangunnya ulang. Catatan Anda tidak terpengaruh."
+    "searchIndexRepairedHint": "Sebagian indeks pencarian rusak, jadi Memry membangunnya ulang. Catatan Anda tidak terpengaruh.",
+    "folderMoveUndone": "Pemindahan folder yang terputus telah dibatalkan",
+    "folderMoveUndoneHint": "Catatannya kembali ke folder asalnya.",
+    "folderMoveShown": "Catatan dari pemindahan folder yang terputus terlihat lagi",
+    "folderMoveConflictCopies": "Catatan yang namanya sudah dipakai sementara itu berakhiran “{suffix}”.",
+    "folderMoveIncomplete": "Beberapa catatan ada di folder yang namanya berakhiran “{suffix}”.",
+    "folderMoveNothingDeleted": "Tidak ada yang dihapus.",
+    "drop": {
+      "tooLarge": "Salah satu file yang dijatuhkan lebih besar dari 2 GB.",
+      "tooMany": "Terlalu banyak file yang menunggu untuk diimpor. Jatuhkan lebih sedikit file dan coba lagi.",
+      "notAFile": "Folder tidak dapat dijatuhkan di sini. Jatuhkan file di dalamnya saja.",
+      "unreadable": "File yang dijatuhkan tidak dapat dibaca. Coba jatuhkan lagi."
+    }
   },
   "dateRelative": {
     "today": "Hari ini",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, other {terlambat # hari}}",
     "daysLate": "{count, plural, other {terlambat #h}}",
     "inDays": "{count, plural, other {dalam # hari}}",
-    "inWeeks": "{count, plural, other {dalam # minggu}}"
+    "inWeeks": "{count, plural, other {dalam # minggu}}",
+    "now": "sekarang",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}j",
+    "daysShort": "{count}h"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Setiap hari} other {Setiap # hari}}",
@@ -432,7 +438,8 @@
         "label": "Pencarian web"
       },
       "models": {
-        "default": "Default",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Cari model…",
         "useCustom": "Gunakan “{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Tidak dapat menentukan jendela sumber agen",
       "detectCli": "Tidak dapat mendeteksi backend agen",
       "loadDisclosure": "Tidak dapat memuat status pengungkapan",
-      "turnFailed": "Balasan berhenti karena kesalahan. Pesan Anda tetap tersimpan, jadi Anda bisa mengirimnya lagi."
+      "turnFailed": "Balasan berhenti karena kesalahan. Pesan Anda tetap tersimpan, jadi Anda bisa mengirimnya lagi.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Salin",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Beri tahu kami apa yang berfungsi, apa yang rusak, atau apa yang Anda harapkan dari MemryNote. Kami membaca setiap pesan.",
       "feedbackPlaceholder": "Masukan Anda…",
       "feedbackEmailLabel": "Email (opsional)",
-      "feedbackEmailHint": "Kami membalas setiap pesan. Tambahkan email Anda untuk menerima balasan.",
+      "feedbackReplyExplanation": "Kami membalas setiap pesan. Tambahkan email Anda untuk menerima balasan.",
       "feedbackPrivacyTitle": "Apa yang dikirim",
       "feedbackPrivacyMessage": "Pesan Anda, persis seperti yang Anda tulis",
       "feedbackPrivacyEmailOptional": "Email Anda — hanya jika Anda menambahkannya, dan hanya agar kami dapat membalas",
@@ -781,7 +789,8 @@
       "searchIcons": "Cari ikon…",
       "all": "Semua",
       "clearIcon": "Hapus ikon",
-      "noIconsFoundFor": "Tidak ada ikon yang ditemukan untuk \""
+      "noIconsFoundFor": "Tidak ada ikon yang ditemukan untuk \"",
+      "selectNamedIcon": "Pilih ikon {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pintasan keyboard",
@@ -832,7 +841,8 @@
       "unknownTabType": "Jenis tab tidak dikenal: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "perubahan yang belum disimpan"
+      "unsavedChanges": "perubahan yang belum disimpan",
+      "closeTab": "Tutup tab {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Tab baru",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Gunakan folder berisi file Markdown yang sudah Anda miliki.",
         "openFromSync": "Buka dari Memrynote Sync",
         "openFromSyncDesc": "Masuk dan unduh brankas dari akun Anda.",
+        "moveVaultNow": "Pindahkan brankas ini sekarang",
         "back": "Kembali",
         "createTitle": "Buat brankas baru",
         "createSubtitle": "Brankas adalah folder berisi file Markdown. Anda dapat memindahkannya nanti.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Belum ada brankas",
       "openVault": "Buka brankas",
+      "createVault": "Buat brankas",
+      "openFolderAsVault": "Buka folder sebagai brankas",
       "settings": "Pengaturan",
       "remove": "Hapus “",
       "removeVaultTitle": "Hapus “{name}” dari daftar?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Fokus ke panel lain",
         "moveTabToPane": "Pindahkan tab ke panel",
-        "maximizePane": "Maksimalkan panel saat ini"
+        "maximizePane": "Maksimalkan panel saat ini",
+        "resetPaneSizes": "Atur ulang ukuran panel"
       },
       "inbox": {
         "nextItem": "Item berikutnya",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Atur ulang ikon",
     "iconButton": "Ubah ikon {name}",
     "leaveSandbox": "Kembali ke {name}",
-    "iconFailed": "Tidak dapat mengubah ikon brankas"
+    "iconFailed": "Tidak dapat mengubah ikon brankas",
+    "iconPickerFailed": "Tidak dapat memuat pemilih ikon"
   },
   "sidebarHelp": {
     "label": "Bantuan dan masukan",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Tidak dapat membuka pembayaran. Periksa koneksi Anda lalu coba lagi.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ruang Anda sudah siap",
       "body": "Satu pandangan terakhir sebelum MemryNote terbuka.",
@@ -1663,6 +1686,46 @@
       "date": "13 Oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "File karantina hilang dan tidak ada catatan pemulihan yang cocok.",
+    "configUnreadable": "Memry tidak dapat membaca pengaturan brankas ini",
+    "configUnreadableHint": "Sampai .memry/config.json diperbaiki, Memry tidak dapat menjadikan file sebagai catatan atau mengikuti perpindahannya. Perbaiki file tersebut, lalu mulai ulang Memry. Catatan Anda aman.",
+    "watchLimit": "Perubahan dari aplikasi lain muncul terlambat",
+    "watchLimitHint": "Linux mengizinkan terlalu sedikit pemantauan file untuk brankas ini, jadi Memry hanya melihat perubahan dari luar saat memindai ulang. Jalankan perintah ini, lalu mulai ulang Memry:",
+    "copyCommand": "Salin perintah",
+    "commandCopied": "Perintah disalin. Tempelkan ke terminal.",
+    "copyFailed": "Tidak dapat menyalin perintah. Ketik perintah dari pemberitahuan ini.",
+    "undecidedFiles": "Beberapa file tidak menjadi catatan",
+    "undecidedFilesHint": "Catatan atau entri jurnal dengan nama yang sama memiliki teks berbeda, atau belum disinkronkan ke perangkat ini. Memry membiarkan file ini apa adanya dan memeriksanya lagi saat brankas ini dibuka berikutnya.",
+    "keptRemovals": "Memry menyimpan catatan yang filenya dihapus",
+    "keptRemovalsHint": "File ini dihapus di luar Memry, tetapi catatannya berisi teks yang tidak pernah masuk ke file. Memry menyimpan catatan tersebut alih-alih menghapus teks itu di perangkat Anda yang lain.",
+    "moreUnlisted": "Yang lainnya tidak tercantum di sini.",
+    "keptReview": "Tinjau",
+    "keptReviewTitle": "Catatan yang disimpan setelah filenya dihapus",
+    "keptReviewHint": "Pulihkan file catatan dari teks yang disimpan Memry, atau hapus catatan di semua perangkat Anda.",
+    "keptRestore": "Pulihkan file",
+    "keptDelete": "Hapus catatan",
+    "keptDeleteConfirm": "Hapus catatan ini di semua perangkat Anda? Teksnya akan masuk ke tempat sampah.",
+    "keptRestored": "File dipulihkan",
+    "keptDeleted": "Catatan dihapus",
+    "keptActionFailed": "Terjadi kesalahan. Catatan masih disimpan.",
+    "journalDaysHeld": "Entri jurnal menunggu di folder yang dipindahkan",
+    "journalDaysHeldHint": "Folder jurnal dipindahkan atau diganti namanya di luar Memry, dan pengaturan folder jurnal belum bisa mengikutinya. Sampai saat itu, Memry tidak membuat entri jurnal atau mengubah pengaturan jurnal, dan folder-folder ini tidak bisa dipindahkan atau dihapus. Taruh semua entri jurnal di satu folder, atau pindahkan foldernya kembali. Entri Anda aman.",
+    "journalChangeWaits": "Perubahan pengaturan jurnal tidak selesai",
+    "journalChangeWaitsSettingsHint": "Memry tertutup saat memindahkan entri jurnal untuk perubahan pengaturan, dan tidak bisa mengembalikannya sampai bisa membaca .memry/config.json. Perbaiki file tersebut, lalu mulai ulang Memry. Entri Anda aman.",
+    "journalChangeWaitsTakenHint": "Memry tertutup saat memindahkan entri jurnal untuk perubahan pengaturan. Ada file atau folder lain di tempat sebuah entri harus kembali. Pindahkan file atau folder itu, lalu mulai ulang Memry. Entri Anda aman.",
+    "journalChangeWaitsHint": "Memry tertutup saat memindahkan entri jurnal untuk perubahan pengaturan, dan tidak bisa mengembalikannya. Memry akan mencoba lagi saat brankas ini dibuka berikutnya. Sampai saat itu, folder jurnal tidak bisa dipindahkan atau dihapus. Entri Anda aman.",
+    "journalChangeWaitsRefusedHint": "Memry tidak bisa menyelesaikan pemindahan entri jurnal untuk perubahan pengaturan, dan tidak bisa mengembalikan semuanya. Memry akan mencoba lagi saat brankas ini dibuka berikutnya. Sampai saat itu, folder jurnal tidak bisa dipindahkan atau dihapus. Entri Anda aman.",
+    "movesWait": "Beberapa catatan belum bisa dipindahkan",
+    "movesWaitHint": "Memry tertutup saat memindahkan atau mengganti nama catatan-catatan ini, dan tidak bisa menyelesaikannya. Catatan ini tidak bisa dipindahkan atau diganti namanya sampai selesai. Memry akan mencoba lagi saat brankas ini dibuka berikutnya.",
+    "journalDaysRenamed": "Beberapa entri jurnal tidak lagi bernama tanggal",
+    "journalDaysRenamedHint": "Entri jurnal ini diganti namanya di luar Memry saat foldernya menunggu pengaturan folder jurnal, sehingga namanya bukan tanggal lagi. Entri ini tetap menjadi entri jurnal sampai Anda mengembalikan namanya. Mengubah satu entri menjadi catatan akan menghapus entri jurnalnya di semua perangkat Anda dan menyimpan teksnya sebagai catatan. Tag-nya tidak dipertahankan.",
+    "turnIntoNotes": "Ubah menjadi catatan",
+    "electronNotImported": "Catatan Anda dari aplikasi MemryNote sebelumnya belum ada di sini",
+    "electronNotImportedHint": "Folder ini berisi data dari aplikasi MemryNote sebelumnya yang tidak dipindahkan Memry, jadi file-filenya belum menjadi catatan. Impor ulang untuk mengembalikan catatan Anda. File Anda tetap seperti semula.",
+    "electronReimport": "Impor ulang dari folder ini",
+    "electronReimported": "Catatan diimpor ulang dari folder ini"
+  },
   "iosBeta": {
     "badge": "Baru · TestFlight",
     "title": "Memry untuk iPhone sedang dalam beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Gabung beta",
     "entrySent": "Undangan dikirim ke {email}",
     "sendAgain": "Kirim lagi"
+  },
+  "externalLink": {
+    "title": "Tidak dapat membuka browser Anda.",
+    "body": "Salin tautan dan buka di browser pada komputer ini. Biarkan memrynote tetap terbuka sampai Anda selesai.",
+    "label": "Tautan",
+    "copy": "Salin tautan",
+    "copied": "Tautan disalin.",
+    "copyFailed": "Tidak dapat menyalin tautan. Pilih dan salin dari kolom di atas."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

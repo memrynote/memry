@@ -8,6 +8,7 @@
  * one that reaches a desktop layer it does not reproduce.
  */
 
+import { MARKDOWN_SEED_BLOCK_MARKER_CASES } from './markdown-seed-cases-block-markers'
 import { MARKDOWN_SEED_HTML_CASES } from './markdown-seed-cases-html'
 import { MARKDOWN_SEED_LEAK_CASES } from './markdown-seed-cases-leaks'
 import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
@@ -51,6 +52,22 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       name: 'journal: a line break ends a wiki link',
       markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] x',
       pins: 'a target or an alias never holds a line break, so the text and its hard break stay'
+    },
+    {
+      name: 'journal: a valid wiki link after broken links',
+      markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] and [[Valid]]',
+      pins: 'neither target nor alias crosses a hard break; the next valid link still promotes'
+    },
+    {
+      name: 'journal: wiki link marks and literals',
+      markdown:
+        '**[[Bold]]** and ~~Cancelled: [[Meeting]]~~\n\n`[[Code]]` and `see [[Literal]]`\n\n```\n[[Fence]]\n```',
+      pins: 'only a whole marked run promotes, carrying its marks; fenced code stays literal'
+    },
+    {
+      name: 'journal: wiki links in nested template blocks',
+      markdown: '- {{date}} [[Plan]]\n  - [[Child|Next]]\n\n> [!note]\n> [[Callout]]',
+      pins: 'list children and callouts promote without changing template placeholders'
     },
     {
       name: 'journal: code block with language',
@@ -638,6 +655,56 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
     ...MARKDOWN_SEED_MENTION_CASES,
     ...MARKDOWN_SEED_HTML_CASES,
     ...MARKDOWN_SEED_LEAK_CASES,
+    ...MARKDOWN_SEED_BLOCK_MARKER_CASES,
+    {
+      name: 'table sidecars: stacked widths, colours and alignment',
+      markdown: [
+        '<!-- table-layout:{"columnWidths":[123.5,210,null,900],"headerRows":0,"headerCols":2} -->',
+        '<!-- colors:{"textColor":"green"} -->',
+        '<!-- table-colors:{"0:0":{"textColor":"red"},"1:1":{"backgroundColor":"blue"},"8:0":{"textColor":"gray"}} -->',
+        '<!-- table-align:{"0:0":"right","1:1":"justify","1:3":"center"} -->',
+        '<!-- table-layout:{"columnWidths":[null,222]} -->',
+        '| Name | Value | Unit |',
+        '| --- | --- | --- |',
+        '| Plan | Today | h |'
+      ].join('\n'),
+      pins: 'stacked patches keep prior widths in null or omitted slots, apply numeric widths to both cell types, and never grow the table'
+    },
+    {
+      name: 'table sidecars: blank header and legacy cell keys',
+      markdown: [
+        '<!-- table-colors:{"0:0":{"backgroundColor":"pink"},"0:1":null," :0x0:ignored":{"textColor":"#173456"},"0e0:+1":{"textColor":"rgb(10, 20, 30)"},"-1:0":{"textColor":"red"}} -->',
+        '<!-- table-align:{":0b1:ignored":"center","0:0.5":"right"} -->',
+        '| | |',
+        '| --- | --- |',
+        '| First | Second |'
+      ].join('\n'),
+      pins: 'row zero is a body row after a blank header; legacy string colours survive and coordinates use JavaScript Number and the first two parts'
+    },
+    {
+      name: 'table sidecars: stale unsupported colours do not hide the table',
+      markdown: [
+        '<!-- table-colors:{"9:0":{"colspan":2},"0:9":{"backgroundColor":42},"bad:0":{"textColor":5},"0:0":{"textColor":"red"}} -->',
+        '| Header |',
+        '| --- |',
+        '| Body |'
+      ].join('\n'),
+      pins: 'an absent row, absent column, or unreadable coordinate cannot invalidate a colour on an existing header cell'
+    },
+    {
+      name: 'table sidecars: consumed on a non-table block',
+      markdown: [
+        '<!-- table-layout:{"columnWidths":[123]} -->',
+        '<!-- table-colors:{"0:0":{"textColor":"red"}} -->',
+        '<!-- table-align:{"0:0":"right"} -->',
+        'A paragraph.',
+        '',
+        '| Name |',
+        '| --- |',
+        '| Plan |'
+      ].join('\n'),
+      pins: 'a recognised sidecar applies only to the first parsed block and does not leak to a later table'
+    },
     ...MARKDOWN_SEED_SIDECAR_CASES,
     ...MARKDOWN_SEED_TABLE_CASES,
     ...MARKDOWN_SEED_TOGGLE_FENCE_CASES,

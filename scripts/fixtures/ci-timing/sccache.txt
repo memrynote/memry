@@ -1,0 +1,28 @@
+2026-12-15T19:15:09.2886373Z sccache: Starting the server...
+2026-12-15T19:15:09.6187888Z sccache: Listening on address 127.0.0.1:4226
+2026-12-15T19:15:09.6220546Z Compile requests                      0
+2026-12-15T19:15:09.6221002Z Compile requests executed             0
+2026-12-15T19:15:09.6221447Z Cache hits                            0
+2026-12-15T19:15:09.6221932Z Cache misses                          0
+2026-12-15T19:15:09.6222363Z Cache hits rate                       -
+2026-12-15T19:15:09.6222807Z Cache timeouts                        0
+2026-12-15T19:17:13.3476649Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-15T19:17:13.3477217Z [1m[92m   Compiling[0m proc-macro2 v1.0.107
+2026-12-15T19:17:13.3477653Z [1m[92m   Compiling[0m unicode-ident v1.0.24
+2026-12-15T19:23:30.3319226Z Compile requests                    1108
+2026-12-15T19:23:30.3319866Z Compile requests executed            893
+2026-12-15T19:23:30.3320365Z Cache hits                           883
+2026-12-15T19:23:30.3320871Z Cache hits (Assembler)                15
+2026-12-15T19:23:30.3321424Z Cache hits (C/C++)                    96
+2026-12-15T19:23:30.3321923Z Cache hits (Rust)                    772
+2026-12-15T19:23:30.3322429Z Cache misses                           3
+2026-12-15T19:23:30.3322934Z Cache misses (Rust)                    3
+2026-12-15T19:23:30.3323448Z Cache hits rate                    99.66 %
+2026-12-15T19:23:30.3324003Z Cache hits rate (Assembler)       100.00 %
+2026-12-15T19:23:30.3324520Z Cache hits rate (C/C++)           100.00 %
+2026-12-15T19:23:30.3325031Z Cache hits rate (Rust)             99.61 %
+2026-12-15T19:23:30.3325528Z Cache timeouts                         0
+2026-12-15T19:23:30.3326015Z Cache read errors                      0
+2026-12-15T19:23:30.3326554Z Forced recaches                        0
+2026-12-15T19:23:30.3327045Z Cache write errors                     3
+2026-12-15T19:23:30.3327521Z Cache errors                           0

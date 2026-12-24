@@ -12,16 +12,17 @@
 //!   the half of R06 that is not about the file arriving;
 //! - that a dereference longer than the cap is split rather than truncated.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
 
 use http_fakes::{FakeTransport, response};
 use memry_core::api::errors::ApiError;
-use memry_core::protocol::attachment_manifest::EncryptedAttachmentManifest;
+use memry_core::protocol::attachment_manifest::{AttachmentChunkRef, EncryptedAttachmentManifest};
 use memry_core::protocol::attachment_upload::{
-    DEREFERENCE_CAP, DirectChunk, cancel, complete, dereference, frame_chunks, initiate, put_chunk,
-    put_chunk_presigned, put_manifest, status,
+    DEREFERENCE_CAP, DirectChunk, FramedChunk, cancel, complete, dereference, frame_chunks,
+    initiate, put_chunk, put_chunk_presigned, put_manifest, status,
 };
 use memry_core::protocol::attachments::{
     SignerResolver, fetch_chunk_proxied, fetch_manifest, presign_batch,
@@ -65,7 +66,7 @@ async fn initiate_declares_the_chunks_that_are_about_to_be_sent() {
         "att-1",
         "picture.png",
         plaintext.len() as u64,
-        &chunks,
+        &refs(&chunks),
         RetryPolicy::polled(),
     )
     .await
@@ -235,7 +236,7 @@ async fn worker_routes_carry_the_session_and_presigned_urls_do_not() {
         "att-1",
         "p.png",
         4,
-        &chunks,
+        &refs(&chunks),
         RetryPolicy::polled(),
     )
     .await
@@ -326,7 +327,7 @@ async fn worker_routes_name_the_vault_and_presigned_urls_do_not() {
         "att-1",
         "p.png",
         4,
-        &chunks,
+        &refs(&chunks),
         RetryPolicy::polled(),
     )
     .await
@@ -413,4 +414,8 @@ async fn complete_reports_the_chunks_that_went_straight_to_r2() {
     let proxied: serde_json::Value =
         serde_json::from_slice(calls[1].body.as_deref().unwrap_or_default()).expect("json");
     assert!(proxied.get("directChunks").is_none(), "{proxied}");
+}
+
+fn refs(chunks: &[FramedChunk]) -> Vec<AttachmentChunkRef> {
+    chunks.iter().map(|chunk| chunk.reference.clone()).collect()
 }

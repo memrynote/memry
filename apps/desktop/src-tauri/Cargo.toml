@@ -1,0 +1,219 @@
+[package]
+name = "memry-tauri"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+workspace = "../../../crates"
+description = "MemryNote desktop shell on Tauri v2"
+default-run = "memry-tauri"
+autotests = false
+
+[lib]
+name = "memry_tauri"
+
+[[bin]]
+name = "memry-tauri"
+path = "src/main.rs"
+
+[features]
+# The WDIO driver plugins and the `e2e_*` test commands. Never part of a release build. `tokio/rt`
+# is the runtime of the flush probe `e2e_flush_after_browser_exit`.
+e2e = [
+  "dep:tauri-plugin-wdio-webdriver",
+  "dep:tauri-plugin-wdio",
+  "memry-desktop/e2e",
+  "tokio/rt",
+]
+# Lets `shell::dialogs` read a managed `DialogQueue` in `memry-tauri`'s own integration tests
+# (`tests/notes_export.rs`, `tests/agent_tools.rs`). Turned on only by the dev-dependency on itself
+# below; no app build enables it.
+test-dialogs = []
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+memry-desktop = { path = "../../../crates/memry-desktop" }
+# `--cli` runs the command line in this binary (legacy shims) before any Tauri type exists.
+memrynote-cli = { path = "../../../crates/memrynote-cli" }
+# No `devtools`: a release build compiles no web inspector (wry and Tauri enable it in debug builds
+# only). With the feature on, a release build would inject Tauri's inspector hotkey, let page
+# script open it, and make the macOS webview inspectable from Safari. Rust CI fails when any crate
+# turns the feature on.
+tauri = { version = "2.12", features = ["specta", "tray-icon", "image-png", "macos-private-api"] }
+# tauri-specta rc.26 requires exactly these versions.
+tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.26", features = ["derive", "serde_json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The OS language of a first launch (`locale::resolve_startup`).
+sys-locale = "0.3.2"
+uuid = { workspace = true }
+# Parses navigation targets for the guard and the permission origins.
+url = "2"
+# `shell/external.rs` hands the OS a canonical path without the Windows verbatim prefix. Already
+# in the tree through tauri-plugin-opener and open.
+dunce = "1.0.5"
+# The telemetry flush, marker and heartbeat timers run on Tauri's tokio runtime; `signal` is
+# SIGINT and SIGTERM; `rt-multi-thread` is `block_in_place`, which a sign-in waits for its browser in.
+tokio = { workspace = true, features = ["time", "signal", "sync", "rt-multi-thread"] }
+tracing = { workspace = true }
+velopack = { workspace = true }
+# `updater/velopack_backend.rs` names the error type of the `ureq` velopack pulls in, and the
+# version type it reports; both resolve to velopack's own copies.
+ureq = { version = "3", default-features = false }
+semver = "1"
+# Native dialogs and "show in folder", reached only through `shell/dialogs.rs` and `vault_reveal`.
+tauri-plugin-dialog = "2.8.3"
+tauri-plugin-opener = "2.7.2"
+# The second launch hands its arguments to the deep-link plugin (`deep-link` feature); no
+# `semver` feature, so two versions never run side by side.
+tauri-plugin-single-instance = { version = "2.5.4", features = ["deep-link"] }
+tauri-plugin-deep-link = "2.6.2"
+# Rust-only use: the page registers no shortcut itself, so no capability grants the plugin.
+tauri-plugin-global-shortcut = "2.4.1"
+# `fonts.rs`: the installed families. Linux builds need libfontconfig1-dev.
+font-kit = "0.14.3"
+# `shell::clipboard` reads the clipboard text for Paste and Match Style and
+# `shell_clipboard_read_text`.
+tauri-plugin-clipboard-manager = "2.5.0"
+# `ring` only: the shared HTTP client and every later tungstenite client avoid aws-lc-rs.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Native crashes leave a minidump: the app attaches `crash-handler` and an out-of-process
+# `minidumper` server (the same binary run with `--crash-monitor`) writes the file.
+crash-handler = "0.8.1"
+minidumper = "0.11.0"
+
+tauri-plugin-wdio-webdriver = { version = "=1.5.0", optional = true }
+tauri-plugin-wdio = { version = "=1.5.0", optional = true }
+# Linux reads the clipboard text with arboard's own error kinds (`shell::clipboard`): an empty or
+# non-text clipboard is not a failure there. Quick capture's image read (`shell::clipboard::read_png`)
+# tells an image-less clipboard from a failed read the same way. The clipboard plugin links the
+# same crate with `image-data` already on, so nothing new is compiled.
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+
+# Caption hit testing (`windows/win32_caption/`) and the WebView2 accelerator keys.
+[target.'cfg(windows)'.dependencies]
+# The login item is a `Run` value (`autostart/win.rs`).
+winreg = "0.56"
+arc-swap = "1.9"
+webview2-com = "0.39"
+# `guards/gpu.rs` reads `ProcessFailed` through these; same versions as wry.
+windows-core = "0.62.2"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Shutdown",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# macOS registers through `SMAppService` and Windows writes its own quoted `Run` value
+# (`autostart/`), so the plugin is linked on Linux only.
+tauri-plugin-autostart = "2.7.0"
+# `power/linux.rs` listens to logind's `PrepareForSleep` and `PrepareForShutdown`. Same build as
+# memry-desktop's, so one zbus is compiled.
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+# `spell/linux.rs` loads Enchant at run time, so the app starts on machines without it.
+libloading = "0.9.0"
+# `guards/gpu.rs` reports `web-process-terminated`, and `menu/mod.rs` hooks the window's GTK `show`
+# through its `glib`. Same version as wry. `v2_40` (already on through tauri's `linux-body`):
+# `shell/navigation_guard/linux.rs` reads `is_main_frame_main_resource`.
+webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+# `shell/drop_stage.rs` reads the URIs of an OS file drag off the webview's `drag-data-received`.
+# Same version as tao and wry, so nothing new is compiled.
+gtk = "0.18.2"
+# tauri-plugin-deep-link 2.6.2 builds `ini::ParseOption` by field; 0.21.2 added fields, so it fails
+# to compile there. Drop the pin when the plugin moves to `..Default::default()`.
+rust-ini = "=0.21.1"
+# `guards/crash_dump.rs`: the e2e crash hook turns off the OS core dump before it aborts. Already
+# built for crash-handler and memry-desktop.
+libc = "0.2"
+# `shell/external.rs` runs the opener's launchers itself, with the AppImage's variables taken out.
+# Already built for tauri-plugin-opener.
+open = "5.4.5"
+
+# Linux and the BSDs only: on macOS it posts through the deprecated `NSUserNotificationCenter`,
+# which macOS refuses for a bundle id that used the modern center (`notifications/mac.rs`), and on
+# Windows it cannot withdraw a toast it has shown (`notifications/win.rs`).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+tauri-plugin-notification = "2.7.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# `shutdown/mac_quit.rs` answers `applicationShouldTerminate:`, which tao does not implement.
+# `windows/nav_input.rs` reads the trackpad swipe events. `windows/chrome.rs` reads the default
+# title bar and button sizes, and the e2e build the traffic lights' frames (`e2e/window.rs`).
+# `shell/pdf/macos.rs` prints the PDF export (`NSPrintInfo`, `NSPrintOperation`, `NSDictionary`).
+block2 = "0.6"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSPasteboard", "NSResponder", "NSEvent", "NSRunningApplication", "NSTrackingArea", "NSWorkspace", "NSSpellChecker", "NSWindow", "NSView", "NSButton", "NSControl", "NSPrintInfo", "NSPrintOperation", "block2", "objc2-core-foundation"] }
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSString", "NSRange", "NSArray", "NSURL", "NSURLRequest", "NSBundle", "NSError", "NSOperation", "NSDictionary", "NSGeometry", "block2", "NSAppleEventManager", "NSAppleEventDescriptor"] }
+# `shutdown/mac_quit.rs` answers a pending terminate on the main run loop.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFRunLoop", "block2"] }
+# `notifications/mac.rs`: the modern notification center, as the Electron app used it.
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger"] }
+# `shell/navigation_guard/macos.rs` decides the main frame from the navigation action's target
+# frame. Same version and features as wry's.
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKNavigationAction", "WKFrameInfo", "WKNavigationDelegate"] }
+
+[dev-dependencies]
+memry-tauri = { path = ".", features = ["test-dialogs"] }
+# `tests/bindings.rs` and `tests/acl.rs` export the bindings as `export-bindings` does.
+specta-typescript = "=0.0.13"
+# `tests/agent_chat.rs` streams a fake model backend's events.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# `tests/sync_commands.rs` implements the supervisor's `SyncBackend` seam.
+async-trait = { workspace = true }
+keyring-core = "1.0.1"
+# Match memry-desktop's `default-features = false` so test builds reuse the same memry-core unit.
+memry-core = { path = "../../../crates/memry-core", default-features = false }
+# `tests/vault_reindex.rs` breaks the index database under a held reindex.
+rusqlite = { workspace = true }
+tauri = { version = "2.12", features = ["specta", "test"] }
+tempfile = "3"
+# `tests/readwise_books.rs` hands the Readwise writer its stop.
+tokio-util = "0.7.19"
+# A test reads what a command logged.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt"] }
+yrs = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+# `tests/event_loop_runner.rs` drives the event loop Tauri runs on; the version Tauri resolves.
+tao = "0.37"
+# `tests/ml_link.rs` links ONNX Runtime the way the app will: with this crate's link arguments,
+# tauri-build's static VC runtime among them. Windows only: there the runtime of the archive and
+# the app's must agree, and every Windows test build has ORT_LIB_LOCATION (crates/AGENTS.md).
+memry-ml = { path = "../../../crates/memry-ml" }
+
+# Integration tests: one binary for every file that runs in a shared process
+# (tests/integration.rs), and a target of its own for each file that needs one.
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "calendar"
+path = "tests/calendar.rs"
+
+[[test]]
+name = "ml_link"
+path = "tests/ml_link.rs"
+
+[[test]]
+name = "external_open"
+path = "tests/external_open.rs"

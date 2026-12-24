@@ -13,6 +13,13 @@ import { useReadwiseBookCommands } from './use-readwise-book-commands'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+const readwise = vi.hoisted(() => ({
+  status: vi.fn(),
+  reimportBook: vi.fn(),
+  refreshBook: vi.fn()
+}))
+vi.mock('@/services/readwise-service', () => ({ readwiseService: readwise }))
+
 const readwiseNote = {
   id: 'n1',
   frontmatter: { readwise_url: 'https://readwise.io/bookreview/1' }
@@ -21,9 +28,7 @@ const plainNote = { id: 'n2', frontmatter: {} } as unknown as Note
 
 describe('Readwise book commands in the note UI (D16)', () => {
   let i18n: I18nInstance
-  const status = vi.fn()
-  const reimportBook = vi.fn()
-  const refreshBook = vi.fn()
+  const { status, reimportBook, refreshBook } = readwise
 
   beforeAll(async () => {
     i18n = await createRendererI18n({ locale: 'en' })
@@ -33,9 +38,6 @@ describe('Readwise book commands in the note UI (D16)', () => {
     status.mockResolvedValue({ thisDevicePulls: true, pullingDeviceName: null })
     reimportBook.mockResolvedValue({ success: true })
     refreshBook.mockResolvedValue({ success: true })
-    ;(window as unknown as { api: unknown }).api = {
-      import: { readwise: { status, reimportBook, refreshBook } }
-    }
   })
 
   const wrapper = ({ children }: { children: ReactNode }) => (

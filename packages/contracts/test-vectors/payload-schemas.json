@@ -29,8 +29,16 @@
       "bookmark",
       "canvas"
     ],
+    "desktopOnlyTypes": [
+      "vault_lock",
+      "canvas_folder",
+      "home_page",
+      "sticky_draft",
+      "agent_conversation",
+      "agent_message"
+    ],
     "obligation": "a payload schema is a READER over a preserved string, never the storage shape (FR-033)",
-    "caseCount": 84
+    "caseCount": 108
   },
   "groups": [
     {
@@ -2748,6 +2756,670 @@
           "name": "canvas: verbatim round trip of the unknown-field instance",
           "storedPayloadJson": "{\"id\":\"cnv-1\",\"vaultId\":\"vault-1\",\"title\":\"A board\",\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\",\"folder\":\"Work\",\"icon\":null,\"ownerNoteId\":\"note-1\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"thumbnail\":{\"hash\":\"h1\",\"width\":320}}",
           "expectedPushedPayloadJson": "{\"id\":\"cnv-1\",\"vaultId\":\"vault-1\",\"title\":\"A board\",\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\",\"folder\":\"Work\",\"icon\":null,\"ownerNoteId\":\"note-1\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"thumbnail\":{\"hash\":\"h1\",\"width\":320}}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "vault_lock",
+      "cases": [
+        {
+          "name": "vault_lock: valid, every modelled field populated",
+          "payload": {
+            "targetKind": "folder",
+            "target": "Projects",
+            "locked": true,
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "expectedParsed": {
+            "targetKind": "folder",
+            "target": "Projects",
+            "locked": true,
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "vault_lock: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "targetKind": "",
+            "target": "",
+            "locked": false,
+            "clock": {}
+          },
+          "expectedParsed": {
+            "targetKind": "",
+            "target": "",
+            "locked": false,
+            "clock": {}
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "vault_lock: an unknown field a newer client wrote",
+          "payload": {
+            "targetKind": "folder",
+            "target": "Projects",
+            "locked": true,
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z",
+            "syncedAt": "2026-04-16T00:00:01.000Z"
+          },
+          "expectedParsed": {
+            "targetKind": "folder",
+            "target": "Projects",
+            "locked": true,
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "strippedByParse": [
+            "syncedAt"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "vault_lock: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"targetKind\":\"folder\",\"target\":\"Projects\",\"locked\":true,\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"updatedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "expectedPushedPayloadJson": "{\"targetKind\":\"folder\",\"target\":\"Projects\",\"locked\":true,\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"updatedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "canvas_folder",
+      "cases": [
+        {
+          "name": "canvas_folder: valid, every modelled field populated",
+          "payload": {
+            "id": "cvf_work/q3",
+            "vaultId": "vault-1",
+            "path": "Work/Q3",
+            "icon": "folder",
+            "clock": {
+              "device-a": 1
+            },
+            "deletedAt": null
+          },
+          "expectedParsed": {
+            "id": "cvf_work/q3",
+            "vaultId": "vault-1",
+            "path": "Work/Q3",
+            "icon": "folder",
+            "clock": {
+              "device-a": 1
+            },
+            "deletedAt": null
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "canvas_folder: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "path": "",
+            "icon": null,
+            "deletedAt": null,
+            "clock": {}
+          },
+          "expectedParsed": {
+            "path": "",
+            "icon": null,
+            "clock": {},
+            "deletedAt": null
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "canvas_folder: an unknown field a newer client wrote",
+          "payload": {
+            "id": "cvf_work/q3",
+            "vaultId": "vault-1",
+            "path": "Work/Q3",
+            "icon": "folder",
+            "clock": {
+              "device-a": 1
+            },
+            "deletedAt": null,
+            "color": "#aabbcc"
+          },
+          "expectedParsed": {
+            "id": "cvf_work/q3",
+            "vaultId": "vault-1",
+            "path": "Work/Q3",
+            "icon": "folder",
+            "clock": {
+              "device-a": 1
+            },
+            "deletedAt": null
+          },
+          "strippedByParse": [
+            "color"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "canvas_folder: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"id\":\"cvf_work/q3\",\"vaultId\":\"vault-1\",\"path\":\"Work/Q3\",\"icon\":\"folder\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"color\":\"#aabbcc\"}",
+          "expectedPushedPayloadJson": "{\"id\":\"cvf_work/q3\",\"vaultId\":\"vault-1\",\"path\":\"Work/Q3\",\"icon\":\"folder\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"color\":\"#aabbcc\"}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "home_page",
+      "cases": [
+        {
+          "name": "home_page: valid, every modelled field populated",
+          "payload": {
+            "name": "Home",
+            "icon": "house",
+            "position": 1,
+            "widgets": "[{\"id\":\"w1\",\"type\":\"inbox\"}]",
+            "cover": {
+              "ref": "unsplash:abc",
+              "focus": 40
+            },
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "expectedParsed": {
+            "name": "Home",
+            "icon": "house",
+            "position": 1,
+            "widgets": "[{\"id\":\"w1\",\"type\":\"inbox\"}]",
+            "cover": {
+              "ref": "unsplash:abc",
+              "focus": 40
+            },
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "home_page: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "name": "",
+            "icon": null,
+            "position": 0,
+            "widgets": "[]",
+            "cover": null,
+            "clock": {}
+          },
+          "expectedParsed": {
+            "name": "",
+            "icon": null,
+            "position": 0,
+            "widgets": "[]",
+            "cover": null,
+            "clock": {}
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "home_page: an unknown field a newer client wrote",
+          "payload": {
+            "name": "Home",
+            "icon": "house",
+            "position": 1,
+            "widgets": "[{\"id\":\"w1\",\"type\":\"inbox\"}]",
+            "cover": {
+              "ref": "unsplash:abc",
+              "focus": 40
+            },
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z",
+            "syncedAt": "2026-04-16T00:00:01.000Z"
+          },
+          "expectedParsed": {
+            "name": "Home",
+            "icon": "house",
+            "position": 1,
+            "widgets": "[{\"id\":\"w1\",\"type\":\"inbox\"}]",
+            "cover": {
+              "ref": "unsplash:abc",
+              "focus": 40
+            },
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "updatedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "strippedByParse": [
+            "syncedAt"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "home_page: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"name\":\"Home\",\"icon\":\"house\",\"position\":1,\"widgets\":\"[{\\\"id\\\":\\\"w1\\\",\\\"type\\\":\\\"inbox\\\"}]\",\"cover\":{\"ref\":\"unsplash:abc\",\"focus\":40},\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"updatedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "expectedPushedPayloadJson": "{\"name\":\"Home\",\"icon\":\"house\",\"position\":1,\"widgets\":\"[{\\\"id\\\":\\\"w1\\\",\\\"type\\\":\\\"inbox\\\"}]\",\"cover\":{\"ref\":\"unsplash:abc\",\"focus\":40},\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"updatedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "sticky_draft",
+      "cases": [
+        {
+          "name": "sticky_draft: valid, every modelled field populated",
+          "payload": {
+            "content": "buy milk",
+            "kind": "task",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "expectedParsed": {
+            "content": "buy milk",
+            "kind": "task",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "sticky_draft: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "content": "",
+            "kind": "",
+            "clock": {}
+          },
+          "expectedParsed": {
+            "content": "",
+            "kind": "",
+            "clock": {}
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "sticky_draft: an unknown field a newer client wrote",
+          "payload": {
+            "content": "buy milk",
+            "kind": "task",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z",
+            "syncedAt": "2026-04-16T00:00:01.000Z"
+          },
+          "expectedParsed": {
+            "content": "buy milk",
+            "kind": "task",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "strippedByParse": [
+            "syncedAt"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "sticky_draft: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"content\":\"buy milk\",\"kind\":\"task\",\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"modifiedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "expectedPushedPayloadJson": "{\"content\":\"buy milk\",\"kind\":\"task\",\"clock\":{\"device-a\":1},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"modifiedAt\":\"2026-04-16T00:00:00.000Z\",\"syncedAt\":\"2026-04-16T00:00:01.000Z\"}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "agent_conversation",
+      "cases": [
+        {
+          "name": "agent_conversation: valid, every modelled field populated",
+          "payload": {
+            "vaultId": "vault-1",
+            "title": "Plan the week",
+            "backend": "local",
+            "backendModel": "llama3",
+            "trustList": [
+              "read_note"
+            ],
+            "pinned": true,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "title": {
+                "device-a": 1
+              },
+              "pinned": {
+                "device-a": 1
+              }
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000001,
+            "deletedAt": null
+          },
+          "expectedParsed": {
+            "vaultId": "vault-1",
+            "title": "Plan the week",
+            "backend": "local",
+            "backendModel": "llama3",
+            "trustList": [
+              "read_note"
+            ],
+            "pinned": true,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "title": {
+                "device-a": 1
+              },
+              "pinned": {
+                "device-a": 1
+              }
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000001,
+            "deletedAt": null
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "agent_conversation: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "vaultId": "",
+            "title": "",
+            "backend": "",
+            "backendModel": null,
+            "trustList": [],
+            "pinned": false,
+            "fieldClocks": {},
+            "createdAt": 0,
+            "updatedAt": 0
+          },
+          "expectedParsed": {
+            "vaultId": "",
+            "title": "",
+            "backend": "",
+            "backendModel": null,
+            "trustList": [],
+            "pinned": false,
+            "fieldClocks": {},
+            "createdAt": 0,
+            "updatedAt": 0
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "agent_conversation: an unknown field a newer client wrote",
+          "payload": {
+            "vaultId": "vault-1",
+            "title": "Plan the week",
+            "backend": "local",
+            "backendModel": "llama3",
+            "trustList": [
+              "read_note"
+            ],
+            "pinned": true,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "title": {
+                "device-a": 1
+              },
+              "pinned": {
+                "device-a": 1
+              }
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000001,
+            "deletedAt": null,
+            "archivedAt": 1760000000002
+          },
+          "expectedParsed": {
+            "vaultId": "vault-1",
+            "title": "Plan the week",
+            "backend": "local",
+            "backendModel": "llama3",
+            "trustList": [
+              "read_note"
+            ],
+            "pinned": true,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "title": {
+                "device-a": 1
+              },
+              "pinned": {
+                "device-a": 1
+              }
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000001,
+            "deletedAt": null
+          },
+          "strippedByParse": [
+            "archivedAt"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "agent_conversation: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"vaultId\":\"vault-1\",\"title\":\"Plan the week\",\"backend\":\"local\",\"backendModel\":\"llama3\",\"trustList\":[\"read_note\"],\"pinned\":true,\"clock\":{\"device-a\":1},\"fieldClocks\":{\"title\":{\"device-a\":1},\"pinned\":{\"device-a\":1}},\"createdAt\":1760000000000,\"updatedAt\":1760000000001,\"deletedAt\":null,\"archivedAt\":1760000000002}",
+          "expectedPushedPayloadJson": "{\"vaultId\":\"vault-1\",\"title\":\"Plan the week\",\"backend\":\"local\",\"backendModel\":\"llama3\",\"trustList\":[\"read_note\"],\"pinned\":true,\"clock\":{\"device-a\":1},\"fieldClocks\":{\"title\":{\"device-a\":1},\"pinned\":{\"device-a\":1}},\"createdAt\":1760000000000,\"updatedAt\":1760000000001,\"deletedAt\":null,\"archivedAt\":1760000000002}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "agent_message",
+      "cases": [
+        {
+          "name": "agent_message: valid, every modelled field populated",
+          "payload": {
+            "conversationId": "conv-1",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": "What is due today?"
+              }
+            },
+            "attachments": [
+              {
+                "kind": "note",
+                "refId": "abc123def456",
+                "label": "Plan",
+                "snapshotAt": 1760000000000,
+                "snapshot": {
+                  "mode": "inline_note",
+                  "title": "Plan",
+                  "contentMarkdown": "# Plan",
+                  "truncated": false
+                }
+              }
+            ],
+            "toolCallId": null,
+            "status": "completed",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000000,
+            "deletedAt": null
+          },
+          "expectedParsed": {
+            "conversationId": "conv-1",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": "What is due today?"
+              }
+            },
+            "attachments": [
+              {
+                "kind": "note",
+                "refId": "abc123def456",
+                "label": "Plan",
+                "snapshotAt": 1760000000000,
+                "snapshot": {
+                  "mode": "inline_note",
+                  "title": "Plan",
+                  "contentMarkdown": "# Plan",
+                  "truncated": false
+                }
+              }
+            ],
+            "toolCallId": null,
+            "status": "completed",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000000,
+            "deletedAt": null
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "agent_message: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "conversationId": "",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": ""
+              }
+            },
+            "attachments": [],
+            "toolCallId": null,
+            "status": "error",
+            "createdAt": 0,
+            "updatedAt": 0
+          },
+          "expectedParsed": {
+            "conversationId": "",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": ""
+              }
+            },
+            "attachments": [],
+            "toolCallId": null,
+            "status": "error",
+            "createdAt": 0,
+            "updatedAt": 0
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "agent_message: an unknown field a newer client wrote",
+          "payload": {
+            "conversationId": "conv-1",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": "What is due today?"
+              }
+            },
+            "attachments": [
+              {
+                "kind": "note",
+                "refId": "abc123def456",
+                "label": "Plan",
+                "snapshotAt": 1760000000000,
+                "snapshot": {
+                  "mode": "inline_note",
+                  "title": "Plan",
+                  "contentMarkdown": "# Plan",
+                  "truncated": false
+                }
+              }
+            ],
+            "toolCallId": null,
+            "status": "completed",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000000,
+            "deletedAt": null,
+            "tokenCount": 42
+          },
+          "expectedParsed": {
+            "conversationId": "conv-1",
+            "role": "user",
+            "content": {
+              "role": "user",
+              "data": {
+                "text": "What is due today?"
+              }
+            },
+            "attachments": [
+              {
+                "kind": "note",
+                "refId": "abc123def456",
+                "label": "Plan",
+                "snapshotAt": 1760000000000,
+                "snapshot": {
+                  "mode": "inline_note",
+                  "title": "Plan",
+                  "contentMarkdown": "# Plan",
+                  "truncated": false
+                }
+              }
+            ],
+            "toolCallId": null,
+            "status": "completed",
+            "clock": {
+              "device-a": 1
+            },
+            "createdAt": 1760000000000,
+            "updatedAt": 1760000000000,
+            "deletedAt": null
+          },
+          "strippedByParse": [
+            "tokenCount"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "agent_message: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"conversationId\":\"conv-1\",\"role\":\"user\",\"content\":{\"role\":\"user\",\"data\":{\"text\":\"What is due today?\"}},\"attachments\":[{\"kind\":\"note\",\"refId\":\"abc123def456\",\"label\":\"Plan\",\"snapshotAt\":1760000000000,\"snapshot\":{\"mode\":\"inline_note\",\"title\":\"Plan\",\"contentMarkdown\":\"# Plan\",\"truncated\":false}}],\"toolCallId\":null,\"status\":\"completed\",\"clock\":{\"device-a\":1},\"createdAt\":1760000000000,\"updatedAt\":1760000000000,\"deletedAt\":null,\"tokenCount\":42}",
+          "expectedPushedPayloadJson": "{\"conversationId\":\"conv-1\",\"role\":\"user\",\"content\":{\"role\":\"user\",\"data\":{\"text\":\"What is due today?\"}},\"attachments\":[{\"kind\":\"note\",\"refId\":\"abc123def456\",\"label\":\"Plan\",\"snapshotAt\":1760000000000,\"snapshot\":{\"mode\":\"inline_note\",\"title\":\"Plan\",\"contentMarkdown\":\"# Plan\",\"truncated\":false}}],\"toolCallId\":null,\"status\":\"completed\",\"clock\":{\"device-a\":1},\"createdAt\":1760000000000,\"updatedAt\":1760000000000,\"deletedAt\":null,\"tokenCount\":42}",
           "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
         }
       ]

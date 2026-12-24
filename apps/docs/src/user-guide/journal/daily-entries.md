@@ -6,7 +6,7 @@ A dated note per day. memrynote creates one on demand and remembers where you le
 
 ## Opening Today
 
-Open Journal from the sidebar, or use <kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>E</kbd> if you've remapped it that way. By default memrynote opens **today's** entry.
+Open Journal from the sidebar, or press <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>T</kbd> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> on Windows, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd> on Linux). A new Journal tab opens on **today's** entry. The sidebar brings back the Journal tab on the day you left it, while the shortcut always moves it to today's entry, even from a month or year view.
 
 If today's entry doesn't exist yet, it's created on first focus, seeded by your [default journal template](/user-guide/journal/templates-settings).
 
@@ -44,13 +44,14 @@ Journal pages follow the global **Width** setting in [Settings → Editor](/user
 
 ## Stats Footer
 
-If enabled, the editor footer shows:
+If enabled, a footer at the bottom of the entry shows:
 
 - Word count
 - Character count
-- Entries this week / month
+- Reading time, such as "3 min read"
+- The date the entry was last modified
 
-Toggle from [Settings → Journal](/user-guide/settings#journal).
+The footer is off by default. Turn on **Show Stats Footer** in [Settings → Journal](/user-guide/settings#journal).
 
 ## Navigating Days
 

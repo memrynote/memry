@@ -196,8 +196,7 @@
     "fileNotFound": "Tiedostoa ei löydy: {target}",
     "openLinkedItemFailed": "Linkitetyn kohteen avaaminen epäonnistui",
     "errorPrefix": "Virhe:",
-    "deleteFailed": "Päiväkirjamerkinnän poistaminen epäonnistui",
-    "bookmarkFailed": "Kirjanmerkin päivittäminen epäonnistui"
+    "deleteFailed": "Päiväkirjamerkinnän poistaminen epäonnistui"
   },
   "export": {
     "noteTitle": "Päiväkirja – {day}. {month} {year}"

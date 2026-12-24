@@ -10,10 +10,15 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Translation } from 'react-i18next'
-import { AlertTriangle, RefreshCw, Calendar } from '@/lib/icons'
+import { toErrorCode } from '@memry/contracts/telemetry-api'
+import { useT } from '@memry/i18n/renderer'
+import { useOptionalReportIncident } from '@/components/diagnostics/incident-report-provider'
 import { Button } from '@/components/ui/button'
+import { autoSendDiagnosticReport } from '@/lib/auto-diagnostics'
+import { AlertTriangle, Calendar, RefreshCw } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import type { DiagnosticTrigger } from '@/services/diagnostics-service'
 
 const log = createLogger('Component:JournalErrorBoundary')
 
@@ -30,36 +35,60 @@ interface JournalErrorBoundaryProps {
   pendingContent?: string
 }
 
+interface JournalErrorBoundaryImplProps extends JournalErrorBoundaryProps {
+  onReport?: (error: Error) => void
+  onAutoReport?: (error: Error) => Promise<boolean>
+  sendReportLabel: string
+}
+
 interface JournalErrorBoundaryState {
   hasError: boolean
   error: Error | null
+  reportMode: 'pending' | 'auto' | 'manual'
 }
 
 /**
  * Error boundary for Journal page components.
  * Shows a friendly fallback UI when journal components crash.
  */
-export class JournalErrorBoundary extends Component<
-  JournalErrorBoundaryProps,
+class JournalErrorBoundaryImpl extends Component<
+  JournalErrorBoundaryImplProps,
   JournalErrorBoundaryState
 > {
-  constructor(props: JournalErrorBoundaryProps) {
+  constructor(props: JournalErrorBoundaryImplProps) {
     super(props)
-    this.state = { hasError: false, error: null }
+    this.state = { hasError: false, error: null, reportMode: 'pending' }
   }
 
-  static getDerivedStateFromError(error: Error): JournalErrorBoundaryState {
-    return { hasError: true, error }
+  static getDerivedStateFromError(error: Error): Partial<JournalErrorBoundaryState> {
+    return { hasError: true, error, reportMode: 'pending' }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     log.error('Journal crash', error, errorInfo)
-    trackRendererError('journal_error_boundary', error)
+    trackRendererError('journal_error_boundary', error, errorInfo.componentStack ?? undefined)
     this.props.onError?.(error, errorInfo)
+    void this.runAutoReport(error)
+  }
+
+  private async runAutoReport(error: Error): Promise<void> {
+    const autoReport = this.props.onAutoReport
+    if (!autoReport) {
+      this.setState({ reportMode: 'manual' })
+      return
+    }
+    let handled = false
+    try {
+      handled = await autoReport(error)
+    } catch {
+      handled = false
+    }
+    if (this.state.error !== error) return
+    this.setState({ reportMode: handled ? 'auto' : 'manual' })
   }
 
   handleRetry = (): void => {
-    this.setState({ hasError: false, error: null })
+    this.setState({ hasError: false, error: null, reportMode: 'pending' })
     this.props.onRecover?.()
   }
 
@@ -67,6 +96,10 @@ export class JournalErrorBoundary extends Component<
     if (this.props.pendingContent) {
       void navigator.clipboard.writeText(this.props.pendingContent)
     }
+  }
+
+  handleReport = (): void => {
+    if (this.state.error) this.props.onReport?.(this.state.error)
   }
 
   render(): ReactNode {
@@ -127,7 +160,7 @@ export class JournalErrorBoundary extends Component<
                     </code>
                   </details>
                 )}
-                <div className="flex gap-2 mt-2">
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
                   <Button
                     onClick={this.handleRetry}
                     variant="default"
@@ -146,6 +179,11 @@ export class JournalErrorBoundary extends Component<
                     <Calendar className="w-4 h-4 me-2" aria-hidden="true" />
                     {t('action.goToToday')}
                   </Button>
+                  {this.state.reportMode === 'manual' && this.props.onReport && (
+                    <Button onClick={this.handleReport} variant="outline" size="sm">
+                      {this.props.sendReportLabel}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
@@ -156,6 +194,31 @@ export class JournalErrorBoundary extends Component<
 
     return this.props.children
   }
+}
+
+const toTrigger = (error: Error): DiagnosticTrigger => ({
+  source: 'journal_error_boundary',
+  errorCode: toErrorCode(error),
+  stack: error.stack
+})
+
+async function autoSendReport(error: Error): Promise<boolean> {
+  const outcome = await autoSendDiagnosticReport(toTrigger(error))
+  return outcome === 'sent' || outcome === 'throttled'
+}
+
+export function JournalErrorBoundary(props: JournalErrorBoundaryProps): ReactNode {
+  const { t: tCommon } = useT('common')
+  const open = useOptionalReportIncident()
+
+  return (
+    <JournalErrorBoundaryImpl
+      {...props}
+      onReport={open ? (error) => open(toTrigger(error)) : undefined}
+      onAutoReport={autoSendReport}
+      sendReportLabel={tCommon('phaseF.componentsTabsTabErrorBoundary.sendReport')}
+    />
+  )
 }
 
 export default JournalErrorBoundary

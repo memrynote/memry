@@ -1,27 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands, events } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { JournalPage } from './journal'
 import React from 'react'
 import type { VaultLockState } from '@memry/contracts/vault-locks-api'
 import { toast } from 'sonner'
 import type * as BacklinksModule from '@/components/note/backlinks'
+import type * as SyncServiceModule from '@/services/sync-service'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { beginVaultSwitch, resetVaultSwitchState } from '@/lib/vault-switch-state'
 
 const mocks = vi.hoisted(() => ({
+  downloadNoteFiles: vi.fn(),
+  isDayExcluded: false,
+  databaseReadOnly: false,
   openTab: vi.fn(),
   activeTab: {
     type: 'journal',
     viewState: { date: '2026-01-15' }
   } as any,
   openSettingsModal: vi.fn(),
+  /** The tab actions `useTabViewState` reads the tab's view state through; `null`: none. */
+  tabActions: null as any,
   updateContent: vi.fn(),
   updateTags: vi.fn(),
   updateInlineTags: vi.fn(),
   forceReload: vi.fn(),
   retrySave: vi.fn(),
   dismissSaveError: vi.fn(),
-  toggleBookmark: vi.fn(),
   updateEntry: vi.fn(),
   bookmarksToggle: vi.fn(),
+  readBookmark: vi.fn(),
   deleteEntry: vi.fn(),
   resolveWikiLink: vi.fn(),
   handlePropertyChange: vi.fn(),
@@ -34,6 +43,8 @@ const mocks = vi.hoisted(() => ({
   saveError: null as string | null,
   entryError: null as string | null,
   externalUpdateCount: 0,
+  /** `undefined`: the open tab's date, as a loaded day reports it. */
+  loadedForDate: undefined as string | null | undefined,
   contentAreaMounts: 0,
   contentAreaProps: null as any,
   propertySectionOptions: null as any,
@@ -96,7 +107,7 @@ vi.mock('@/contexts/tabs', () => ({
   }),
   useActiveTab: () => mocks.activeTab,
   useTabActions: () => ({ openTab: mocks.openTab }),
-  useTabActionsOptional: () => null
+  useTabActionsOptional: () => mocks.tabActions
 }))
 
 vi.mock('@/contexts/tabs/tab-identity', () => ({
@@ -111,7 +122,10 @@ vi.mock('@/hooks/use-journal', () => ({
   useJournalEntry: () => ({
     entry: mocks.entry,
     isLoading: false,
-    loadedForDate: mocks.activeTab.viewState?.date ?? '2026-01-15',
+    loadedForDate:
+      mocks.loadedForDate === undefined
+        ? (mocks.activeTab.viewState?.date ?? '2026-01-15')
+        : mocks.loadedForDate,
     error: mocks.entryError,
     saveError: mocks.saveError,
     externalUpdateCount: mocks.externalUpdateCount,
@@ -205,19 +219,22 @@ vi.mock('@/hooks/use-property-section', () => ({
   }
 }))
 
+vi.mock('@/hooks/use-database-read-only', () => ({
+  useDatabaseReadOnly: () => mocks.databaseReadOnly
+}))
+
 vi.mock('@/hooks/use-vault-config', () => ({
   useVaultConfig: () => mocks.vaultConfig
 }))
 
-// The real lock store, fed the way main feeds it: `vaultLocks.list` at the
-// first subscriber, then `vault-locks:changed` broadcasts.
+// The real lock store, fed the way Rust feeds it (through the bindings mock of
+// tests/setup-dom.ts): the list at the first subscriber, then each change event.
 const lockBroadcasts: Array<(state: VaultLockState) => void> = []
-Object.assign(window.api, {
-  vaultLocks: { list: vi.fn().mockResolvedValue({ notes: [], folders: [] }), set: vi.fn() },
-  onVaultLocksChanged: vi.fn((callback: (state: VaultLockState) => void) => {
-    lockBroadcasts.push(callback)
-    return () => {}
-  })
+vi.spyOn(commands, 'vaultLocksList').mockResolvedValue({ notes: [], folders: [] })
+const lockSet = vi.spyOn(commands, 'vaultLocksSet')
+vi.spyOn(events.vaultLocksChangedEvent, 'listen').mockImplementation(async (handler) => {
+  lockBroadcasts.push((payload) => handler({ id: 1, event: 'vault-locks-changed-event', payload }))
+  return () => {}
 })
 
 function broadcastLocks(state: VaultLockState): void {
@@ -235,16 +252,16 @@ vi.mock('@/hooks/use-editor-settings', () => ({
   useEditorSettings: () => ({ settings: { toolbarMode: 'sticky', width: 'normal' } })
 }))
 
-vi.mock('@/hooks/use-bookmarks', () => ({
-  useIsBookmarked: () => ({ isBookmarked: false, toggle: mocks.toggleBookmark })
-}))
-
 vi.mock('@/hooks/use-find-in-page', () => ({
   useFindInPage: () => mocks.findInPage
 }))
 
 vi.mock('@/lib/wikilink-resolver', () => ({
   resolveWikiLink: mocks.resolveWikiLink
+}))
+
+vi.mock('@/lib/excluded-notes-store', () => ({
+  useIsNoteExcluded: () => mocks.isDayExcluded
 }))
 
 vi.mock('@/components/find-bar/find-bar', () => ({
@@ -283,6 +300,7 @@ vi.mock('@/components/journal', () => ({
     onPrevious,
     onNext,
     onToggleFullWidth,
+    isBookmarked,
     onBookmarkToggle,
     onVersionHistory,
     onExport,
@@ -295,7 +313,9 @@ vi.mock('@/components/journal', () => ({
       <button onClick={onPrevious}>header prev</button>
       <button onClick={onNext}>header next</button>
       <button onClick={onToggleFullWidth}>width</button>
-      <button onClick={onBookmarkToggle}>bookmark</button>
+      <button onClick={onBookmarkToggle}>
+        {isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
+      </button>
       <button onClick={onVersionHistory}>history</button>
       <button onClick={onExport}>export</button>
       <button onClick={onOpenSettings}>settings</button>
@@ -450,6 +470,18 @@ vi.mock('@/components/shared', () => ({
   )
 }))
 
+vi.mock('@/services/sync-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof SyncServiceModule>()),
+  syncService: { downloadNoteFiles: mocks.downloadNoteFiles },
+  onSyncStatusChanged: () => () => undefined
+}))
+
+vi.mock('@/services/bookmarks-service', () => ({
+  bookmarksService: { toggle: mocks.bookmarksToggle, isBookmarked: mocks.readBookmark },
+  onBookmarkCreated: () => () => undefined,
+  onBookmarkDeleted: () => () => undefined
+}))
+
 vi.mock('@/services/journal-service', () => ({
   journalService: { updateEntry: mocks.updateEntry }
 }))
@@ -509,11 +541,19 @@ describe('JournalPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.downloadNoteFiles.mockResolvedValue({ success: true })
+    mocks.readBookmark.mockReset().mockResolvedValue(false)
+    mocks.updateEntry.mockReset()
+    mocks.bookmarksToggle.mockReset().mockResolvedValue({ success: true, isBookmarked: true })
     scrolledInto = []
+    mocks.isDayExcluded = false
+    mocks.databaseReadOnly = false
     mocks.activeTab = { type: 'journal', viewState: { date: '2026-01-15' } }
+    mocks.tabActions = null
     mocks.saveError = null
     mocks.entryError = null
     mocks.externalUpdateCount = 0
+    mocks.loadedForDate = undefined
     mocks.contentAreaMounts = 0
     mocks.heatmapYears = []
     mocks.yearStats = [{ month: 1, entryCount: 1, totalCharacterCount: 7, averageLevel: 2 }]
@@ -732,10 +772,8 @@ describe('JournalPage', () => {
     expect(screen.getByTestId('year-view')).toHaveTextContent('2026')
 
     fireEvent.click(screen.getByText('width'))
-    fireEvent.click(screen.getByText('bookmark'))
     fireEvent.click(screen.getByText('settings'))
     expect(localStorage.setItem).toHaveBeenCalledWith('memry_journal_full_width', 'true')
-    expect(mocks.toggleBookmark).toHaveBeenCalled()
     expect(mocks.openSettingsModal).toHaveBeenCalledWith('journal')
   })
 
@@ -794,8 +832,7 @@ describe('JournalPage', () => {
   })
 
   it('routes external links and every wiki-link resolution branch', async () => {
-    const open = vi.fn()
-    vi.stubGlobal('open', open)
+    const open = vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
     mocks.resolveWikiLink
       .mockResolvedValueOnce({
         type: 'file',
@@ -810,7 +847,7 @@ describe('JournalPage', () => {
     render(<JournalPage />)
 
     fireEvent.click(screen.getByText('external link'))
-    expect(open).toHaveBeenCalledWith('https://memry.test', '_blank', 'noopener,noreferrer')
+    expect(open).toHaveBeenCalledWith('https://memry.test')
 
     fireEvent.click(screen.getByText('internal link'))
     await waitFor(() =>
@@ -834,6 +871,24 @@ describe('JournalPage', () => {
 
     fireEvent.click(screen.getByText('internal link'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('toast.openLinkedItemFailed'))
+  })
+
+  // The replaced-outside-edit toast of a day no longer shown opens the journal on that day with
+  // this request (#7732).
+  it("opens the day's version history when its tab asks for it", () => {
+    mocks.activeTab = {
+      type: 'journal',
+      viewState: { date: '2026-01-15', versionHistory: true }
+    }
+    mocks.tabActions = {
+      openTab: mocks.openTab,
+      dispatch: vi.fn(),
+      getTab: () => ({ id: 'tab-1', ...mocks.activeTab })
+    }
+
+    render(<JournalPage />)
+
+    expect(screen.getByTestId('version-history')).toHaveTextContent('open history')
   })
 
   it('shows entry errors, save retry toast, export, history, and find controls', async () => {
@@ -868,16 +923,15 @@ describe('JournalPage', () => {
   })
 
   // With auto-download off, opening the day is what fetches a peer's pictures.
-  it("asks main for the day's files on open and offers Try again on a failure (#5735)", async () => {
-    const downloadNoteFiles = vi.mocked(window.api.syncAttachments.downloadNoteFiles)
-    downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
+  it("asks for the day's files on open and offers Try again on a failure (#5735)", async () => {
+    mocks.downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
     render(<JournalPage />)
 
     expect(await screen.findByTestId('note-files-download-failed')).toBeInTheDocument()
-    expect(downloadNoteFiles).toHaveBeenCalledWith({ noteId: 'j2026-01-15' })
+    expect(mocks.downloadNoteFiles).toHaveBeenCalledWith('j2026-01-15')
 
     fireEvent.click(screen.getByRole('button', { name: 'page.noteFiles.retry' }))
-    await waitFor(() => expect(downloadNoteFiles).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(mocks.downloadNoteFiles).toHaveBeenCalledTimes(2))
     await waitFor(() =>
       expect(screen.queryByTestId('note-files-download-failed')).not.toBeInTheDocument()
     )
@@ -887,7 +941,7 @@ describe('JournalPage', () => {
     mocks.entry = null
     render(<JournalPage />)
 
-    expect(window.api.syncAttachments.downloadNoteFiles).not.toHaveBeenCalled()
+    expect(mocks.downloadNoteFiles).not.toHaveBeenCalled()
   })
 
   it('shows incoming references on a journal day that has no entry yet', () => {
@@ -898,26 +952,200 @@ describe('JournalPage', () => {
     expect(mocks.updateEntry).not.toHaveBeenCalled()
   })
 
-  it('creates the entry before bookmarking an empty day', async () => {
+  it('shows the empty day as bookmarked without a created event or a fresh read', async () => {
+    const staleRead = Promise.withResolvers<boolean>()
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
     mocks.entry = null
-    mocks.updateEntry.mockResolvedValue({ id: 'j2026-01-15', date: '2026-01-15' })
-    vi.mocked(window.api.bookmarks.toggle).mockImplementation(mocks.bookmarksToggle)
+    mocks.readBookmark.mockReturnValue(staleRead.promise)
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    // The journal update reaches the page before the bookmark write returns.
+    mocks.entry = mocks.baseEntry
+    rerender(<JournalPage />)
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+
+    await act(async () => staleRead.resolve(false))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  })
+
+  it('keeps the next day unbookmarked when the previous day’s write finishes', async () => {
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    mocks.activeTab.viewState.date = '2026-01-16'
+    rerender(<JournalPage />)
+
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('shows the bookmark when returning to the same day before its write answers', async () => {
+    const returnedDayRead = Promise.withResolvers<boolean>()
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.readBookmark.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+    mocks.readBookmark.mockReturnValueOnce(returnedDayRead.promise)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    mocks.activeTab.viewState.date = '2026-01-16'
+    rerender(<JournalPage />)
+    mocks.activeTab.viewState.date = '2026-01-15'
+    mocks.entry = mocks.baseEntry
+    rerender(<JournalPage />)
+    await waitFor(() => expect(mocks.readBookmark).toHaveBeenCalledTimes(3))
+    await act(async () => returnedDayRead.resolve(false))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  })
+
+  it('does not repaint a newer removal with an older receipt for the returned entry ID', async () => {
+    const add = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    const afterRemoval = Promise.withResolvers<boolean>()
+    const entry = { ...mocks.baseEntry, id: 'existing-day-id' }
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(entry)
+    mocks.bookmarksToggle
+      .mockReturnValueOnce(add.promise)
+      .mockResolvedValueOnce({ success: true, isBookmarked: false })
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() =>
+      expect(mocks.bookmarksToggle).toHaveBeenCalledWith({ itemType: 'journal', itemId: entry.id })
+    )
+    // The add is committed, but its IPC reply is still in flight.
+    mocks.entry = entry
+    mocks.readBookmark.mockResolvedValue(true)
+    rerender(<JournalPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove bookmark' }))
+    expect(await screen.findByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    mocks.readBookmark.mockReturnValueOnce(afterRemoval.promise)
+    await act(async () => add.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    // A subsequent add finishes before the reconciliation read of the removal returns.
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+    await act(async () => afterRemoval.resolve(false))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  })
+
+  it('does not send the bookmark to the next vault when day creation answers during a switch', async () => {
+    const create = Promise.withResolvers<{ id: string }>()
+    mocks.entry = null
+    mocks.updateEntry.mockReturnValue(create.promise)
+    render(
+      <VaultScopeProvider vaultPath="/first-vault">
+        <JournalPage />
+      </VaultScopeProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.updateEntry).toHaveBeenCalledTimes(1))
+    try {
+      beginVaultSwitch({ path: '/next-vault', name: 'Next vault' }, null)
+      await act(async () => create.resolve({ id: 'j2026-01-15' }))
+      expect(mocks.bookmarksToggle).not.toHaveBeenCalled()
+    } finally {
+      resetVaultSwitchState()
+    }
+  })
+
+  it.each([
+    { order: 'success first', returnToDay: false },
+    { order: 'rejection first', returnToDay: false },
+    { order: 'rejection first', returnToDay: true }
+  ])(
+    'shows the persisted bookmark after overlapping toggles settle ($order, revisit: $returnToDay)',
+    async ({ order, returnToDay }) => {
+      const add = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+      const refused = Promise.withResolvers<never>()
+      let persisted = false
+      mocks.entry = null
+      mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+      mocks.readBookmark.mockImplementation(() => Promise.resolve(persisted))
+      mocks.bookmarksToggle
+        .mockImplementationOnce(() => {
+          persisted = true
+          return add.promise
+        })
+        .mockReturnValueOnce(refused.promise)
+      const { rerender } = render(<JournalPage />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+      await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+      mocks.entry = mocks.baseEntry
+      rerender(<JournalPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+      await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(2))
+      if (returnToDay) {
+        mocks.readBookmark.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+        mocks.entry = null
+        mocks.activeTab.viewState.date = '2026-01-16'
+        rerender(<JournalPage />)
+        mocks.entry = mocks.baseEntry
+        mocks.activeTab.viewState.date = '2026-01-15'
+        rerender(<JournalPage />)
+      }
+      expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+      const succeed = () => add.resolve({ success: true, isBookmarked: true })
+      const reject = () => refused.reject(new Error('Second toggle refused'))
+      if (order === 'success first') {
+        await act(async () => succeed())
+        await act(async () => reject())
+      } else {
+        await act(async () => reject())
+        await act(async () => succeed())
+      }
+
+      expect(toast.error).toHaveBeenCalledWith('Second toggle refused')
+      expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+    }
+  )
+
+  it('keeps Add bookmark and reports when the empty day’s bookmark is refused', async () => {
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockRejectedValue(new Error('Bookmark write refused'))
     render(<JournalPage />)
 
-    fireEvent.click(screen.getByText('bookmark'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
 
-    await waitFor(() =>
-      expect(mocks.bookmarksToggle).toHaveBeenCalledWith({
-        itemType: 'journal',
-        itemId: 'j2026-01-15'
-      })
-    )
-    expect(mocks.updateEntry).toHaveBeenCalledWith({ date: '2026-01-15' })
-    expect(mocks.toggleBookmark).not.toHaveBeenCalled()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bookmark write refused'))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('removes an existing day’s bookmark without creating an entry', async () => {
+    mocks.readBookmark.mockResolvedValue(true)
+    mocks.bookmarksToggle.mockResolvedValue({ success: true, isBookmarked: false })
+    render(<JournalPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove bookmark' }))
+
+    expect(await screen.findByRole('button', { name: 'Add bookmark' })).toBeVisible()
+    expect(mocks.updateEntry).not.toHaveBeenCalled()
   })
 
   it('deletes the entry after confirmation and remounts the editor', async () => {
-    mocks.deleteEntry.mockResolvedValue(true)
+    mocks.deleteEntry.mockResolvedValue({ success: true })
     render(<JournalPage />)
     const mountsBefore = mocks.contentAreaMounts
 
@@ -926,6 +1154,53 @@ describe('JournalPage', () => {
 
     await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(mocks.contentAreaMounts).toBeGreaterThan(mountsBefore))
+  })
+
+  // The editor shown while the day loads is replaced by a new one once it has: what was typed
+  // into it would be dropped, or saved and then overwritten by the next save from the new one.
+  it('takes no input before its day has loaded', () => {
+    mocks.loadedForDate = null
+    const { rerender } = render(<JournalPage />)
+    expect(mocks.contentAreaProps.editable).toBe(false)
+
+    mocks.loadedForDate = undefined
+    rerender(<JournalPage />)
+    expect(mocks.contentAreaProps.editable).toBe(true)
+  })
+
+  // This device can't save (#4268). An empty day's editor is bound to no note, so no editor host
+  // says so: the page asks, and takes no typing and no field edit.
+  describe('a read-only database', () => {
+    it('keeps an empty day from taking input and says why', () => {
+      mocks.entry = null
+      mocks.databaseReadOnly = true
+      render(<JournalPage />)
+
+      expect(screen.getByTestId('note-database-read-only')).toBeInTheDocument()
+      expect(mocks.contentAreaProps.editable).toBe(false)
+      expect(screen.getByTestId('tags-row')).toHaveAttribute('data-disabled', 'true')
+      expect(screen.getByTestId('ghost-row')).toHaveAttribute('data-disabled', 'true')
+      expect(mocks.propertySectionOptions.canEdit()).toBe(false)
+      void act(() => mocks.propertySectionOptions.onBlocked('update'))
+      expect(toast.error).toHaveBeenCalledWith('editor.databaseReadOnly')
+    })
+
+    it("leaves a day with a note to its editor's own notice", () => {
+      mocks.databaseReadOnly = true
+      render(<JournalPage />)
+
+      expect(screen.queryByTestId('note-database-read-only')).not.toBeInTheDocument()
+      expect(mocks.contentAreaProps.editable).toBe(false)
+      expect(screen.getByTestId('info-section')).toHaveAttribute('data-disabled', 'true')
+    })
+
+    it('takes input on an empty day while the database is writable', () => {
+      mocks.entry = null
+      render(<JournalPage />)
+
+      expect(screen.queryByTestId('note-database-read-only')).not.toBeInTheDocument()
+      expect(mocks.contentAreaProps.editable).toBe(true)
+    })
   })
 
   describe('a journal entry under a lock (#2606)', () => {
@@ -987,7 +1262,7 @@ describe('JournalPage', () => {
     })
 
     it('locks the entry itself from its menu, then unlocks it', async () => {
-      const set = vi.mocked(window.api.vaultLocks.set)
+      const set = lockSet
       set.mockResolvedValueOnce({ notes: ['j2026-01-15'], folders: [] })
       render(<JournalPage />)
 
@@ -1024,7 +1299,7 @@ describe('JournalPage', () => {
     })
 
     it('shows a failed lock change as a toast', async () => {
-      vi.mocked(window.api.vaultLocks.set).mockRejectedValueOnce(new Error('disk full'))
+      lockSet.mockRejectedValueOnce(new Error('disk full'))
       render(<JournalPage />)
 
       fireEvent.click(screen.getByText('lock entry'))
@@ -1041,6 +1316,15 @@ describe('JournalPage', () => {
       expect(mocks.propertySectionOptions.canEdit()).toBe(false)
       void act(() => mocks.propertySectionOptions.onBlocked('update'))
       expect(toast.error).toHaveBeenCalledWith('errors:vaultLock.noteReadOnly')
+    })
+
+    it('refuses a property edit of an excluded day with the exclusion text (#3530)', () => {
+      mocks.isDayExcluded = true
+      render(<JournalPage />)
+
+      expect(mocks.propertySectionOptions.canEdit()).toBe(false)
+      void act(() => mocks.propertySectionOptions.onBlocked('update'))
+      expect(toast.error).toHaveBeenCalledWith('errors:note.excluded')
     })
   })
 })

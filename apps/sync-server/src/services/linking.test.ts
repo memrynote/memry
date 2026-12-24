@@ -579,7 +579,7 @@ describe('transitionToCompleted', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 1 } })
+    updateStmt.first.mockResolvedValue({ ...session, status: 'completed' })
 
     const db = createMockDb()
     db.prepare.mockReturnValueOnce(selectStmt).mockReturnValueOnce(updateStmt)
@@ -605,7 +605,7 @@ describe('transitionToCompleted', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 0 } })
+    updateStmt.first.mockResolvedValue(null)
     const rereadStmt = createMockStatement()
     rereadStmt.first.mockResolvedValue(makeSession({ status: 'completed' }))
 
@@ -630,7 +630,7 @@ describe('transitionToCompleted', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 0 } })
+    updateStmt.first.mockResolvedValue(null)
     const rereadStmt = createMockStatement()
     rereadStmt.first.mockResolvedValue(makeSession({ status: 'pending' }))
 
@@ -655,7 +655,7 @@ describe('transitionToCompleted', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 0 } })
+    updateStmt.first.mockResolvedValue(null)
     const rereadStmt = createMockStatement()
     rereadStmt.first.mockResolvedValue(null)
 
@@ -738,7 +738,7 @@ describe('vault transfer', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 1 } })
+    updateStmt.first.mockResolvedValue({ ...session, status: 'completed' })
 
     const db = createMockDb()
     db.prepare.mockReturnValueOnce(selectStmt).mockReturnValueOnce(updateStmt)
@@ -1005,7 +1005,7 @@ describe('transitionToCompleted — no IP binding', () => {
     const selectStmt = createMockStatement()
     selectStmt.first.mockResolvedValue(session)
     const updateStmt = createMockStatement()
-    updateStmt.run.mockResolvedValue({ meta: { changes: 1 } })
+    updateStmt.first.mockResolvedValue({ ...session, status: 'completed' })
     const db = createMockDb()
     db.prepare.mockReturnValueOnce(selectStmt).mockReturnValueOnce(updateStmt)
 

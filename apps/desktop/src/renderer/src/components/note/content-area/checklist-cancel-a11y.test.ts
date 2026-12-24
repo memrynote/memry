@@ -67,4 +67,15 @@ describe('canceled checklist item, screen reader', () => {
     toggleChecklistCanceled(editor, id)
     expect(boxes(el).map((box) => box.getAttribute('aria-label'))).toEqual([null, null])
   })
+
+  it('keeps the name once the editor has read its own DOM back', async () => {
+    // ProseMirror watches the DOM it draws: a write it did not make there is
+    // read back, and the block drawn again from the document.
+    const { editor, el } = mountChecklist()
+
+    toggleChecklistCanceled(editor, editor.document[0].id)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(boxes(el).map((box) => box.getAttribute('aria-label'))).toEqual(['Canceled', null])
+  })
 })

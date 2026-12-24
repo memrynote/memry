@@ -89,32 +89,22 @@
     "color": "สี",
     "default-color": "สีเริ่มต้น",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "ลบกิจกรรมหรือไม่?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "เปลี่ยนกำหนดงานไม่สำเร็จ",
       "could-not-remove-due-date": "ลบวันครบกำหนดไม่สำเร็จ",
       "could-not-open-note": "เปิดโน้ตไม่สำเร็จ"
-    },
-    "change-due": "ครบกำหนด {due} เปลี่ยนวันที่หรือเวลา",
-    "change-series-time": "ครบกำหนด {due} เปลี่ยนเวลาของทุกรายการที่เกิดซ้ำ",
-    "series-time-hint": "นี่เป็นรายการที่เกิดซ้ำในภายหลัง เวลาของรายการนี้ใช้กับทุกรายการของงาน"
+    }
   },
   "eventNotes": {
     "heading": "โน้ต",
@@ -415,6 +402,37 @@
       "other": "ทำซ้ำ"
     }
   },
+  "series": {
+    "repeat": "ทำซ้ำ",
+    "customRule": "ตั้งค่าไว้ในแอปอื่น เลือกการทำซ้ำใหม่เพื่อแทนที่",
+    "scope": {
+      "editTitle": "แก้ไขกิจกรรมที่เกิดซ้ำ",
+      "moveTitle": "ย้ายกิจกรรมที่เกิดซ้ำ",
+      "deleteTitle": "ลบกิจกรรมที่เกิดซ้ำ",
+      "editDescription": "ใช้การเปลี่ยนแปลงกับ",
+      "deleteDescription": "ลบ",
+      "this": "กิจกรรมนี้",
+      "following": "กิจกรรมนี้และกิจกรรมถัดไป",
+      "all": "กิจกรรมทั้งหมด",
+      "thisUnavailable": {
+        "repeatChanged": "การทำซ้ำใหม่จะใช้กับกิจกรรมนี้และกิจกรรมถัดไป หรือกับกิจกรรมทั้งหมด",
+        "provider": "กิจกรรมนี้อยู่ในปฏิทิน Google หรือ CalDAV ซึ่งไม่สามารถเปลี่ยนเพียงกิจกรรมเดียวในชุดได้ ใช้การเปลี่ยนแปลงกับกิจกรรมนี้และกิจกรรมถัดไป หรือกับกิจกรรมทั้งหมด"
+      }
+    },
+    "errors": {
+      "saveFailed": "ไม่สามารถบันทึกกิจกรรมที่เกิดซ้ำได้ ลองอีกครั้ง",
+      "deleteFailed": "ไม่สามารถลบกิจกรรมที่เกิดซ้ำได้ ลองอีกครั้ง"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "เปลี่ยนวันและเวลากำหนดส่ง: {when}",
+    "changeTime": "เปลี่ยนเวลา: {when}",
+    "timeOnlyHint": "เวลาจะใช้กับทุกการทำซ้ำของงานนี้",
+    "undo": "กำหนดเวลางานที่เกิดซ้ำใหม่",
+    "errors": {
+      "couldNotSchedule": "ไม่สามารถกำหนดเวลางานที่เกิดซ้ำใหม่ได้ ลองอีกครั้ง"
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "แก้ไขกิจกรรมที่เกิดซ้ำ",
-    "delete-title": "ลบกิจกรรมที่เกิดซ้ำ",
-    "description": "เลือกว่าจะใช้การเปลี่ยนแปลงกับรายการใดของกิจกรรมที่เกิดซ้ำนี้",
-    "this": "กิจกรรมนี้",
-    "following": "กิจกรรมนี้และกิจกรรมถัดไป",
-    "all": "ทุกกิจกรรม",
-    "confirm": "ตกลง",
-    "move-failed": "ย้ายกิจกรรมที่เกิดซ้ำไม่ได้ กิจกรรมไม่มีการเปลี่ยนแปลง",
-    "this-unavailable": "{provider} ยังไม่รองรับการบันทึกการเปลี่ยนแปลงเฉพาะรายการเดียว"
   }
 }

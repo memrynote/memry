@@ -2,9 +2,7 @@
  * `{{random-line:Note title}}` in a journal template: one random line from the
  * named note, picked when the day is seeded (issue #3173).
  *
- * Resolved by the desktop shell before the shared token substitution in
- * `@memry/domain-notes/journal`, because it reads another note and draws a
- * random number, neither of which the pure shared module may do.
+ * Resolve note references before substituting the remaining template tokens.
  *
  * @module lib/journal-random-line
  */

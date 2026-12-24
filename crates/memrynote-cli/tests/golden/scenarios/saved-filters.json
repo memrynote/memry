@@ -1,0 +1,118 @@
+{
+  "name": "saved-filters",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "saved-filters", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "create",
+        "  Work  ",
+        "--config",
+        "{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}}"
+      ],
+      "capture": {
+        "work": "id"
+      }
+    },
+    {
+      "argv": ["--json", "saved-filters", "create", "Home", "--config", "{\"filters\":{}}"],
+      "capture": {
+        "house": "id"
+      }
+    },
+    {
+      "argv": ["saved-filters", "create", "   ", "--config", "{\"filters\":{}}"]
+    },
+    {
+      "argv": ["saved-filters", "create"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "get", "{work}"]
+    },
+    {
+      "argv": ["saved-filters", "get", "{work}"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "get", "missing"]
+    },
+    {
+      "argv": ["saved-filters", "get"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "list"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "update", "{work}", "--name", "Jobs"]
+    },
+    {
+      "argv": ["saved-filters", "update", "missing", "--name", "x"]
+    },
+    {
+      "argv": ["saved-filters", "update"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "reorder", "{house}", "{work}"]
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "reorder",
+        "{work}",
+        "{house}",
+        "--position",
+        "5",
+        "--position",
+        "7"
+      ]
+    },
+    {
+      "argv": ["--json", "saved-filters", "reorder", "{house}", "{work}", "--position", "9"]
+    },
+    {
+      "argv": ["saved-filters", "reorder", "{house}", "--position", "x"]
+    },
+    {
+      "argv": ["saved-filters", "delete", "{house}"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "delete", "{house}", "--yes"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["saved-filters", "delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "saved-filters", "list"]
+    },
+    {
+      "argv": ["saved-filters", "list"]
+    },
+    {
+      "argv": ["saved-filters"]
+    },
+    {
+      "argv": ["saved-filters", "bogus"]
+    }
+  ]
+}

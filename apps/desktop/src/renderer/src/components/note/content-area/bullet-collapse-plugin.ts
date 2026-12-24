@@ -25,13 +25,33 @@
  * persisted toggle, and two chevrons on one row would fight.
  */
 
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import {
+  BULLET_COLLAPSE_PLUGIN_KEY,
+  findCollapsibleBlocks,
+  findCollapsedHeadingSection,
+  findCollapsedHeadingSections,
+  type BulletCollapseState,
+  type CollapsibleBlock,
+  type HeadingSectionRange,
+  type NodeRange
+} from './bullet-collapse-state'
+import { handleCollapsedHeadingDrop } from './collapsed-heading-drag'
 
-export const BULLET_COLLAPSE_PLUGIN_KEY = new PluginKey<BulletCollapseState>('bulletCollapse')
+export {
+  BULLET_COLLAPSE_PLUGIN_KEY,
+  findCollapsibleBlocks,
+  findCollapsedHeadingSection,
+  findCollapsedHeadingSections,
+  type BulletCollapseState,
+  type CollapsibleBlock,
+  type HeadingSectionRange,
+  type NodeRange
+}
 
 /** Class the stylesheet keys the chevron's placement and reveal-on-hover off. */
 export const BULLET_TOGGLE_CLASS = 'memry-bullet-toggle'
@@ -48,88 +68,11 @@ export const COLLAPSED_CHILDREN_CLASS = 'memry-collapsed-children'
 
 const TOGGLE_META = 'bulletCollapseToggle'
 
-export interface BulletCollapseState {
-  /** Ids of the `blockContainer`s whose children are hidden. */
-  collapsed: ReadonlySet<string>
-  decorations: DecorationSet
-}
-
-export interface NodeRange {
-  from: number
-  to: number
-}
-
-export interface CollapsibleBlock {
-  id: string
-  kind: 'bullet' | 'heading'
-  /**
-   * Where the chevron widget goes: right after the block's content node, which
-   * is the `blockGroup`'s open position when the block has children.
-   */
-  togglePos: number
-  /** Nodes hidden while folded, in document order and contiguous. */
-  hidden: NodeRange[]
-}
-
 export interface BulletCollapseLabels {
   expand: string
   collapse: string
   expandSection: string
   collapseSection: string
-}
-
-function headingLevel(container: ProseMirrorNode): number | null {
-  const content = container.firstChild
-  if (content?.type.name !== 'heading') return null
-  if (content.attrs.isToggleable === true) return null
-  const level = Number(content.attrs.level)
-  return Number.isFinite(level) ? level : null
-}
-
-/**
- * Every foldable block: bullet list items with nested blocks, and headings with
- * a non-empty section.
- *
- * A `blockContainer`'s content is `blockContent blockGroup?`, so "has children"
- * is exactly "its last child is a `blockGroup`" — a container with no nesting
- * has the content node as both first and last child, which the type check
- * below rejects.
- */
-export function findCollapsibleBlocks(doc: ProseMirrorNode): CollapsibleBlock[] {
-  const blocks: CollapsibleBlock[] = []
-  doc.descendants((node, pos, parent, index) => {
-    if (node.type.name !== 'blockContainer') return true
-    const content = node.firstChild
-    const id = typeof node.attrs.id === 'string' ? node.attrs.id : ''
-    if (!content || !id) return true
-    const togglePos = pos + 1 + content.nodeSize
-    const group = node.lastChild
-    const ownGroup: NodeRange[] =
-      group?.type.name === 'blockGroup' ? [{ from: togglePos, to: togglePos + group.nodeSize }] : []
-
-    if (content.type.name === 'bulletListItem') {
-      if (ownGroup.length > 0) blocks.push({ id, kind: 'bullet', togglePos, hidden: ownGroup })
-      return true
-    }
-
-    const level = headingLevel(node)
-    if (level === null || !parent) return true
-    const hidden = [...ownGroup]
-    let siblingPos = pos + node.nodeSize
-    for (let i = index + 1; i < parent.childCount; i++) {
-      const sibling = parent.child(i)
-      // Any heading ends the section at its level, toggleable or not.
-      const siblingContent = sibling.firstChild
-      if (siblingContent?.type.name === 'heading' && Number(siblingContent.attrs.level) <= level) {
-        break
-      }
-      hidden.push({ from: siblingPos, to: siblingPos + sibling.nodeSize })
-      siblingPos += sibling.nodeSize
-    }
-    if (hidden.length > 0) blocks.push({ id, kind: 'heading', togglePos, hidden })
-    return true
-  })
-  return blocks
 }
 
 const CHEVRON_SVG =
@@ -265,6 +208,10 @@ export function createBulletCollapsePlugin(labels: BulletCollapseLabels): Plugin
     props: {
       decorations(state) {
         return BULLET_COLLAPSE_PLUGIN_KEY.getState(state)?.decorations ?? null
+      },
+
+      handleDrop(view, event, slice, moved) {
+        return handleCollapsedHeadingDrop(view, event, slice, moved)
       },
 
       handleDOMEvents: {

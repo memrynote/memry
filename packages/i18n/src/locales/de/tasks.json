@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Stammordner des Tresors",
-      "noNote": "Keine Notiz"
+      "noNote": "Keine Notiz",
+      "thisWeek": "Diese Woche",
+      "later": "Später",
+      "noDueDate": "Kein Fälligkeitsdatum",
+      "noProject": "Kein Projekt",
+      "yesterday": "Gestern",
+      "earlier": "Früher",
+      "uncategorized": "Ohne Kategorie"
     },
     "dueDate": {
       "any": "Beliebiges Fälligkeitsdatum",
@@ -291,7 +298,8 @@
         "title": "Nichts geplant",
         "subtitle": "Aufgaben hierher ziehen, um sie neu zu planen"
       }
-    }
+    },
+    "columnRegion": "Spalte {title}, {count, plural, one {# Aufgabe} other {# Aufgaben}}"
   },
   "toasts": {
     "projectUpdated": "Projekt aktualisiert",
@@ -452,7 +460,10 @@
       "removeDate": "Datum entfernen",
       "clearTime": "Uhrzeit entfernen",
       "addTime": "Uhrzeit hinzufügen",
-      "time": "Uhrzeit"
+      "time": "Uhrzeit",
+      "today": "Heute",
+      "tomorrow": "Morgen",
+      "nextWeek": "Nächste Woche"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Löschen \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "weitere Aufgabe",
       "task": "Aufgabe"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Hier ablegen"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "Priorität: "
@@ -638,10 +646,6 @@
       "search": "Suchen…",
       "selected": "ausgewählt"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Nach Priorität filtern",
-      "priority": "Priorität"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Schnellfilter:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Beispiel: „Milch kaufen !tomorrow !!high #personal“"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Schnelloptionen:"
+      "quickOptions": "Schnelloptionen:",
+      "insertOption": "{option} einfügen: {description}",
+      "dueToday": "Heute fällig",
+      "dueTomorrow": "Morgen fällig",
+      "highPriority": "Hohe Priorität",
+      "lowPriority": "Niedrige Priorität",
+      "setProject": "Projekt festlegen"
     },
     "componentsTasksRepeatIndicator": {
       "of": "von ",
-      "completed": "erledigt"
+      "completed": "erledigt",
+      "ariaLabel": "Wiederkehrend: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Wiederholung auswählen",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Keine anstehenden Aufgaben",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Hier erscheinen Aufgaben, die in den nächsten 7 Tagen fällig sind. Plane deine Woche, indem du Aufgaben hinzufügst.",
       "addTask2": "Aufgabe hinzufügen"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Aufgabe: {title}",
+      "ariaLabelCompleted": "Aufgabe: {title}, erledigt",
+      "selectTask": "{title} auswählen"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Aufgabe zu {section} hinzufügen"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Übersicht für dieses Projekt schreiben…",
       "createError": "Die Übersichtsnotiz konnte nicht erstellt werden",
       "clearError": "Die Übersichtsnotiz konnte nicht entfernt werden",
-      "loadError": "Die Übersichtsnotiz konnte nicht geladen werden",
-      "saveError": "Die Übersichtsnotiz konnte nicht gespeichert werden"
+      "loadError": "Die Übersichtsnotiz konnte nicht geladen werden"
     }
   },
   "itemProjects": {

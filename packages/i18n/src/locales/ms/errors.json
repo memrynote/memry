@@ -13,34 +13,42 @@
     "invalidPath": "Laluan yang dipilih bukan lokasi bilik kebal yang sah.",
     "permissionDenied": "Kebenaran ditolak. Semak sama ada anda mempunyai akses kepada folder ini.",
     "alreadyExists": "Bilik kebal sudah wujud di lokasi ini.",
-    "corrupted": "Bilik kebal ini nampaknya telah rosak. Cuba pulihkan daripada sandaran."
+    "corrupted": "Bilik kebal ini nampaknya telah rosak. Cuba pulihkan daripada sandaran.",
+    "journalFormatIncomplete": "Format tarikh ini tidak dapat menamakan setiap hari, jadi ia tidak disimpan. Sertakan tahun, bulan dan hari.",
+    "journalFolderInvalid": "Jurnal tidak boleh disimpan dalam folder ini, jadi perubahan tidak disimpan. Pilih folder yang kelihatan, tidak dikecualikan dan bukan pautan.",
+    "journalFolderRespelled": "Nama folder jurnal hanya berbeza pada huruf besar dan kecil, jadi perubahan tidak disimpan. Sebaliknya, namakan semula folder di bar sisi.",
+    "journalDaysNotRenamed": "Perubahan tidak disimpan kerana beberapa hari jurnal tidak dapat dialihkan ke sana ({count}). Mungkin sesuatu fail sudah mempunyai nama baharu sesuatu hari.",
+    "journalUnlisted": "Folder jurnal tidak dapat dibaca, jadi perubahan tidak disimpan. Pastikan anda mempunyai akses kepadanya.",
+    "excludeUnwatched": "Folder yang dikecualikan telah disimpan, tetapi perubahan di luar apl tidak akan dipaparkan sehingga anda membuka semula peti besi.",
+    "journalChangeWaits": "Perubahan folder jurnal atau format tarikh sebelum ini tidak selesai. Buka semula peti besi untuk menyelesaikannya, kemudian cuba lagi.",
+    "journalFolderHeld": "Folder jurnal telah dialihkan di luar aplikasi, dan hari-harinya belum dapat mengikutinya ke sana. Alihkan folder itu kembali, atau ke satu folder biasa dalam peti besi, kemudian cuba lagi.",
+    "journalMovesWait": "Pengalihan nota atau folder tidak selesai. Buka semula peti besi untuk menyelesaikannya, kemudian tukar tetapan jurnal sekali lagi.",
+    "journalChangeUnrecorded": "Perubahan jurnal tidak dapat disediakan, jadi tiada hari jurnal dialihkan dan tetapan tersimpan anda dikekalkan. Cuba lagi.",
+    "settingsUnreadable": "Folder tidak boleh dialihkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
+    "settingsUnreadableDelete": "Folder tidak boleh dipadamkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
+    "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
+    "electronNotImported": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Mulakan MemryNote pada komputer tempat anda menggunakan apl sebelumnya supaya ia mengalihkan peti besi, kemudian salin atau segerakkan folder itu ke sini dan buka semula. Jika peti besi ini disegerakkan dengan akaun anda, anda boleh memilih Buka daripada Memrynote Sync.",
+    "electronNotMoved": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Alihkannya sekarang untuk membukanya dalam apl ini.",
+    "electronReimportUnavailable": "Peti besi ini tidak boleh diimport semula: ia sudah mempunyai nota, atau foldernya tidak lagi mengandungi data daripada apl MemryNote sebelumnya. Tiada apa-apa yang diubah.",
+    "electronReimportHeld": "Peti besi ini sudah mempunyai data dalam apl ini, jadi ia tidak boleh diimport semula dari folder ini: mengimport semula akan menyembunyikan data itu. Fail dan data anda kekal seperti sedia ada."
   },
   "note": {
     "notFound": "Nota ini tidak ditemui. Ia mungkin telah dipadamkan.",
+    "excluded": "Nota ini berada dalam folder yang dikecualikan, jadi ia tidak boleh diubah.",
     "invalidFrontmatter": "Nota ini mempunyai metadata tidak sah dan tidak boleh dibaca.",
+    "invalidTitle": "Tajuk nota mestilah antara 1 hingga 200 aksara.",
     "duplicateId": "Nota dengan ID ini sudah wujud.",
     "writeFailed": "Gagal menyimpan nota ini. Semak ruang cakera dan kebenaran.",
     "readFailed": "Gagal membaca nota ini. Fail mungkin dikunci atau rosak.",
     "deleteFailed": "Gagal memadamkan nota ini. Semak kebenaran fail.",
     "invalidPath": "Laluan nota tidak sah.",
     "createFailed": "Gagal membuat nota",
-    "updateFailed": "Gagal mengemas kini nota",
     "renameFailed": "Gagal menamakan semula nota",
-    "moveFailed": "Gagal mengalihkan nota",
-    "applyTemplateFailed": "Gagal menggunakan templat",
-    "appendBlocksFailed": "Gagal mengalihkan blok ke nota itu",
-    "appendIntoCaseTwin": "Nota itu berkongsi failnya dengan nota yang namanya hanya berbeza pada huruf besar dan kecil. Namakan semula salah satu daripadanya, kemudian alihkan blok sekali lagi.",
-    "appendIntoBinary": "Blok hanya boleh dialihkan ke nota, bukan ke fail imej, PDF, audio atau video.",
     "appendToJournalFailed": "Gagal mengalihkan blok ke hari jurnal itu",
     "appendToSameJournalDay": "Blok sudah berada pada hari ini.",
-    "caseTwinMoveRefused": "Nota ini berkongsi failnya dengan nota yang namanya hanya berbeza dari segi huruf besar dan kecil, jadi nota ini tidak boleh dipindahkan dengan cara ini. Namakan semula atau pindahkan nota yang satu lagi, atau padamkan salinan yang anda tidak perlukan.",
     "exportPdfFailed": "Gagal mengeksport PDF",
-    "exportHtmlFailed": "Gagal mengeksport HTML",
-    "restoreVersionFailed": "Gagal memulihkan versi",
-    "deleteVersionFailed": "Gagal memadamkan versi",
     "reorderFailed": "Gagal menyusun semula nota",
-    "importFilesFailed": "Gagal mengimport fail",
-    "setLocalOnlyFailed": "Gagal menetapkan sebagai setempat sahaja"
+    "tooLargeToSync": "Nota ini terlalu besar untuk disegerakkan, jadi ia kekal pada peranti ini. Pisahkan nota itu kepada beberapa nota yang lebih kecil untuk menyelesaikannya."
   },
   "database": {
     "connectionFailed": "Tidak dapat menyambung ke pangkalan data setempat. Cuba mulakan semula apl.",
@@ -61,25 +69,24 @@
     "writeFailed": "Gagal menyimpan lampiran. Semak ruang cakera.",
     "diskFull": "Ruang cakera tidak mencukupi untuk menyimpan lampiran ini. Kosongkan ruang dan muat turun akan diselesaikan.",
     "deleteFailed": "Gagal memadamkan lampiran.",
-    "uploadFailed": "Muat naik lampiran gagal",
-    "uploadProgressFailed": "Gagal mengambil kemajuan muat naik",
-    "downloadFailed": "Muat turun lampiran gagal",
     "downloadGone": "Fail ini tiada lagi pada pelayan penyegerakan. Jika peranti lain masih mempunyainya, tambahkannya semula dari peranti itu.",
     "downloadMissing": "Fail ini belum ada pada pelayan penyegerakan. Buka semula esok untuk menyemak.",
     "downloadNeedsSync": "Penyegerakan tidak berjalan, jadi fail ini tidak dapat dimuat turun. Fail ini dimuat turun dengan sendirinya sebaik sahaja penyegerakan berjalan.",
-    "downloadProgressFailed": "Gagal mengambil kemajuan muat turun",
     "exceedsMaxSize": "Fail terlalu besar: {size} melebihi had {limit}",
-    "exceedsPlanLimit": "Fail lebih besar daripada yang dibenarkan oleh pelan anda: {size} melebihi {limit}",
     "emptyFile": "Tidak dapat memuat naik fail kosong",
-    "emptyNotAttached": "Fail ini kosong, jadi ia tidak dilampirkan. Jika anda menampal imej, salin semula dan tampalkannya.",
     "textInMediaFile": "Fail ini mengandungi teks dan bukan media yang dinyatakan oleh namanya"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Sejarah edit tidak disimpan pada peranti ini",
-    "persistenceDegradedBody": "Nota anda selamat — nota disimpan dalam bilik kebal anda sebagai fail biasa, dan masih dibuka serta disimpan seperti biasa. Hanya sejarah edit setempat dan keadaan gabungan peranti ini yang dijalankan dalam memori, jadi kedua-duanya bermula semula setiap kali memrynote dibuka.",
+    "databaseReadOnlyTitle": "Peranti ini tidak dapat menyimpan perubahan",
+    "databaseReadOnlyBody": "memrynote tidak dapat menulis ke folder .memry bilik kebal ini atau fail di dalamnya, jadi nota dibuka baca sahaja. Jadikan semuanya boleh ditulis, kemudian mulakan semula memrynote.",
+    "editsNotSavedTitle": "Suntingan terkini anda pada nota ini tidak dapat disimpan",
+    "editsNotSavedBody": "memrynote terus mencuba selagi nota kekal dibuka. Jika anda menutupnya, salin dahulu apa yang anda taip.",
     "writebackFailedTitle": "Fail nota pada cakera tidak dapat dikemas kini",
     "writebackFailedTitleNamed": "“{title}” tidak dapat dikemas kini pada cakera",
-    "writebackFailedBody": "Fail pada cakera tidak diubah. Suntingan anda kekal terbuka dalam memrynote selagi aplikasi berjalan; memrynote akan mencuba lagi pada suntingan anda yang seterusnya."
+    "writebackFailedTitleMany": "Fail {count} nota pada cakera tidak dapat dikemas kini",
+    "writebackFailedBody": "Fail pada cakera tidak diubah. Suntingan anda kekal terbuka dalam memrynote selagi aplikasi berjalan; memrynote akan mencuba lagi pada suntingan anda yang seterusnya.",
+    "writebackFailedFrontmatterBody": "Frontmatter fail (blok di antara baris --- di bahagian atas) tidak dapat dibaca, jadi memrynote membiarkan fail tidak berubah. Suntingan anda kekal dalam memrynote. Jika anda membetulkan fail di luar memrynote, teks fail akan menggantikannya, jadi salin dahulu apa-apa yang anda perlukan.",
+    "writebackFailedFrontmatterBodyMany": "Frontmatter fail-fail ini (blok di antara baris --- di bahagian atas) tidak dapat dibaca, jadi memrynote membiarkan fail-fail itu tidak berubah. Suntingan anda kekal dalam memrynote. Jika anda membetulkan fail-fail itu di luar memrynote, teksnya akan menggantikan suntingan anda, jadi salin dahulu apa-apa yang anda perlukan."
   },
   "encryption": {
     "failed": "Gagal menyulitkan data. Kunci anda mungkin perlu dijana semula.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "Nota terlalu besar untuk disegerakkan. Pisahkan nota itu kepada beberapa nota yang lebih kecil untuk menyelesaikannya.",
     "noteTooLargeNamed": "“{title}” terlalu besar untuk disegerakkan. Pisahkan nota itu kepada beberapa nota yang lebih kecil untuk menyelesaikannya.",
     "attachmentUploadFailed": "Lampiran “{filename}” tidak dapat disegerakkan. Ia kekal pada peranti ini.",
+    "attachmentDownloadFailed": "Tidak dapat memuat turun lampiran \"{filename}\" ke peranti ini.",
     "paymentRequired": "Pelan Sync berbayar diperlukan untuk menggunakan penyegerakan disulitkan terhos.",
     "vaultLimitExceeded": "Pelan anda menyegerakkan lebih sedikit bilik kebal daripada yang ada dalam akaun ini, jadi bilik kebal ini kekal pada peranti ini. Alih keluar bilik kebal daripada akaun anda dalam Tetapan → Akaun, atau naik taraf pelan anda.",
     "certificatePinFailed": "Sambungan selamat gagal. Semak sambungan rangkaian anda.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "Item penyegerakan tidak dapat disahkan dan telah dikuarantin untuk keselamatan.",
     "securityQuarantineRetry": "Item penyegerakan gagal pengesahan tandatangan dan akan dicuba semula.",
     "certificatePinPaused": "Sambungan selamat ke pelayan penyegerakan tidak dapat disahkan. Penyegerakan telah dijeda untuk perlindungan anda.",
-    "vaultRecovered": "Kunci bilik kebal telah dipulihkan. Penyegerakan akan disambung semula.",
-    "serverUnreachable": "Tidak dapat menyambung ke pelayan penyegerakan. Sila semak sambungan internet anda.",
-    "keyPersistenceFailed": "Gagal menyimpan kunci penyulitan dengan selamat. Pendaftaran peranti telah ditarik balik. Sila cuba lagi.",
-    "historyFetchFailed": "Gagal mengambil sejarah penyegerakan",
-    "updateSyncedSettingFailed": "Gagal mengemas kini tetapan yang disegerakkan",
-    "requestTimedOut": "Permintaan penyegerakan tamat masa. Sila semak sambungan internet anda."
+    "vaultRecovered": "Kunci bilik kebal telah dipulihkan. Penyegerakan akan disambung semula."
   },
   "googleCalendar": {
     "requestRejected": "Google menolak item ini. Semak tarikh dan masanya, kemudian cuba lagi.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar tidak tersedia buat sementara waktu. Sila cuba lagi sebentar."
   },
   "agent": {
-    "runtimeStarting": "Masa jalan ejen sedang bermula. Cuba lagi.",
-    "conversationBusy": "Perbualan sedang sibuk"
+    "runtimeStarting": "Masa jalan ejen sedang bermula. Cuba lagi."
   },
   "ai": {
     "inlineDisabled": "Pengeditan AI dalam baris dilumpuhkan",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "Tambah kunci API {provider} anda dalam Tetapan → AI untuk menggunakan alat penulisan.",
     "apiKeyInvalid": "Kunci API {provider} anda ditolak. Semaknya dalam Tetapan → AI.",
     "ollamaUnreachable": "Ollama tidak berjalan. Mulakannya dengan \"ollama serve\", atau pilih penyedia lain dalam Tetapan → AI.",
-    "providerUnreachable": "Tidak dapat menghubungi {provider}. Semak sambungan internet anda dan cuba lagi."
+    "providerUnreachable": "Tidak dapat menghubungi {provider}. Semak sambungan internet anda dan cuba lagi.",
+    "keychainUnavailable": "memrynote tidak dapat mencapai keychain sistem anda, jadi kunci API AI tidak dibaca atau disimpan. Buka kunci keyring anda dan cuba lagi."
   },
   "auth": {
     "notAuthenticated": "Tidak disahkan",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "Log masuk anda tamat masa sebelum peranti ini selesai dipautkan. Log masuk semula, kemudian imbas kod sekali lagi.",
     "linkAccountMismatch": "Peranti ini log masuk ke akaun Memry yang berbeza daripada peranti yang memaparkan kod. Log masuk di sini dengan akaun peranti itu, atau paparkan kod pada peranti yang log masuk ke akaun ini.",
     "invalidRecoveryPhraseFormat": "Format frasa pemulihan tidak sah",
+    "linkCodeExpired": "Kod pemautan itu telah tamat tempoh. Paparkan kod baharu pada peranti anda yang lain dan imbasnya.",
+    "linkSecretInvalid": "Kod itu bukan kod yang dipaparkan oleh peranti anda yang lain. Paparkan kod baharu pada peranti anda yang lain dan imbasnya.",
+    "linkCodeTaken": "Peranti lain telah menggunakan kod pemautan itu. Paparkan kod baharu pada peranti anda yang lain dan imbasnya.",
+    "linkCodeInactive": "Kod pemautan itu tidak lagi aktif. Kod itu telah digunakan, dibatalkan atau digantikan dengan yang lebih baharu. Paparkan kod baharu pada peranti anda yang lain dan imbasnya.",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak sepadan. Sila cuba lagi.",
     "cannotRemoveCurrentDevice": "Peranti semasa tidak boleh dialih keluar",
-    "requestOtpFailed": "Gagal meminta OTP",
-    "verifyOtpFailed": "Gagal mengesahkan OTP",
-    "resendOtpFailed": "Gagal menghantar semula OTP",
-    "linkDeviceQrFailed": "Gagal memautkan peranti melalui QR",
-    "completeLinkingFailed": "Gagal melengkapkan pemautan",
-    "finalizeVaultChoiceFailed": "Gagal memuktamadkan pilihan bilik kebal",
-    "pickFolderFailed": "Gagal memilih folder",
-    "linkRecoveryPhraseFailed": "Gagal memautkan melalui frasa pemulihan",
-    "approveLinkingFailed": "Gagal meluluskan pemautan",
-    "fetchSasCodeFailed": "Gagal mengambil kod SAS",
-    "removeDeviceFailed": "Gagal mengalih keluar peranti",
-    "renameDeviceFailed": "Gagal menamakan semula peranti",
     "initiateOAuthFailed": "Gagal memulakan OAuth",
     "retryOAuthFailed": "Tidak dapat membuka semula pelayar untuk log masuk. Mulakan log masuk sekali lagi.",
     "oauthExpired": "Log masuk telah tamat tempoh. Sila cuba lagi.",
     "oauthInvalidResponse": "Tidak dapat mendapatkan pautan log masuk yang sah. Sila cuba lagi.",
     "oauthCancelled": "Log masuk Google dibatalkan. Sila cuba lagi.",
-    "setupFirstDeviceOAuthFailed": "Gagal menyediakan peranti pertama melalui OAuth",
-    "confirmRecoveryPhraseFailed": "Gagal mengesahkan frasa pemulihan"
+    "setupFirstDeviceOAuthFailed": "Gagal menyediakan peranti pertama melalui OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Item sudah ada dalam penanda halaman",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "Hanya sumber kalendar boleh dipilih",
     "onlyGoogleSourcesRetryable": "Hanya sumber kalendar Google boleh dicuba semula",
     "googleNotConnected": "Google Calendar tidak disambungkan pada peranti ini",
-    "syncFailed": "Penyegerakan gagal",
-    "createEventFailed": "Gagal membuat acara kalendar",
-    "updateEventFailed": "Gagal mengemas kini acara kalendar",
-    "deleteEventFailed": "Gagal memadamkan acara kalendar",
-    "updateSourceSelectionFailed": "Gagal mengemas kini pemilihan sumber kalendar",
-    "updateSubscriptionFailed": "Gagal mengemas kini kalendar yang dilanggan",
-    "connectProviderFailed": "Gagal menyambungkan penyedia kalendar",
-    "disconnectProviderFailed": "Gagal memutuskan sambungan penyedia kalendar",
-    "refreshProviderFailed": "Gagal memuat semula penyedia kalendar",
-    "listGoogleCalendarsFailed": "Gagal menyenaraikan kalendar Google",
-    "setDefaultGoogleCalendarFailed": "Gagal menetapkan kalendar Google lalai",
-    "retryGoogleSourceSyncFailed": "Gagal mencuba semula penyegerakan sumber Google Calendar",
-    "promoteExternalEventFailed": "Gagal membuat salinan terpaut bagi acara kalendar luaran",
-    "onlyCalendarSourcesRetryable": "Hanya sumber kalendar boleh dicuba semula",
-    "invalidProviderSettings": "Tetapan penyedia kalendar tidak sah",
-    "getExternalEventFailed": "Tidak dapat memuatkan acara ini. Acara ini masih ada dalam kalendar anda; cuba bukanya sekali lagi.",
-    "listLinkedNotesFailed": "Tidak dapat memuatkan nota yang dipautkan ke acara ini.",
-    "getSeriesScopesFailed": "Tidak dapat menyemak kejadian mana yang boleh menerima perubahan ini. Acara anda tidak berubah."
+    "onlyCalendarSourcesRetryable": "Hanya sumber kalendar boleh dicuba semula"
   },
   "canvasFolder": {
     "exists": "Folder kanvas dengan nama itu sudah wujud di sini.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "Gagal membuat folder",
-    "renameFailed": "Gagal menamakan semula folder",
-    "renameCaseTwins": "Folder ini mengandungi nota yang berkongsi fail dengan nota yang nama foldernya hanya berbeza dari segi huruf besar dan kecil. Namakan semula atau pindahkan nota tersebut dahulu, kemudian namakan semula folder.",
     "deleteFailed": "Gagal memadamkan folder",
+    "keptNotPulled": "Folder ini mengandungi nota yang failnya dipadam di luar memrynote, dan teksnya belum disegerakkan ke peranti ini, jadi nota itu tidak boleh dialihkan ke tong sampah. Tiada apa-apa yang dipadam. Tunggu sehingga ia disegerakkan, atau padam nota itu secara berasingan terlebih dahulu.",
+    "keptUnwritable": "Folder ini mengandungi nota yang failnya dipadam di luar memrynote, dan teksnya tidak dapat disimpan ke fail untuk tong sampah. Tiada apa-apa yang dipadam. Padam nota itu secara berasingan terlebih dahulu.",
+    "trashUnavailable": "Folder ini tidak dapat dialihkan ke tong sampah. Apa-apa yang masih ada di dalamnya tidak dipadam.",
     "deleteCaseTwins": "Folder ini dan folder dengan nama yang sama tetapi ditulis secara berbeza, contohnya dengan huruf besar dan kecil yang lain, ialah satu folder pada cakera, jadi memadamkannya akan memadamkan nota dalam kedua-duanya. Sebaliknya, padamkan nota yang tidak anda perlukan satu demi satu.",
-    "deleteWindowsName": "Nama folder ini berakhir dengan titik atau ruang, yang diabaikan oleh Windows, jadi memadamkannya boleh turut memadamkan folder lain. Sebaliknya, padamkan nota di dalamnya satu demi satu.",
-    "setConfigFailed": "Gagal menetapkan konfigurasi folder"
-  },
-  "folderView": {
-    "setConfigFailed": "Gagal menetapkan konfigurasi",
-    "setViewFailed": "Gagal menetapkan paparan",
-    "deleteViewFailed": "Gagal memadamkan paparan"
+    "recoveryUnresolved": "Folder ini tidak dapat disahkan di lokasi pemulihannya. Tiada apa-apa yang dipadamkan.",
+    "recoveryExpired": "Pengesahan pemulihan folder ini tidak lagi sah. Cuba padamkan folder itu semula."
   },
   "importer": {
-    "fileSelectionFailed": "Pemilihan fail gagal",
-    "importFailed": "Import gagal",
-    "cancelFailed": "Pembatalan gagal",
-    "previewFailed": "Pratonton gagal",
-    "listFailed": "Gagal menyenaraikan pengimport",
-    "appleNotesFoldersFailed": "Tidak dapat membaca folder Apple Notes anda",
-    "appleNotesPasswordFailed": "Tidak dapat menyemak kata laluan Notes.",
-    "onenoteStatusFailed": "Tidak dapat membaca keadaan sambungan OneNote",
-    "onenoteConnectFailed": "Log masuk Microsoft gagal",
-    "onenoteDisconnectFailed": "Tidak dapat memutuskan sambungan akaun Microsoft",
-    "onenoteNotebooksFailed": "Tidak dapat memuatkan buku nota OneNote",
-    "readwiseStatusFailed": "Tidak dapat membaca keadaan sambungan Readwise",
-    "readwiseConnectFailed": "Tidak dapat menyambung ke Readwise",
     "readwiseInvalidToken": "Readwise tidak menerima token ini. Salin semula daripada readwise.io/access_token.",
     "readwiseRateLimited": "Readwise sedang mengehadkan permintaan. Cuba lagi dalam seminit.",
     "readwiseUnreachable": "Tidak dapat menghubungi Readwise. Semak sambungan anda dan cuba lagi.",
-    "readwiseDisconnectFailed": "Tidak dapat memutuskan sambungan Readwise",
-    "readwiseSyncFailed": "Tidak dapat memulakan penyegerakan Readwise",
     "readwiseRunUnavailable": "Readwise tidak disegerakkan pada peranti ini.",
     "readwiseRunInProgress": "Import Readwise sedang berjalan. Cuba lagi apabila ia selesai.",
-    "readwiseOptionsFailed": "Tidak dapat menyimpan tetapan Readwise",
     "readwiseNotConnected": "Readwise tidak disambungkan. Tampal token akses anda dahulu.",
     "readwiseSyncsElsewhere": "Readwise disegerakkan pada peranti lain. Jalankan arahan ini di sana.",
     "readwiseBookCommandFailed": "Tidak dapat melengkapkan arahan Readwise",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "peranti lain",
     "readwiseNotReady": "Memry belum selesai menyegerak dengan peranti anda yang lain. Cuba lagi sebentar lagi.",
     "readwiseNeedsSync": "Hidupkan penyegerakan untuk mengalihkan Readwise antara peranti.",
-    "readwiseClaimNotDelivered": "Belum dapat memberitahu peranti anda yang lain. Semak sambungan anda dan cuba lagi.",
-    "readwiseTakeOverFailed": "Tidak dapat mengalihkan Readwise ke peranti ini",
-    "readwiseCancelFailed": "Tidak dapat membatalkan penyegerakan Readwise"
+    "readwiseClaimNotDelivered": "Belum dapat memberitahu peranti anda yang lain. Semak sambungan anda dan cuba lagi."
   },
   "project": {
     "createFailed": "Gagal membuat projek",
-    "updateFailed": "Gagal mengemas kini projek",
-    "deleteFailed": "Gagal memadamkan projek",
-    "archiveFailed": "Gagal mengarkibkan projek",
-    "reorderFailed": "Gagal menyusun semula projek",
-    "linkItemFailed": "Gagal memautkan item",
-    "unlinkItemFailed": "Gagal menyahpaut item",
-    "captureLinkFailed": "Gagal mencatat pautan",
-    "importFilesFailed": "Gagal mengimport fail",
-    "updatePinnedFailed": "Gagal mengemas kini keadaan sematan",
-    "setHomeNoteFailed": "Gagal menetapkan nota utama",
-    "listForItemFailed": "Gagal menyenaraikan projek untuk item"
+    "reorderFailed": "Gagal menyusun semula projek"
   },
   "property": {
-    "entityNotFound": "Entiti tidak ditemui",
     "notFound": "Sifat “{name}” tidak ditemui",
     "alreadyExists": "Sifat “{name}” sudah wujud",
     "setFailed": "Gagal menetapkan sifat",
     "renameFailed": "Gagal menamakan semula sifat",
-    "createDefinitionFailed": "Gagal membuat definisi sifat",
-    "updateDefinitionFailed": "Gagal mengemas kini definisi sifat",
-    "setCalendarVisibilityFailed": "Gagal menetapkan keterlihatan sifat kalendar",
-    "definitionsFileUnreadable": "Tidak dapat menyimpan perubahan sifat kerana .memry/properties.md tidak dapat dibaca. Betulkan atau buang fail itu, kemudian cuba lagi."
+    "definitionsFileUnreadable": "Tidak dapat menyimpan perubahan sifat kerana .memry/properties.md tidak dapat dibaca. Betulkan atau buang fail itu, kemudian cuba lagi.",
+    "definitionsFileWriteFailed": "Tidak dapat menyimpan perubahan sifat kerana .memry/properties.md tidak dapat ditulis.",
+    "noteChanged": "Nota ini berubah semasa sifatnya sedang disimpan. Cuba lagi.",
+    "noteNotPulled": "Teks nota ini belum selesai disegerakkan, jadi sifatnya belum boleh diubah.",
+    "optionExists": "“{value}” sudah menjadi pilihan sifat ini. Pilih nama lain.",
+    "optionRenameUnfinished": "Penamaan semula “{from}” kepada “{to}” dalam {property} tidak mengubah {count, plural, other {# nota}}. Nota tersebut masih mengandungi “{from}”: tetapkannya secara manual."
   },
   "reminder": {
     "notFound": "Peringatan tidak ditemui",
-    "createFailed": "Gagal membuat peringatan",
-    "updateFailed": "Gagal mengemas kini peringatan",
-    "dismissFailed": "Gagal mengetepikan peringatan",
-    "snoozeFailed": "Gagal menunda peringatan",
-    "dismissAllFailed": "Gagal mengetepikan peringatan"
+    "createFailed": "Gagal membuat peringatan"
   },
   "savedFilter": {
     "notFound": "Penapis tersimpan tidak ditemui"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "Bilik kebal tidak diketahui",
     "modelAlreadyLoading": "Model sedang dimuatkan",
-    "modelLoadFailed": "Gagal memuatkan model",
-    "voiceModelDownloadFailed": "Gagal memuat turun model suara",
-    "terminalCommandInstallFailed": "Gagal memasang arahan terminal",
-    "terminalCommandUninstallFailed": "Gagal menyahpasang arahan terminal"
+    "modelLoadFailed": "Gagal memuatkan model"
   },
   "tag": {
     "renameInProgress": "Penamaan semula #{from} kepada #{to} masih berjalan. Cuba lagi apabila ia selesai.",
+    "editInProgress": "Perubahan teg lain masih berjalan. Cuba lagi apabila ia selesai.",
+    "renameUnfinished": "Penamaan semula #{from} kepada #{to} tidak selesai untuk {count, plural, other {# nota}}. Namakan semula #{from} kepada #{to} sekali lagi untuk menyelesaikannya.",
     "mergeSameTag": "Teg sumber dan teg sasaran ialah teg yang sama",
     "categoryNameRequired": "Nama kategori diperlukan",
     "pinNoteFailed": "Gagal menyemat nota",
     "unpinNoteFailed": "Gagal menyahsemat nota",
     "renameFailed": "Gagal menamakan semula teg",
-    "updateColorFailed": "Gagal mengemas kini warna teg",
-    "updateIconFailed": "Gagal mengemas kini ikon teg",
-    "deleteFailed": "Gagal memadamkan teg",
-    "removeFromNoteFailed": "Gagal mengalih keluar teg daripada nota",
-    "mergeFailed": "Gagal menggabungkan teg",
-    "reorderFailed": "Gagal menyusun semula teg",
-    "listCategoriesFailed": "Gagal menyenaraikan kategori teg",
-    "createCategoryFailed": "Gagal membuat kategori teg",
-    "renameCategoryFailed": "Gagal menamakan semula kategori teg",
-    "deleteCategoryFailed": "Gagal memadamkan kategori teg"
+    "deleteFailed": "Gagal memadamkan teg"
   },
   "task": {
     "createFailed": "Gagal membuat tugas",
@@ -341,31 +273,16 @@
     "deleteFailed": "Gagal memadamkan tugas",
     "completeFailed": "Gagal menyelesaikan tugas",
     "uncompleteFailed": "Gagal menandakan tugas belum selesai",
-    "archiveFailed": "Gagal mengarkibkan tugas",
-    "unarchiveFailed": "Gagal menyaharkibkan tugas",
-    "moveFailed": "Gagal mengalihkan tugas",
     "reorderFailed": "Gagal menyusun semula tugas",
-    "duplicateFailed": "Gagal membuat pendua tugas",
-    "convertToSubtaskFailed": "Gagal menukar kepada subtugas",
-    "convertToTaskFailed": "Gagal menukar kepada tugas",
-    "completeManyFailed": "Gagal menyelesaikan tugas",
-    "deleteManyFailed": "Gagal memadamkan tugas",
     "moveManyFailed": "Gagal mengalihkan tugas",
-    "archiveManyFailed": "Gagal mengarkibkan tugas",
     "projectMissing": "Projek itu tidak lagi wujud",
     "invalidParent": "Tugas tidak boleh diletakkan di situ"
   },
   "taskStatus": {
-    "createFailed": "Gagal membuat status",
-    "updateFailed": "Gagal mengemas kini status",
-    "deleteFailed": "Gagal memadamkan status",
-    "reorderFailed": "Gagal menyusun semula status"
+    "createFailed": "Gagal membuat status"
   },
   "template": {
     "createFailed": "Gagal membuat templat",
-    "updateFailed": "Gagal mengemas kini templat",
-    "deleteFailed": "Gagal memadamkan templat",
-    "duplicateFailed": "Gagal membuat pendua templat",
     "nameTaken": "Templat bernama “{name}” sudah wujud. Pilih nama lain."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} sudah mengambil medannya daripada teg ini",
     "unreadableSchema": "Versi Memry yang lebih baharu telah mengubah teg ini. Kemas kini Memry untuk mengeditnya",
     "relationTargetRequired": "Pilih teg yang ditunjuk oleh hubungan ini",
-    "renameRunning": "Penamaan semula medan lain masih diselesaikan ({from} kepada {to}). Cuba lagi sebaik ia selesai."
+    "renameRunning": "Penamaan semula medan lain masih diselesaikan ({from} kepada {to}). Cuba lagi sebaik ia selesai.",
+    "renameTaskUnreadable": "Penamaan semula medan {from} kepada {to} tidak dapat diteruskan: versi Memry ini tidak dapat membaca tugasan ini: {tasks}. Kemas kini Memry, kemudian cuba lagi."
   }
 }

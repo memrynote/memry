@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { onAttachmentMaterialized } from '@/services/attachment-events'
 import {
   bumpAttachmentRevision,
   getAttachmentRevision,
@@ -7,13 +8,12 @@ import {
   withAttachmentRevision
 } from './attachment-revision'
 
+vi.mock('@/services/attachment-events', () => ({ onAttachmentMaterialized: vi.fn() }))
+
 describe('attachment revision', () => {
   beforeEach(() => {
     resetAttachmentRevisions()
-    // Assigned, not deleted: the shared renderer setup defines `window.api` as a
-    // non-configurable property, so `delete` throws.
-    // @ts-expect-error - standing in for an API surface that is absent here
-    window.api = undefined
+    vi.mocked(onAttachmentMaterialized).mockClear()
   })
 
   it('leaves a URL alone until an attachment for that note lands', () => {
@@ -74,10 +74,6 @@ describe('attachment revision', () => {
   })
 
   it('binds to main once, however many blocks subscribe', () => {
-    const onAttachmentMaterialized = vi.fn()
-    // @ts-expect-error - minimal stand-in for the preload API surface
-    window.api = { onAttachmentMaterialized }
-
     subscribeToAttachmentRevisions(vi.fn())
     subscribeToAttachmentRevisions(vi.fn())
 
@@ -85,17 +81,9 @@ describe('attachment revision', () => {
   })
 
   it('bumps the revision of the note main says an attachment landed for', () => {
-    let handler: ((event: { noteId: string }) => void) | undefined
-    // @ts-expect-error - minimal stand-in for the preload API surface
-    window.api = {
-      onAttachmentMaterialized: (cb: (event: { noteId: string }) => void) => {
-        handler = cb
-        return () => {}
-      }
-    }
-
     subscribeToAttachmentRevisions(vi.fn())
-    handler?.({ noteId: 'note-a' })
+    const [[handler]] = vi.mocked(onAttachmentMaterialized).mock.calls
+    handler({ noteId: 'note-a' })
 
     expect(getAttachmentRevision('note-a')).toBe(1)
   })

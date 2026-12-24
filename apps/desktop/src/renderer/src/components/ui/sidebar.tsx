@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { getI18n } from 'react-i18next'
 import { LayoutAlignLeftIcon, PanelLeftIcon } from '@/lib/icons'
 
 import { useIsMobile } from '@/lib/hooks/use-mobile'
@@ -356,6 +357,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
 
       const sidebarEl = (e.target instanceof Element ? e.target : null)?.closest('[data-side]')
       const side = sidebarEl?.getAttribute('data-side') || 'left'
+      // The container is placed with logical insets, so in RTL the left sidebar
+      // sits on the physical right and widens as the pointer moves left.
+      const direction = (side === 'left') !== (getI18n().dir() === 'rtl') ? 1 : -1
       let didFinish = false
 
       function finishResize(): void {
@@ -371,7 +375,6 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
       const onMouseMove = (moveEvent: MouseEvent): void => {
         const delta = moveEvent.clientX - startXRef.current
         if (Math.abs(delta) > 2) hasDraggedRef.current = true
-        const direction = side === 'left' ? 1 : -1
         const maxWidth = Math.min(SIDEBAR_WIDTH_MAX_PX, window.innerWidth * 0.5)
         const proposedWidth = startWidthRef.current + delta * direction
 
@@ -425,7 +428,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
       onDoubleClick={handleDoubleClick}
       title={tPhaseF('phaseF.componentsUiSidebar.dragToResizeDoubleClickToReset')}
       className={cn(
-        'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear group-data-[side=left]:-end-4 group-data-[side=right]:start-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex',
+        'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 rtl:translate-x-1/2 transition-all ease-linear group-data-[side=left]:-end-4 group-data-[side=right]:start-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex',
         'cursor-col-resize',
         'hover:group-data-[collapsible=offcanvas]:bg-sidebar group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:start-full',
         '[[data-side=left][data-collapsible=offcanvas]_&]:-end-2',

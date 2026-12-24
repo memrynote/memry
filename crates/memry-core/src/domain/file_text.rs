@@ -1,12 +1,15 @@
-//! Text extracted out of files and the jobs tracking it in `index.db`'s
-//! `extracted_text` and `file_text_jobs` (index migration 0004).
+//! Text read out of files and the jobs that read it, in `index.db`'s `extracted_text` and
+//! `file_text_jobs` (index migration 0004). The port of Electron's
+//! `apps/desktop/src/main/database/queries/extracted-text.ts`, column for column. iOS writes
+//! these rows through the FFI (`api/file_text.rs`), desktop's file text runner through
+//! `api/search/file_text.rs`; this module is the only one that reads or writes the tables.
 //!
-//! Matches Electron's `apps/desktop/src/main/database/queries/extracted-text.ts`
-//! and `origin/feat/tauri-v2`'s `domain/file_text.rs` column-for-column.
-//!
-//! Rows are device-local and derived, never synced. `note_id` stores `<id>` for
-//! notes and journal days and `inbox:<id>` for inbox captures through the typed
-//! [`FileTextOwner`] enum so callers never hand-build prefixes.
+//! Rows are device-local and derived, never synced, and an index rebuild drops them. `note_id`
+//! stores `<id>` for notes and journal days and `inbox:<id>` for inbox captures through the
+//! typed [`FileTextOwner`], so callers never hand-build prefixes. A PDF stores one part per
+//! page (1-based), an image or an HTML file one part. This index has no `note_cache`, so
+//! Electron's foreign keys to it are left out and callers prune the rows of items that are gone
+//! ([`prune_orphans`], [`delete_notes`]).
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -142,8 +145,12 @@ impl FileTextJobStatus {
     }
 }
 
-/// One `file_text_jobs` row.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One `file_text_jobs` row. `signature` is the size and mtime of the bytes the parts came
+/// from; `app_version` the build that last worked on it; `ocr_languages` the Tesseract
+/// language string (`eng+deu`) its OCR parts were read with, `None` meaning English only.
+/// Swift reads it as `FileTextJobRecord`, the name main's bindings shipped with.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[uniffi(name = "FileTextJobRecord")]
 pub struct FileTextJob {
     pub owner: FileTextOwner,
     pub source: String,
@@ -247,6 +254,17 @@ fn part_row(row: &Row<'_>) -> rusqlite::Result<FileTextPart> {
         method: ExtractedTextMethod::parse(&method),
         text: row.get(4)?,
     })
+}
+
+/// What a reader stores for a part it read: text over [`MAX_PART_TEXT_BYTES`] becomes an
+/// unreadable part, because [`save_part`] refuses it and a refused part would stop the job at
+/// that part on every pass. iOS's `AttachmentOCRPass.fitting` applies the same rule.
+pub fn fit_part(method: ExtractedTextMethod, text: String) -> (ExtractedTextMethod, String) {
+    if text.len() > MAX_PART_TEXT_BYTES {
+        (ExtractedTextMethod::Unreadable, String::new())
+    } else {
+        (method, text)
+    }
 }
 
 /// Upserts normalized text for a 1-based page/part.
@@ -366,7 +384,9 @@ pub fn retry(
 }
 
 /// Marks a job `done` or `failed`. Updates an existing row without inserting a
-/// new one, so a concurrent delete/prune is never resurrected.
+/// new one, so a concurrent delete/prune is never resurrected. A `page_count` of
+/// `None` keeps the count the job recorded ([`set_page_count`]), as desktop's runner
+/// records it when the first page is read.
 pub fn finish(
     conn: &Connection,
     of: &TextSource,
@@ -390,7 +410,7 @@ pub fn finish(
     conn.execute(
         "UPDATE file_text_jobs
             SET status = ?3,
-                page_count = ?4,
+                page_count = COALESCE(?4, page_count),
                 error = ?5,
                 ocr_languages = ?6,
                 updated_at = ?7
@@ -566,6 +586,13 @@ pub fn prune_orphans(
     tx.commit().map_err(failed)?;
     Ok(orphaned.len())
 }
+
+#[path = "file_text_queue.rs"]
+mod queue;
+pub use queue::{
+    attachment_jobs, delete_notes, jobs_with_status, next_pending, note_ids, requeue,
+    set_page_count,
+};
 
 #[cfg(test)]
 #[path = "file_text_tests.rs"]

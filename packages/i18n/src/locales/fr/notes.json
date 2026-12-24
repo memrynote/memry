@@ -77,7 +77,12 @@
       "openExternalFailed": "Impossible d'ouvrir la note",
       "moved": "Note déplacée",
       "moveFailed": "Impossible de déplacer la note",
-      "deleteFailed": "Impossible de supprimer la note"
+      "deleteFailed": "Impossible de supprimer la note",
+      "outsideEditReplaced": "Votre saisie a remplacé une modification externe. Elle est enregistrée dans l’historique des versions.",
+      "showVersions": "Voir les versions",
+      "notSaved": "Vos modifications de cette note n’ont pas été enregistrées. Elles restent dans l’éditeur, et votre prochaine modification réessaiera.",
+      "notSavedClosed": "Vos dernières modifications de cette note n’ont pas pu être enregistrées après la fermeture de son éditeur.",
+      "readOnlyUnsaved": "Cette note est passée en lecture seule avant l’enregistrement de vos dernières modifications. Elles restent dans l’éditeur, non enregistrées."
     },
     "deleteDialogTitle": "{count, plural, one {Supprimer la note} other {Supprimer # notes}}",
     "itemsCount": "{count, plural, one {# élément} many {# éléments} other {# éléments}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synchronisation en cours – le contenu de cette note n'est peut-être pas encore arrivé",
+    "databaseReadOnly": "Lecture seule. Cet appareil ne peut pas enregistrer les modifications.",
     "remoteBodyStuck": "En attente de synchronisation — lecture seule jusqu'à l'arrivée du contenu synchronisé de cette note",
-    "remoteBodyOffline": "Hors ligne — lecture seule jusqu'à la synchronisation de cette note",
     "remoteBodySignedOut": "Déconnecté — lecture seule jusqu'à ce que vous vous connectiez et que cette note se synchronise",
-    "remoteBodyVaultLocked": "Impossible de lire la clé de chiffrement de ce coffre — lecture seule jusqu'à la synchronisation de cette note",
     "taskRemoval": {
       "title": "{count, plural, one {Tâche retirée de cette note} other {# tâches retirées de cette note}}",
       "description": "{count, plural, one {La conserver dans Tâches ou la supprimer partout ?} other {Les conserver dans Tâches ou les supprimer partout ?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Taille du tableau. Utilisez les flèches pour choisir les lignes et les colonnes, puis appuyez sur Entrée.",
         "size": "{rows, plural, one {# ligne} other {# lignes}} × {columns, plural, one {# colonne} other {# colonnes}}"
+      },
+      "reorder": {
+        "rowUp": "Déplacer la ligne vers le haut",
+        "rowDown": "Déplacer la ligne vers le bas",
+        "columnLeft": "Déplacer la colonne vers la gauche",
+        "columnRight": "Déplacer la colonne vers la droite"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Supprimer la ligne} other {Supprimer # lignes}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Une pièce jointe collée n'est plus dans le coffre d'où elle a été copiée, son bloc a donc été omis",
-      "attachmentFailed": "Impossible d'importer une pièce jointe collée dans cette note, son bloc a donc été omis"
+      "attachmentFailed": "Impossible d'importer une pièce jointe collée dans cette note, son bloc a donc été omis",
+      "filesUnreadable": "Impossible de lire les fichiers copiés. Copiez-les à nouveau dans votre gestionnaire de fichiers."
     },
     "checkboxTask": {
       "converted": "Case à cocher convertie en tâche",
@@ -616,7 +627,8 @@
         "title": "Déplacer le bloc vers une note",
         "searchPlaceholder": "Rechercher des notes…",
         "noResults": "Aucune note correspondante",
-        "failed": "Impossible de déplacer le bloc"
+        "failed": "Impossible de déplacer le bloc",
+        "targetNotTaken": "Cette note est trop volumineuse ou contient du texte que l’app ne peut pas prendre en charge ; les blocs sont donc restés à leur place."
       },
       "moveToJournal": {
         "title": "Déplacer vers un jour du journal",
@@ -834,6 +846,7 @@
     "expandSection": "Développer la section des rétroliens",
     "showMore": "Afficher {count} rétroliens de plus",
     "more": "{count} de plus",
+    "moreInNote": "{count, plural, one {# autre lien dans cette note} other {# autres liens dans cette note}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Affiché dans un portail"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Sélectionner la taille de page",
     "options": "Options",
     "includeMetadata": "Inclure les métadonnées (tags, dates)",
+    "includeProperties": "Inclure les propriétés",
+    "includeComments": "Inclure les commentaires",
     "exporting": "Exportation…",
     "exported": "Exporté !",
     "export": "Exporter",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Impossible de créer le modèle",
-      "saveFailed": "Impossible d'enregistrer le modèle"
+      "saveFailed": "Impossible d'enregistrer le modèle",
+      "duplicateFailed": "Impossible de dupliquer le modèle",
+      "deleteFailed": "Impossible de supprimer le modèle"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Annuler",
       "namePlaceholder": "jours_avant_echeance",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Note utilisée : « {title} »"
+      "usingNoteTitle": "Note utilisée : « {title} »",
+      "functionHelp": "Fonctions de formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Retirer le regroupement",
@@ -1280,8 +1298,6 @@
       "moveItems": "Déplacer {count} éléments"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Supprimer ",
-      "notes": "notes",
       "open": "Ouvrir",
       "openInExternalEditor": "Ouvrir dans un éditeur externe",
       "revealInSidebar": "Afficher dans la barre latérale",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Redimensionner l'intégration HTML",
       "alignLeft": "Aligner à gauche",
       "alignCenter": "Aligner au centre",
-      "alignRight": "Aligner à droite"
+      "alignRight": "Aligner à droite",
+      "hashProgress": "Vérification... {percent}%",
+      "encryptProgress": "Chiffrement... {percent}%",
+      "uploadProgress": "Importation : {percent} %",
+      "downloadProgress": "Téléchargement : {percent} %",
+      "uploadDone": "Importé",
+      "downloadDone": "Téléchargé",
+      "transferFailed": "Échec"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Ouvrir dans le panneau des tâches",
       "taskName": "Nom de la tâche…",
       "taskDeleted": "Tâche supprimée",
       "loading": "Chargement…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projet",
-      "priority": "Priorité",
-      "dueDate": "Date d'échéance",
-      "cancel": "Annuler"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Aucune URL de vidéo"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Impossible d'ajouter ou de retirer le favori",
       "failedToRemoveBookmark": "Impossible de retirer le favori",
       "failedToReorderBookmarks": "Impossible de réorganiser les favoris",
-      "failedToSave": "Impossible d'enregistrer",
-      "failedToRename": "Impossible de renommer",
-      "failedToUpdateEmoji": "Impossible de modifier l'émoji",
-      "failedToUpdateTags": "Impossible de modifier les tags",
       "failedToSnoozeReminder": "Impossible de reporter le rappel",
       "failedToCreateFolder": "Impossible de créer le dossier",
       "failedToLoadProperties": "Impossible de charger les propriétés",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Déverrouiller la note",
     "lockFolder": "Verrouiller le dossier",
     "unlockFolder": "Déverrouiller le dossier",
+    "lockingFolder": "Verrouillage du dossier…",
+    "unlockingFolder": "Déverrouillage du dossier…",
     "toggleFailed": "Impossible de modifier le verrou",
     "readOnlyIndicator": "Verrouillée. En lecture seule pour vous et pour les agents.",
+    "excludedIndicator": "Cette note se trouve dans un dossier exclu.",
     "externalEditRestored": "« {title} » est verrouillée, la modification externe a donc été annulée",
     "externalEditRestoredHint": "Le texte modifié est enregistré dans l'historique des versions de la note."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Renommer",
         "taken": "Ce tag a déjà {name}.",
         "done": "{from} renommé en {to} dans {count, plural, one {# élément} other {# éléments}}.",
-        "skipped": "{from} renommé en {to} dans {count, plural, one {# élément} other {# éléments}}. {locked, plural, =0 {} one {# note verrouillée sera terminée à son déverrouillage.} other {# notes verrouillées seront terminées à leur déverrouillage.}} {existing, plural, =0 {} one {# note avait déjà {to} et garde les deux.} other {# notes avaient déjà {to} et gardent les deux.}}"
+        "skipped": "{from} renommé en {to} dans {count, plural, one {# élément} other {# éléments}}. {locked, plural, =0 {} one {# note verrouillée sera terminée à son déverrouillage.} other {# notes verrouillées seront terminées à leur déverrouillage.}} {existing, plural, =0 {} one {# note avait déjà {to} et garde les deux.} other {# notes avaient déjà {to} et gardent les deux.}}",
+        "kept": "{from} renommé en {to} dans {count, plural, one {# élément} other {# éléments}}. {kept, plural, =0 {} one {# note a changé pendant le renommage et garde {from} jusqu’à la prochaine ouverture du coffre.} other {# notes ont changé pendant le renommage et gardent {from} jusqu’à la prochaine ouverture du coffre.}} {existing, plural, =0 {} one {# note avait déjà {to} et garde les deux.} other {# notes avaient déjà {to} et gardent les deux.}}"
       },
       "delete": {
         "button": "Supprimer le tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} sera retiré de chaque note qui l'a dans ses tags.",
         "statNotes": "notes gardent leur texte",
         "statValues": "valeurs restent comme propriétés",
-        "plainText": "Les notes qui mentionnent #{tag} dans leur texte le gardent comme texte brut.",
+        "alsoTasks": "{tasks, plural, one {# tâche perd} other {# tâches perdent}} aussi #{tag}.",
+        "bodyTagsStay": "#{tag} écrit dans le texte des notes reste, ces notes apparaissent donc toujours sous le tag.",
         "confirm": "Supprimer le tag",
         "done": "#{tag} supprimé."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# bloc de plus} other {# blocs de plus}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Impossible de déplacer vers la corbeille",
+    "description": "« {title} » ne peut pas être déplacée vers la corbeille. La supprimer définitivement ? Cette action est irréversible.",
+    "keep": "Garder la note",
+    "deletePermanently": "Supprimer définitivement",
+    "kept": "La note a été conservée. Elle n'a pas pu être déplacée vers la corbeille."
+  },
+  "movedRefsKept": {
+    "changing": "« {title} » a été déplacée, mais elle changeait à ce moment-là : ses liens vers des images et des fichiers pointent encore vers son ancien dossier. Vérifiez-les dans la note.",
+    "unreadable": "« {title} » a été déplacée, mais Memry ne peut pas modifier son fichier : ses liens vers des images et des fichiers pointent encore vers son ancien dossier. Mettez-les à jour à la main.",
+    "several": "{count, plural, one {# note a été déplacée, mais ses liens vers des images et des fichiers pointent encore vers son ancien dossier. Vérifiez-les dans la note.} many {# notes ont été déplacées, mais leurs liens vers des images et des fichiers pointent encore vers leurs anciens dossiers. Vérifiez-les dans chaque note.} other {# notes ont été déplacées, mais leurs liens vers des images et des fichiers pointent encore vers leurs anciens dossiers. Vérifiez-les dans chaque note.}}",
+    "severalUnreadable": "{count, plural, one {# note a été déplacée, mais ses liens vers des images et des fichiers pointent encore vers son ancien dossier. Memry ne peut pas modifier certains de leurs fichiers. Mettez-les à jour à la main.} many {# notes ont été déplacées, mais leurs liens vers des images et des fichiers pointent encore vers leurs anciens dossiers. Memry ne peut pas modifier certains de leurs fichiers. Mettez-les à jour à la main.} other {# notes ont été déplacées, mais leurs liens vers des images et des fichiers pointent encore vers leurs anciens dossiers. Memry ne peut pas modifier certains de leurs fichiers. Mettez-les à jour à la main.}}"
+  },
+  "folderRecovery": {
+    "title": "Impossible de déplacer le dossier vers la corbeille",
+    "description": "« {folder} » ne peut pas être déplacé vers la corbeille. Déplacer plutôt tout le dossier vers {recoveryRoot} ? Memry ne supprime jamais automatiquement les dossiers de récupération.",
+    "keep": "Conserver le dossier",
+    "confirm": "Déplacer vers le dossier de récupération",
+    "kept": "Le dossier a été conservé. Il n'a pas pu être déplacé vers la corbeille.",
+    "moved": "« {folder} » déplacé vers {path}",
+    "retained": "« {folder} » a été conservé dans {path}, mais la suppression ne s'est pas terminée.",
+    "displaced": "Des fichiers inattendus ont été trouvés dans {path}. Rien n'a été supprimé.",
+    "reveal": "Afficher l'emplacement"
   }
 }

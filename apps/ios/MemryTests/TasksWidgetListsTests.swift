@@ -62,10 +62,11 @@ private func state(_ entry: TasksEntry) -> String {
 }
 
 private func entry(
-    _ list: String, file: SnapshotRead<TasksSnapshot>, showCompleted: Bool = false
+    _ list: String, file: SnapshotRead<TasksSnapshot>, showCompleted: Bool = false, showContent: Bool = true
 ) -> TasksEntry {
     TasksTimeline.entry(
-        TaskListSelection(list), showCompleted: showCompleted, file: file, meta: meta(), at: now, zone: .gmt
+        TaskListSelection(list), showCompleted: showCompleted, file: file,
+        meta: meta(showContent: showContent), at: now, zone: .gmt
     )
 }
 
@@ -90,16 +91,14 @@ struct TasksWidgetListsTests {
 
     @Test("the edit sheet lists the four lists, then Projects, then Filters, from tasks.json")
     func options() async throws {
-        let sections = TaskListOptions.sections(file())
+        let snapshot = file()
+        let sections = TaskListOptions.sections(projects: snapshot.projects, filters: snapshot.filters, showContent: true)
         #expect(sections.map(\.title) == [nil, TasksWidgetCopy.projectsSection, TasksWidgetCopy.filtersSection])
         #expect(sections[0].items.map(\.id) == ["today", "tomorrow", "next7", "all"])
         #expect(sections[1].items == [TaskListOptions.Item(id: "project:work", title: "Work")])
         #expect(sections[2].items == [TaskListOptions.Item(id: "filter:urgent", title: "Urgent")])
 
-        let hidden = TaskListOptions.sections(file(
-            projects: [TasksSnapshot.Project(id: "work", name: nil, color: nil)],
-            filters: [TasksSnapshot.Filter(id: "urgent", name: nil)]
-        ))
+        let hidden = TaskListOptions.sections(projects: snapshot.projects, filters: snapshot.filters, showContent: false)
         #expect(hidden[1].items.map(\.title) == [TasksWidgetCopy.projectFallback])
         #expect(hidden[2].items.map(\.title) == [TasksWidgetCopy.filterFallback])
 
@@ -108,9 +107,31 @@ struct TasksWidgetListsTests {
         let missing = try await TaskListOptions(store: group.store).results().sections
         #expect(missing.flatMap(\.items).map(\.value) == ["today", "tomorrow", "next7", "all"])
         try group.store.write(file())
+        let withoutMeta = try await TaskListOptions(store: group.store).results().sections
+        #expect(withoutMeta.flatMap(\.items).map(\.value) == ["today", "tomorrow", "next7", "all"])
+        try group.store.write(sampleMeta())
         let written = try await TaskListOptions(store: group.store).results().sections
         let values = written.flatMap(\.items).map(\.value)
         #expect(values == ["today", "tomorrow", "next7", "all", "project:work", "filter:urgent"])
+    }
+
+    @Test("oversized legacy Tasks bytes stay on disk but neither the timeline nor picker accepts them")
+    func oversizedSnapshot() async throws {
+        let group = try TemporaryGroup()
+        try group.store.write(sampleMeta())
+        try group.store.write(file())
+        let url = group.folder.appendingPathComponent(TasksSnapshot.fileName)
+        let limit = try #require(TasksSnapshot.byteLimit)
+        // Keep valid JSON: without the byte cap both readers would accept it.
+        var bytes = try Data(contentsOf: url)
+        bytes.append(Data(repeating: 0x20, count: limit + 1 - bytes.count))
+        try bytes.write(to: url)
+
+        let snapshot = group.store.read(TasksSnapshot.self)
+        #expect(state(entry("project:work", file: snapshot)) == "noSnapshot")
+        let options = try await TaskListOptions(store: group.store).results().sections.flatMap(\.items).map(\.value)
+        #expect(options == ["today", "tomorrow", "next7", "all"])
+        #expect(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize == limit + 1)
     }
 
     @Test("a picker shows a name as is, not looked up again as a key")
@@ -138,6 +159,17 @@ struct TasksWidgetListsTests {
         let filter = try #require(page(entry("filter:urgent", file: .found(file()))))
         #expect(filter.openRows.map(\.id) == ["t2"])
         #expect(filter.title == "Urgent")
+    }
+
+    @Test("new privacy settings hide names before the Tasks snapshot is rewritten")
+    func privacySettingPrecedesSnapshotRewrite() throws {
+        let old = SnapshotRead.found(file())
+        let project = try #require(page(entry("project:work", file: old, showContent: false)))
+        let filter = try #require(page(entry("filter:urgent", file: old, showContent: false)))
+        #expect(project.title == TasksWidgetCopy.projectFallback)
+        #expect(filter.title == TasksWidgetCopy.filterFallback)
+        #expect(!project.showContent)
+        #expect(!filter.showContent)
     }
 
     @Test("a project or filter missing from the snapshot is gone and keeps its configuration; back, it lists again")

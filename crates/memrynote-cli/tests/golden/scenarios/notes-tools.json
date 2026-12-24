@@ -1,0 +1,259 @@
+{
+  "name": "notes-tools",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "vault/logs/app.log": "one\r\nTwo two\ntwoé TWO two\n\nlast"
+  },
+  "steps": [
+    {
+      "argv": ["notes", "aliases"]
+    },
+    {
+      "argv": ["notes", "aliases", "nope"]
+    },
+    {
+      "argv": ["notes", "links", "nope"]
+    },
+    {
+      "argv": ["notes", "unlinked-mentions", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "positions"]
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--content",
+        "Alpha links [[Beta]] and [[Gamma#Top]].\nA second line"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Beta",
+        "--content",
+        "Beta talks about alpha, then Alpha again.\nNothing else."
+      ],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Gamma",
+        "--content",
+        "# Top\nGamma says Bee and beta.",
+        "--tag",
+        "Work"
+      ],
+      "capture": {
+        "g": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "aliases", "{b}"]
+    },
+    {
+      "argv": ["--json", "notes", "aliases", "{b}", "--add", "Bee", "--add", "B2"]
+    },
+    {
+      "argv": ["notes", "aliases", "Beta.md"]
+    },
+    {
+      "argv": ["--json", "notes", "aliases", "{b}", "--set", "Bee", "--add", "X"]
+    },
+    {
+      "argv": ["--json", "notes", "aliases", "{b}", "--remove", "B2"]
+    },
+    {
+      "argv": ["--json", "notes", "aliases", "{b}", "--add", "Bee"]
+    },
+    {
+      "argv": ["--json", "notes", "resolve", "Beta"]
+    },
+    {
+      "argv": ["notes", "resolve", "Gamma#Top"]
+    },
+    {
+      "argv": ["--json", "notes", "resolve", "bee"]
+    },
+    {
+      "argv": ["--json", "notes", "resolve", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "resolve", "Beta", "Bee", "nope"]
+    },
+    {
+      "argv": ["notes", "resolve"]
+    },
+    {
+      "argv": ["--json", "notes", "preview", "Gamma"]
+    },
+    {
+      "argv": ["--json", "notes", "preview", "Bee"]
+    },
+    {
+      "argv": ["--json", "notes", "preview", "nope"]
+    },
+    {
+      "argv": ["notes", "preview"]
+    },
+    {
+      "argv": ["--json", "notes", "links", "{a}"]
+    },
+    {
+      "argv": ["notes", "links", "Beta"]
+    },
+    {
+      "argv": ["--json", "notes", "links", "{g}"]
+    },
+    {
+      "argv": ["--json", "notes", "unlinked-mentions", "{a}"]
+    },
+    {
+      "argv": ["--json", "notes", "unlinked-mentions", "{b}"]
+    },
+    {
+      "argv": ["notes", "unlinked-mentions"]
+    },
+    {
+      "argv": ["notes", "link-mention"]
+    },
+    {
+      "argv": ["--json", "notes", "link-mention", "{b}", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "link-mention", "{b}", "{a}", "--ordinal", "5"]
+    },
+    {
+      "argv": ["--json", "notes", "link-mention", "{b}", "{a}", "--ordinal", "-1"]
+    },
+    {
+      "argv": ["--json", "notes", "link-mention", "{b}", "{a}", "--ordinal", "x"]
+    },
+    {
+      "argv": ["--json", "notes", "link-mention", "{b}", "{a}", "--ordinal", "1"]
+    },
+    {
+      "argv": ["--json", "notes", "get", "{b}"]
+    },
+    {
+      "argv": ["--json", "notes", "unlinked-mentions", "{a}"]
+    },
+    {
+      "argv": ["notes", "apply-template"]
+    },
+    {
+      "argv": ["--json", "notes", "apply-template", "nope", "t"]
+    },
+    {
+      "argv": ["notes", "similar", "{a}"]
+    },
+    {
+      "argv": ["notes", "suggest-tags", "{a}"]
+    },
+    {
+      "argv": ["--json", "notes", "reorder", "--folder", ".", "Alpha.md", "Beta.md", "Gamma.md"]
+    },
+    {
+      "argv": ["--json", "notes", "positions"]
+    },
+    {
+      "argv": ["notes", "positions", "--folder", "/"]
+    },
+    {
+      "argv": ["--json", "notes", "positions", "--folder", "sub"]
+    },
+    {
+      "argv": ["--json", "notes", "reorder", "--folder", "sub", "Alpha.md"]
+    },
+    {
+      "argv": ["--json", "notes", "reorder", "nope.md"]
+    },
+    {
+      "argv": ["--json", "notes", "read-lines", "logs/app.log"]
+    },
+    {
+      "argv": ["--json", "notes", "read-lines", "logs/app.log", "--from", "1", "--count", "2"]
+    },
+    {
+      "argv": ["notes", "read-lines", "{a}", "--count", "1"]
+    },
+    {
+      "argv": ["--json", "notes", "read-lines", "logs/app.log", "--from", "9"]
+    },
+    {
+      "argv": ["notes", "read-lines", "nope"]
+    },
+    {
+      "argv": ["notes", "read-lines", "logs/app.log", "--from", "-1"]
+    },
+    {
+      "argv": ["notes", "read-lines", "logs/app.log", "--count", "0"]
+    },
+    {
+      "argv": ["notes", "read-lines", "logs/app.log", "--count", "2001"]
+    },
+    {
+      "argv": ["notes", "read-lines", "logs/app.log", "--from", "1.5"]
+    },
+    {
+      "argv": ["notes", "read-lines", "logs/app.log", "--count", "abc"]
+    },
+    {
+      "argv": ["notes", "read-lines"]
+    },
+    {
+      "argv": ["--json", "notes", "grep", "logs/app.log", "two"]
+    },
+    {
+      "argv": ["notes", "grep", "Beta", "alpha"]
+    },
+    {
+      "argv": ["--json", "notes", "grep", "logs/app.log", "nothing"]
+    },
+    {
+      "argv": ["notes", "grep", "logs/app.log"]
+    },
+    {
+      "argv": [
+        "notes",
+        "grep",
+        "logs/app.log",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ]
+    },
+    {
+      "argv": ["notes", "grep", "nope", "x"]
+    },
+    {
+      "argv": ["notes", "grep"]
+    }
+  ]
+}

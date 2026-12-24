@@ -3,9 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShortcutsSettings } from './shortcuts-section'
 import { useKeyboardSettings } from '@/hooks/use-keyboard-settings'
-import { createMockApi } from '@tests/setup-dom'
+import { settingsService } from '@/services/settings-service'
 import { toast } from 'sonner'
-import type { GlobalCaptureResult } from '@memry/contracts/settings-schemas'
+import {
+  KEYBOARD_SHORTCUTS_DEFAULTS,
+  type GlobalCaptureResult
+} from '@memry/contracts/settings-schemas'
 
 vi.mock('@/hooks/use-keyboard-settings', () => ({
   useKeyboardSettings: vi.fn()
@@ -28,18 +31,15 @@ const useKeyboardSettingsMock = vi.mocked(useKeyboardSettings)
 function mockGlobalCaptureApi(
   current: GlobalCaptureResult,
   onSave: GlobalCaptureResult | Error = { status: 'registered', fallbackRegistered: false }
-): { setGlobalCapture: ReturnType<typeof vi.fn>; setStickyShortcut: ReturnType<typeof vi.fn> } {
-  const api = createMockApi()
-  const setGlobalCapture =
-    onSave instanceof Error ? vi.fn().mockRejectedValue(onSave) : vi.fn().mockResolvedValue(onSave)
-  const setStickyShortcut = vi.fn().mockResolvedValue({ status: 'registered' })
-  Object.assign(api.settings, {
-    registerGlobalCapture: vi.fn().mockResolvedValue(current),
-    setGlobalCapture,
-    registerStickyShortcut: vi.fn().mockResolvedValue({ status: 'unbound' }),
-    setStickyShortcut
-  })
-  window.api = api as typeof window.api
+) {
+  vi.spyOn(settingsService, 'registerGlobalCapture').mockResolvedValue(current)
+  const setGlobalCapture = vi.spyOn(settingsService, 'setGlobalCapture')
+  if (onSave instanceof Error) setGlobalCapture.mockRejectedValue(onSave)
+  else setGlobalCapture.mockResolvedValue(onSave)
+  vi.spyOn(settingsService, 'registerStickyShortcut').mockResolvedValue({ status: 'unbound' })
+  const setStickyShortcut = vi
+    .spyOn(settingsService, 'setStickyShortcut')
+    .mockResolvedValue({ status: 'registered' })
   return { setGlobalCapture, setStickyShortcut }
 }
 
@@ -62,10 +62,7 @@ describe('ShortcutsSettings', () => {
     mockGlobalCaptureApi({ status: 'registered', fallbackRegistered: false })
 
     useKeyboardSettingsMock.mockReturnValue({
-      settings: {
-        overrides: {},
-        globalCapture: null
-      },
+      settings: KEYBOARD_SHORTCUTS_DEFAULTS,
       isLoading: false,
       error: null,
       updateSettings,
@@ -75,7 +72,7 @@ describe('ShortcutsSettings', () => {
 
   it('shows the loading header while keyboard settings load', () => {
     useKeyboardSettingsMock.mockReturnValue({
-      settings: { overrides: {}, globalCapture: null },
+      settings: KEYBOARD_SHORTCUTS_DEFAULTS,
       isLoading: true,
       error: null,
       updateSettings,
@@ -99,6 +96,7 @@ describe('ShortcutsSettings', () => {
   it('rebounds shortcuts, clears global capture, and resets custom overrides', async () => {
     useKeyboardSettingsMock.mockReturnValue({
       settings: {
+        ...KEYBOARD_SHORTCUTS_DEFAULTS,
         overrides: {
           'nav.newNote': {
             key: 'n',
@@ -141,7 +139,7 @@ describe('ShortcutsSettings', () => {
       }
     })
 
-    await userEvent.click(screen.getByTitle('Clear shortcut'))
+    await userEvent.click(within(globalCaptureRow()).getByTitle('Clear shortcut'))
     expect(setGlobalCapture).toHaveBeenCalledWith(null)
 
     await userEvent.click(screen.getByTestId('shortcuts-reset-all'))
@@ -159,6 +157,7 @@ describe('ShortcutsSettings', () => {
   it('offers a quiet per-row reset on changed bindings', async () => {
     useKeyboardSettingsMock.mockReturnValue({
       settings: {
+        ...KEYBOARD_SHORTCUTS_DEFAULTS,
         overrides: { 'nav.newNote': { key: 'n', modifiers: { meta: true, shift: true } } },
         globalCapture: null
       },
@@ -210,7 +209,7 @@ describe('ShortcutsSettings', () => {
   it('lists the sticky next to Quick Capture and rebinds it on its own', async () => {
     useKeyboardSettingsMock.mockReturnValue({
       settings: {
-        overrides: {},
+        ...KEYBOARD_SHORTCUTS_DEFAULTS,
         globalCapture: null,
         stickyShortcut: { key: 'M', modifiers: { meta: true, shift: true } }
       },
@@ -263,7 +262,10 @@ describe('ShortcutsSettings', () => {
 
   it('shows the conflict on the row and keeps the working binding when another app owns the combo', async () => {
     useKeyboardSettingsMock.mockReturnValue({
-      settings: { overrides: {}, globalCapture: { key: 'J', modifiers: { meta: true } } },
+      settings: {
+        ...KEYBOARD_SHORTCUTS_DEFAULTS,
+        globalCapture: { key: 'J', modifiers: { meta: true } }
+      },
       isLoading: false,
       error: null,
       updateSettings,
@@ -318,7 +320,7 @@ describe('ShortcutsSettings', () => {
   it('explains a saved binding Electron cannot use', async () => {
     useKeyboardSettingsMock.mockReturnValue({
       settings: {
-        overrides: {},
+        ...KEYBOARD_SHORTCUTS_DEFAULTS,
         globalCapture: { key: '˚', modifiers: { meta: true, alt: true } }
       },
       isLoading: false,
@@ -356,7 +358,7 @@ describe('ShortcutsSettings', () => {
       folderNoteShortcuts: Array<{ folder: string; binding: typeof chord }>
     ) {
       useKeyboardSettingsMock.mockReturnValue({
-        settings: { overrides: {}, globalCapture: null, folderNoteShortcuts },
+        settings: { ...KEYBOARD_SHORTCUTS_DEFAULTS, globalCapture: null, folderNoteShortcuts },
         isLoading: false,
         error: null,
         updateSettings,

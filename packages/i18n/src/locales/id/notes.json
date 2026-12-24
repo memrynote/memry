@@ -77,7 +77,12 @@
       "openExternalFailed": "Gagal membuka catatan",
       "moved": "Catatan dipindahkan",
       "moveFailed": "Gagal memindahkan catatan",
-      "deleteFailed": "Gagal menghapus catatan"
+      "deleteFailed": "Gagal menghapus catatan",
+      "outsideEditReplaced": "Ketikan Anda menggantikan perubahan dari luar. Perubahan itu tersimpan di riwayat versi.",
+      "showVersions": "Tampilkan versi",
+      "notSaved": "Perubahan Anda pada catatan ini tidak tersimpan. Perubahan tetap ada di editor, dan suntingan berikutnya akan mencoba lagi.",
+      "notSavedClosed": "Perubahan terakhir Anda pada catatan ini tidak dapat disimpan setelah editornya ditutup.",
+      "readOnlyUnsaved": "Catatan ini menjadi hanya-baca sebelum perubahan terakhir Anda tersimpan. Perubahan tetap ada di editor, belum tersimpan."
     },
     "deleteDialogTitle": "{count, plural, =1 {Hapus catatan} other {Hapus # catatan}}",
     "itemsCount": "{count, plural, other {# item}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Menyinkronkan — isi catatan ini mungkin masih dalam perjalanan",
+    "databaseReadOnly": "Hanya-baca. Perangkat ini tidak dapat menyimpan perubahan.",
     "remoteBodyStuck": "Menunggu sinkronisasi — hanya baca sampai konten catatan yang disinkronkan tiba",
-    "remoteBodyOffline": "Offline — hanya baca sampai catatan ini disinkronkan",
     "remoteBodySignedOut": "Keluar — hanya baca sampai Anda masuk dan catatan ini disinkronkan",
-    "remoteBodyVaultLocked": "Kunci enkripsi vault ini tidak dapat dibaca — hanya baca sampai catatan ini disinkronkan",
     "taskRemoval": {
       "title": "{count, plural, =1 {Tugas dihapus dari catatan ini} other {# tugas dihapus dari catatan ini}}",
       "description": "{count, plural, other {Tetap simpan di daftar tugas, atau hapus dari semua tempat?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Ukuran tabel. Gunakan tombol panah untuk memilih baris dan kolom, lalu tekan Enter.",
         "size": "{rows, plural, other {# baris}} × {columns, plural, other {# kolom}}"
+      },
+      "reorder": {
+        "rowUp": "Pindahkan baris ke atas",
+        "rowDown": "Pindahkan baris ke bawah",
+        "columnLeft": "Pindahkan kolom ke kiri",
+        "columnRight": "Pindahkan kolom ke kanan"
       },
       "lines": {
         "deleteRows": "{count, plural, other {Hapus # baris}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Lampiran yang ditempel sudah tidak ada di brankas asal penyalinannya, jadi bloknya tidak disertakan",
-      "attachmentFailed": "Lampiran yang ditempel tidak dapat dibawa ke catatan ini, jadi bloknya tidak disertakan"
+      "attachmentFailed": "Lampiran yang ditempel tidak dapat dibawa ke catatan ini, jadi bloknya tidak disertakan",
+      "filesUnreadable": "File yang disalin tidak dapat dibaca. Salin lagi di pengelola file Anda."
     },
     "checkboxTask": {
       "converted": "Kotak centang diubah menjadi tugas",
@@ -616,7 +627,8 @@
         "title": "Pindahkan blok ke catatan",
         "searchPlaceholder": "Cari catatan…",
         "noResults": "Tidak ada catatan yang cocok",
-        "failed": "Tidak dapat memindahkan blok"
+        "failed": "Tidak dapat memindahkan blok",
+        "targetNotTaken": "Catatan ini terlalu besar atau berisi teks yang tidak dapat diterima aplikasi, jadi blok tetap berada di tempat semula."
       },
       "moveToJournal": {
         "title": "Pindahkan ke hari jurnal",
@@ -834,6 +846,7 @@
     "expandSection": "Perluas bagian tautan balik",
     "showMore": "Tampilkan {count} tautan balik lainnya",
     "more": "{count} lainnya",
+    "moreInNote": "{count} tautan lainnya di catatan ini",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Ditampilkan di portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Pilih ukuran halaman",
     "options": "Opsi",
     "includeMetadata": "Sertakan metadata (tag, tanggal)",
+    "includeProperties": "Sertakan properti",
+    "includeComments": "Sertakan komentar",
     "exporting": "Mengekspor…",
     "exported": "Diekspor!",
     "export": "Ekspor",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal menghapus templat"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_menuju_tenggat",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan catatan: “{title}”"
+      "usingNoteTitle": "Menggunakan catatan: “{title}”",
+      "functionHelp": "Fungsi rumus"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Hapus pengelompokan",
@@ -1280,8 +1298,6 @@
       "moveItems": "Pindahkan {count} item"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Hapus ",
-      "notes": "catatan",
       "open": "Buka",
       "openInExternalEditor": "Buka di editor eksternal",
       "revealInSidebar": "Tampilkan di bilah samping",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Ubah ukuran HTML yang dibenamkan",
       "alignLeft": "Rata kiri",
       "alignCenter": "Rata tengah",
-      "alignRight": "Rata kanan"
+      "alignRight": "Rata kanan",
+      "hashProgress": "Memverifikasi... {percent}%",
+      "encryptProgress": "Mengenkripsi... {percent}%",
+      "uploadProgress": "Mengunggah {percent}%",
+      "downloadProgress": "Mengunduh {percent}%",
+      "uploadDone": "Diunggah",
+      "downloadDone": "Diunduh",
+      "transferFailed": "Gagal"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buka di panel tugas",
       "taskName": "Nama tugas…",
       "taskDeleted": "Tugas dihapus",
       "loading": "Memuat…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proyek",
-      "priority": "Prioritas",
-      "dueDate": "Tenggat",
-      "cancel": "Batal"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Tidak ada URL video"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Gagal mengubah markah",
       "failedToRemoveBookmark": "Gagal menghapus markah",
       "failedToReorderBookmarks": "Gagal menyusun ulang markah",
-      "failedToSave": "Gagal menyimpan",
-      "failedToRename": "Gagal mengganti nama",
-      "failedToUpdateEmoji": "Gagal memperbarui emoji",
-      "failedToUpdateTags": "Gagal memperbarui tag",
       "failedToSnoozeReminder": "Gagal menunda pengingat",
       "failedToCreateFolder": "Gagal membuat folder",
       "failedToLoadProperties": "Gagal memuat properti",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Buka kunci catatan",
     "lockFolder": "Kunci folder",
     "unlockFolder": "Buka kunci folder",
+    "lockingFolder": "Mengunci folder…",
+    "unlockingFolder": "Membuka kunci folder…",
     "toggleFailed": "Tidak dapat mengubah kunci",
     "readOnlyIndicator": "Terkunci. Hanya baca untuk Anda dan untuk agen.",
+    "excludedIndicator": "Catatan ini ada di folder yang dikecualikan.",
     "externalEditRestored": "“{title}” terkunci, sehingga editan dari luar dibatalkan",
     "externalEditRestoredHint": "Teks yang diedit tersimpan di riwayat versi catatan."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Ganti nama",
         "taken": "Tag ini sudah memiliki {name}.",
         "done": "{from} diganti namanya menjadi {to} di {count, plural, other {# item}}.",
-        "skipped": "{from} diganti namanya menjadi {to} di {count, plural, other {# item}}. {locked, plural, =0 {} other {# catatan terkunci selesai saat kuncinya dibuka.}} {existing, plural, =0 {} other {# catatan sudah memiliki {to} dan mempertahankan keduanya.}}"
+        "skipped": "{from} diganti namanya menjadi {to} di {count, plural, other {# item}}. {locked, plural, =0 {} other {# catatan terkunci selesai saat kuncinya dibuka.}} {existing, plural, =0 {} other {# catatan sudah memiliki {to} dan mempertahankan keduanya.}}",
+        "kept": "{from} diganti namanya menjadi {to} di {count, plural, other {# item}}. {kept, plural, =0 {} other {# catatan berubah selama penggantian nama dan tetap memakai {from} sampai vault dibuka lagi.}} {existing, plural, =0 {} other {# catatan sudah memiliki {to} dan mempertahankan keduanya.}}"
       },
       "delete": {
         "button": "Hapus tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} akan dihapus dari setiap catatan yang memilikinya di tag.",
         "statNotes": "catatan mempertahankan teksnya",
         "statValues": "nilai tetap sebagai properti",
-        "plainText": "Catatan yang menyebut #{tag} di teksnya tetap menyimpannya sebagai teks biasa.",
+        "alsoTasks": "#{tag} juga dihapus dari {tasks, plural, other {# tugas}}.",
+        "bodyTagsStay": "#{tag} yang tertulis di teks catatan tetap ada, jadi catatan itu masih muncul di bawah tag.",
         "confirm": "Hapus tag",
         "done": "#{tag} dihapus."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {# blok lagi}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Tidak dapat dipindahkan ke tempat sampah",
+    "description": "“{title}” tidak dapat dipindahkan ke tempat sampah. Hapus secara permanen? Tindakan ini tidak dapat dibatalkan.",
+    "keep": "Simpan catatan",
+    "deletePermanently": "Hapus permanen",
+    "kept": "Catatan disimpan. Catatan tidak dapat dipindahkan ke tempat sampah."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” telah dipindahkan, tetapi sedang berubah saat itu, jadi tautannya ke gambar dan file masih mengarah ke folder lamanya. Periksa di catatan.",
+    "unreadable": "“{title}” telah dipindahkan, tetapi Memry tidak dapat mengedit filenya, jadi tautannya ke gambar dan file masih mengarah ke folder lamanya. Perbarui secara manual.",
+    "several": "{count, plural, other {# catatan telah dipindahkan, tetapi tautannya ke gambar dan file masih mengarah ke folder lama. Periksa di setiap catatan.}}",
+    "severalUnreadable": "{count, plural, other {# catatan telah dipindahkan, tetapi tautannya ke gambar dan file masih mengarah ke folder lama. Memry tidak dapat mengedit sebagian filenya. Perbarui secara manual.}}"
+  },
+  "folderRecovery": {
+    "title": "Tidak dapat memindahkan folder ke sampah",
+    "description": "“{folder}” tidak dapat dipindahkan ke sampah. Pindahkan seluruh folder ke {recoveryRoot} saja? Memry tidak pernah menghapus folder pemulihan secara otomatis.",
+    "keep": "Pertahankan folder",
+    "confirm": "Pindahkan ke folder pemulihan",
+    "kept": "Folder dipertahankan. Folder tidak dapat dipindahkan ke sampah.",
+    "moved": "Memindahkan “{folder}” ke {path}",
+    "retained": "“{folder}” dipertahankan di {path}, tetapi penghapusan belum selesai.",
+    "displaced": "File tak terduga ditemukan di {path}. Tidak ada yang dihapus.",
+    "reveal": "Tampilkan lokasi"
   }
 }

@@ -38,6 +38,7 @@ use super::text_extract::BODY_FRAGMENT;
 
 mod inline;
 mod tables;
+pub(super) use tables::span as table_cell_span;
 
 use inline::*;
 use tables::*;

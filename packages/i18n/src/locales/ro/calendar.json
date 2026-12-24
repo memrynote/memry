@@ -89,32 +89,22 @@
     "color": "Culoare",
     "default-color": "Culoare implicită",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Ștergeți evenimentul?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Nu s-a putut reprograma sarcina",
       "could-not-remove-due-date": "Nu s-a putut elimina termenul",
       "could-not-open-note": "Nu s-a putut deschide notița"
-    },
-    "change-due": "Termen {due}. Schimbă data sau ora",
-    "change-series-time": "Termen {due}. Schimbă ora tuturor aparițiilor",
-    "series-time-hint": "Aceasta este o apariție ulterioară. Ora ei se aplică tuturor aparițiilor sarcinii."
+    }
   },
   "eventNotes": {
     "heading": "Notițe",
@@ -415,6 +402,37 @@
       "other": "Se repetă"
     }
   },
+  "series": {
+    "repeat": "Repetare",
+    "customRule": "Setat într-o altă aplicație. Alege o repetare nouă pentru a-l înlocui.",
+    "scope": {
+      "editTitle": "Editează evenimentul recurent",
+      "moveTitle": "Mută evenimentul recurent",
+      "deleteTitle": "Șterge evenimentul recurent",
+      "editDescription": "Aplică modificările la",
+      "deleteDescription": "Șterge",
+      "this": "Acest eveniment",
+      "following": "Acest eveniment și următoarele",
+      "all": "Toate evenimentele",
+      "thisUnavailable": {
+        "repeatChanged": "O repetare nouă se aplică acestui eveniment și următoarelor sau tuturor evenimentelor.",
+        "provider": "Acest eveniment se află într-un calendar Google sau CalDAV, care nu poate modifica separat un singur eveniment dintr-o serie. Aplică modificarea acestui eveniment și următoarelor sau tuturor evenimentelor."
+      }
+    },
+    "errors": {
+      "saveFailed": "Evenimentul recurent nu a putut fi salvat. Încearcă din nou.",
+      "deleteFailed": "Evenimentul recurent nu a putut fi șters. Încearcă din nou."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Schimbă data și ora scadenței: {when}",
+    "changeTime": "Schimbă ora: {when}",
+    "timeOnlyHint": "Ora se aplică fiecărei repetări a acestei sarcini.",
+    "undo": "Reprogramează sarcina recurentă",
+    "errors": {
+      "couldNotSchedule": "Sarcina recurentă nu a putut fi reprogramată. Încearcă din nou."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Editează evenimentul recurent",
-    "delete-title": "Șterge evenimentul recurent",
-    "description": "Alege la ce apariții ale acestui eveniment recurent se aplică modificarea.",
-    "this": "Acest eveniment",
-    "following": "Acest eveniment și cele următoare",
-    "all": "Toate evenimentele",
-    "confirm": "OK",
-    "move-failed": "Evenimentul recurent nu a putut fi mutat. Nu a fost modificat.",
-    "this-unavailable": "{provider} nu poate încă salva o modificare doar pentru o singură apariție."
   }
 }

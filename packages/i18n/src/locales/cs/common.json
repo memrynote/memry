@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Další # připomenutí} few {Další # připomenutí} other {Dalších # připomenutí}}",
     "moreRemindersDueHint": "Podrobnosti najdete v panelu připomenutí",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Index vyhledávání byl opraven",
-    "searchIndexRepairedHint": "Část indexu vyhledávání byla poškozená, proto ho aplikace Memry znovu sestavila. Vašich poznámek se to nijak nedotklo."
+    "searchIndexRepairedHint": "Část indexu vyhledávání byla poškozená, proto ho aplikace Memry znovu sestavila. Vašich poznámek se to nijak nedotklo.",
+    "folderMoveUndone": "Přerušený přesun složky byl vrácen zpět",
+    "folderMoveUndoneHint": "Poznámky jsou zpět ve složce, ze které byly přesunuty.",
+    "folderMoveShown": "Poznámky z přerušeného přesunu složky jsou znovu vidět",
+    "folderMoveConflictCopies": "Poznámky, jejichž název byl mezitím obsazen, končí na „{suffix}“.",
+    "folderMoveIncomplete": "Některé poznámky jsou ve složkách, jejichž název končí na „{suffix}“.",
+    "folderMoveNothingDeleted": "Nic nebylo smazáno.",
+    "drop": {
+      "tooLarge": "Přetažený soubor je větší než 2 GB.",
+      "tooMany": "Na import čeká příliš mnoho souborů. Přetáhněte méně souborů a zkuste to znovu.",
+      "notAFile": "Složky sem přetáhnout nelze. Přetáhněte místo toho soubory, které obsahují.",
+      "unreadable": "Přetažené soubory se nepodařilo přečíst. Zkuste je přetáhnout znovu."
+    }
   },
   "dateRelative": {
     "today": "Dnes",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# den po termínu} few {# dny po termínu} many {# dne po termínu} other {# dní po termínu}}",
     "daysLate": "{count, plural, one {# d po termínu} few {# d po termínu} many {# d po termínu} other {# d po termínu}}",
     "inDays": "{count, plural, one {Za # den} few {Za # dny} other {Za # dní}}",
-    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}"
+    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}",
+    "now": "teď",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý den} few {Každé # dny} other {Každých # dní}}",
@@ -432,7 +438,8 @@
         "label": "Vyhledávání na webu"
       },
       "models": {
-        "default": "Výchozí",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Hledat modely…",
         "useCustom": "Použít „{query}“",
@@ -536,7 +543,8 @@
       "resolveWindow": "Zdrojové okno agenta se nepodařilo určit",
       "detectCli": "Nepodařilo se zjistit backendy agenta",
       "loadDisclosure": "Potvrzení upozornění se nepodařilo načíst",
-      "turnFailed": "Odpověď skončila chybou. Vaše zpráva zůstala zachována, můžete ji odeslat znovu."
+      "turnFailed": "Odpověď skončila chybou. Vaše zpráva zůstala zachována, můžete ji odeslat znovu.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopírovat",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Napište nám, co funguje, co nefunguje nebo co byste v aplikaci MemryNote chtěli mít. Čteme každou zprávu.",
       "feedbackPlaceholder": "Vaše zpětná vazba…",
       "feedbackEmailLabel": "E-mail (nepovinné)",
-      "feedbackEmailHint": "Odpovídáme na každou zprávu. Přidejte svůj e-mail, abyste dostali odpověď.",
+      "feedbackReplyExplanation": "Odpovídáme na každou zprávu. Přidejte svůj e-mail, abyste dostali odpověď.",
       "feedbackPrivacyTitle": "Co se odesílá",
       "feedbackPrivacyMessage": "Vaše zpráva přesně tak, jak jste ji napsali",
       "feedbackPrivacyEmailOptional": "Váš e-mail – jen pokud ho uvedete, a jen abychom vám mohli odpovědět",
@@ -781,7 +789,8 @@
       "searchIcons": "Hledat ikony…",
       "all": "Vše",
       "clearIcon": "Vymazat ikonu",
-      "noIconsFoundFor": "Nebyly nalezeny žádné ikony pro „"
+      "noIconsFoundFor": "Nebyly nalezeny žádné ikony pro „",
+      "selectNamedIcon": "Vybrat ikonu {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Klávesové zkratky",
@@ -832,7 +841,8 @@
       "unknownTabType": "Neznámý typ karty: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "neuložené změny"
+      "unsavedChanges": "neuložené změny",
+      "closeTab": "Zavřít kartu {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nová karta",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Použijte složku se soubory Markdown, které už máte.",
         "openFromSync": "Otevřít z Memrynote Sync",
         "openFromSyncDesc": "Přihlaste se a stáhněte trezor ze svého účtu.",
+        "moveVaultNow": "Přesunout tento trezor nyní",
         "back": "Zpět",
         "createTitle": "Vytvořit nový trezor",
         "createSubtitle": "Trezor je složka se soubory Markdown. Později ho můžete přesunout.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Zatím žádné trezory",
       "openVault": "Otevřít trezor",
+      "createVault": "Vytvořit trezor",
+      "openFolderAsVault": "Otevřít složku jako trezor",
       "settings": "Nastavení",
       "remove": "Odebrat „",
       "removeVaultTitle": "Odebrat „{name}“ ze seznamu?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Přejít do jiného podokna",
         "moveTabToPane": "Přesunout kartu do podokna",
-        "maximizePane": "Maximalizovat aktuální podokno"
+        "maximizePane": "Maximalizovat aktuální podokno",
+        "resetPaneSizes": "Obnovit velikosti podoken"
       },
       "inbox": {
         "nextItem": "Další položka",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Obnovit výchozí ikonu",
     "iconButton": "Změnit ikonu trezoru {name}",
     "leaveSandbox": "Zpět do {name}",
-    "iconFailed": "Ikonu trezoru se nepodařilo změnit"
+    "iconFailed": "Ikonu trezoru se nepodařilo změnit",
+    "iconPickerFailed": "Nepodařilo se načíst výběr ikon"
   },
   "sidebarHelp": {
     "label": "Nápověda a zpětná vazba",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Platbu se nepodařilo otevřít. Zkontrolujte připojení a zkuste to znovu.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Váš prostor je připraven",
       "body": "Poslední pohled, než se MemryNote otevře.",
@@ -1663,6 +1686,46 @@
       "date": "13. října"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Soubor v karanténě chybí a neexistuje odpovídající záznam o obnovení.",
+    "configUnreadable": "Memry nemůže přečíst nastavení tohoto trezoru",
+    "configUnreadableHint": "Dokud nebude soubor .memry/config.json opraven, Memry nemůže ze souborů vytvářet poznámky ani sledovat jejich přesuny. Opravte soubor a pak Memry restartujte. Vaše poznámky jsou v bezpečí.",
+    "watchLimit": "Změny z jiných aplikací se zobrazují se zpožděním",
+    "watchLimitHint": "Linux povoluje pro tento trezor příliš málo sledování souborů, takže Memry vidí vnější změny jen při novém prohledání. Spusťte tento příkaz a pak Memry restartujte:",
+    "copyCommand": "Kopírovat příkaz",
+    "commandCopied": "Příkaz zkopírován. Vložte ho do terminálu.",
+    "copyFailed": "Příkaz se nepodařilo zkopírovat. Opište ho z oznámení.",
+    "undecidedFiles": "Některé soubory se nestaly poznámkami",
+    "undecidedFilesHint": "Poznámka nebo záznam deníku se stejným názvem má jiný text, nebo se do tohoto zařízení ještě nesynchronizoval. Memry tyto soubory ponechá beze změny a znovu je zkontroluje při příštím otevření tohoto trezoru.",
+    "keptRemovals": "Memry ponechal poznámky, jejichž soubory byly smazány",
+    "keptRemovalsHint": "Tyto soubory byly smazány mimo Memry, ale jejich poznámky obsahovaly text, který se do souborů nikdy nedostal. Memry poznámky ponechal, aby tento text nesmazal ani na vašich dalších zařízeních.",
+    "moreUnlisted": "Další tu nejsou uvedené.",
+    "keptReview": "Zkontrolovat",
+    "keptReviewTitle": "Poznámky ponechané po smazání jejich souborů",
+    "keptReviewHint": "Obnovte soubor poznámky z textu, který Memry ponechal, nebo poznámku smažte na všech svých zařízeních.",
+    "keptRestore": "Obnovit soubor",
+    "keptDelete": "Smazat poznámku",
+    "keptDeleteConfirm": "Smazat tuto poznámku na všech vašich zařízeních? Její text se přesune do koše.",
+    "keptRestored": "Soubor obnoven",
+    "keptDeleted": "Poznámka smazána",
+    "keptActionFailed": "Něco se pokazilo. Poznámka zůstává zachována.",
+    "journalDaysHeld": "Záznamy deníku čekají v přesunuté složce",
+    "journalDaysHeldHint": "Složka deníku byla přesunuta nebo přejmenována mimo Memry a nastavení složky deníku ji zatím nemůže následovat. Do té doby Memry nevytváří záznamy deníku ani nemění nastavení deníku a tyto složky nelze přesunout ani smazat. Dejte všechny záznamy deníku do jedné složky nebo složku přesuňte zpět. Vaše záznamy jsou v bezpečí.",
+    "journalChangeWaits": "Změna nastavení deníku nebyla dokončena",
+    "journalChangeWaitsSettingsHint": "Memry se zavřelo během přesouvání záznamů deníku kvůli změně nastavení a nemůže je vrátit, dokud nepřečte soubor .memry/config.json. Opravte soubor a pak Memry restartujte. Vaše záznamy jsou v bezpečí.",
+    "journalChangeWaitsTakenHint": "Memry se zavřelo během přesouvání záznamů deníku kvůli změně nastavení. Na místě, kam se má záznam vrátit, je jiný soubor nebo složka. Přesuňte je jinam a pak Memry restartujte. Vaše záznamy jsou v bezpečí.",
+    "journalChangeWaitsHint": "Memry se zavřelo během přesouvání záznamů deníku kvůli změně nastavení a nepodařilo se mu je vrátit. Zkusí to znovu při příštím otevření tohoto trezoru. Do té doby nelze složky deníku přesunout ani smazat. Vaše záznamy jsou v bezpečí.",
+    "journalChangeWaitsRefusedHint": "Memry nedokončilo přesun záznamů deníku kvůli změně nastavení a nepodařilo se mu vrátit je všechny. Zkusí to znovu při příštím otevření tohoto trezoru. Do té doby nelze složky deníku přesunout ani smazat. Vaše záznamy jsou v bezpečí.",
+    "movesWait": "Některé poznámky zatím nelze přesunout",
+    "movesWaitHint": "Memry se zavřelo během přesouvání nebo přejmenování těchto poznámek a nepodařilo se mu to dokončit. Dokud se to nestane, nelze je přesunout ani přejmenovat. Memry to zkusí znovu při příštím otevření tohoto trezoru.",
+    "journalDaysRenamed": "Některé záznamy deníku už nemají jako název datum",
+    "journalDaysRenamedHint": "Tyto záznamy deníku byly přejmenovány mimo Memry, zatímco jejich složka čekala na nastavení složky deníku, takže jejich názvy už nejsou data. Zůstanou záznamy deníku, dokud je nepřejmenujete zpět. Převedením na poznámku se jeho záznam deníku odstraní na všech vašich zařízeních a text zůstane jako poznámka. Jeho štítky se nezachovají.",
+    "turnIntoNotes": "Převést na poznámky",
+    "electronNotImported": "Vaše poznámky z předchozí aplikace MemryNote tu zatím nejsou",
+    "electronNotImportedHint": "Tato složka obsahuje data z předchozí aplikace MemryNote, která Memry nepřesunul, takže její soubory zatím nejsou poznámkami. Importujte ji znovu a vaše poznámky se vrátí. Vaše soubory zůstanou beze změny.",
+    "electronReimport": "Znovu importovat z této složky",
+    "electronReimported": "Poznámky byly znovu importovány z této složky"
+  },
   "iosBeta": {
     "badge": "Novinka · TestFlight",
     "title": "Memry pro iPhone je v betě",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Připojit se k betě",
     "entrySent": "Pozvánka odeslána na {email}",
     "sendAgain": "Odeslat znovu"
+  },
+  "externalLink": {
+    "title": "Prohlížeč se nepodařilo otevřít.",
+    "body": "Zkopírujte odkaz a otevřete ho v prohlížeči na tomto počítači. Dokud neskončíte, nechte memrynote otevřený.",
+    "label": "Odkaz",
+    "copy": "Zkopírovat odkaz",
+    "copied": "Odkaz zkopírován.",
+    "copyFailed": "Odkaz se nepodařilo zkopírovat. Vyberte ho a zkopírujte z pole výše."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

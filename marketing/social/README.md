@@ -7,8 +7,10 @@ on a seeded demo vault, with a fake cursor, auto-zoom and burned-in captions.
 ## Setup
 
 - This checkout (`memry-social`, branch `feat/social-q4-clips`) holds the clips and the engine.
-- The app being filmed is the release build in `../memry-social-app` (tag `v2026-10-15`, built).
-  Only what shipped in that build may appear on screen. Point the engine at it:
+- The app being filmed is a checkout of the release in `../memry-social-app`, with its test-mode
+  build (`pnpm --filter @memry/desktop build:e2e`) and its CLI
+  (`cargo build --manifest-path crates/Cargo.toml -p memrynote-cli`) built. The seeds write through
+  that CLI. Only what shipped in that build may appear on screen. Point the engine at it:
   `export MEMRY_SOCIAL_APP=/Users/h4yfans/workspace/personal/memry-social-app`
 - Clips can record in parallel on **slots** 1 to 12. Each slot is its own app, ports and temp dir.
   Pass your slot to every `clip.mjs` and `probe.mjs` call. Takes queue on a lock, so only one
@@ -50,7 +52,7 @@ node marketing/social/engine/clip.mjs <slug> --close $S     # stop the app
 - `vault.mjs` is optional. It holds data the clip needs on top of the base vault:
   `export default async function ({ cli, vault, day, at, TIMEZONE, write, assets })`.
   - `cli(...args)` runs the app's memrynote CLI on the clip's copy of the base vault. Its flags
-    are in `../memry-social-app/apps/cli/src/run.ts`.
+    are in `../memry-social-app/crates/memrynote-cli/src/`, one module per command.
   - `write(relPath, content)` writes a file into the vault.
   - `day(offset)` gives `YYYY-MM-DD`, and `at(offset, 'HH:MM')` gives a local ISO time.
   - `assets` is `marketing/social/vault/assets/`, for binary inputs: images, PDFs, video.

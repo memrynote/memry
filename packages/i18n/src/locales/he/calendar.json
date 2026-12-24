@@ -89,32 +89,22 @@
     "color": "צבע",
     "default-color": "צבע ברירת מחדל",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "למחוק את האירוע?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "לא ניתן היה לתזמן מחדש את המשימה",
       "could-not-remove-due-date": "לא ניתן היה להסיר את תאריך היעד",
       "could-not-open-note": "לא ניתן היה לפתוח את הפתק"
-    },
-    "change-due": "יעד {due}. שינוי התאריך או השעה",
-    "change-series-time": "יעד {due}. שינוי השעה של כל המופעים",
-    "series-time-hint": "זה מופע מאוחר יותר. השעה שלו חלה על כל מופעי המשימה."
+    }
   },
   "eventNotes": {
     "heading": "פתקים",
@@ -415,6 +402,37 @@
       "other": "חוזר"
     }
   },
+  "series": {
+    "repeat": "חזרה",
+    "customRule": "הוגדר באפליקציה אחרת. בחרו חזרה חדשה כדי להחליף אותו.",
+    "scope": {
+      "editTitle": "עריכת אירוע חוזר",
+      "moveTitle": "הזזת אירוע חוזר",
+      "deleteTitle": "מחיקת אירוע חוזר",
+      "editDescription": "החלת השינויים על",
+      "deleteDescription": "מחיקה",
+      "this": "אירוע זה",
+      "following": "אירוע זה והאירועים הבאים",
+      "all": "כל האירועים",
+      "thisUnavailable": {
+        "repeatChanged": "חזרה חדשה חלה על אירוע זה ועל האירועים הבאים, או על כולם.",
+        "provider": "אירוע זה נמצא ביומן Google או CalDAV, שאינו יכול לשנות אירוע בודד בסדרה. החילו את השינוי על אירוע זה ועל האירועים הבאים, או על כולם."
+      }
+    },
+    "errors": {
+      "saveFailed": "לא ניתן היה לשמור את האירוע החוזר. נסו שוב.",
+      "deleteFailed": "לא ניתן היה למחוק את האירוע החוזר. נסו שוב."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "שינוי תאריך ושעת היעד: {when}",
+    "changeTime": "שינוי השעה: {when}",
+    "timeOnlyHint": "השעה חלה על כל חזרה של משימה זו.",
+    "undo": "תזמון מחדש של משימה חוזרת",
+    "errors": {
+      "couldNotSchedule": "לא ניתן היה לתזמן מחדש את המשימה החוזרת. נסו שוב."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "עריכת אירוע חוזר",
-    "delete-title": "מחיקת אירוע חוזר",
-    "description": "בחרו על אילו מופעים של האירוע החוזר הזה השינוי יחול.",
-    "this": "אירוע זה",
-    "following": "אירוע זה והאירועים הבאים",
-    "all": "כל האירועים",
-    "confirm": "אישור",
-    "move-failed": "לא ניתן היה להעביר את האירוע החוזר. הוא לא השתנה.",
-    "this-unavailable": "{provider} עדיין לא יכול לשמור שינוי במופע אחד בלבד."
   }
 }

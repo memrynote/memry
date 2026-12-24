@@ -320,6 +320,25 @@ describe('linking routes', () => {
     })
   })
 
+  it('returns null device label fields for a session scanned before migration 0028', async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(
+      makeSession({ status: 'scanned', new_device_name: null, new_device_platform: null }) as any
+    )
+
+    const res = await app.request(`/linking/session/${SESSION_ID}`, { method: 'GET' }, env)
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      sessionId: SESSION_ID,
+      status: 'scanned',
+      newDevicePublicKey: 'new-pk',
+      newDeviceConfirm: 'new-confirm',
+      newDeviceName: null,
+      newDevicePlatform: null,
+      expiresAt: 1234
+    })
+  })
+
   it('validates approve payloads', async () => {
     const res = await app.request('/linking/approve', jsonPost({ sessionId: SESSION_ID }), env)
 

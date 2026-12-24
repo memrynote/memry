@@ -1,3 +1,5 @@
+import { inboxService } from '@/services/inbox-service'
+
 export interface UrlPreviewData {
   title: string
   domain: string
@@ -69,7 +71,7 @@ export function fetchLinkPreview(url: string): Promise<UrlPreviewData> {
   if (cached) return cached
 
   const domain = extractDomain(url)
-  const promise = (window.api.inbox.previewLink(url) as Promise<UrlPreviewData>).then((data) => ({
+  const promise = inboxService.previewLink(url).then((data) => ({
     ...data,
     favicon: data.favicon || getFaviconUrl(data.domain || domain)
   }))

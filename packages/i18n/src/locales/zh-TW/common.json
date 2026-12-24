@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, other {還有 # 項提醒到期}}",
     "moreRemindersDueHint": "請到提醒面板查看詳情",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "搜尋索引已修復",
-    "searchIndexRepairedHint": "部分搜尋索引已損壞，Memry 已將其重建。筆記內容未受任何影響。"
+    "searchIndexRepairedHint": "部分搜尋索引已損壞，Memry 已將其重建。筆記內容未受任何影響。",
+    "folderMoveUndone": "已還原一次中斷的資料夾移動",
+    "folderMoveUndoneHint": "筆記已回到原本的資料夾。",
+    "folderMoveShown": "一次中斷的資料夾移動中的筆記已重新顯示",
+    "folderMoveConflictCopies": "期間名稱已被使用的筆記，名稱結尾會加上「{suffix}」。",
+    "folderMoveIncomplete": "部分筆記位於名稱以「{suffix}」結尾的資料夾中。",
+    "folderMoveNothingDeleted": "沒有刪除任何內容。",
+    "drop": {
+      "tooLarge": "拖放的檔案中有一個大於 2 GB。",
+      "tooMany": "等待匯入的檔案過多。請減少拖放的檔案後再試一次。",
+      "notAFile": "無法在此拖放資料夾。請改為拖放其中的檔案。",
+      "unreadable": "無法讀取拖放的檔案。請再拖放一次。"
+    }
   },
   "dateRelative": {
     "today": "今天",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, other {已逾期 # 天}}",
     "daysLate": "{count, plural, other {逾期 # 天}}",
     "inDays": "{count, plural, other {# 天後}}",
-    "inWeeks": "{count, plural, other {# 週後}}"
+    "inWeeks": "{count, plural, other {# 週後}}",
+    "now": "剛剛",
+    "minutesShort": "{count} 分鐘",
+    "hoursShort": "{count} 小時",
+    "daysShort": "{count} 天"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {每天} other {每 # 天}}",
@@ -432,7 +438,8 @@
         "label": "網頁搜尋"
       },
       "models": {
-        "default": "預設",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "模型",
         "search": "搜尋模型…",
         "useCustom": "使用「{query}」",
@@ -536,7 +543,8 @@
       "resolveWindow": "無法解析代理程式來源視窗",
       "detectCli": "無法偵測代理程式後端",
       "loadDisclosure": "無法載入揭露狀態",
-      "turnFailed": "回覆因錯誤而中止。你的訊息已保留，可以再次傳送。"
+      "turnFailed": "回覆因錯誤而中止。你的訊息已保留，可以再次傳送。",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "複製",
@@ -729,7 +737,7 @@
       "feedbackDescription": "告訴我們哪些功能運作良好、哪些有問題，或你希望 MemryNote 能做到什麼。我們會閱讀每一則訊息。",
       "feedbackPlaceholder": "輸入意見回饋…",
       "feedbackEmailLabel": "電子郵件（選填）",
-      "feedbackEmailHint": "我們會回覆每一則訊息。留下電子郵件即可收到回覆。",
+      "feedbackReplyExplanation": "我們會回覆每一則訊息。留下電子郵件即可收到回覆。",
       "feedbackPrivacyTitle": "會送出哪些內容",
       "feedbackPrivacyMessage": "你的訊息，一字不改",
       "feedbackPrivacyEmailOptional": "你的電子郵件——僅在你填寫時送出，且只用於回覆你",
@@ -781,7 +789,8 @@
       "searchIcons": "搜尋圖示…",
       "all": "全部",
       "clearIcon": "清除圖示",
-      "noIconsFoundFor": "找不到符合的圖示：\""
+      "noIconsFoundFor": "找不到符合的圖示：\"",
+      "selectNamedIcon": "選取圖示 {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "鍵盤快速鍵",
@@ -832,7 +841,8 @@
       "unknownTabType": "未知的分頁類型："
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未儲存的變更"
+      "unsavedChanges": "未儲存的變更",
+      "closeTab": "關閉分頁 {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新增分頁",
@@ -924,6 +934,7 @@
         "openFolderDesc": "使用你現有的 Markdown 檔案資料夾。",
         "openFromSync": "從 Memrynote Sync 開啟",
         "openFromSyncDesc": "登入並從你的帳號下載儲存庫。",
+        "moveVaultNow": "立即移轉此保險庫",
         "back": "返回",
         "createTitle": "建立新的儲存庫",
         "createSubtitle": "儲存庫是一個存放 Markdown 檔案的資料夾。之後仍可移動它。",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "尚無儲存庫",
       "openVault": "開啟儲存庫",
+      "createVault": "建立儲存庫",
+      "openFolderAsVault": "將資料夾開啟為儲存庫",
       "settings": "設定",
       "remove": "移除「",
       "removeVaultTitle": "要將「{name}」從清單中移除嗎？",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "聚焦其他窗格",
         "moveTabToPane": "將分頁移至窗格",
-        "maximizePane": "最大化目前窗格"
+        "maximizePane": "最大化目前窗格",
+        "resetPaneSizes": "重設窗格大小"
       },
       "inbox": {
         "nextItem": "下一個項目",
@@ -1271,7 +1285,8 @@
     "resetIcon": "重設圖示",
     "iconButton": "變更 {name} 的圖示",
     "leaveSandbox": "返回 {name}",
-    "iconFailed": "無法變更儲存庫圖示"
+    "iconFailed": "無法變更儲存庫圖示",
+    "iconPickerFailed": "無法載入圖示選擇器"
   },
   "sidebarHelp": {
     "label": "說明與意見回饋",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "無法開啟結帳頁面。請檢查網路連線後再試一次。",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "你的空間已就緒",
       "body": "MemryNote 開啟前，最後確認一下。",
@@ -1663,6 +1686,46 @@
       "date": "10月13日"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "隔離檔案遺失，且沒有相符的復原記錄。",
+    "configUnreadable": "Memry 無法讀取此儲存庫的設定",
+    "configUnreadableHint": "在 .memry/config.json 修正之前，Memry 無法將檔案變成筆記，也無法追蹤移動。請修正該檔案，然後重新啟動 Memry。你的筆記是安全的。",
+    "watchLimit": "其他應用程式中的變更顯示較慢",
+    "watchLimitHint": "Linux 允許此儲存庫使用的檔案監看數量太少，因此 Memry 只有在重新掃描時才會看到外部變更。請執行此指令，然後重新啟動 Memry：",
+    "copyCommand": "複製指令",
+    "commandCopied": "已複製指令。請貼到終端機中。",
+    "copyFailed": "無法複製指令。請依照通知手動輸入。",
+    "undecidedFiles": "部分檔案沒有成為筆記",
+    "undecidedFilesHint": "同名的筆記或日誌項目內容不同，或尚未同步到此裝置。Memry 不會更動這些檔案，並會在下次開啟此儲存庫時再次檢查。",
+    "keptRemovals": "Memry 保留了檔案已被刪除的筆記",
+    "keptRemovalsHint": "這些檔案在 Memry 之外被刪除，但它們的筆記中有從未寫入檔案的內容。Memry 保留了這些筆記，而不是在你的其他裝置上刪除這些內容。",
+    "moreUnlisted": "還有其他項目未在此列出。",
+    "keptReview": "檢視",
+    "keptReviewTitle": "檔案刪除後保留的筆記",
+    "keptReviewHint": "用 Memry 保留的文字還原筆記的檔案，或在你的所有裝置上刪除該筆記。",
+    "keptRestore": "還原檔案",
+    "keptDelete": "刪除筆記",
+    "keptDeleteConfirm": "要在你的所有裝置上刪除這則筆記嗎？其文字將移到垃圾桶。",
+    "keptRestored": "檔案已還原",
+    "keptDeleted": "筆記已刪除",
+    "keptActionFailed": "發生問題。筆記仍會保留。",
+    "journalDaysHeld": "日記項目正在已移動的資料夾中等待",
+    "journalDaysHeldHint": "日記資料夾在 Memry 之外被移動或重新命名，日記資料夾設定暫時無法跟著它。在此之前，Memry 不會建立日記項目，也不會變更日記設定，這些資料夾也無法移動或刪除。請將所有日記項目放在同一個資料夾中，或將資料夾移回原處。你的項目是安全的。",
+    "journalChangeWaits": "日記設定的變更沒有完成",
+    "journalChangeWaitsSettingsHint": "Memry 在為設定變更移動日記項目時關閉了，在能讀取 .memry/config.json 之前無法將它們放回。請修正該檔案，然後重新啟動 Memry。你的項目是安全的。",
+    "journalChangeWaitsTakenHint": "Memry 在為設定變更移動日記項目時關閉了。某個項目需要放回的位置上有另一個檔案或資料夾。請將其移開，然後重新啟動 Memry。你的項目是安全的。",
+    "journalChangeWaitsHint": "Memry 在為設定變更移動日記項目時關閉了，未能將它們放回。下次開啟此保險庫時會再試一次。在此之前，日記資料夾無法移動或刪除。你的項目是安全的。",
+    "journalChangeWaitsRefusedHint": "Memry 未能完成為設定變更移動日記項目，也未能將它們全部放回。下次開啟此保險庫時會再試一次。在此之前，日記資料夾無法移動或刪除。你的項目是安全的。",
+    "movesWait": "部分筆記暫時無法移動",
+    "movesWaitHint": "Memry 在移動或重新命名這些筆記時關閉了，未能完成。完成之前，這些筆記無法移動或重新命名。下次開啟此保險庫時 Memry 會再試一次。",
+    "journalDaysRenamed": "部分日記項目的名稱已不再是日期",
+    "journalDaysRenamedHint": "這些日記項目在其資料夾等待日記資料夾設定時，在 Memry 之外被重新命名，因此名稱已不再是日期。在你改回名稱之前，它們仍是日記項目。將其轉換為筆記會在你的所有裝置上刪除該日記項目，並將其文字保留為筆記。其標籤不會保留。",
+    "turnIntoNotes": "轉換為筆記",
+    "electronNotImported": "你在舊版 MemryNote 應用程式中的筆記還不在這裡",
+    "electronNotImportedHint": "此資料夾包含 Memry 未移轉的舊版 MemryNote 應用程式資料，因此其中的檔案還不是筆記。重新匯入即可找回你的筆記。你的檔案保持不變。",
+    "electronReimport": "從此資料夾重新匯入",
+    "electronReimported": "已從此資料夾重新匯入筆記"
+  },
   "iosBeta": {
     "badge": "新 · TestFlight",
     "title": "Memry iPhone 版處於測試階段",
@@ -1686,5 +1749,19 @@
     "entryJoin": "加入測試",
     "entrySent": "邀請已寄送至 {email}",
     "sendAgain": "重新寄送"
+  },
+  "externalLink": {
+    "title": "無法開啟你的瀏覽器。",
+    "body": "複製連結，並在這台電腦的瀏覽器中開啟。完成之前請保持 memrynote 開啟。",
+    "label": "連結",
+    "copy": "複製連結",
+    "copied": "已複製連結。",
+    "copyFailed": "無法複製連結。請從上方欄位選取並複製。"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

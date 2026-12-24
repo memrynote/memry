@@ -144,6 +144,7 @@ struct JournalDayFirstLine: View {
     @State private var draft = JournalFirstLineDraft()
     @State private var place = JournalFirstLinePlace()
     @FocusState private var focused: Bool
+    @Environment(\.appLifecycle) private var appLifecycle
 
     var body: some View {
         // The setter sees each keystroke as UIKit makes it. The Return is
@@ -178,7 +179,7 @@ struct JournalDayFirstLine: View {
         // background ends the composition as it stands and lands the line.
         // The line's own iPad window leaving counts too (#5820).
         .background(JournalFirstLinePlace.Reader(place: place))
-        .onReceive(SceneLeaving.publisher { place.scene }) { leave in
+        .onReceive(SceneLeaving.publisher(of: { place.scene }, center: appLifecycle)) { leave in
             switch leave {
             case .resign:
                 if composing == nil { draft.leave(write: write) }

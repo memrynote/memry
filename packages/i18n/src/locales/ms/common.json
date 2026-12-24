@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, other {# lagi peringatan telah tiba masanya}}",
     "moreRemindersDueHint": "Semak panel peringatan untuk butiran",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Indeks carian dibaiki",
-    "searchIndexRepairedHint": "Sebahagian indeks carian telah rosak, jadi Memry membinanya semula. Nota anda tidak terjejas."
+    "searchIndexRepairedHint": "Sebahagian indeks carian telah rosak, jadi Memry membinanya semula. Nota anda tidak terjejas.",
+    "folderMoveUndone": "Pemindahan folder yang terganggu telah dibuat asal",
+    "folderMoveUndoneHint": "Nota telah kembali ke folder asalnya.",
+    "folderMoveShown": "Nota daripada pemindahan folder yang terganggu kelihatan semula",
+    "folderMoveConflictCopies": "Nota yang namanya telah diambil sementara itu berakhir dengan “{suffix}”.",
+    "folderMoveIncomplete": "Sesetengah nota berada dalam folder yang namanya berakhir dengan “{suffix}”.",
+    "folderMoveNothingDeleted": "Tiada apa-apa yang dipadam.",
+    "drop": {
+      "tooLarge": "Satu fail yang dilepaskan lebih besar daripada 2 GB.",
+      "tooMany": "Terlalu banyak fail menunggu untuk diimport. Lepaskan lebih sedikit fail dan cuba lagi.",
+      "notAFile": "Folder tidak boleh dilepaskan di sini. Lepaskan fail di dalamnya sebaliknya.",
+      "unreadable": "Fail yang dilepaskan tidak dapat dibaca. Cuba lepaskannya sekali lagi."
+    }
   },
   "dateRelative": {
     "today": "Hari ini",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, other {Lewat # hari}}",
     "daysLate": "{count, plural, other {# hari lewat}}",
     "inDays": "{count, plural, other {Dalam # hari}}",
-    "inWeeks": "{count, plural, other {Dalam # minggu}}"
+    "inWeeks": "{count, plural, other {Dalam # minggu}}",
+    "now": "sekarang",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}j",
+    "daysShort": "{count}h"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Setiap hari} other {Setiap # hari}}",
@@ -432,7 +438,8 @@
         "label": "Carian web"
       },
       "models": {
-        "default": "Lalai",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Cari model…",
         "useCustom": "Gunakan “{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Tidak dapat mengenal pasti tetingkap sumber ejen",
       "detectCli": "Tidak dapat mengesan hujung belakang ejen",
       "loadDisclosure": "Tidak dapat memuatkan keadaan pendedahan",
-      "turnFailed": "Balasan terhenti dengan ralat. Mesej anda dikekalkan, jadi anda boleh menghantarnya semula."
+      "turnFailed": "Balasan terhenti dengan ralat. Mesej anda dikekalkan, jadi anda boleh menghantarnya semula.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Salin",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Beritahu kami apa yang berfungsi, apa yang rosak, atau apa yang anda harap MemryNote boleh lakukan. Kami membaca setiap mesej.",
       "feedbackPlaceholder": "Maklum balas anda…",
       "feedbackEmailLabel": "E-mel (pilihan)",
-      "feedbackEmailHint": "Kami membalas setiap mesej. Tambah e-mel anda untuk menerima balasan.",
+      "feedbackReplyExplanation": "Kami membalas setiap mesej. Tambah e-mel anda untuk menerima balasan.",
       "feedbackPrivacyTitle": "Apa yang dihantar",
       "feedbackPrivacyMessage": "Mesej anda, tepat seperti yang anda tulis",
       "feedbackPrivacyEmailOptional": "E-mel anda — hanya jika anda menambahnya, dan hanya supaya kami boleh membalas",
@@ -781,7 +789,8 @@
       "searchIcons": "Cari ikon…",
       "all": "Semua",
       "clearIcon": "Kosongkan ikon",
-      "noIconsFoundFor": "Tiada ikon ditemui untuk \""
+      "noIconsFoundFor": "Tiada ikon ditemui untuk \"",
+      "selectNamedIcon": "Pilih ikon {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pintasan papan kekunci",
@@ -832,7 +841,8 @@
       "unknownTabType": "Jenis tab tidak diketahui: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "perubahan yang belum disimpan"
+      "unsavedChanges": "perubahan yang belum disimpan",
+      "closeTab": "Tutup tab {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Tab baharu",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Gunakan folder fail Markdown yang sudah anda simpan.",
         "openFromSync": "Buka daripada Memrynote Sync",
         "openFromSyncDesc": "Log masuk dan muat turun bilik kebal daripada akaun anda.",
+        "moveVaultNow": "Alihkan peti besi ini sekarang",
         "back": "Kembali",
         "createTitle": "Buat bilik kebal baharu",
         "createSubtitle": "Bilik kebal ialah folder fail Markdown. Anda boleh mengalihkannya kemudian.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Belum ada bilik kebal",
       "openVault": "Buka bilik kebal",
+      "createVault": "Buat bilik kebal",
+      "openFolderAsVault": "Buka folder sebagai bilik kebal",
       "settings": "Tetapan",
       "remove": "Alih keluar “",
       "removeVaultTitle": "Alih keluar “{name}” daripada senarai?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Fokus pada anak tetingkap lain",
         "moveTabToPane": "Alihkan tab ke anak tetingkap",
-        "maximizePane": "Maksimumkan anak tetingkap semasa"
+        "maximizePane": "Maksimumkan anak tetingkap semasa",
+        "resetPaneSizes": "Tetapkan semula saiz anak tetingkap"
       },
       "inbox": {
         "nextItem": "Item seterusnya",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Tetapkan semula ikon",
     "iconButton": "Tukar ikon {name}",
     "leaveSandbox": "Kembali ke {name}",
-    "iconFailed": "Tidak dapat menukar ikon bilik kebal"
+    "iconFailed": "Tidak dapat menukar ikon bilik kebal",
+    "iconPickerFailed": "Tidak dapat memuatkan pemilih ikon"
   },
   "sidebarHelp": {
     "label": "Bantuan dan maklum balas",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Tidak dapat membuka pembayaran. Semak sambungan anda dan cuba lagi.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ruang anda sudah sedia",
       "body": "Satu pandangan terakhir sebelum MemryNote dibuka.",
@@ -1663,6 +1686,46 @@
       "date": "13 Oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Fail kuarantin tiada dan tiada rekod pemulihan yang sepadan.",
+    "configUnreadable": "Memry tidak dapat membaca tetapan bilik kebal ini",
+    "configUnreadableHint": "Sehingga .memry/config.json dibetulkan, Memry tidak dapat menjadikan fail sebagai nota atau menjejak pengalihan. Betulkan fail itu, kemudian mulakan semula Memry. Nota anda selamat.",
+    "watchLimit": "Perubahan daripada apl lain muncul lewat",
+    "watchLimitHint": "Linux membenarkan terlalu sedikit pemerhatian fail untuk bilik kebal ini, jadi Memry hanya nampak perubahan dari luar apabila ia mengimbas semula. Jalankan arahan ini, kemudian mulakan semula Memry:",
+    "copyCommand": "Salin arahan",
+    "commandCopied": "Arahan disalin. Tampalkannya dalam terminal.",
+    "copyFailed": "Tidak dapat menyalin arahan. Taipkannya daripada notis ini.",
+    "undecidedFiles": "Sesetengah fail tidak menjadi nota",
+    "undecidedFilesHint": "Nota atau entri jurnal dengan nama yang sama mempunyai teks yang berbeza, atau belum disegerakkan ke peranti ini. Memry membiarkan fail ini tanpa perubahan dan menyemaknya semula apabila bilik kebal ini dibuka seterusnya.",
+    "keptRemovals": "Memry menyimpan nota yang failnya telah dipadam",
+    "keptRemovalsHint": "Fail ini dipadam di luar Memry, tetapi notanya mempunyai teks yang tidak pernah masuk ke dalam fail. Memry menyimpan nota itu dan tidak memadam teks tersebut pada peranti anda yang lain.",
+    "moreUnlisted": "Yang lain tidak disenaraikan di sini.",
+    "keptReview": "Semak",
+    "keptReviewTitle": "Nota yang disimpan selepas failnya dipadam",
+    "keptReviewHint": "Pulihkan fail nota daripada teks yang disimpan oleh Memry, atau padam nota pada semua peranti anda.",
+    "keptRestore": "Pulihkan fail",
+    "keptDelete": "Padam nota",
+    "keptDeleteConfirm": "Padam nota ini pada semua peranti anda? Teksnya akan dihantar ke tong sampah.",
+    "keptRestored": "Fail dipulihkan",
+    "keptDeleted": "Nota dipadam",
+    "keptActionFailed": "Sesuatu tidak kena. Nota masih disimpan.",
+    "journalDaysHeld": "Entri jurnal sedang menunggu dalam folder yang dialihkan",
+    "journalDaysHeldHint": "Folder jurnal telah dialihkan atau dinamakan semula di luar Memry, dan tetapan folder jurnal belum dapat mengikutinya. Sehingga itu, Memry tidak akan mencipta entri jurnal atau menukar tetapan jurnal, dan folder ini tidak boleh dialihkan atau dipadam. Letakkan semua entri jurnal dalam satu folder, atau alihkan folder itu kembali. Entri anda selamat.",
+    "journalChangeWaits": "Perubahan tetapan jurnal tidak selesai",
+    "journalChangeWaitsSettingsHint": "Memry tertutup semasa mengalihkan entri jurnal untuk perubahan tetapan, dan tidak dapat meletakkannya semula sehingga ia dapat membaca .memry/config.json. Betulkan fail itu, kemudian mulakan semula Memry. Entri anda selamat.",
+    "journalChangeWaitsTakenHint": "Memry tertutup semasa mengalihkan entri jurnal untuk perubahan tetapan. Fail atau folder lain berada di tempat sebuah entri perlu kembali. Alihkannya, kemudian mulakan semula Memry. Entri anda selamat.",
+    "journalChangeWaitsHint": "Memry tertutup semasa mengalihkan entri jurnal untuk perubahan tetapan, dan tidak dapat meletakkannya semula. Ia akan mencuba lagi apabila membuka bilik kebal ini kali seterusnya. Sehingga itu, folder jurnal tidak boleh dialihkan atau dipadam. Entri anda selamat.",
+    "journalChangeWaitsRefusedHint": "Memry tidak dapat menyelesaikan pengalihan entri jurnal untuk perubahan tetapan, dan tidak dapat meletakkan semuanya semula. Ia akan mencuba lagi apabila membuka bilik kebal ini kali seterusnya. Sehingga itu, folder jurnal tidak boleh dialihkan atau dipadam. Entri anda selamat.",
+    "movesWait": "Sesetengah nota belum boleh dialihkan",
+    "movesWaitHint": "Memry tertutup semasa mengalihkan atau menamakan semula nota ini, dan tidak dapat menyelesaikannya. Nota ini tidak boleh dialihkan atau dinamakan semula sehingga ia selesai. Memry akan mencuba lagi apabila membuka bilik kebal ini kali seterusnya.",
+    "journalDaysRenamed": "Sesetengah entri jurnal tidak lagi bernama tarikh",
+    "journalDaysRenamedHint": "Entri jurnal ini dinamakan semula di luar Memry semasa foldernya menunggu tetapan folder jurnal, jadi namanya bukan tarikh lagi. Entri ini kekal sebagai entri jurnal sehingga anda menamakannya semula seperti asal. Menukar satu entri kepada nota akan memadam entri jurnalnya pada semua peranti anda dan menyimpan teksnya sebagai nota. Tegnya tidak dikekalkan.",
+    "turnIntoNotes": "Tukar kepada nota",
+    "electronNotImported": "Nota anda daripada apl MemryNote sebelumnya belum ada di sini",
+    "electronNotImportedHint": "Folder ini mengandungi data daripada apl MemryNote sebelumnya yang tidak dialihkan oleh Memry, jadi failnya belum menjadi nota. Import semula untuk mendapatkan kembali nota anda. Fail anda kekal seperti sedia ada.",
+    "electronReimport": "Import semula daripada folder ini",
+    "electronReimported": "Nota diimport semula daripada folder ini"
+  },
   "iosBeta": {
     "badge": "Baharu · TestFlight",
     "title": "Memry untuk iPhone kini dalam beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Sertai beta",
     "entrySent": "Jemputan dihantar ke {email}",
     "sendAgain": "Hantar semula"
+  },
+  "externalLink": {
+    "title": "Tidak dapat membuka pelayar anda.",
+    "body": "Salin pautan dan buka dalam pelayar pada komputer ini. Biarkan memrynote terbuka sehingga anda selesai.",
+    "label": "Pautan",
+    "copy": "Salin pautan",
+    "copied": "Pautan disalin.",
+    "copyFailed": "Tidak dapat menyalin pautan. Pilih dan salin daripada medan di atas."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

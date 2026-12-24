@@ -78,6 +78,13 @@ export interface LinkingApprovedEvent {
  */
 export interface UploadProgressEvent {
   attachmentId: string
+  /**
+   * Additive: the vault-relative file the transfer moves
+   * (`attachments/<noteId>/<storedFilename>`), which a file block matches its
+   * own file against. Electron's main never sends it; a receiver that does not
+   * know it ignores it.
+   */
+  diskPath?: string
   sessionId: string
   progress: number
   status: string
@@ -86,6 +93,8 @@ export interface UploadProgressEvent {
 /** Same `status` contract as {@link UploadProgressEvent}; phases are 'downloading' | 'decrypting'. */
 export interface DownloadProgressEvent {
   attachmentId: string
+  /** Same contract as {@link UploadProgressEvent.diskPath}. */
+  diskPath?: string
   progress: number
   status: string
 }

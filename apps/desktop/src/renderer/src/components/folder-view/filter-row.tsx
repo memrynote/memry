@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 import { getOperatorsForType, getDefaultOperator, type PropertyType } from '@/lib/filter-evaluator'
 import { parseFilterDay, toPlainDay } from '@/lib/filter-date-compare'
 import { stringifyUnknown } from '@/lib/stringify-unknown'
-import { getColumnLabel } from '@/lib/contract-display-names'
+import { getColumnLabel, getPropertyLabel } from '@/lib/contract-display-names'
 import { TagValueInput } from './tag-value-input'
 import type { TagSuggestion } from '@/lib/tag-suggestions'
 import { useT } from '@memry/i18n/renderer'
@@ -124,7 +124,7 @@ export function FilterRow({
   const allProperties = useMemo(() => {
     const customProps = availableProperties.map((p) => ({
       id: p.id,
-      name: p.name,
+      name: getPropertyLabel(p.name),
       type: p.type
     }))
     return [...builtInProperties, ...customProps]
@@ -385,6 +385,7 @@ interface DateValueInputProps {
 }
 
 function DateValueInput({ value, onChange }: DateValueInputProps): React.JSX.Element {
+  const { t } = useT('calendar')
   const dateFormat = useDateFormat()
   const dateValue = useMemo(() => parseFilterDay(value), [value])
 
@@ -406,7 +407,7 @@ function DateValueInput({ value, onChange }: DateValueInputProps): React.JSX.Ele
             !dateValue && 'text-muted-foreground'
           )}
         >
-          {dateValue ? formatDate(dateValue, dateFormat) : 'Pick a date'}
+          {dateValue ? formatDate(dateValue, dateFormat) : t('time.pick-a-date')}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[296px] p-3" align="start">

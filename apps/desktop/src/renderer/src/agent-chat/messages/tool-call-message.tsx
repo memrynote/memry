@@ -5,7 +5,6 @@ import type {
   ApproveToolDecision,
   ChangePreviewIntent,
   Message,
-  PreviewDiffRequest,
   PreviewDiffResponse
 } from '@memry/contracts/ipc-agent'
 import { useT } from '@memry/i18n/renderer'
@@ -21,21 +20,13 @@ import {
 } from '@/components/ai-elements/tool'
 import { Textarea } from '@/components/ui/textarea'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { commands } from '../../../../generated/bindings'
 import { useAgentOptional } from '../agent-context'
 import { editedArgsWithCandidate } from '../approval-args'
 import type { PendingToolApproval } from '../agent-context.reducer'
 import { ApprovalActions } from './approval-actions'
 import { ChangePreviewView } from './change-preview'
 import { InPageReviewPointer } from './in-page-review-pointer'
-
-/**
- * A standing approval is only offered for a write the gate is willing to trust.
- * Deletes are not: `decideToolGate` refuses them at either scope, so the menu
- * would be a control that quietly does nothing.
- */
-function canBeAlwaysAllowed(previewKind: PendingToolApproval['previewKind']): boolean {
-  return previewKind !== 'loss'
-}
 
 const descriptionKeys: Partial<Record<ChangePreviewIntent, string>> = {
   create: 'agentChat.diff.descriptionCreate',
@@ -160,14 +151,6 @@ export function humanizeToolName(name: string, args: unknown): string {
     .replace(/^\w/, (letter) => letter.toUpperCase())
 }
 
-interface AgentDiffApi {
-  previewDiff: (input: PreviewDiffRequest) => Promise<PreviewDiffResponse>
-}
-
-function getAgentDiffApi(): AgentDiffApi {
-  return (window.api as typeof window.api & { agent: AgentDiffApi }).agent
-}
-
 function InlineDiffApproval({
   agent,
   pending,
@@ -186,11 +169,8 @@ function InlineDiffApproval({
   useEffect(() => {
     let cancelled = false
 
-    void getAgentDiffApi()
-      .previewDiff({
-        conversationId: pending.conversationId,
-        toolCallId: pending.toolCallId
-      })
+    void commands
+      .agentPreviewDiff(pending.conversationId, pending.toolCallId)
       .then((result) => {
         if (cancelled) return
         setPreview(result)
@@ -276,7 +256,11 @@ function InlineDiffApproval({
         onReject={deny}
         editLabel={editableBody && !editing ? t('agentChat.diff.editBody') : undefined}
         onEdit={editableBody && !editing ? () => setEditing(true) : undefined}
-        onAllowAlways={canBeAlwaysAllowed(pending.previewKind) ? allowAlways : undefined}
+        // Nothing is approved, once or for good, without a preview: a card whose
+        // preview failed to load leaves only Deny.
+        // A standing approval is offered only for a write the gate would trust: Rust
+        // says so per card (a delete, an export or an in-page review never is).
+        onAllowAlways={preview && pending.canAlwaysAllow === true ? allowAlways : undefined}
         toolLabel={toolLabel}
       />
     </Confirmation>
@@ -396,7 +380,7 @@ export function ToolCallMessage({ message }: { message: Message }): React.JSX.El
               editLabel={editing ? undefined : editLabel}
               onEdit={editing ? undefined : startEditing}
               onAllowAlways={
-                canBeAlwaysAllowed(pending.previewKind)
+                pending.canAlwaysAllow === true
                   ? (scope) => void respond({ kind: 'allow_always', scope })
                   : undefined
               }

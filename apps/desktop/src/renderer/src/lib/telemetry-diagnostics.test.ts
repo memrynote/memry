@@ -1,11 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { trackTelemetryMock } = vi.hoisted(() => ({
-  trackTelemetryMock: vi.fn()
+const { trackTelemetryMock, autoSendMock, loggerErrorMock } = vi.hoisted(() => ({
+  trackTelemetryMock: vi.fn(),
+  autoSendMock: vi.fn().mockResolvedValue('sent'),
+  loggerErrorMock: vi.fn()
 }))
 
 vi.mock('./telemetry', () => ({
   trackTelemetry: trackTelemetryMock
+}))
+
+vi.mock('./auto-diagnostics', () => ({
+  autoSendDiagnosticReport: autoSendMock
+}))
+
+vi.mock('./logger', () => ({
+  createLogger: () => ({
+    error: loggerErrorMock,
+    warn: vi.fn(),
+    info: vi.fn(),
+    verbose: vi.fn(),
+    debug: vi.fn(),
+    log: vi.fn()
+  })
 }))
 
 import {
@@ -16,8 +33,17 @@ import {
 } from './telemetry-diagnostics'
 
 describe('renderer telemetry diagnostics', () => {
+  let unregister: (() => void) | undefined
+
   beforeEach(() => {
     trackTelemetryMock.mockReset()
+    autoSendMock.mockClear()
+    loggerErrorMock.mockClear()
+  })
+
+  afterEach(() => {
+    unregister?.()
+    unregister = undefined
   })
 
   it('emits a stack and a redacted message for renderer errors, never the raw one', () => {
@@ -72,7 +98,7 @@ describe('renderer telemetry diagnostics', () => {
 
   it('captures an actionable code and stack for a non-Error rejection reason', () => {
     // #given a rejection whose reason is a bare string — no stack at all
-    registerRendererDiagnostics()
+    unregister = registerRendererDiagnostics()
 
     // #when the window reports it
     window.dispatchEvent(
@@ -88,6 +114,14 @@ describe('renderer telemetry diagnostics', () => {
         error: expect.objectContaining({ stack: expect.stringContaining('at ') })
       })
     )
+    expect(loggerErrorMock).toHaveBeenCalledWith('Unhandled promise rejection', expect.any(Error))
+    expect(autoSendMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'unhandled_rejection',
+        errorCode: 'Rejection_string',
+        stack: expect.stringContaining('at ')
+      })
+    )
     // #and the reason's text ships redacted rather than dropped (#1989): the
     // home path collapses and the note basename is masked
     const [, options] = trackTelemetryMock.mock.calls[0]
@@ -97,7 +131,7 @@ describe('renderer telemetry diagnostics', () => {
   it('captures the error class and source location of a window error with no error object', () => {
     // #given a window error that arrived without `event.error` — previously
     // reported as StringError with an empty stack and nothing to triage
-    registerRendererDiagnostics()
+    unregister = registerRendererDiagnostics()
 
     // #when the window reports it
     window.dispatchEvent(
@@ -121,6 +155,14 @@ describe('renderer telemetry diagnostics', () => {
         })
       })
     )
+    expect(loggerErrorMock).toHaveBeenCalledWith('Uncaught window error', expect.any(Error))
+    expect(autoSendMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'window_error',
+        errorCode: 'TypeError',
+        stack: expect.stringContaining('index-VP6Jd1Vs.js:121718:22')
+      })
+    )
     // #and the message ships so the issue has a title (#1989), while the
     // username in the filename stays masked
     const [, options] = trackTelemetryMock.mock.calls[0]
@@ -130,7 +172,7 @@ describe('renderer telemetry diagnostics', () => {
 
   it('ignores the benign ResizeObserver loop notice but keeps other window errors', () => {
     // #given the Chromium notice that ResizeObserver deferred notifications a frame
-    registerRendererDiagnostics()
+    unregister = registerRendererDiagnostics()
 
     // #when the window reports it, with and without the trailing period
     for (const message of [
@@ -142,6 +184,8 @@ describe('renderer telemetry diagnostics', () => {
 
     // #then nothing is captured
     expect(trackTelemetryMock).not.toHaveBeenCalled()
+    expect(loggerErrorMock).not.toHaveBeenCalled()
+    expect(autoSendMock).not.toHaveBeenCalled()
 
     // #when a different message merely mentioning ResizeObserver arrives
     window.dispatchEvent(

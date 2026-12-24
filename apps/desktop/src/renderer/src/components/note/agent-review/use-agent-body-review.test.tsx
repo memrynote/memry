@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentReviewTarget } from '@memry/contracts/ipc-agent'
 
+import { commands, type PreviewDiffResponse } from '../../../../../generated/bindings'
 import { useAgentBodyReview } from './use-agent-body-review'
 
 const mocks = vi.hoisted(() => ({
   approveTool: vi.fn(async () => undefined),
   pendingApprovals: [] as unknown[],
   noteListeners: [] as ((event: { id: string }) => void)[],
-  previewDiff: vi.fn(),
   t: (key: string) => key
 }))
 
@@ -46,10 +46,13 @@ const pending = {
   args: { id: 'note-1', mode: 'append', content_markdown: 'Added' },
   requiresDiff: true,
   previewKind: 'body',
+  canAlwaysAllow: true,
   reviewTarget: target
 }
 
-function previewFor(current: string, candidate: string) {
+const previewDiff = vi.mocked(commands.agentPreviewDiff)
+
+function previewFor(current: string, candidate: string): PreviewDiffResponse {
   return {
     title: 'Weekly plan',
     current,
@@ -70,9 +73,8 @@ beforeEach(() => {
   mocks.pendingApprovals = [pending]
   mocks.noteListeners = []
   mocks.approveTool.mockClear()
-  mocks.previewDiff.mockReset()
-  mocks.previewDiff.mockResolvedValue(previewFor('Old', 'Old\nAdded'))
-  ;(window as unknown as { api: unknown }).api = { agent: { previewDiff: mocks.previewDiff } }
+  previewDiff.mockReset()
+  previewDiff.mockResolvedValue(previewFor('Old', 'Old\nAdded'))
 })
 
 afterEach(() => {
@@ -90,6 +92,7 @@ describe('useAgentBodyReview', () => {
     const { result } = renderHook(() => useAgentBodyReview(target))
 
     await waitFor(() => expect(result.current?.candidate).toBe('Old\nAdded'))
+    expect(previewDiff).toHaveBeenCalledWith('conversation-1', 'gate-1')
     expect(result.current?.title).toBe('Weekly plan')
     expect(result.current?.changeCount).toBe(1)
 
@@ -122,6 +125,22 @@ describe('useAgentBodyReview', () => {
     })
   })
 
+  it('accepts nothing while no preview has loaded, and still rejects', async () => {
+    previewDiff.mockRejectedValue(new Error('agent_preview_not_ported'))
+    const { result } = renderHook(() => useAgentBodyReview(target))
+    await waitFor(() => expect(result.current?.error).toBe('agent_preview_not_ported'))
+
+    await act(() => result.current!.accept())
+    expect(mocks.approveTool).not.toHaveBeenCalled()
+
+    await act(() => result.current!.reject())
+    expect(mocks.approveTool).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      toolCallId: 'gate-1',
+      decision: { kind: 'deny' }
+    })
+  })
+
   it('rejects as a deny', async () => {
     const { result } = renderHook(() => useAgentBodyReview(target))
     await waitFor(() => expect(result.current?.candidate).not.toBeNull())
@@ -144,7 +163,7 @@ describe('useAgentBodyReview', () => {
       result.current!.setDraft('My draft')
     })
 
-    mocks.previewDiff.mockResolvedValue(previewFor('Changed elsewhere', 'Changed elsewhere\nAdded'))
+    previewDiff.mockResolvedValue(previewFor('Changed elsewhere', 'Changed elsewhere\nAdded'))
     act(() => {
       for (const listener of mocks.noteListeners) listener({ id: 'note-1' })
     })

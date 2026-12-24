@@ -24,6 +24,7 @@
 //! whole-body pull still fetches the missing ones (§7.9).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -41,7 +42,9 @@ use crate::storage::nested_tx;
 use super::body_debt;
 use super::body_pull::{CrdtCipher, PackedUpdate, crdt_cursor_scope};
 use super::crdt_wire::read_update_page;
+use super::crypto_batch::off_runtime;
 use super::first_sync_store::{read_meta, write_meta};
+use super::outbox;
 use super::store::{self, RECORD_CURSOR_SCOPE};
 
 /// The feed-only token a client adds to `X-Memry-Sync-Types` (§5.3).
@@ -87,7 +90,7 @@ pub(super) struct FetchedBodies {
 pub(super) struct FeedClient<'a> {
     pub(super) http: &'a HttpClient,
     pub(super) request: &'a (dyn Fn(&str, &str) -> ApiRequest + Sync),
-    pub(super) cipher: &'a dyn CrdtCipher,
+    pub(super) cipher: Arc<dyn CrdtCipher>,
 }
 
 /// Parses, fetches, opens and parses each entry of `noteBodies`.
@@ -103,8 +106,12 @@ pub(super) struct FeedClient<'a> {
 /// - an update at or below the held `crdt:<docId>` cursor, which is a replay
 ///   (§7.9).
 ///
-/// After the first `429` of a page no further request is sent: every entry
-/// still needing one owes its document instead.
+/// Each request is sent once, without the retry ladder, and a page sends at
+/// most [`FETCHES_PER_PAGE`]. After the first `429`, 5xx, `401` the one auth
+/// refresh did not cure, or request with no answer, the page sends no further
+/// request. Every entry still needing one owes its document instead, and the
+/// per-note pull works the debts off on a later pass (Electron
+/// `note-body-feed.ts:471`, `:519-532`).
 pub(super) async fn fetch(
     client: &FeedClient<'_>,
     entries: Option<&[Json]>,
@@ -116,7 +123,10 @@ pub(super) async fn fetch(
         epochs: held.epochs.clone(),
         ..FetchedBodies::default()
     };
-    let mut rate_limited = false;
+    let mut fetches = PageFetches {
+        left: FETCHES_PER_PAGE,
+        stopped: false,
+    };
     for entry in entries.unwrap_or_default() {
         let Some(doc_id) = entry.get("noteId").and_then(Json::as_str) else {
             continue;
@@ -130,7 +140,7 @@ pub(super) async fn fetch(
                 match entry.get("sequenceNum").and_then(Json::as_i64) {
                     Some(sequence_num) if sequence_num <= at => continue,
                     Some(sequence_num) => {
-                        fetch_update(client, doc_id, sequence_num, entry, rate_limited).await
+                        fetch_update(client, doc_id, sequence_num, entry, &mut fetches).await
                     }
                     None => Fetched::Owed,
                 }
@@ -141,10 +151,10 @@ pub(super) async fn fetch(
                 {
                     continue;
                 }
-                if rate_limited {
-                    Fetched::Owed
-                } else {
+                if fetches.spend() {
                     fetch_snapshot(client, doc_id).await
+                } else {
+                    Fetched::Owed
                 }
             }
             _ => Fetched::Owed,
@@ -152,13 +162,35 @@ pub(super) async fn fetch(
         match outcome {
             Fetched::Landed(landing) => fetched.landings.push(landing),
             Fetched::Owed => fetched.owed.push(doc_id.to_owned()),
-            Fetched::RateLimited => {
-                rate_limited = true;
+            Fetched::Stopped => {
+                fetches.stopped = true;
                 fetched.owed.push(doc_id.to_owned());
             }
         }
     }
     fetched
+}
+
+/// The ref GETs one page may send (Electron `NOTE_BODY_FETCHES_PER_PAGE`,
+/// `note-body-feed.ts:45`). Entries past it are owed.
+const FETCHES_PER_PAGE: usize = 16;
+
+/// A page's request budget: [`FETCHES_PER_PAGE`] GETs, and none after a
+/// failure that stops the page.
+struct PageFetches {
+    left: usize,
+    stopped: bool,
+}
+
+impl PageFetches {
+    /// Takes one GET from the budget, or answers that none may be sent.
+    fn spend(&mut self) -> bool {
+        if self.stopped || self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
 }
 
 /// One entry's outcome.
@@ -167,17 +199,21 @@ enum Fetched {
     /// Anything that did not yield a parsed body, including a ref the server
     /// pruned (§7.17.2).
     Owed,
-    /// A `429`: owed, and the page sends no further request.
-    RateLimited,
+    /// A `429`, a 5xx, a `401` after the refresh, or no answer at all: owed,
+    /// and the page sends no further request.
+    Stopped,
 }
 
-/// A request's failure, read for the one answer that changes the rest of the
-/// page.
+/// A request's failure, read for the answers that end the page's requests.
 fn failed_fetch(error: &ApiError) -> Fetched {
-    if matches!(error, ApiError::RateLimited { .. }) {
-        Fetched::RateLimited
-    } else {
-        Fetched::Owed
+    match error {
+        // `HttpClient::send` already refreshed once and replayed a 401 on a
+        // session request, as Electron's `withAuthRetry` does.
+        ApiError::RateLimited { .. }
+        | ApiError::Transport { .. }
+        | ApiError::Unauthorized { .. } => Fetched::Stopped,
+        ApiError::Status { status, .. } if *status >= 500 => Fetched::Stopped,
+        _ => Fetched::Owed,
     }
 }
 
@@ -188,7 +224,7 @@ async fn fetch_update(
     doc_id: &str,
     sequence_num: i64,
     entry: &Json,
-    rate_limited: bool,
+    fetches: &mut PageFetches,
 ) -> Fetched {
     let (data, signer) = match entry.get("data").and_then(Json::as_str) {
         Some(data) => (
@@ -198,11 +234,11 @@ async fn fetch_update(
                 .and_then(Json::as_str)
                 .map(str::to_owned),
         ),
-        None if rate_limited => return Fetched::Owed,
+        None if !fetches.spend() => return Fetched::Owed,
         None => {
             let since = sequence_num - 1;
             let path = format!("/sync/crdt/updates?note_id={doc_id}&since={since}&limit=1");
-            let request = (client.request)("GET", &path).retry(RetryPolicy::polled());
+            let request = (client.request)("GET", &path).retry(RetryPolicy::never());
             let body: Json = match client.http.send_json(request).await {
                 Ok(body) => body,
                 Err(error) => return failed_fetch(&error),
@@ -218,7 +254,7 @@ async fn fetch_update(
             (found.data, found.signer_device_id)
         }
     };
-    let Some(update) = open(client, doc_id, signer.as_deref(), &data) else {
+    let Some(update) = open(client, doc_id, signer, data).await else {
         return Fetched::Owed;
     };
     Fetched::Landed(Landing::Update {
@@ -232,47 +268,62 @@ async fn fetch_update(
 /// answer a newer snapshot than the entry names (§7.17.1).
 async fn fetch_snapshot(client: &FeedClient<'_>, doc_id: &str) -> Fetched {
     let request = (client.request)("GET", &format!("/sync/crdt/snapshot/{doc_id}"))
-        .retry(RetryPolicy::polled());
+        .retry(RetryPolicy::never());
     let body: Json = match client.http.send_json(request).await {
         Ok(body) => body,
         Err(error) => return failed_fetch(&error),
     };
-    let landed = (|| {
-        let encoded = body.get("snapshot").and_then(Json::as_str)?;
-        let signer = body.get("signerDeviceId").and_then(Json::as_str);
-        let snapshot = open(client, doc_id, signer, encoded)?;
-        Some(Landing::Snapshot {
-            doc_id: doc_id.to_owned(),
-            sequence_num: body.get("sequenceNum").and_then(Json::as_i64)?,
-            revision: body
-                .get("revision")
-                .and_then(Json::as_str)
-                .map(str::to_owned),
-            snapshot,
-        })
-    })();
-    landed.map_or(Fetched::Owed, Fetched::Landed)
+    let (Some(encoded), Some(sequence_num)) = (
+        body.get("snapshot").and_then(Json::as_str),
+        body.get("sequenceNum").and_then(Json::as_i64),
+    ) else {
+        return Fetched::Owed;
+    };
+    let signer = body
+        .get("signerDeviceId")
+        .and_then(Json::as_str)
+        .map(str::to_owned);
+    let Some(snapshot) = open(client, doc_id, signer, encoded.to_owned()).await else {
+        return Fetched::Owed;
+    };
+    Fetched::Landed(Landing::Snapshot {
+        doc_id: doc_id.to_owned(),
+        sequence_num,
+        revision: body
+            .get("revision")
+            .and_then(Json::as_str)
+            .map(str::to_owned),
+        snapshot,
+    })
 }
 
 /// Decodes, opens and **parses** one packed body, so nothing unparseable is
-/// ever stored.
-fn open(
+/// ever stored. On `spawn_blocking` (#3534).
+async fn open(
     client: &FeedClient<'_>,
     doc_id: &str,
-    signer: Option<&str>,
-    data: &str,
+    signer: Option<String>,
+    data: String,
 ) -> Option<Vec<u8>> {
-    let packed = BASE64.decode(data).ok()?;
-    let opened = client
-        .cipher
-        .open(&PackedUpdate {
-            doc_id,
-            signer_device_id: signer,
-            packed: &packed,
-        })
-        .ok()?;
-    Update::decode_v1(&opened).ok()?;
-    Some(opened)
+    let cipher = Arc::clone(&client.cipher);
+    let doc_id = doc_id.to_owned();
+    let opened = off_runtime("opening a feed body", move || {
+        let packed = BASE64.decode(data).ok()?;
+        let opened = cipher
+            .open(&PackedUpdate {
+                doc_id: &doc_id,
+                signer_device_id: signer.as_deref(),
+                packed: &packed,
+            })
+            .ok()?;
+        Update::decode_v1(&opened).ok()?;
+        Some(opened)
+    })
+    .await;
+    opened.unwrap_or_else(|error| {
+        eprintln!("memry-core: {error}; the body stays owed");
+        None
+    })
 }
 
 /// What this device holds for the documents a page's entries name, read
@@ -323,10 +374,7 @@ pub(super) fn held_bodies(
         if let Some(at) = cursor.and_then(|text| text.parse::<i64>().ok()) {
             held.cursors.insert(doc_id.to_owned(), at);
         }
-        let revision = update_log::snapshot(conn, Namespace::Server, doc_id)
-            .map_err(crdt_failed)?
-            .and_then(|row| row.server_revision);
-        if let Some(revision) = revision {
+        if let Some(revision) = update_log::server_revision(conn, doc_id)? {
             held.revisions.insert(doc_id.to_owned(), revision);
         }
     }
@@ -340,6 +388,7 @@ pub(super) fn land_and_advance(
     conn: &Connection,
     fetched: FetchedBodies,
     cursor: Option<&str>,
+    at_head: bool,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
     let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
@@ -397,6 +446,7 @@ pub(super) fn land_and_advance(
                 }
             }
         }
+        outbox::release_parked(&txn, &doc_id, None)?;
         if !advanced.contains(&doc_id) {
             advanced.push(doc_id);
         }
@@ -417,6 +467,9 @@ pub(super) fn land_and_advance(
     }
     // §5.11: last, after every body of the page landed or was owed.
     store::write_cursor(&txn, RECORD_CURSOR_SCOPE, cursor, now_ms)?;
+    if at_head {
+        super::hardening::purged::end_from_zero(&txn)?;
+    }
     txn.commit().map_err(sqlite_failed)?;
     Ok(advanced)
 }

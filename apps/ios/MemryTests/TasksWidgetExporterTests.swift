@@ -1,6 +1,7 @@
 import Foundation
 import MemryCore
 import Testing
+import WidgetKit
 
 @testable import Memry
 
@@ -107,6 +108,13 @@ private final class RequestCounter {
 @MainActor
 @Suite("Tasks widget exporter")
 struct TasksWidgetExporterTests {
+    struct LocalDay: Sendable {
+        let zone: String
+        let day: String
+        let start: String
+        let end: String
+    }
+
     @Test("each day's date lists hold the rows, overdue header and progress the page shows that day")
     func rowsMatchThePage() async throws {
         let vault = try TasksTestVault()
@@ -161,29 +169,81 @@ struct TasksWidgetExporterTests {
         #expect(file.tasks[id("urgent")]?.priority == 4)
     }
 
-    @Test("a task completed today is in Today's done ids and progress, as the page counts it")
-    func completedTodayCounts() async throws {
+    @Test(
+        "Today counts completions in its local day in the app and the widget",
+        arguments: [
+            LocalDay(zone: "Europe/Berlin", day: "2026-03-29", start: "2026-03-28T23:00:00Z", end: "2026-03-29T22:00:00Z"),
+            LocalDay(zone: "America/New_York", day: "2026-11-01", start: "2026-11-01T04:00:00Z", end: "2026-11-02T05:00:00Z")
+        ]
+    )
+    func completedTodayCounts(_ fixture: LocalDay) async throws {
+        let zone = try #require(TimeZone(identifier: fixture.zone))
+        let day = fixture.day
+        let start = try Date(fixture.start, strategy: .iso8601)
+        let end = try Date(fixture.end, strategy: .iso8601)
+        let now = end.addingTimeInterval(-1)
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
-        // Done an hour before the reference noon, whatever the wall clock says.
-        let now = TasksTestVault.referenceNow
-        let work = try vault.project("Widget Work")
-        _ = try vault.task("Still open", project: work, due: TaskDates.key(now))
-        let done = try vault.task("Done now", project: work, due: TaskDates.key(now))
-        try vault.complete(done, at: now.addingTimeInterval(-3600))
+        let work = try vault.project()
+        let open = try vault.task("Still open", project: work, due: day)
+        var expectedDone: Set<String> = []
+        var expectedNextDay: Set<String> = []
+        var stamps: [String: String] = [:]
+        for (label, boundary, delta, isToday) in [
+            ("Before start", start, -1.0, false),
+            ("At start", start, 0.0, true),
+            ("After start", start, 1.0, true),
+            ("Early morning", start, 1_800.0, true),
+            ("Late evening", end, -1_800.0, true),
+            ("Before end", end, -1.0, true),
+            ("At end", end, 0.0, false),
+            ("After end", end, 1.0, false)
+        ] {
+            let id = try vault.task(label, project: work)
+            let instant = boundary.addingTimeInterval(delta)
+            try vault.complete(id, at: instant, zone: zone)
+            stamps[id] = TaskDates.iso(instant)
+            if isToday { expectedDone.insert(id) }
+            if boundary == end, !isToday { expectedNextDay.insert(id) }
+        }
 
-        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
         vault.store.clock = { now }
+        vault.store.timeZone = { zone }
         await vault.store.load()
-        await vault.store.update { $0.tab = .today }
-
-        let today = try #require(file.list(.today, on: TaskDates.key(now)))
-        #expect(today.done == [done])
-        #expect(today.doneCount == 1)
-        #expect(today.total == 2)
+        await vault.store.selectTab(.today)
+        vault.store.toggleGroup("done")
+        let pageDone = vault.store.listSections().filter { $0.kind == .done }.flatMap(\.rows).map(\.id)
+        #expect(Set(pageDone) == expectedDone)
         let progress = try #require(vault.store.todayProgress)
-        #expect(progress.done == today.doneCount && progress.total == today.total)
-        #expect(file.tasks[done]?.isDone == true)
+        #expect(progress.done == expectedDone.count)
+        #expect(progress.total == expectedDone.count + 1)
+
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(WidgetExportContext(
+            vault: vault.vault, secureStore: TaskTestKeychain(),
+            device: WidgetDeviceSettings(features: .allOn, showContent: true), now: now, timeZone: zone
+        ))
+        let timeline = TasksTimeline.timeline(
+            .tab(.today), showCompleted: true, file: .found(file),
+            meta: .found(sampleMeta(vaultId: file.vaultId)), now: now, zone: zone
+        )
+        guard case let .content(widget) = timeline.entries.first?.state else {
+            Issue.record("Today widget has no content for \(day)")
+            return
+        }
+        #expect(widget.today == day)
+        #expect(Set(widget.rows.map(\.id)) == expectedDone.union([open]))
+        #expect(widget.list.doneCount == expectedDone.count)
+        #expect(widget.list.total == expectedDone.count + 1)
+        let next = try #require(timeline.entries.dropFirst().first)
+        #expect(next.date == end)
+        guard case let .content(nextPage) = next.state else {
+            Issue.record("Today widget has no content after midnight")
+            return
+        }
+        #expect(Set(nextPage.list.done) == expectedNextDay)
+        for (id, stamp) in stamps {
+            #expect(try vault.tasks.get(id: id)?.completedAt == stamp)
+        }
     }
 
     @Test("with the content switch off, no byte of the app group holds a title or a path")

@@ -1,0 +1,62 @@
+{
+  "name": "templates-names",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "templates", "create", "Standup"],
+      "capture": {
+        "s": "id"
+      }
+    },
+    {
+      "argv": ["templates", "create", "  standup "]
+    },
+    {
+      "argv": ["--json", "templates", "create", "  standup "]
+    },
+    {
+      "argv": ["templates", "create", "meeting   NOTES"]
+    },
+    {
+      "argv": ["--json", "templates", "create", "Retro"],
+      "capture": {
+        "r": "id"
+      }
+    },
+    {
+      "argv": ["--json", "templates", "update", "{r}", "--name", "STANDUP"]
+    },
+    {
+      "argv": ["templates", "update", "{r}", "--name", "Weekly Review"]
+    },
+    {
+      "argv": ["--json", "templates", "update", "{r}", "--name", "retro"]
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", " standup "]
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", " standup "]
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", "Blank Note"]
+    },
+    {
+      "argv": ["--json", "templates", "list"]
+    }
+  ]
+}

@@ -10,14 +10,9 @@
  * key, `encrypt` and `wrapFileKey` return fixed nonces, and every other method
  * is the real libsodium call.
  *
- * This is still a production code path. The provider seam exists in production
- * (`packages/sync-client/src/push/crypto-provider.ts`) precisely so the shell
- * supplies the crypto; supplying a deterministic entropy source through it is
- * not a reimplementation of the algorithm.
- *
- * Lifted from `packages/sync-client/src/push/roundtrip.test.ts:21-64` so the
- * generator and the verifiers share ONE implementation. Two copies that drift
- * would produce vectors that verify against themselves and nothing else.
+ * This is still a production code path. The provider seam lives in
+ * `packages/contracts/src/crypto-provider.ts`; supplying a deterministic
+ * entropy source through it is not a reimplementation of the algorithm.
  *
  * It lives under `test-vectors/` rather than `src/` on purpose: it is fixture
  * material, not part of the contracts surface, and `packages/contracts/src`
@@ -32,11 +27,7 @@ import sodium, {
   to_hex
 } from 'libsodium-wrappers-sumo'
 
-// Relative rather than `@memry/sync-client`: that package depends on
-// `@memry/contracts`, so a package.json dependency the other way is a turbo
-// task cycle. The type is compile-time only and this file is fixture code, so
-// a path import is the cheaper of the two costs.
-import type { SyncPushCryptoProvider } from '../../sync-client/src/push/crypto-provider.ts'
+import type { SyncPushCryptoProvider } from '../src/crypto-provider.ts'
 
 export type { SyncPushCryptoProvider }
 

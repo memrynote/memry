@@ -13,26 +13,22 @@
 //! | re-pushes                                         |                             |
 //! | two devices editing different fields both survive | FR-059                      |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::tasks::{self, Inbound, NewTask};
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::field_merge::FieldConflict;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-domain-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-domain-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -307,7 +303,8 @@ fn a_concurrent_pair_merges_per_field_stores_the_union_clock_and_never_re_pushes
         assert_eq!(
             outcome,
             Inbound::Merged {
-                conflicted_fields: Vec::new()
+                conflicted_fields: Vec::new(),
+                conflicts: Vec::new(),
             },
             "unequal totals resolve by the larger total and are not conflicts (§6.5.4)"
         );
@@ -324,8 +321,8 @@ fn a_concurrent_pair_merges_per_field_stores_the_union_clock_and_never_re_pushes
         );
         assert_eq!(parsed["fieldClocks"]["title"], json!({"device-a": 2}));
 
-        // §6.5.2 P3: the merging device does not re-push. A queue row here is
-        // the §6.5.1 case-3c divergence coming back.
+        // §6.5.2 P3: the merge re-queues the row, which collapses into the
+        // row already queued for it.
         assert_eq!(outbox_rows(conn, "task1"), queued);
 
         // The server's bookkeeping still lands, so the cursor is not lost.
@@ -378,10 +375,19 @@ fn a_tied_concurrent_field_is_reported_as_a_conflict_and_the_remote_wins() {
             None,
         )?;
 
+        // The decided field reaches the applied-record feed (Step 21, #3538).
         assert_eq!(
             outcome,
             Inbound::Merged {
-                conflicted_fields: vec!["title".to_owned()]
+                conflicted_fields: vec!["title".to_owned()],
+                conflicts: vec![FieldConflict {
+                    field: "title".to_owned(),
+                    local_value: Some(json!("Local title")),
+                    remote_value: Some(json!("Remote title")),
+                    merged_value: Some(json!("Remote title")),
+                    merged_clock: serde_json::from_value(json!({"device-a": 2, "device-b": 2}))
+                        .expect("a clock"),
+                }],
             }
         );
         // Remote is the default winner on every tie (§6.3 step 5).

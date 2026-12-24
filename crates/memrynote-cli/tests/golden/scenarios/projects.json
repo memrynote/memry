@@ -1,0 +1,249 @@
+{
+  "name": "projects",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "projects", "update", "inbox", "--icon", "inbox"]
+    },
+    {
+      "argv": ["--json", "projects", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "create",
+        "Alpha",
+        "--description",
+        "First",
+        "--color",
+        "#112233",
+        "--icon",
+        "star"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "create", "Beta"],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "create"]
+    },
+    {
+      "argv": ["--json", "projects", "get", "{a}"]
+    },
+    {
+      "argv": ["projects", "get", "{b}"]
+    },
+    {
+      "argv": ["--json", "projects", "get", "missing"]
+    },
+    {
+      "argv": ["projects", "get"]
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "update",
+        "{a}",
+        "--name",
+        "Alpha Two",
+        "--description",
+        "Second",
+        "--color",
+        "#445566",
+        "--icon",
+        "moon"
+      ],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "update", "{b}"]
+    },
+    {
+      "argv": ["--json", "projects", "update", "missing", "--name", "X"]
+    },
+    {
+      "argv": ["projects", "update"]
+    },
+    {
+      "argv": ["--json", "projects", "archive", "{b}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "archive", "missing"]
+    },
+    {
+      "argv": ["--json", "projects", "list"]
+    },
+    {
+      "argv": ["--json", "projects", "unarchive", "{b}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "unarchive", "missing"]
+    },
+    {
+      "argv": ["projects", "archive"]
+    },
+    {
+      "argv": ["--json", "projects", "reorder", "{b}", "{a}", "--position", "3", "--position", "4"]
+    },
+    {
+      "argv": ["--json", "projects", "reorder", "{b}", "{a}", "--position", "1"]
+    },
+    {
+      "argv": ["projects", "reorder", "{a}", "--position", "x"]
+    },
+    {
+      "argv": ["projects", "list"]
+    },
+    {
+      "argv": ["--json", "projects", "statuses", "{a}"],
+      "capture": {
+        "s1": "0.id",
+        "s2": "1.id",
+        "s3": "2.id"
+      }
+    },
+    {
+      "argv": ["--json", "projects", "statuses", "missing"]
+    },
+    {
+      "argv": ["projects", "statuses"]
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-create",
+        "{a}",
+        "Review",
+        "--color",
+        "#abcdef",
+        "--done"
+      ],
+      "capture": {
+        "r": "id"
+      }
+    },
+    {
+      "argv": ["--json", "projects", "status-create", "{a}", "Later", "--done", "false"]
+    },
+    {
+      "argv": ["projects", "status-create", "{a}", "Bad", "--done", "maybe"]
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-update",
+        "{r}",
+        "--name",
+        "Reviewed",
+        "--color",
+        "#fedcba",
+        "--position",
+        "7",
+        "--default",
+        "--done",
+        "false"
+      ]
+    },
+    {
+      "argv": ["--json", "projects", "status-update", "missing", "--name", "X"]
+    },
+    {
+      "argv": ["projects", "status-update", "{r}", "--position", "x"]
+    },
+    {
+      "argv": ["projects", "status-update"]
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-reorder",
+        "{r}",
+        "{s1}",
+        "--position",
+        "0",
+        "--position",
+        "5"
+      ]
+    },
+    {
+      "argv": ["--json", "projects", "status-reorder", "{r}", "--position", "0", "--position", "1"]
+    },
+    {
+      "argv": ["--json", "projects", "statuses", "{a}"]
+    },
+    {
+      "argv": ["projects", "status-delete", "{r}"]
+    },
+    {
+      "argv": ["--json", "projects", "status-delete", "{r}", "--yes"]
+    },
+    {
+      "argv": ["--json", "projects", "status-delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["--json", "projects", "statuses", "{a}"]
+    },
+    {
+      "argv": ["--json", "projects", "pin", "{a}", "item-1"]
+    },
+    {
+      "argv": ["--json", "projects", "unpin", "{a}", "item-1"]
+    },
+    {
+      "argv": ["projects", "pin", "missing", "item-1"]
+    },
+    {
+      "argv": ["projects", "pin", "{a}"]
+    },
+    {
+      "argv": ["projects", "unpin"]
+    },
+    {
+      "argv": ["projects", "delete", "{b}"]
+    },
+    {
+      "argv": ["--json", "projects", "delete", "{b}", "--yes"]
+    },
+    {
+      "argv": ["--json", "projects", "delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["--json", "projects", "list"]
+    },
+    {
+      "argv": ["projects"]
+    },
+    {
+      "argv": ["projects", "nope"]
+    }
+  ]
+}

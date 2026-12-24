@@ -1,0 +1,10 @@
+2026-12-15T19:15:08.5319504Z
+2026-12-15T19:15:08.5319688Z ... Restoring cache ...
+2026-12-15T19:15:08.6328225Z No cache found.
+2026-12-15T19:15:08.6550853Z Prepare all required actions
+2026-12-15T19:15:08.6551545Z Getting action download info
+2026-12-15T19:15:38.9216211Z [1m[92m   Compiling[0m unicode-ident v1.0.24
+2026-12-15T19:15:38.9216903Z [1m[92m   Compiling[0m quote v1.0.47
+2026-12-15T19:15:38.9217769Z [1m[92m   Compiling[0m proc-macro2 v1.0.107
+2026-12-15T19:15:38.9218684Z [1m[92m   Compiling[0m cfg-if v1.0.4
+2026-12-15T19:15:38.9680870Z [1m[92m   Compiling[0m libc v0.2.189

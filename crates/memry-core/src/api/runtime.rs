@@ -293,10 +293,11 @@ mod tests {
     fn a_second_resume_extends_the_window() {
         let host = RuntimeHost::with_debounce_ms(10_000);
         host.on_foreground();
-        let first = host.resume_debounce_remaining_ms();
-        std::thread::sleep(Duration::from_millis(5));
+        // Age the first window without comparing two independently rounded samples.
+        let first = host.lock().resumed_at.expect("first resume");
+        host.lock().resumed_at = Some(first - Duration::from_secs(5));
+        let remaining = host.resume_debounce_remaining_ms();
         host.on_foreground();
-        let second = host.resume_debounce_remaining_ms();
-        assert!(second >= first, "{second} < {first}");
+        assert!(host.resume_debounce_remaining_ms() > remaining);
     }
 }

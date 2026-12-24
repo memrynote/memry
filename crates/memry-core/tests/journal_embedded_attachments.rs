@@ -14,11 +14,11 @@
 //! | opening the day names, binds and fetches its picture | Download attachments = Never |
 //! | the re-drive fetches a pulled day's picture         | rows on apply                |
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -59,14 +59,8 @@ const URL: &str = "attachments/j2020-01-01/photo-earthrise.jpg";
 
 type Scripted = Result<HttpResponse, TransportError>;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> (Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-journal-embedded-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = support::scratch_dir("journal-embedded-attachments").keep();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
@@ -96,6 +90,7 @@ fn session(transport: Arc<FakeTransport>) -> Arc<AuthSession> {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )

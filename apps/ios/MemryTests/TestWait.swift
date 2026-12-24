@@ -3,8 +3,12 @@ import Synchronization
 
 /// Waits until `condition` holds, or `timeout` seconds pass. The caller's
 /// `#expect` after it reports a condition that never held.
+///
+/// The deadline guards a condition that never comes, so it is long: a Unit shard on a CI runner
+/// keeps the main actor busy for seconds at a time (see `Changes`), and a 10 s deadline ended
+/// `NotesListTitleTests` before the list's re-read had run (#3967). A passing run leaves at once.
 @MainActor
-func wait(_ timeout: TimeInterval = 3, until condition: () -> Bool) async throws {
+func wait(_ timeout: TimeInterval = 30, until condition: () -> Bool) async throws {
     let deadline = Date().addingTimeInterval(timeout)
     while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
 }

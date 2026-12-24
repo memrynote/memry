@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { INBOX_SETTINGS_DEFAULTS, type InboxSettings } from '@memry/contracts/settings-schemas'
 import { getI18n } from 'react-i18next'
 
@@ -20,7 +21,7 @@ export function useInboxPreferences(): UseInboxPreferencesReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getInboxSettings()
+        const result = await settingsService.getInboxSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted)
@@ -41,9 +42,9 @@ export function useInboxPreferences(): UseInboxPreferencesReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'inbox') {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed event value is unknown; the patch shape is fixed by the settings key this listener filtered on
         setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<InboxSettings>))
       }
     })
@@ -52,7 +53,7 @@ export function useInboxPreferences(): UseInboxPreferencesReturn {
 
   const updateSettings = useCallback(async (updates: Partial<InboxSettings>): Promise<boolean> => {
     try {
-      const result = await window.api.settings.setInboxSettings(updates)
+      const result = await settingsService.setInboxSettings(updates)
       if (result.success) {
         setSettings((prev) => ({ ...prev, ...updates }))
         return true

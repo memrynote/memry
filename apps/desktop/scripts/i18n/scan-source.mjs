@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 // TypeScript 7 ships no JS compiler API; this AST scan stays on the last 6.x release.
 import ts from 'typescript-6'
+import { nativeKeys } from './native-keys.mjs'
 import {
   FALLBACK_LOCALE,
   defaultWorkspaceRoot,
@@ -13,9 +14,38 @@ import {
 // `i18nKey`/`labelKey` constants and domain-tasks returns `errors:` codes that the renderer translates.
 const DEFAULT_SCAN_PATHS = [
   'apps/desktop/src/renderer/src',
-  'apps/desktop/src/main',
   'packages/contracts/src',
-  'packages/domain-tasks/src'
+  'packages/domain-tasks/src',
+  // The Tauri shell's native copy (menus, dialogs, the startup-error window), named by full
+  // `ns:key` string literals.
+  'apps/desktop/src-tauri/src',
+  'crates/memry-desktop-kernel/src/shell/menu_spec.rs',
+  // The Rust tag schemas' refusals, named the same way (the rest of the crate's literals include
+  // test strings such as "settings:false").
+  'crates/memry-desktop-kernel/src/tags',
+  // The Electron-import orchestrator's vault-open refusals and the session's, the same way.
+  'crates/memry-desktop/src/electron_import/orchestrator/error.rs',
+  'crates/memry-desktop-kernel/src/session/error.rs',
+  // The reminder scheduler's notification text (`notice_text`).
+  'crates/memry-desktop-kernel/src/tasks/reminders.rs',
+  // What a refused Google Calendar call tells the user (`GoogleMessage::key`).
+  'crates/memry-desktop/src/calendar_providers/google/errors.rs',
+  'crates/memry-core/src/sync/attachments/transfer.rs',
+  'crates/memry-desktop-kernel/src/notes/icons/mod.rs',
+  'crates/memry-desktop-kernel/src/session/prompt.rs',
+  'crates/memry-desktop-kernel/src/shell/inbox_review.rs',
+  'crates/memry-desktop-kernel/src/sync/attachments/note_files.rs',
+  'crates/memry-desktop-kernel/src/sync/ops.rs',
+  'crates/memry-desktop-kernel/src/tasks/saved_filters.rs',
+  'crates/memry-desktop-kernel/src/tasks/writes.rs',
+  'crates/memry-desktop/src/ai/model.rs',
+  'crates/memry-desktop/src/canvas/folders.rs',
+  'crates/memry-desktop/src/import',
+  'crates/memry-desktop/src/readwise/book_commands.rs',
+  'crates/memry-desktop/src/readwise/connection.rs',
+  'crates/memry-desktop/src/readwise/importer.rs',
+  'crates/memry-desktop/src/services/ocr_languages/download.rs',
+  'crates/memry-desktop/src/updater/service.rs'
 ]
 const USER_FACING_ATTRIBUTES = new Set(['aria-label', 'title', 'placeholder', 'alt'])
 const USER_FACING_PROPS = new Set(['label', 'description', 'emptyText', 'tooltip', 'message'])
@@ -49,7 +79,39 @@ function relativePath(workspaceRoot, filePath) {
 }
 
 function isSourceFile(filePath) {
-  return /\.(tsx?|jsx?)$/.test(filePath)
+  return /\.(tsx?|jsx?|rs)$/.test(filePath)
+}
+
+function scanRustFile(filePath, { workspaceRoot, namespaces, englishKeys }) {
+  const sourceText = fs.readFileSync(filePath, 'utf8')
+  const usedKeys = new Set()
+  const missingKeys = []
+  for (const { key: fullKey, index } of nativeKeys(sourceText)) {
+    const namespace = fullKey.split(':', 1)[0]
+    if (!namespaces.has(namespace)) continue
+    usedKeys.add(fullKey)
+    if (!englishKeys.has(fullKey)) {
+      const line = sourceText.slice(0, index).split('\n').length
+      missingKeys.push({
+        type: 'missing-key',
+        file: relativePath(workspaceRoot, filePath),
+        line,
+        column: index - sourceText.lastIndexOf('\n', index - 1),
+        namespace,
+        key: fullKey
+      })
+    }
+  }
+  return {
+    file: relativePath(workspaceRoot, filePath),
+    usedKeys,
+    missingKeys,
+    unknownNamespaces: [],
+    dynamicKeyWarnings: [],
+    untranslated: [],
+    todoFindings: [],
+    todoCommentCount: 0
+  }
 }
 
 export function isIgnoredSourcePath(filePath, workspaceRoot = defaultWorkspaceRoot()) {
@@ -62,7 +124,7 @@ export function isIgnoredSourcePath(filePath, workspaceRoot = defaultWorkspaceRo
     rel.includes('/dist/') ||
     rel.includes('/out/') ||
     rel.includes('/build/') ||
-    rel.startsWith('apps/desktop/tests/') ||
+    rel.startsWith('apps/desktop/e2e/') ||
     /\.(test|spec)\.tsx?$/.test(rel) ||
     rel.endsWith('.d.ts')
   )
@@ -438,6 +500,8 @@ export function scanFile(filePath, options = {}) {
   const resources = options.resources ?? loadLocaleResources(workspaceRoot)
   const namespaces = new Set(resources.namespaces)
   const englishKeys = options.englishKeys ?? flattenLocale(resources.resources[FALLBACK_LOCALE])
+  if (filePath.endsWith('.rs'))
+    return scanRustFile(filePath, { workspaceRoot, namespaces, englishKeys })
   const sourceText = fs.readFileSync(filePath, 'utf8')
   const sourceKind = filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sourceFile = ts.createSourceFile(

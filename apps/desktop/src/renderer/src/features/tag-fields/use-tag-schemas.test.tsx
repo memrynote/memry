@@ -1,3 +1,4 @@
+import { commands, events } from '../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -14,13 +15,6 @@ import {
   useResolvedTag,
   useTagSchemas
 } from './use-tag-schemas'
-
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const tag = (key: string, overrides: Partial<ResolvedTag> = {}): ResolvedTag => ({
   name: key,
@@ -64,9 +58,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot())
-  api.onTagsChanged = vi.fn().mockReturnValue(vi.fn())
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(vi.fn())
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot())
 })
 
 describe('reading tag schemas', () => {
@@ -77,7 +69,7 @@ describe('reading tag schemas', () => {
     await waitFor(() => expect(result.current[0].data?.tags.person.name).toBe('Person'))
 
     expect(result.current[1].data).toBe(result.current[0].data)
-    expect(api.tags.getSchemaSnapshot).toHaveBeenCalledTimes(1)
+    expect(commands.tagsGetSchemaSnapshot).toHaveBeenCalledTimes(1)
   })
 
   it('resolves a tag by any spelling, trimmed, and not before the snapshot or without a tag', async () => {
@@ -150,9 +142,9 @@ describe('editing tag schemas', () => {
       ...snapshot(),
       tags: { ...snapshot().tags, book: tag('book', { name: 'Book' }) }
     }
-    api.tags.editSchema = vi
-      .fn()
-      .mockResolvedValue({ snapshot: after } satisfies TagSchemaCommandResult)
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
+      snapshot: after
+    } satisfies TagSchemaCommandResult)
     const { result } = renderHook(() => ({ edit: useEditTagSchema(), schemas: useTagSchemas() }), {
       wrapper
     })
@@ -168,14 +160,14 @@ describe('editing tag schemas', () => {
       returned = await result.current.edit(command)
     })
 
-    expect(api.tags.editSchema).toHaveBeenCalledWith(command)
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith(command)
     expect(returned?.snapshot).toBe(after)
     await waitFor(() => expect(result.current.schemas.data?.tags.book?.name).toBe('Book'))
-    expect(api.tags.getSchemaSnapshot).toHaveBeenCalledTimes(1)
+    expect(commands.tagsGetSchemaSnapshot).toHaveBeenCalledTimes(1)
   })
 
   it('rejects with the failure and keeps the old snapshot when the edit fails', async () => {
-    api.tags.editSchema = vi.fn().mockRejectedValue(new Error('refused'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('refused'))
     const { result } = renderHook(() => ({ edit: useEditTagSchema(), schemas: useTagSchemas() }), {
       wrapper
     })
@@ -189,46 +181,59 @@ describe('editing tag schemas', () => {
 })
 
 describe('keeping the snapshot fresh', () => {
-  const changed = (on: 'onTagsChanged' | 'onPropertyDefinitionChanged'): (() => void) =>
-    api[on].mock.calls[0][0]
+  const changed = (on: 'onTagsChanged' | 'onPropertyDefinitionChanged') => {
+    if (on === 'onTagsChanged')
+      vi.mocked(events.noteTagsChangedEvent.listen).mock.calls[0][0]({
+        event: 'note-tags-changed-event',
+        id: 1,
+        payload: null
+      })
+    else
+      vi.mocked(events.propertyDefinitionChangedEvent.listen).mock.calls[0][0]({
+        event: 'property-definition-changed-event',
+        id: 1,
+        payload: { name: 'Role' }
+      })
+  }
 
   it.each(['onTagsChanged', 'onPropertyDefinitionChanged'] as const)(
     'reloads after %s, once for a burst of events',
     async (source) => {
       const { result } = renderHook(() => useTagSchemas(), { wrapper })
       await waitFor(() => expect(result.current.data).toBeDefined())
-      api.tags.getSchemaSnapshot.mockResolvedValue({
+      vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue({
         ...snapshot(),
         tags: { ...snapshot().tags, book: tag('book', { name: 'Book' }) }
       })
 
       act(() => {
-        changed(source)()
-        changed(source)()
-        changed(source)()
+        changed(source)
+        changed(source)
+        changed(source)
       })
 
       await waitFor(() => expect(result.current.data?.tags.book?.name).toBe('Book'))
-      expect(api.tags.getSchemaSnapshot).toHaveBeenCalledTimes(2)
+      expect(commands.tagsGetSchemaSnapshot).toHaveBeenCalledTimes(2)
     }
   )
 
   it('listens once for all consumers and stops after the last one unmounts', async () => {
     const offTags = vi.fn()
     const offDefinitions = vi.fn()
-    api.onTagsChanged.mockReturnValue(offTags)
-    api.onPropertyDefinitionChanged.mockReturnValue(offDefinitions)
+    vi.mocked(events.noteTagsChangedEvent.listen).mockResolvedValue(offTags)
+    vi.mocked(events.propertyDefinitionChangedEvent.listen).mockResolvedValue(offDefinitions)
     const first = renderHook(() => useTagSchemas(), { wrapper })
     const second = renderHook(() => useTagSchemas(), { wrapper })
     await waitFor(() => expect(first.result.current.data).toBeDefined())
-    expect(api.onTagsChanged).toHaveBeenCalledTimes(1)
-    expect(api.onPropertyDefinitionChanged).toHaveBeenCalledTimes(1)
+    expect(events.noteTagsChangedEvent.listen).toHaveBeenCalledTimes(1)
+    expect(events.propertyDefinitionChangedEvent.listen).toHaveBeenCalledTimes(1)
 
     first.unmount()
     expect(offTags).not.toHaveBeenCalled()
 
     second.unmount()
-    expect(offTags).toHaveBeenCalledTimes(1)
+    // The tag event is a Tauri event, whose unlisten settles after its listen does.
+    await waitFor(() => expect(offTags).toHaveBeenCalledTimes(1))
     expect(offDefinitions).toHaveBeenCalledTimes(1)
   })
 })

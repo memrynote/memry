@@ -1,15 +1,15 @@
+import * as settings from '@/services/settings-service'
+import { commands, type Value } from '../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAIInline } from './use-ai-inline'
 import { useActiveHeading } from './use-active-heading'
 import { useCalendarPreferences, resolveDayCellClickBehavior } from './use-calendar-preferences'
 import { useCountdown } from './use-countdown'
 import { useDayContext } from './use-day-context'
 import { useEditorSettings } from './use-editor-settings'
 import { useExpandedTasks } from './use-expanded-tasks'
-import { useFlushOnQuit } from './use-flush-on-quit'
 import { useFocusTrap } from './use-focus-trap'
 import { useFolderViewEvents } from './use-folder-view-events'
 import { useGraphData, useGraphReactivity, useLocalGraphData } from './use-graph-data'
@@ -20,6 +20,7 @@ import { useInboxKeyboard } from './use-inbox-keyboard'
 import { useJournalSettings } from './use-journal-settings'
 import { useKeyboardSettings } from './use-keyboard-settings'
 import { useStorageUsage } from './use-storage-usage'
+import { syncService } from '@/services/sync-service'
 import { useUndoableAction } from './use-undoable-action'
 import { toast } from 'sonner'
 
@@ -105,6 +106,10 @@ vi.mock('@/services/inbox-service', () => ({
   }
 }))
 
+const graphService = vi.hoisted(() => ({ getData: vi.fn(), getLocal: vi.fn() }))
+
+vi.mock('@/services/graph-service', () => ({ graphService }))
+
 vi.mock('./use-inbox', () => ({
   inboxKeys: {
     lists: () => ['inbox', 'lists'],
@@ -153,7 +158,7 @@ vi.mock('@/services/notes-service', () => {
     onNoteCreated: subscribe('created'),
     onNoteUpdated: subscribe('updated'),
     onNoteRenamed: subscribe('renamed'),
-    onNoteExternalChange: subscribe('external')
+    onNoteLinksChanged: subscribe('linksChanged')
   }
 })
 
@@ -166,7 +171,12 @@ vi.mock('@/services/tasks-service', () => {
   return {
     onTaskCreated: subscribe('created'),
     onTaskUpdated: subscribe('updated'),
-    onTaskDeleted: subscribe('deleted')
+    onTaskDeleted: subscribe('deleted'),
+    onTaskCompleted: subscribe('completed'),
+    onTaskChange: vi.fn((changes: string[], callback: () => void) => {
+      for (const change of changes) mocks.taskListeners[change] = callback
+      return mocks.unsubscribe
+    })
   }
 })
 
@@ -200,6 +210,7 @@ function installAnimationFrame() {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   vi.useRealTimers()
   installAnimationFrame()
@@ -223,149 +234,57 @@ beforeEach(() => {
   mocks.reminders.delete.mockResolvedValue({ success: true })
   mocks.reminders.dismiss.mockResolvedValue({ success: true })
   mocks.reminders.snooze.mockResolvedValue({ success: true })
-  const api = window.api as typeof window.api & {
-    syncOps?: { getStorageBreakdown?: ReturnType<typeof vi.fn> }
-    settings: typeof window.api.settings & { resetKeyboardSettings?: ReturnType<typeof vi.fn> }
-  }
-  api.syncOps = api.syncOps ?? {}
-  api.syncOps.getStorageBreakdown = vi.fn().mockResolvedValue({
+  vi.spyOn(syncService, 'getStorageBreakdown').mockResolvedValue({
     used: 512,
     limit: 1024,
     breakdown: { notes: 256, attachments: 128, crdt: 64, other: 64 }
   })
-  api.settings.getJournalSettings = vi.fn().mockResolvedValue({
-    defaultTemplate: null,
-    showSchedule: true,
-    showTasks: true,
-    showAIConnections: true,
-    showStatsFooter: false
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> => {
+    switch (group) {
+      case 'editor':
+        return { width: 'full', toolbarMode: 'sticky' }
+      case 'calendar':
+        return {
+          defaultView: 'week',
+          firstDayOfWeek: 1,
+          showWeekends: true,
+          showDeclinedEvents: false,
+          dayCellClickBehavior: 'journal',
+          calendarPageClickOverride: 'inherit'
+        }
+      case 'graph':
+        return {
+          layout: 'circular',
+          showLabels: true,
+          showEdgeLabels: false,
+          showTagEdges: false,
+          animateLayout: true
+        }
+      case 'keyboard':
+        return {
+          overrides: { save: { key: 'S', modifiers: { meta: true } } },
+          globalCapture: { key: 'Space', modifiers: { meta: true, shift: true } },
+          folderNoteShortcuts: [],
+          stickyShortcut: null
+        }
+      default:
+        throw new Error('Unexpected group: ' + group)
+    }
   })
-  api.settings.setJournalSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getEditorSettings = vi.fn().mockResolvedValue({
-    width: 'wide',
-    toolbarMode: 'fixed'
+  vi.spyOn(settings.settingsService, 'setKeyboardSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'resetKeyboardSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'setEditorSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'setCalendarSettings').mockResolvedValue({ success: true })
+  graphService.getData.mockResolvedValue({ nodes: [{ id: 'note-1' }], edges: [] })
+  graphService.getLocal.mockResolvedValue({ nodes: [{ id: 'local-1' }], edges: [] })
+  vi.mocked(commands.journalGetDayContext).mockResolvedValue({
+    date: '2026-05-10',
+    tasks: [{ id: 'task-1', title: 'Due today', completed: false, isOverdue: false }],
+    events: [],
+    overdueCount: 2
   })
-  api.settings.setEditorSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getCalendarSettings = vi.fn().mockResolvedValue({
-    defaultView: 'week',
-    firstDayOfWeek: 1,
-    showWeekends: true,
-    showDeclinedEvents: false,
-    dayCellClickBehavior: 'journal',
-    calendarPageClickOverride: 'inherit'
-  })
-  api.settings.setCalendarSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getGraphSettings = vi.fn().mockResolvedValue({
-    layout: 'force',
-    nodeSize: 'connections',
-    showLabels: true,
-    animationSpeed: 'normal',
-    maxNodes: 500,
-    physicsEnabled: true
-  })
-  api.settings.setGraphSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getKeyboardSettings = vi
-    .fn()
-    .mockResolvedValue({ overrides: { save: 'Mod+S' }, globalCapture: 'Mod+Shift+Space' })
-  api.settings.setKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.resetKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
-  api.graph = {
-    getData: vi.fn().mockResolvedValue({ nodes: [{ id: 'note-1' }], edges: [] }),
-    getLocal: vi.fn().mockResolvedValue({ nodes: [{ id: 'local-1' }], edges: [] })
-  } as never
-  api.journal = {
-    ...api.journal,
-    getDayContext: vi.fn().mockResolvedValue({
-      tasks: [{ id: 'task-1', dueDate: '2026-05-10' }],
-      events: [{ id: 'event-1' }],
-      overdueCount: 2
-    })
-  }
-  api.onTaskUpdated = vi.fn((callback) => {
-    mocks.taskListeners.apiUpdated = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskCreated = vi.fn((callback) => {
-    mocks.taskListeners.apiCreated = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskDeleted = vi.fn((callback) => {
-    mocks.taskListeners.apiDeleted = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskCompleted = vi.fn((callback) => {
-    mocks.taskListeners.apiCompleted = callback as never
-    return mocks.unsubscribe
-  })
-  api.onFlushRequested = vi.fn((callback) => {
-    mocks.taskListeners.flush = callback as never
-    return mocks.unsubscribe
-  })
-  api.notifyFlushDone = vi.fn()
-  window.api.onSettingsChanged = vi.fn(() => mocks.unsubscribe)
   mocks.flushAllPendingSaves.mockResolvedValue(undefined)
   mocks.hasPendingSaves.mockReturnValue(false)
-})
-
-describe('AI hooks', () => {
-  it('initializes AI inline from disabled, healthy, failed, and retry states', async () => {
-    const invoke = vi.fn()
-    window.electron.ipcRenderer.invoke = invoke
-
-    const globallyDisabled = renderHook(() => useAIInline(false))
-    await waitFor(() => expect(globallyDisabled.result.current.loading).toBe(false))
-    expect(globallyDisabled.result.current.port).toBeNull()
-    expect(invoke).toHaveBeenCalledWith('ai-inline:stop-server')
-    expect(invoke).not.toHaveBeenCalledWith('ai-inline:get-settings')
-    expect(invoke).not.toHaveBeenCalledWith('ai-inline:get-server-port')
-    expect(invoke).not.toHaveBeenCalledWith('ai-inline:start-server')
-    globallyDisabled.unmount()
-    invoke.mockClear()
-
-    invoke.mockResolvedValueOnce({ enabled: false, provider: 'ollama' })
-    const disabled = renderHook(() => useAIInline())
-    await waitFor(() => expect(disabled.result.current.loading).toBe(false))
-    expect(disabled.result.current.port).toBeNull()
-    disabled.unmount()
-
-    invoke
-      .mockResolvedValueOnce({ enabled: true, provider: 'ollama' })
-      .mockResolvedValueOnce({ success: true, port: 3210 })
-    const healthy = renderHook(() => useAIInline())
-    await waitFor(() => expect(healthy.result.current.port).toBe(3210))
-    healthy.unmount()
-
-    invoke
-      .mockResolvedValueOnce({ enabled: true, provider: 'ollama' })
-      .mockResolvedValueOnce({ success: false, error: 'ECONNREFUSED' })
-      .mockResolvedValueOnce({ enabled: true, provider: 'openai' })
-      .mockResolvedValueOnce({ success: false, error: '401 api key' })
-    const failed = renderHook(() => useAIInline())
-    await waitFor(() => expect(failed.result.current.error).toContain('Ollama is not running'))
-    act(() => failed.result.current.retry())
-    await waitFor(() => expect(failed.result.current.error).toContain('Invalid API key for openai'))
-  })
-
-  it('starts AI inline when it is turned on in settings, without a restart', async () => {
-    const invoke = vi.fn()
-    window.electron.ipcRenderer.invoke = invoke
-    let settingsChanged: (() => void) | undefined
-    window.electron.ipcRenderer.on = vi.fn((channel: string, listener: () => void) => {
-      if (channel === 'ai-inline:server-ready') settingsChanged = listener
-      return () => {}
-    }) as never
-
-    invoke.mockResolvedValueOnce({ enabled: false, provider: 'anthropic' })
-    const hook = renderHook(() => useAIInline())
-    await waitFor(() => expect(hook.result.current.loading).toBe(false))
-    expect(hook.result.current.port).toBeNull()
-
-    invoke
-      .mockResolvedValueOnce({ enabled: true, provider: 'anthropic' })
-      .mockResolvedValueOnce({ success: true, port: 4321 })
-    act(() => settingsChanged?.())
-    await waitFor(() => expect(hook.result.current.port).toBe(4321))
-  })
 })
 
 describe('navigation and keyboard hooks', () => {
@@ -394,6 +313,9 @@ describe('navigation and keyboard hooks', () => {
     const callbacks = {
       onRefresh: vi.fn(),
       onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
       onOpenBulkArchiveDialog: vi.fn(),
       onOpenSourceUrl: vi.fn()
     }
@@ -401,7 +323,7 @@ describe('navigation and keyboard hooks', () => {
       initialProps: {
         enabled: true,
         isDetailPanelOpen: false,
-        isBulkFilePanelOpen: false,
+        isBulkOverlayOpen: false,
         isInBulkMode: false,
         focusedItemId: 'item-1',
         items: mocks.inbox.items as never,
@@ -422,7 +344,7 @@ describe('navigation and keyboard hooks', () => {
     rerender({
       enabled: true,
       isDetailPanelOpen: false,
-      isBulkFilePanelOpen: false,
+      isBulkOverlayOpen: false,
       isInBulkMode: true,
       focusedItemId: 'item-1',
       items: mocks.inbox.items as never,
@@ -432,19 +354,68 @@ describe('navigation and keyboard hooks', () => {
     expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalled()
   })
 
-  it('keeps one inbox keydown listener across item churn and reads the latest items', () => {
-    const addSpy = vi.spyOn(window, 'addEventListener')
-    const removeSpy = vi.spyOn(window, 'removeEventListener')
+  it('opens the bulk file, tag, snooze and archive actions from F, T, S and E in bulk mode', () => {
     const callbacks = {
       onRefresh: vi.fn(),
       onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
       onOpenBulkArchiveDialog: vi.fn(),
       onOpenSourceUrl: vi.fn()
     }
     const baseProps = {
       enabled: true,
       isDetailPanelOpen: false,
-      isBulkFilePanelOpen: false,
+      isBulkOverlayOpen: false,
+      isInBulkMode: true,
+      focusedItemId: 'item-1',
+      items: mocks.inbox.items as never,
+      ...callbacks
+    }
+    const { rerender } = renderHook((props) => useInboxKeyboard(props), {
+      initialProps: baseProps
+    })
+
+    fireEvent.keyDown(window, { key: 'f' })
+    fireEvent.keyDown(window, { key: 'T' })
+    fireEvent.keyDown(window, { key: 's' })
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(callbacks.onOpenBulkFile).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkTag).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkSnooze).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+    expect(callbacks.onArchiveFocusedItem).not.toHaveBeenCalled()
+
+    // Modified keys, an open bulk overlay and single-item mode leave the letters alone.
+    fireEvent.keyDown(window, { key: 'f', metaKey: true })
+    rerender({ ...baseProps, isBulkOverlayOpen: true })
+    fireEvent.keyDown(window, { key: 't' })
+    rerender({ ...baseProps, isInBulkMode: false })
+    fireEvent.keyDown(window, { key: 's' })
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(callbacks.onOpenBulkFile).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkTag).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkSnooze).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one inbox keydown listener across item churn and reads the latest items', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const callbacks = {
+      onRefresh: vi.fn(),
+      onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
+      onOpenBulkArchiveDialog: vi.fn(),
+      onOpenSourceUrl: vi.fn()
+    }
+    const baseProps = {
+      enabled: true,
+      isDetailPanelOpen: false,
+      isBulkOverlayOpen: false,
       isInBulkMode: false,
       focusedItemId: 'item-1',
       ...callbacks
@@ -485,7 +456,7 @@ describe('navigation and keyboard hooks', () => {
     removeSpy.mockRestore()
   })
 
-  it('handles countdown and flush lifecycle hooks', async () => {
+  it('handles the countdown hook', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
     const countdown = renderHook(() =>
@@ -497,20 +468,6 @@ describe('navigation and keyboard hooks', () => {
     })
     expect(countdown.result.current.isExpired).toBe(true)
     countdown.unmount()
-
-    const flush = renderHook(() => useFlushOnQuit())
-    await act(async () => {
-      // oxlint-disable-next-line typescript/await-thenable -- the registered flush listener returns a promise; the mock type erases it
-      await mocks.taskListeners.flush('flush-1')
-    })
-    expect(mocks.flushAllPendingSaves).toHaveBeenCalled()
-    // The request id has to survive the round trip or main can't tell which
-    // flush was answered and falls back to its timeout.
-    expect(window.api.notifyFlushDone).toHaveBeenCalledWith('flush-1')
-    mocks.hasPendingSaves.mockReturnValueOnce(true)
-    fireEvent(window, new Event('beforeunload'))
-    expect(mocks.flushAllPendingSaves).toHaveBeenCalledTimes(2)
-    flush.unmount()
   })
 })
 
@@ -549,76 +506,110 @@ describe('state and settings hooks', () => {
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.data?.used).toBe(512)
 
-    window.api.syncOps.getStorageBreakdown = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('quota failed'))
+    vi.mocked(syncService.getStorageBreakdown).mockRejectedValueOnce(new Error('quota failed'))
     await act(async () => {
       await result.current.refresh()
     })
     expect(result.current.error).toBe('quota failed')
+
+    // A Tauri command rejects with a `CommandError` object, not an `Error`.
+    vi.mocked(syncService.getStorageBreakdown)
+      .mockRejectedValueOnce({ kind: 'network', code: 'offline', message: 'server unreachable' })
+      .mockRejectedValueOnce(undefined)
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(result.current.error).toBe('server unreachable')
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(result.current.error).toBe('generic.somethingWentWrong')
   })
 
   it('loads, updates, and receives journal and keyboard settings', async () => {
-    let settingsChanged: ((event: { key: string; value: unknown }) => void) | null = null
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      settingsChanged = callback as typeof settingsChanged
-      return mocks.unsubscribe
+    vi.spyOn(settings.settingsService, 'getJournalSettings').mockResolvedValueOnce({
+      defaultTemplate: null,
+      weekdayTemplates: {},
+      showSchedule: true,
+      showTasks: true,
+      showAIConnections: true,
+      showStatsFooter: false,
+      showOnThisDay: true,
+      allYearsView: false
     })
+    const save = vi.spyOn(settings.settingsService, 'setJournalSettings').mockResolvedValueOnce({
+      success: true
+    })
+    const listen = vi.spyOn(settings, 'onSettingsChanged').mockReturnValueOnce(mocks.unsubscribe)
 
     const journal = renderHook(() => useJournalSettings())
     await waitFor(() => expect(journal.result.current.isLoading).toBe(false))
     await act(async () => {
       await journal.result.current.setDefaultTemplate('daily')
     })
-    expect(window.api.settings.setJournalSettings).toHaveBeenCalledWith({
+    expect(save).toHaveBeenCalledWith({
       defaultTemplate: 'daily'
     })
-    act(() => settingsChanged?.({ key: 'journal', value: { showStatsFooter: true } }))
+    const [settingsChanged] = listen.mock.calls[0]
+    act(() => {
+      settingsChanged({ key: 'journal', value: { showStatsFooter: true } })
+    })
     expect(journal.result.current.settings.showStatsFooter).toBe(true)
 
     const keyboard = renderHook(() => useKeyboardSettings())
     await waitFor(() => expect(keyboard.result.current.isLoading).toBe(false))
+    expect(keyboard.result.current.settings.globalCapture).toEqual({
+      key: 'Space',
+      modifiers: { meta: true, shift: true }
+    })
     await act(async () => {
-      await keyboard.result.current.updateSettings({ globalCapture: 'Mod+K' })
+      await keyboard.result.current.updateSettings({
+        globalCapture: { key: 'K', modifiers: { meta: true } }
+      })
       await keyboard.result.current.resetToDefaults()
     })
-    expect(window.api.settings.setKeyboardSettings).toHaveBeenCalledWith({ globalCapture: 'Mod+K' })
-    expect(window.api.settings.resetKeyboardSettings).toHaveBeenCalled()
+    expect(settings.settingsService.setKeyboardSettings).toHaveBeenCalledWith({
+      globalCapture: { key: 'K', modifiers: { meta: true } }
+    })
+    expect(settings.settingsService.resetKeyboardSettings).toHaveBeenCalled()
   })
 
   it('loads and updates editor and calendar preferences', async () => {
     let settingsChanged: ((event: { key: string; value: unknown }) => void) | null = null
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      settingsChanged = callback as typeof settingsChanged
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation((callback) => {
+      settingsChanged = callback
       return mocks.unsubscribe
     })
 
     const editor = renderHook(() => useEditorSettings())
     await waitFor(() => expect(editor.result.current.isLoading).toBe(false))
-    expect(editor.result.current.settings.width).toBe('wide')
+    expect(editor.result.current.settings.width).toBe('full')
     await act(async () => {
-      await editor.result.current.updateSettings({ width: 'narrow' })
+      await editor.result.current.updateSettings({ width: 'normal' })
     })
-    expect(window.api.settings.setEditorSettings).toHaveBeenCalledWith({ width: 'narrow' })
+    expect(settings.settingsService.setEditorSettings).toHaveBeenCalledWith({ width: 'normal' })
     act(() => settingsChanged?.({ key: 'editor', value: { toolbarMode: 'floating' } }))
     expect(editor.result.current.settings.toolbarMode).toBe('floating')
 
-    window.api.settings.setEditorSettings = vi.fn().mockResolvedValueOnce({
+    vi.mocked(settings.settingsService.setEditorSettings).mockResolvedValueOnce({
       success: false,
       error: 'editor failed'
     })
     await act(async () => {
-      await editor.result.current.updateSettings({ width: 'medium' })
+      await editor.result.current.updateSettings({ width: 'full' })
     })
     expect(editor.result.current.error).toBe('editor failed')
 
     const calendar = renderHook(() => useCalendarPreferences())
     await waitFor(() => expect(calendar.result.current.isLoading).toBe(false))
-    expect(calendar.result.current.settings.defaultView).toBe('week')
+    expect(calendar.result.current.settings).toMatchObject({
+      defaultView: 'week',
+      dayCellClickBehavior: 'journal'
+    })
     await act(async () => {
       await calendar.result.current.updateSettings({ dayCellClickBehavior: 'calendar' })
     })
-    expect(window.api.settings.setCalendarSettings).toHaveBeenCalledWith({
+    expect(settings.settingsService.setCalendarSettings).toHaveBeenCalledWith({
       dayCellClickBehavior: 'calendar'
     })
     act(() =>
@@ -662,7 +653,7 @@ describe('state and settings hooks', () => {
       initialProps: { noteId: undefined as string | undefined },
       wrapper
     })
-    expect(window.api.graph.getLocal).not.toHaveBeenCalled()
+    expect(graphService.getLocal).not.toHaveBeenCalled()
     local.rerender({ noteId: 'note-1' })
     await waitFor(() => expect(local.result.current.data?.nodes).toEqual([{ id: 'local-1' }]))
 
@@ -681,18 +672,18 @@ describe('state and settings hooks', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['graph'] }))
 
     const graphSettings = renderHook(() => useGraphSettings(), { wrapper })
-    await waitFor(() => expect(graphSettings.result.current.settings.layout).toBe('force'))
-    act(() => graphSettings.result.current.updateSettings({ physicsEnabled: false }))
+    await waitFor(() => expect(graphSettings.result.current.settings.layout).toBe('circular'))
+    act(() => graphSettings.result.current.updateSettings({ animateLayout: false }))
     await waitFor(() =>
       expect(queryClient.getQueryData(['settings', 'graph'])).toMatchObject({
-        physicsEnabled: false
+        animateLayout: false
       })
     )
 
     const dayContext = renderHook(() => useDayContext('2026-05-10'), { wrapper })
     await waitFor(() => expect(dayContext.result.current.tasks).toHaveLength(1))
     act(() =>
-      mocks.taskListeners.apiUpdated({
+      mocks.taskListeners.updated({
         task: { dueDate: '2026-05-10' },
         changes: {}
       })

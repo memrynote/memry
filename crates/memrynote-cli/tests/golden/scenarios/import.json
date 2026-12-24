@@ -1,0 +1,103 @@
+{
+  "name": "import",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "src/md/inner/Inner Note.md": "Shopping:\n- [ ] milk\n- [x] bread\n",
+    "src/Lone.md": "---\ntitle: Custom Title\ntags: [Work, home]\nstatus: draft\n---\nBody with ![pic](img/a.png) and [doc](files/b.pdf).\n",
+    "src/data.txt": "not markdown",
+    "src/people.csv": "name,role\nAda,eng\n,ops\nBob,\n",
+    "src/graph.json": "[{\"title\": \"Page A\", \"children\": [{\"string\": \"hello **bold**\"}, {\"string\": \"second\"}]}, {\"title\": \"Folder/Page B\"}]",
+    "src/bad.json": "{}"
+  },
+  "steps": [
+    {
+      "argv": ["import"]
+    },
+    {
+      "argv": ["import", "sources"]
+    },
+    {
+      "argv": ["--json", "import", "sources"]
+    },
+    {
+      "argv": ["import", "preview"]
+    },
+    {
+      "argv": ["import", "start"]
+    },
+    {
+      "argv": ["import", "preview", "nope", "x"]
+    },
+    {
+      "argv": ["import", "start", "bear", "x"]
+    },
+    {
+      "argv": ["import", "preview", "markdown"]
+    },
+    {
+      "argv": ["import", "preview", "markdown", "x", "--folder", "a/../b"]
+    },
+    {
+      "argv": ["import", "preview", "csv", "x", "--folder", "/"]
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "preview",
+        "markdown",
+        "{tmp}/src/md",
+        "{tmp}/src/Lone.md",
+        "{tmp}/src/data.txt",
+        "{tmp}/src/missing.md"
+      ]
+    },
+    {
+      "argv": ["import", "preview", "csv", "{tmp}/src/people.csv", "{tmp}/src/missing.csv"]
+    },
+    {
+      "argv": ["--json", "import", "preview", "roam", "{tmp}/src/graph.json", "{tmp}/src/bad.json"]
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "start",
+        "markdown",
+        "{tmp}/src/md",
+        "{tmp}/src/Lone.md",
+        "{tmp}/src/data.txt"
+      ]
+    },
+    {
+      "argv": ["--json", "import", "start", "csv", "{tmp}/src/people.csv", "--folder", "/Imported/"]
+    },
+    {
+      "argv": ["--json", "import", "start", "roam", "{tmp}/src/graph.json", "--folder", "Roamed"]
+    },
+    {
+      "argv": ["--json", "notes", "exists", "Markdown/inner/Inner Note"]
+    },
+    {
+      "argv": ["--json", "notes", "exists", "Markdown/Custom Title"]
+    },
+    {
+      "argv": ["--json", "notes", "exists", "Imported/Bob"]
+    },
+    {
+      "argv": ["--json", "notes", "exists", "Roamed/Folder/Page B"]
+    }
+  ]
+}

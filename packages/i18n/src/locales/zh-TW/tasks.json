@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "儲存庫根目錄",
-      "noNote": "無筆記"
+      "noNote": "無筆記",
+      "thisWeek": "本週",
+      "later": "稍後",
+      "noDueDate": "沒有到期日",
+      "noProject": "無專案",
+      "yesterday": "昨天",
+      "earlier": "更早",
+      "uncategorized": "未分類"
     },
     "dueDate": {
       "any": "任何到期日",
@@ -291,7 +298,8 @@
         "title": "沒有排定的項目",
         "subtitle": "將任務拖曳至此以重新排程"
       }
-    }
+    },
+    "columnRegion": "{title} 欄，{count, plural, other {# 個任務}}"
   },
   "toasts": {
     "projectUpdated": "專案已更新",
@@ -452,7 +460,10 @@
       "removeDate": "移除日期",
       "clearTime": "清除時間",
       "addTime": "新增時間",
-      "time": "時間"
+      "time": "時間",
+      "today": "今天",
+      "tomorrow": "明天",
+      "nextWeek": "下週"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "刪除 \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "項其他任務",
       "task": "項任務"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "拖放到此處"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "優先順序："
@@ -638,10 +646,6 @@
       "search": "搜尋…",
       "selected": "個已選取"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "依優先順序篩選",
-      "priority": "優先順序"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "快速篩選："
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "範例：「買牛奶 !tomorrow !!high #personal」"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "快速選項："
+      "quickOptions": "快速選項：",
+      "insertOption": "插入 {option}：{description}",
+      "dueToday": "今天到期",
+      "dueTomorrow": "明天到期",
+      "highPriority": "高優先順序",
+      "lowPriority": "低優先順序",
+      "setProject": "設定專案"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "已完成"
+      "completed": "已完成",
+      "ariaLabel": "重複：{rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "選擇重複頻率",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "沒有即將到來的任務",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "未來 7 天到期的任務會顯示在這裡。新增一些任務，規劃你的一週。",
       "addTask2": "新增任務"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "任務：{title}",
+      "ariaLabelCompleted": "任務：{title}，已完成",
+      "selectTask": "選取 {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "新增任務至 {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "為這個專案寫一段總覽…",
       "createError": "無法建立總覽筆記",
       "clearError": "無法清除總覽筆記",
-      "loadError": "無法載入總覽筆記",
-      "saveError": "無法儲存總覽筆記"
+      "loadError": "無法載入總覽筆記"
     }
   },
   "itemProjects": {

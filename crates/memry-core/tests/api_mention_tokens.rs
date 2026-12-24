@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::{SecureStoreError, StorageError};
@@ -14,9 +13,10 @@ use memry_core::crdt::blocks::Block;
 use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::open_data;
+
+use crate::support;
 use rusqlite::Connection;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 const TODAY: &str = "2099-06-15";
 /// `{anchorId:"dm_1", dateISO:"2026-08-14T09:00:00.000Z", hasTime:false, …}`.
 const DATE: &str = "((date:eyJhbmNob3JJZCI6ImRtXzEiLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))";
@@ -60,13 +60,7 @@ fn registered() -> Arc<dyn SecureStore> {
 }
 
 fn open(label: &str) -> (PathBuf, Vault) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-mention-tokens-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let dir = support::scratch_dir(&format!("mention-tokens-{label}")).keep();
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     (dir, vault)
 }

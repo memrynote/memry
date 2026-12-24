@@ -1,5 +1,11 @@
 import { getI18n } from 'react-i18next'
-import { startOfDay, addDays, isSameDay, isBefore, differenceInDays } from './task-date-utils'
+import {
+  startOfDay,
+  addDays,
+  isSameDay,
+  isBefore,
+  differenceInCalendarDays
+} from './task-date-utils'
 import { getActiveLocale } from '@/lib/active-locale'
 import { formatTimeString } from '@/lib/time-format'
 import type { ClockFormat } from '@/lib/time-format'
@@ -17,7 +23,7 @@ export const getDaysOverdue = (dueDate: Date | null): number => {
   const today = startOfDay(new Date())
   const taskDate = startOfDay(dueDate)
   if (!isBefore(taskDate, today)) return 0
-  return Math.round((today.getTime() - taskDate.getTime()) / (1000 * 60 * 60 * 24))
+  return differenceInCalendarDays(today, taskDate)
 }
 
 export const getOverdueTier = (daysOverdue: number): OverdueTier => {
@@ -60,7 +66,7 @@ export const formatDayName = (date: Date): string => {
 
 export const formatOverdueRelative = (dueDate: Date): string => {
   const t = getI18n().getFixedT(null, 'common')
-  const days = differenceInDays(startOfDay(new Date()), startOfDay(dueDate))
+  const days = differenceInCalendarDays(startOfDay(new Date()), startOfDay(dueDate))
   if (days <= 0) return t('dateRelative.today')
   return t('dateRelative.daysLate', { count: days })
 }
@@ -85,11 +91,6 @@ export interface RelativeDateHintOptions {
 // instead of a rounded "3 weeks" (#1861).
 const RELATIVE_HINT_DAYS_MAX = 14
 
-// `differenceInDays` floors a raw millisecond diff, so the 23-hour spring-forward
-// day reports 0 for two distinct calendar days. Round instead.
-const diffInCalendarDays = (a: Date, b: Date): number =>
-  Math.round((startOfDay(a).getTime() - startOfDay(b).getTime()) / 86_400_000)
-
 /**
  * Relative distance to a date, for display next to the absolute date rather than
  * instead of it: "Mar 15" alone never says whether that is tomorrow or next month.
@@ -101,7 +102,7 @@ export const formatRelativeDateHint = (
   if (!date || options.isCompleted) return null
 
   const t = getI18n().getFixedT(null, 'common')
-  const days = diffInCalendarDays(date, options.now ?? new Date())
+  const days = differenceInCalendarDays(date, options.now ?? new Date())
 
   if (days === 0) return { label: t('dateRelative.today'), tone: 'neutral' }
   if (days === 1) return { label: t('dateRelative.tomorrow'), tone: 'neutral' }

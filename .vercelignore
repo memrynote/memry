@@ -23,9 +23,7 @@
 /release-notes
 /tools
 /apps/ios
-/apps/cli/*
 /apps/desktop/*
-/apps/desktop-tauri/*
 /apps/marketing-emails/*
 /apps/sync-server/*
 /packages/*/*

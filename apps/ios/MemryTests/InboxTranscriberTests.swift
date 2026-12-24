@@ -55,8 +55,10 @@ struct InboxTranscriberTests {
     @Test("a result delivered later on another queue resumes the caller")
     func asyncResult() async {
         let task = FakeTask()
-        let result = await InboxTranscriber.recognize(timeout: .seconds(30)) { finish in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { finish(.text("[agent] late")) }
+        let result = await InboxTranscriber.recognize(timeout: .seconds(3600)) { finish in
+            let recognizer = Thread { finish(.text("[agent] late")) }
+            recognizer.qualityOfService = .userInitiated
+            recognizer.start()
             return task
         }
         #expect(result == .text("[agent] late"))

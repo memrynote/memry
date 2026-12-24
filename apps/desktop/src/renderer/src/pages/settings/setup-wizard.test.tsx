@@ -2,13 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { useAuth } from '@/contexts/auth-context'
+import { commands } from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
 
-type Auth = ReturnType<typeof useAuth>
-
 const authMock = vi.hoisted(() => ({
-  useAuth: vi.fn<typeof useAuth>()
+  useAuth: vi.fn()
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -17,6 +15,10 @@ vi.mock('@memry/i18n/renderer', () => ({
       values ? `${key}:${JSON.stringify(values)}` : key
   })
 }))
+
+const phraseMock = vi.hoisted(() => ({ getRecoveryPhrase: vi.fn() }))
+
+vi.mock('@/services/auth-service', () => ({ authService: phraseMock }))
 
 vi.mock('@/contexts/auth-context', () => ({
   useAuth: authMock.useAuth
@@ -162,56 +164,45 @@ const baseAuthState = {
   wizardStep: 'sign-in',
   wizardLinkingSessionId: null,
   wizardVerificationCode: null,
-  wizardVaults: null,
   wizardExpiresAt: null,
   wizardError: null
-} satisfies Auth['state']
-
-const clipboardWrite = vi.fn()
-
-function stubClipboard() {
-  clipboardWrite.mockReset()
-  clipboardWrite.mockResolvedValue(undefined)
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: {
-      writeText: clipboardWrite
-    }
-  })
 }
 
-function mockAuth(state: Partial<Auth['state']> = {}, methods: Partial<Omit<Auth, 'state'>> = {}) {
+function mockAuth(
+  state: Partial<typeof baseAuthState> = {},
+  methods: Record<string, unknown> = {}
+) {
   const auth = {
     state: { ...baseAuthState, ...state },
-    requestOtp: vi.fn<Auth['requestOtp']>().mockResolvedValue({ expiresIn: 45 }),
-    verifyOtp: vi.fn<Auth['verifyOtp']>().mockResolvedValue({
+    requestOtp: vi.fn().mockResolvedValue({ expiresIn: 45 }),
+    verifyOtp: vi.fn().mockResolvedValue({
       deviceId: 'device-1',
       needsRecoverySetup: false,
       needsRecoveryInput: false
     }),
-    resendOtp: vi.fn<Auth['resendOtp']>().mockResolvedValue({ expiresIn: 30 }),
+    resendOtp: vi.fn().mockResolvedValue({ expiresIn: 30 }),
     oauthSession: null,
     isOAuthBusy: false,
-    initOAuth: vi.fn<Auth['initOAuth']>().mockResolvedValue({
+    initOAuth: vi.fn().mockResolvedValue({
       state: 'oauth-state',
       authorizationUrl: 'https://accounts.google.com/auth?state=oauth-state',
       browserOpened: true
     }),
-    retryOAuth: vi.fn<Auth['retryOAuth']>().mockResolvedValue(undefined),
-    cancelOAuth: vi.fn<Auth['cancelOAuth']>(),
-    setupFirstDevice: vi.fn<Auth['setupFirstDevice']>().mockResolvedValue(null),
-    confirmRecoveryPhrase: vi.fn<Auth['confirmRecoveryPhrase']>().mockResolvedValue(undefined),
-    linkViaRecovery: vi.fn<Auth['linkViaRecovery']>().mockResolvedValue({ deviceId: 'device-1' }),
-    linkingCompleted: vi.fn<Auth['linkingCompleted']>(),
-    logout: vi.fn<Auth['logout']>().mockResolvedValue(undefined),
-    clearError: vi.fn<Auth['clearError']>(),
-    resetAuthState: vi.fn<Auth['resetAuthState']>(),
-    setWizardStep: vi.fn<Auth['setWizardStep']>(),
-    setWizardError: vi.fn<Auth['setWizardError']>(),
-    clearWizardError: vi.fn<Auth['clearWizardError']>(),
-    resetWizard: vi.fn<Auth['resetWizard']>(),
+    retryOAuth: vi.fn().mockResolvedValue(undefined),
+    cancelOAuth: vi.fn(),
+    setupFirstDevice: vi.fn().mockResolvedValue(null),
+    confirmRecoveryPhrase: vi.fn().mockResolvedValue(undefined),
+    linkViaRecovery: vi.fn().mockResolvedValue({ deviceId: 'device-1' }),
+    linkingCompleted: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+    clearError: vi.fn(),
+    resetAuthState: vi.fn(),
+    setWizardStep: vi.fn(),
+    setWizardError: vi.fn(),
+    clearWizardError: vi.fn(),
+    resetWizard: vi.fn(),
     ...methods
-  } satisfies Auth
+  }
   authMock.useAuth.mockReturnValue(auth)
   return auth
 }
@@ -220,10 +211,7 @@ describe('SetupWizard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    stubClipboard()
-    Object.assign(window.api.syncSetup, {
-      getRecoveryPhrase: vi.fn().mockResolvedValue('alpha beta gamma')
-    })
+    phraseMock.getRecoveryPhrase.mockResolvedValue('alpha beta gamma')
   })
 
   it('requests email OTP and starts Google OAuth from sign-in', async () => {
@@ -245,6 +233,17 @@ describe('SetupWizard', () => {
     await waitFor(() => expect(auth.initOAuth).toHaveBeenCalledWith())
   })
 
+  it('links the plans page with the setup wizard UTM tags', () => {
+    mockAuth()
+
+    render(<SetupWizard />)
+
+    expect(screen.getByRole('link', { name: 'setup.signIn.seePlans' })).toHaveAttribute(
+      'href',
+      'https://memrynote.com/pricing?utm_source=app&utm_medium=desktop&utm_campaign=setup_wizard'
+    )
+  })
+
   it('handles OTP verify, resend, and back paths', async () => {
     const user = userEvent.setup()
     const auth = mockAuth(
@@ -254,11 +253,7 @@ describe('SetupWizard', () => {
         wizardExpiresAt: Date.now() + 12_000
       },
       {
-        verifyOtp: vi.fn<Auth['verifyOtp']>().mockResolvedValue({
-          deviceId: 'device-1',
-          needsRecoverySetup: false,
-          needsRecoveryInput: true
-        })
+        verifyOtp: vi.fn().mockResolvedValue({ needsRecoveryInput: true })
       }
     )
 
@@ -281,7 +276,7 @@ describe('SetupWizard', () => {
 
   it('fetches, advances, and confirms recovery phrases', async () => {
     const user = userEvent.setup()
-    stubClipboard()
+    const clearPhrase = vi.spyOn(commands, 'clipboardClearSensitive').mockResolvedValue(null)
     const auth = mockAuth({ wizardStep: 'recovery-display' })
 
     const { rerender } = render(<SetupWizard />)
@@ -299,7 +294,7 @@ describe('SetupWizard', () => {
     expect(await screen.findByText('confirm:alpha beta gamma')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'confirm recovery' }))
     await waitFor(() => expect(auth.confirmRecoveryPhrase).toHaveBeenCalled())
-    expect(clipboardWrite).toHaveBeenCalledWith('')
+    await waitFor(() => expect(clearPhrase).toHaveBeenCalledOnce())
 
     await user.click(screen.getByRole('button', { name: 'back to phrase' }))
     expect(auth.setWizardStep).toHaveBeenCalledWith('recovery-display')
@@ -307,8 +302,7 @@ describe('SetupWizard', () => {
 
   it('refetches the pending recovery phrase after the wizard remounts', async () => {
     mockAuth({ wizardStep: 'recovery-display' })
-    const getRecoveryPhrase = vi.fn().mockResolvedValue('alpha beta gamma')
-    Object.assign(window.api.syncSetup, { getRecoveryPhrase })
+    const { getRecoveryPhrase } = phraseMock
 
     const { unmount } = render(<SetupWizard />)
     expect(await screen.findByText('display:alpha beta gamma')).toBeInTheDocument()
@@ -323,7 +317,7 @@ describe('SetupWizard', () => {
   it('shows a recoverable error when the pending recovery phrase is gone', async () => {
     const user = userEvent.setup()
     const auth = mockAuth({ wizardStep: 'recovery-display' })
-    Object.assign(window.api.syncSetup, { getRecoveryPhrase: vi.fn().mockResolvedValue(null) })
+    phraseMock.getRecoveryPhrase.mockResolvedValue(null)
 
     render(<SetupWizard />)
 
@@ -336,9 +330,7 @@ describe('SetupWizard', () => {
 
   it('shows a recoverable error when fetching the recovery phrase fails', async () => {
     mockAuth({ wizardStep: 'recovery-confirm' })
-    Object.assign(window.api.syncSetup, {
-      getRecoveryPhrase: vi.fn().mockRejectedValue(new Error('ipc down'))
-    })
+    phraseMock.getRecoveryPhrase.mockRejectedValue(new Error('ipc down'))
 
     render(<SetupWizard />)
 

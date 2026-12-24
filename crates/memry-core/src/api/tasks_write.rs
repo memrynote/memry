@@ -7,7 +7,7 @@
 //!
 //! - **Activity** (`task_activity`): one user row per change, desktop's
 //!   encoding. Best effort: a task write that landed is not reported as failed
-//!   because its audit row did not.
+//!   because its audit row did not; the miss is logged instead.
 //! - **The note line** (FR-058): completing or reopening a task that came
 //!   from a note flips its `{task:<id>}` line there; deleting one removes only
 //!   its own line.
@@ -25,8 +25,9 @@ use crate::domain::note_status;
 use crate::domain::note_tasks;
 use crate::domain::task_activity::{self, FieldChange};
 use crate::domain::task_records;
-use crate::domain::tasks::{self, NewTask, SubtaskDisposal, TaskDetails, TaskWrite};
+use crate::domain::tasks::{self, SubtaskDisposal, TaskWrite};
 use crate::storage::repositories::instants;
+use crate::sync::versioned;
 
 /// Everything a new task can carry.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -95,46 +96,88 @@ fn sql_failed(error: rusqlite::Error) -> StorageError {
     }
 }
 
-/// Activity rows and note lines for a write that has committed.
+/// Logs a bookkeeping step [`after`] could not do and keeps it in `missed`: the write it
+/// follows has committed, so the step's failure does not fail the write.
+fn noted<T, E: std::fmt::Display>(
+    missed: &mut Vec<String>,
+    step: &str,
+    task_id: &str,
+    result: Result<T, E>,
+) -> Option<T> {
+    result
+        .map_err(|error| {
+            let miss = format!("{step} of task {task_id}: {error}");
+            eprintln!("memry-core: a task write landed, but its {miss}");
+            missed.push(miss);
+        })
+        .ok()
+}
+
+/// Activity rows, note lines and header statuses for a write that has committed. Answers the
+/// steps it missed, each already logged, and the notes whose header status it refreshed
+/// ([`note_status::refresh`]).
 pub(crate) fn after(
     conn: &Connection,
     write: &TaskWrite,
     before: &HashMap<String, (String, String)>,
     device_id: &str,
     now_ms: i64,
-) {
-    let current: HashMap<String, task_records::TaskRecord> = task_records::all(conn)
-        .map(|all| {
-            all.into_iter()
-                .map(|task| (task.id.clone(), task))
-                .collect()
-        })
-        .unwrap_or_default();
-    let payload_value = |task_id: &str, field: &str| -> Value {
-        crate::storage::repositories::sync_items::load(conn, tasks::ITEM_TYPE, task_id)
-            .ok()
-            .flatten()
-            .and_then(|row| row.payload)
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .and_then(|payload| payload.get(field).cloned())
-            .unwrap_or(Value::Null)
+) -> (Vec<String>, Vec<String>) {
+    let mut missed = Vec::new();
+    // Only the tasks this write created or edited: every step below looks up one of them, and
+    // reading every task would make each write cost the size of the vault.
+    let mut written = write.created.clone();
+    written.extend(write.changed_ids());
+    let current: HashMap<String, task_records::TaskRecord> = noted(
+        &mut missed,
+        "record read",
+        "(written)",
+        task_records::by_ids(conn, &written),
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|task| (task.id.clone(), task))
+    .collect();
+    let payload_of = |task_id: &str| -> Result<Value, String> {
+        let row = crate::storage::repositories::sync_items::load(conn, tasks::ITEM_TYPE, task_id)
+            .map_err(|error| error.to_string())?;
+        match row.and_then(|row| row.payload) {
+            Some(raw) => serde_json::from_str(&raw).map_err(|error| error.to_string()),
+            None => Ok(Value::Null),
+        }
     };
 
     for id in &write.created {
         if let Some(task) = current.get(id) {
-            let _ = task_activity::record_created(conn, id, &task.title, device_id, now_ms);
+            let row = task_activity::record_created(conn, id, &task.title, device_id, now_ms);
+            noted(&mut missed, "created activity row", id, row);
         }
     }
     for prior in &write.changed {
+        let payload = payload_of(&prior.task_id);
+        let payload = noted(&mut missed, "payload read", &prior.task_id, payload);
+        let payload = payload.unwrap_or(Value::Null);
         let news: Vec<(String, Value, Value)> = prior
             .fields
             .iter()
-            .map(|(field, old)| {
-                (
-                    field.clone(),
-                    old.clone(),
-                    payload_value(&prior.task_id, field),
-                )
+            .flat_map(|(field, old)| {
+                let new = payload.get(field).cloned().unwrap_or(Value::Null);
+                if field != "fields" {
+                    return vec![(field.clone(), old.clone(), new)];
+                }
+                // One plain row per changed entry, as desktop's `fieldRows`.
+                let values = versioned::plain(Some(&new));
+                old.as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(name, before)| {
+                        (
+                            format!("fields.{name}"),
+                            before.clone(),
+                            values.get(name).cloned().unwrap_or(Value::Null),
+                        )
+                    })
+                    .collect()
             })
             .collect();
         let (moves, updates): (Vec<_>, Vec<_>) = news
@@ -151,11 +194,21 @@ pub(crate) fn after(
             if changes.is_empty() {
                 continue;
             }
-            let _ = if moved {
-                task_activity::record_moved(conn, &prior.task_id, &changes, device_id, now_ms)
+            let (step, row) = if moved {
+                let row =
+                    task_activity::record_moved(conn, &prior.task_id, &changes, device_id, now_ms);
+                ("moved activity row", row)
             } else {
-                task_activity::record_updated(conn, &prior.task_id, &changes, device_id, now_ms)
+                let row = task_activity::record_updated(
+                    conn,
+                    &prior.task_id,
+                    &changes,
+                    device_id,
+                    now_ms,
+                );
+                ("updated activity row", row)
             };
+            noted(&mut missed, step, &prior.task_id, row);
         }
         // FR-058: a completion flip reaches the task's line in its note.
         if let Some((_, _, new)) = news.iter().find(|(field, _, _)| field == "completedAt")
@@ -163,7 +216,7 @@ pub(crate) fn after(
                 .get(&prior.task_id)
                 .and_then(|task| task.source_note_id.clone())
         {
-            let _ = note_tasks::set_task_checked(
+            let flip = note_tasks::set_task_checked(
                 conn,
                 &note,
                 &prior.task_id,
@@ -171,22 +224,26 @@ pub(crate) fn after(
                 device_id,
                 now_ms,
             );
+            noted(&mut missed, "note line check", &prior.task_id, flip);
         }
     }
-    note_status::refresh(conn, write, &current, before, device_id, now_ms);
+    let status_notes = note_status::refresh(conn, write, &current, before, device_id, now_ms);
     for id in &write.deleted {
         let known = before.get(id);
-        let _ = task_activity::record_deleted(
+        let row = task_activity::record_deleted(
             conn,
             id,
             known.map(|(_, title)| title.as_str()),
             device_id,
             now_ms,
         );
+        noted(&mut missed, "deleted activity row", id, row);
         if let Some((note, _)) = known {
-            let _ = note_tasks::remove_task_lines(conn, note, id, device_id, now_ms);
+            let removal = note_tasks::remove_task_lines(conn, note, id, device_id, now_ms);
+            noted(&mut missed, "note line removal", id, removal);
         }
     }
+    (missed, status_notes)
 }
 
 impl Tasks {
@@ -224,42 +281,12 @@ impl Tasks {
 impl Tasks {
     /// Creates a task; `created[0]` of the answer is its id.
     pub fn create(&self, input: NewTaskInput) -> Result<TaskChange, StorageError> {
-        self.write(move |conn, device, now| {
-            let id = tasks::new_task_id();
-            let repeat = input
-                .repeat
-                .as_ref()
-                .map(|rule| rule.to_wire(None, &now_iso(now)));
-            let task = NewTask {
-                id: &id,
-                title: &input.title,
-                project_id: &input.project_id,
-                due_date: input.due_date.as_deref(),
-                due_time: input.due_time.as_deref(),
-                priority: input.priority,
-                repeat_config: repeat.as_ref(),
-                tags: &input.tags,
-            };
-            let details = TaskDetails {
-                description: input.description.as_deref(),
-                status_id: input.status_id.as_deref(),
-                parent_id: input.parent_id.as_deref(),
-                start_date: input.start_date.as_deref(),
-                repeat_from: input.repeat_from.as_deref(),
-                linked_note_ids: &input.linked_note_ids,
-                linked_canvas_ids: &input.linked_canvas_ids,
-                source_note_id: input.source_note_id.as_deref(),
-                position: input.position,
-            };
-            tasks::create_detailed(conn, &task, &details, device, now)?.acknowledge();
-            Ok(TaskWrite {
-                created: vec![id],
-                ..TaskWrite::default()
-            })
-        })
+        bounds::new_task(&input)?;
+        self.create_unchecked(input)
     }
 
     pub fn set_title(&self, id: String, title: String) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.title = Some(title.clone()))?;
         self.fields(id, vec![("title", json!(title))])
     }
 
@@ -268,11 +295,13 @@ impl Tasks {
         id: String,
         description: Option<String>,
     ) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.description = bounds::nullable(&description))?;
         self.fields(id, vec![("description", text(description))])
     }
 
     /// 0 none .. 4 urgent.
     pub fn set_priority(&self, id: String, priority: i64) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.priority = Some(priority))?;
         self.fields(id, vec![("priority", json!(priority))])
     }
 
@@ -284,6 +313,10 @@ impl Tasks {
         time: Option<String>,
     ) -> Result<TaskChange, StorageError> {
         let time = if date.is_none() { None } else { time };
+        bounds::check(|patch| {
+            patch.due_date = bounds::nullable(&date);
+            patch.due_time = bounds::nullable(&time);
+        })?;
         self.fields(id, vec![("dueDate", text(date)), ("dueTime", text(time))])
     }
 
@@ -292,6 +325,7 @@ impl Tasks {
         id: String,
         date: Option<String>,
     ) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.start_date = bounds::nullable(&date))?;
         self.fields(id, vec![("startDate", text(date))])
     }
 
@@ -324,6 +358,7 @@ impl Tasks {
     }
 
     pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.tags = Some(tags.clone()))?;
         self.fields(id, vec![("tags", json!(tags))])
     }
 
@@ -536,3 +571,10 @@ impl Tasks {
         self.write(move |conn, device, now| tasks::bulk_unarchive(conn, &ids, device, now))
     }
 }
+
+#[path = "tasks_write_bounds.rs"]
+mod bounds;
+
+#[cfg(test)]
+#[path = "tasks_write_tests.rs"]
+mod tests;

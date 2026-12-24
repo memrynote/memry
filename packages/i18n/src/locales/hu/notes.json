@@ -77,7 +77,12 @@
       "openExternalFailed": "Nem sikerült megnyitni a jegyzetet",
       "moved": "Jegyzet áthelyezve",
       "moveFailed": "Nem sikerült áthelyezni a jegyzetet",
-      "deleteFailed": "Nem sikerült törölni a jegyzetet"
+      "deleteFailed": "Nem sikerült törölni a jegyzetet",
+      "outsideEditReplaced": "A gépelésed felülírt egy külső módosítást. A verzióelőzményekben megtalálod.",
+      "showVersions": "Verziók megjelenítése",
+      "notSaved": "A jegyzet módosításai nem lettek mentve. A szerkesztőben maradnak, és a következő szerkesztésed újra megpróbálja.",
+      "notSavedClosed": "A jegyzet legutóbbi módosításait nem sikerült menteni, miután a szerkesztője bezárult.",
+      "readOnlyUnsaved": "Ez a jegyzet csak olvashatóvá vált, mielőtt a legutóbbi módosításaid mentésre kerültek volna. A szerkesztőben maradnak, mentetlenül."
     },
     "deleteDialogTitle": "{count, plural, one {Jegyzet törlése} other {# jegyzet törlése}}",
     "itemsCount": "{count, plural, one {# elem} other {# elem}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Szinkronizálás – előfordulhat, hogy a jegyzet tartalma még nem érkezett meg",
+    "databaseReadOnly": "Írásvédett. Ez az eszköz nem tud változásokat menteni.",
     "remoteBodyStuck": "Szinkronizálásra vár — csak olvasható, amíg a jegyzet szinkronizált tartalma meg nem érkezik",
-    "remoteBodyOffline": "Offline — csak olvasható, amíg a jegyzet nem szinkronizál",
     "remoteBodySignedOut": "Kijelentkezve — csak olvasható, amíg be nem jelentkezel és a jegyzet nem szinkronizál",
-    "remoteBodyVaultLocked": "A széf titkosítási kulcsa nem olvasható — csak olvasható, amíg a jegyzet nem szinkronizál",
     "taskRemoval": {
       "title": "{count, plural, one {Feladat eltávolítva ebből a jegyzetből} other {# feladat eltávolítva ebből a jegyzetből}}",
       "description": "{count, plural, one {Megtartja a Feladatokban, vagy mindenhonnan törli?} other {Megtartja őket a Feladatokban, vagy mindenhonnan törli őket?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Táblázatméret. A nyílbillentyűkkel válassza ki a sorokat és oszlopokat, majd nyomja meg az Entert.",
         "size": "{rows, plural, one {# sor} other {# sor}} × {columns, plural, one {# oszlop} other {# oszlop}}"
+      },
+      "reorder": {
+        "rowUp": "Sor mozgatása felfelé",
+        "rowDown": "Sor mozgatása lefelé",
+        "columnLeft": "Oszlop mozgatása balra",
+        "columnRight": "Oszlop mozgatása jobbra"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Sor törlése} other {# sor törlése}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "A beillesztett melléklet már nincs abban a széfben, ahonnan másolták, ezért a blokkja kimaradt",
-      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt"
+      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt",
+      "filesUnreadable": "A másolt fájlokat nem sikerült beolvasni. Másold ki őket újra a fájlkezelőben."
     },
     "checkboxTask": {
       "converted": "Jelölőnégyzet feladattá alakítva",
@@ -616,7 +627,8 @@
         "title": "Blokk áthelyezése jegyzetbe",
         "searchPlaceholder": "Jegyzetek keresése…",
         "noResults": "Nincs egyező jegyzet",
-        "failed": "Nem sikerült áthelyezni a blokkot"
+        "failed": "Nem sikerült áthelyezni a blokkot",
+        "targetNotTaken": "Ez a jegyzet túl nagy, vagy olyan szöveget tartalmaz, amelyet az alkalmazás nem tud fogadni, ezért a blokkok a helyükön maradtak."
       },
       "moveToJournal": {
         "title": "Áthelyezés naplónapra",
@@ -834,6 +846,7 @@
     "expandSection": "Visszahivatkozások szakasz kibontása",
     "showMore": "További {count} visszahivatkozás megjelenítése",
     "more": "{count} további",
+    "moreInNote": "{count, plural, one {Még # hivatkozás ebben a jegyzetben} other {Még # hivatkozás ebben a jegyzetben}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Portálban megjelenítve"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Oldalméret kiválasztása",
     "options": "Opciók",
     "includeMetadata": "Metaadatok (címkék, dátumok) szerepeltetése",
+    "includeProperties": "Tulajdonságok hozzáadása",
+    "includeComments": "Megjegyzések hozzáadása",
     "exporting": "Exportálás…",
     "exported": "Exportálva!",
     "export": "Exportálás",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Nem sikerült létrehozni a sablont",
-      "saveFailed": "Nem sikerült menteni a sablont"
+      "saveFailed": "Nem sikerült menteni a sablont",
+      "duplicateFailed": "Nem sikerült duplikálni a sablont",
+      "deleteFailed": "Nem sikerült törölni a sablont"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Mégse",
       "namePlaceholder": "napok_hataridoig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Használt jegyzet: „{title}”"
+      "usingNoteTitle": "Használt jegyzet: „{title}”",
+      "functionHelp": "Képletfüggvények"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Csoportosítás megszüntetése",
@@ -1280,8 +1298,6 @@
       "moveItems": "{count} elem áthelyezése"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Törlés: ",
-      "notes": "jegyzet",
       "open": "Megnyitás",
       "openInExternalEditor": "Megnyitás külső szerkesztőben",
       "revealInSidebar": "Megjelenítés az oldalsávon",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "HTML-beágyazás átméretezése",
       "alignLeft": "Balra igazítás",
       "alignCenter": "Középre igazítás",
-      "alignRight": "Jobbra igazítás"
+      "alignRight": "Jobbra igazítás",
+      "hashProgress": "Ellenőrzés... {percent}%",
+      "encryptProgress": "Titkosítás... {percent}%",
+      "uploadProgress": "Feltöltés: {percent}%",
+      "downloadProgress": "Letöltés: {percent}%",
+      "uploadDone": "Feltöltve",
+      "downloadDone": "Letöltve",
+      "transferFailed": "Sikertelen"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Megnyitás a feladatpanelen",
       "taskName": "Feladat neve…",
       "taskDeleted": "Feladat törölve",
       "loading": "Betöltés…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritás",
-      "dueDate": "Határidő",
-      "cancel": "Mégse"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Nincs megadva videó-URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Nem sikerült módosítani a könyvjelzőt",
       "failedToRemoveBookmark": "Nem sikerült eltávolítani a könyvjelzőt",
       "failedToReorderBookmarks": "Nem sikerült átrendezni a könyvjelzőket",
-      "failedToSave": "Nem sikerült menteni",
-      "failedToRename": "Nem sikerült átnevezni",
-      "failedToUpdateEmoji": "Nem sikerült frissíteni az emojit",
-      "failedToUpdateTags": "Nem sikerült frissíteni a címkéket",
       "failedToSnoozeReminder": "Nem sikerült elhalasztani az emlékeztetőt",
       "failedToCreateFolder": "Nem sikerült létrehozni a mappát",
       "failedToLoadProperties": "Nem sikerült betölteni a tulajdonságokat",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Jegyzet feloldása",
     "lockFolder": "Mappa zárolása",
     "unlockFolder": "Mappa feloldása",
+    "lockingFolder": "Mappa zárolása…",
+    "unlockingFolder": "Mappa zárolásának feloldása…",
     "toggleFailed": "Nem sikerült módosítani a zárolást",
     "readOnlyIndicator": "Zárolva. Csak olvasható Ön és az ügynökök számára.",
+    "excludedIndicator": "Ez a jegyzet egy kizárt mappában van.",
     "externalEditRestored": "A(z) „{title}” zárolva van, ezért a külső szerkesztését visszavontuk",
     "externalEditRestoredHint": "A szerkesztett szöveg a jegyzet verzióelőzményeiben van elmentve."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Átnevezés",
         "taken": "Ennek a címkének már van {name} mezője.",
         "done": "{from} átnevezve erre: {to}, {count, plural, one {# elemben} other {# elemben}}.",
-        "skipped": "{from} átnevezve erre: {to}, {count, plural, one {# elemben} other {# elemben}}. {locked, plural, =0 {} one {# zárolt jegyzet a feloldásakor fejeződik be.} other {# zárolt jegyzet a feloldásakor fejeződik be.}} {existing, plural, =0 {} one {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartja.} other {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartják.}}"
+        "skipped": "{from} átnevezve erre: {to}, {count, plural, one {# elemben} other {# elemben}}. {locked, plural, =0 {} one {# zárolt jegyzet a feloldásakor fejeződik be.} other {# zárolt jegyzet a feloldásakor fejeződik be.}} {existing, plural, =0 {} one {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartja.} other {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartják.}}",
+        "kept": "{from} átnevezve erre: {to}, {count, plural, one {# elemben} other {# elemben}}. {kept, plural, =0 {} one {# jegyzet megváltozott az átnevezés közben, és megtartja ezt: {from}, amíg a széf újra meg nem nyílik.} other {# jegyzet megváltozott az átnevezés közben, és megtartja ezt: {from}, amíg a széf újra meg nem nyílik.}} {existing, plural, =0 {} one {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartja.} other {# jegyzetnek már volt {to} mezője, ezért mindkettőt megtartják.}}"
       },
       "delete": {
         "button": "Címke törlése",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "A(z) #{tag} eltávolításra kerül minden jegyzetről, amelynek a címkéi között szerepel.",
         "statNotes": "jegyzet megtartja a szövegét",
         "statValues": "érték tulajdonságként megmarad",
-        "plainText": "Azok a jegyzetek, amelyek a szövegükben megemlítik a(z) #{tag} címkét, egyszerű szövegként megtartják.",
+        "alsoTasks": "{tasks, plural, one {# feladatról} other {# feladatról}} is lekerül a(z) #{tag}.",
+        "bodyTagsStay": "A jegyzetek szövegébe írt #{tag} megmarad, így ezek a jegyzetek továbbra is a címke alatt jelennek meg.",
         "confirm": "Címke törlése",
         "done": "A(z) #{tag} törölve."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# további blokk} other {# további blokk}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Nem helyezhető át a kukába",
+    "description": "A(z) „{title}” nem helyezhető át a kukába. Véglegesen törli? Ez nem vonható vissza.",
+    "keep": "Jegyzet megtartása",
+    "deletePermanently": "Végleges törlés",
+    "kept": "A jegyzet megmaradt. Nem sikerült áthelyezni a kukába."
+  },
+  "movedRefsKept": {
+    "changing": "„{title}” át lett helyezve, de közben változott, ezért a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. Ellenőrizd őket a jegyzetben.",
+    "unreadable": "„{title}” át lett helyezve, de a Memry nem tudja szerkeszteni a fájlját, ezért a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. Frissítsd őket kézzel.",
+    "several": "{count, plural, one {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. Ellenőrizd őket a jegyzetben.} other {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásaik még a régi mappákra mutatnak. Ellenőrizd őket minden jegyzetben.}}",
+    "severalUnreadable": "{count, plural, one {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. A Memry néhány fájljukat nem tudja szerkeszteni. Frissítsd őket kézzel.} other {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásaik még a régi mappákra mutatnak. A Memry néhány fájljukat nem tudja szerkeszteni. Frissítsd őket kézzel.}}"
+  },
+  "folderRecovery": {
+    "title": "A mappa nem helyezhető a kukába",
+    "description": "A(z) „{folder}” mappa nem helyezhető a kukába. Áthelyezi inkább a teljes mappát a(z) {recoveryRoot} helyre? A Memry soha nem törli automatikusan a helyreállítási mappákat.",
+    "keep": "Mappa megtartása",
+    "confirm": "Áthelyezés a helyreállítási mappába",
+    "kept": "A mappa megmaradt. Nem sikerült a kukába helyezni.",
+    "moved": "A(z) „{folder}” áthelyezve ide: {path}",
+    "retained": "A(z) „{folder}” megmaradt itt: {path}, de a törlés nem fejeződött be.",
+    "displaced": "Váratlan fájlok találhatók itt: {path}. Semmi nem lett törölve.",
+    "reveal": "Hely megnyitása"
   }
 }

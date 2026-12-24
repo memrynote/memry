@@ -13,7 +13,7 @@ const BINARY = process.env.MEMRY_CLI_BIN ?? path.join(CRATES, 'target/debug/memr
 
 if (spawnSync('cargo', ['--version'], { stdio: 'ignore' }).error) {
   const message =
-    'cargo is not on PATH: the core device (memry-cli) is not built. Install the Rust toolchain (rustup, pinned by crates/rust-toolchain.toml) to run the core zero-loss scenario.'
+    'cargo is not on PATH: the core device (memry-cli) is not built. Install the Rust toolchain (rustup, pinned by rust-toolchain.toml) to run the core zero-loss scenario.'
   if (process.env.CI) {
     console.error(message)
     process.exit(1)

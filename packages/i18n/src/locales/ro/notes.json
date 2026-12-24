@@ -77,7 +77,12 @@
       "openExternalFailed": "Nu s-a putut deschide notița",
       "moved": "Notiță mutată",
       "moveFailed": "Nu s-a putut muta notița",
-      "deleteFailed": "Nu s-a putut șterge notița"
+      "deleteFailed": "Nu s-a putut șterge notița",
+      "outsideEditReplaced": "Ce ai tastat a înlocuit o modificare din exterior. Este salvată în istoricul versiunilor.",
+      "showVersions": "Afișează versiunile",
+      "notSaved": "Modificările tale la această notă nu au fost salvate. Rămân în editor, iar următoarea ta editare va încerca din nou.",
+      "notSavedClosed": "Ultimele tale modificări la această notă nu au putut fi salvate după închiderea editorului ei.",
+      "readOnlyUnsaved": "Această notă a devenit doar în citire înainte ca ultimele tale modificări să fie salvate. Rămân în editor, nesalvate."
     },
     "deleteDialogTitle": "{count, plural, one {Ștergeți notița} few {Ștergeți # notițe} other {Ștergeți # de notițe}}",
     "itemsCount": "{count, plural, one {# element} few {# elemente} other {# de elemente}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Se sincronizează – conținutul notiței poate fi încă pe drum",
+    "databaseReadOnly": "Doar pentru citire. Acest dispozitiv nu poate salva modificările.",
     "remoteBodyStuck": "Se așteaptă sincronizarea — doar citire până sosește conținutul sincronizat al notiței",
-    "remoteBodyOffline": "Offline — doar citire până la sincronizarea notiței",
     "remoteBodySignedOut": "Deconectat — doar citire până te conectezi și notița se sincronizează",
-    "remoteBodyVaultLocked": "Cheia de criptare a seifului nu poate fi citită — doar citire până la sincronizarea notiței",
     "taskRemoval": {
       "title": "{count, plural, one {Sarcină eliminată din această notiță} few {# sarcini eliminate din această notiță} other {# de sarcini eliminate din această notiță}}",
       "description": "{count, plural, one {O păstrați în Sarcini sau o ștergeți peste tot?} few {Le păstrați în Sarcini sau le ștergeți peste tot?} other {Le păstrați în Sarcini sau le ștergeți peste tot?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Dimensiunea tabelului. Folosește tastele săgeți pentru a alege rândurile și coloanele, apoi apasă Enter.",
         "size": "{rows, plural, one {# rând} few {# rânduri} other {# de rânduri}} × {columns, plural, one {# coloană} few {# coloane} other {# de coloane}}"
+      },
+      "reorder": {
+        "rowUp": "Mută rândul în sus",
+        "rowDown": "Mută rândul în jos",
+        "columnLeft": "Mută coloana la stânga",
+        "columnRight": "Mută coloana la dreapta"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Șterge rândul} few {Șterge # rânduri} other {Șterge # de rânduri}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Un atașament lipit nu mai este în seiful din care a fost copiat, așa că blocul său a fost omis",
-      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis"
+      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis",
+      "filesUnreadable": "Fișierele copiate nu au putut fi citite. Copiază-le din nou în managerul de fișiere."
     },
     "checkboxTask": {
       "converted": "Casetă de selectare transformată în sarcină",
@@ -616,7 +627,8 @@
         "title": "Mutați blocul într-o notiță",
         "searchPlaceholder": "Caută notițe…",
         "noResults": "Nicio notiță potrivită",
-        "failed": "Nu s-a putut muta blocul"
+        "failed": "Nu s-a putut muta blocul",
+        "targetNotTaken": "Această notiță este prea mare sau conține text pe care aplicația nu îl poate prelua, așa că blocurile au rămas unde erau."
       },
       "moveToJournal": {
         "title": "Mută într-o zi din jurnal",
@@ -834,6 +846,7 @@
     "expandSection": "Extinde secțiunea de linkuri inverse",
     "showMore": "Afișează încă {count, plural, one {# link invers} few {# linkuri inverse} other {# de linkuri inverse}}",
     "more": "Încă {count}",
+    "moreInNote": "{count, plural, one {Încă # link în această notă} few {Încă # linkuri în această notă} other {Încă # de linkuri în această notă}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Afișat într-un portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Selectează dimensiunea paginii",
     "options": "Opțiuni",
     "includeMetadata": "Include metadatele (etichete, date)",
+    "includeProperties": "Include proprietățile",
+    "includeComments": "Include comentariile",
     "exporting": "Se exportă…",
     "exported": "Exportat!",
     "export": "Exportă",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Nu s-a putut crea șablonul",
-      "saveFailed": "Nu s-a putut salva șablonul"
+      "saveFailed": "Nu s-a putut salva șablonul",
+      "duplicateFailed": "Nu s-a putut duplica șablonul",
+      "deleteFailed": "Nu s-a putut șterge șablonul"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Anulează",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Se folosește notița: „{title}”"
+      "usingNoteTitle": "Se folosește notița: „{title}”",
+      "functionHelp": "Funcții pentru formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Elimină gruparea",
@@ -1280,8 +1298,6 @@
       "moveItems": "Mută elementele ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Șterge ",
-      "notes": "notițe",
       "open": "Deschide",
       "openInExternalEditor": "Deschide în editorul extern",
       "revealInSidebar": "Arată în bara laterală",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Redimensionează conținutul HTML încorporat",
       "alignLeft": "Aliniază la stânga",
       "alignCenter": "Aliniază la centru",
-      "alignRight": "Aliniază la dreapta"
+      "alignRight": "Aliniază la dreapta",
+      "hashProgress": "Se verifică... {percent}%",
+      "encryptProgress": "Se criptează... {percent}%",
+      "uploadProgress": "Se încarcă {percent}%",
+      "downloadProgress": "Se descarcă {percent}%",
+      "uploadDone": "Încărcat",
+      "downloadDone": "Descărcat",
+      "transferFailed": "Eșuat"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Deschide în panoul sarcinii",
       "taskName": "Numele sarcinii…",
       "taskDeleted": "Sarcină ștearsă",
       "loading": "Se încarcă…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proiect",
-      "priority": "Prioritate",
-      "dueDate": "Termen",
-      "cancel": "Anulează"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Niciun URL de videoclip"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Nu s-a putut adăuga sau elimina marcajul",
       "failedToRemoveBookmark": "Nu s-a putut elimina marcajul",
       "failedToReorderBookmarks": "Nu s-au putut reordona marcajele",
-      "failedToSave": "Nu s-a putut salva",
-      "failedToRename": "Nu s-a putut redenumi",
-      "failedToUpdateEmoji": "Nu s-a putut actualiza emoji",
-      "failedToUpdateTags": "Nu s-au putut actualiza etichetele",
       "failedToSnoozeReminder": "Nu s-a putut amâna mementoul",
       "failedToCreateFolder": "Nu s-a putut crea dosarul",
       "failedToLoadProperties": "Nu s-au putut încărca proprietățile",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Deblochează notița",
     "lockFolder": "Blochează dosarul",
     "unlockFolder": "Deblochează dosarul",
+    "lockingFolder": "Se blochează folderul…",
+    "unlockingFolder": "Se deblochează folderul…",
     "toggleFailed": "Blocarea nu a putut fi schimbată",
     "readOnlyIndicator": "Blocat. Doar citire pentru tine și pentru agenți.",
+    "excludedIndicator": "Această notă se află într-un dosar exclus.",
     "externalEditRestored": "„{title}” este blocată, deci modificarea din exterior a fost anulată",
     "externalEditRestoredHint": "Textul modificat este salvat în istoricul versiunilor notiței."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Redenumește",
         "taken": "Această etichetă are deja {name}.",
         "done": "{from} a fost redenumit în {to} în {count, plural, one {# element} few {# elemente} other {# de elemente}}.",
-        "skipped": "{from} a fost redenumit în {to} în {count, plural, one {# element} few {# elemente} other {# de elemente}}. {locked, plural, =0 {} one {# notiță blocată se va finaliza când este deblocată.} few {# notițe blocate se vor finaliza când sunt deblocate.} other {# de notițe blocate se vor finaliza când sunt deblocate.}} {existing, plural, =0 {} one {# notiță avea deja {to} și le păstrează pe amândouă.} few {# notițe aveau deja {to} și le păstrează pe amândouă.} other {# de notițe aveau deja {to} și le păstrează pe amândouă.}}"
+        "skipped": "{from} a fost redenumit în {to} în {count, plural, one {# element} few {# elemente} other {# de elemente}}. {locked, plural, =0 {} one {# notiță blocată se va finaliza când este deblocată.} few {# notițe blocate se vor finaliza când sunt deblocate.} other {# de notițe blocate se vor finaliza când sunt deblocate.}} {existing, plural, =0 {} one {# notiță avea deja {to} și le păstrează pe amândouă.} few {# notițe aveau deja {to} și le păstrează pe amândouă.} other {# de notițe aveau deja {to} și le păstrează pe amândouă.}}",
+        "kept": "{from} a fost redenumit în {to} în {count, plural, one {# element} few {# elemente} other {# de elemente}}. {kept, plural, =0 {} one {# notiță s-a schimbat în timpul redenumirii și păstrează {from} până la redeschiderea seifului.} few {# notițe s-au schimbat în timpul redenumirii și păstrează {from} până la redeschiderea seifului.} other {# de notițe s-au schimbat în timpul redenumirii și păstrează {from} până la redeschiderea seifului.}} {existing, plural, =0 {} one {# notiță avea deja {to} și le păstrează pe amândouă.} few {# notițe aveau deja {to} și le păstrează pe amândouă.} other {# de notițe aveau deja {to} și le păstrează pe amândouă.}}"
       },
       "delete": {
         "button": "Șterge eticheta",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} va fi eliminat din fiecare notiță care îl are în etichete.",
         "statNotes": "notițe își păstrează textul",
         "statValues": "valori rămân ca proprietăți",
-        "plainText": "Notițele care menționează #{tag} în text îl păstrează ca text simplu.",
+        "alsoTasks": "#{tag} este eliminată și din {tasks, plural, one {# sarcină} few {# sarcini} other {# de sarcini}}.",
+        "bodyTagsStay": "#{tag} scrisă în textul notițelor rămâne, așa că acele notițe apar în continuare sub etichetă.",
         "confirm": "Șterge eticheta",
         "done": "#{tag} a fost șters."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {încă # bloc} few {încă # blocuri} other {încă # de blocuri}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Nu se poate muta în coșul de gunoi",
+    "description": "„{title}” nu poate fi mutată în coșul de gunoi. O ștergi definitiv? Acțiunea nu poate fi anulată.",
+    "keep": "Păstrează nota",
+    "deletePermanently": "Șterge definitiv",
+    "kept": "Nota a fost păstrată. Nu a putut fi mutată în coșul de gunoi."
+  },
+  "movedRefsKept": {
+    "changing": "„{title}” a fost mutată, dar se schimba în acel moment, așa că linkurile ei către imagini și fișiere indică încă vechiul dosar. Verifică-le în notă.",
+    "unreadable": "„{title}” a fost mutată, dar Memry nu îi poate edita fișierul, așa că linkurile ei către imagini și fișiere indică încă vechiul dosar. Actualizează-le manual.",
+    "several": "{count, plural, one {# notă a fost mutată, dar linkurile ei către imagini și fișiere indică încă vechiul dosar. Verifică-le în notă.} few {# note au fost mutate, dar linkurile lor către imagini și fișiere indică încă vechile dosare. Verifică-le în fiecare notă.} other {# de note au fost mutate, dar linkurile lor către imagini și fișiere indică încă vechile dosare. Verifică-le în fiecare notă.}}",
+    "severalUnreadable": "{count, plural, one {# notă a fost mutată, dar linkurile ei către imagini și fișiere indică încă vechiul dosar. Memry nu poate edita unele dintre fișierele lor. Actualizează-le manual.} few {# note au fost mutate, dar linkurile lor către imagini și fișiere indică încă vechile dosare. Memry nu poate edita unele dintre fișierele lor. Actualizează-le manual.} other {# de note au fost mutate, dar linkurile lor către imagini și fișiere indică încă vechile dosare. Memry nu poate edita unele dintre fișierele lor. Actualizează-le manual.}}"
+  },
+  "folderRecovery": {
+    "title": "Folderul nu poate fi mutat la coșul de gunoi",
+    "description": "„{folder}” nu poate fi mutat la coșul de gunoi. Mutați întregul folder în {recoveryRoot} în schimb? Memry nu șterge niciodată automat folderele de recuperare.",
+    "keep": "Păstrează folderul",
+    "confirm": "Mută în folderul de recuperare",
+    "kept": "Folderul a fost păstrat. Nu a putut fi mutat la coșul de gunoi.",
+    "moved": "„{folder}” a fost mutat în {path}",
+    "retained": "„{folder}” a fost păstrat în {path}, dar ștergerea nu s-a finalizat.",
+    "displaced": "Au fost găsite fișiere neașteptate la {path}. Nimic nu a fost șters.",
+    "reveal": "Afișează locația"
   }
 }

@@ -5,10 +5,26 @@ import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { toast } from 'sonner'
+import type * as Bindings from '../../../../generated/bindings'
+import type * as IpcBinary from '@/lib/ipc-binary'
 
 const mockUseAgentOptional = vi.hoisted(() => vi.fn())
 const mockUseActiveTab = vi.hoisted(() => vi.fn())
 const mockPrepareVoiceMemoAudio = vi.hoisted(() => vi.fn())
+// Dictation's `inbox_transcribe_audio` is a binary command, sent through `invokeBinary`.
+const mockInvokeBinary = vi.hoisted(() => vi.fn())
+const localProvider = vi.hoisted(() => ({
+  agentGetLocalProviderSettings: vi.fn(),
+  agentListLocalModels: vi.fn(),
+  agentGetPreferences: vi.fn(),
+  agentSetPreferences: vi.fn(),
+  agentListBackendModels: vi.fn(),
+  searchQuery: vi.fn()
+}))
+const mockConnectProvider = vi.hoisted(() => vi.fn())
+const mockCalendarListEvents = vi.hoisted(() => vi.fn())
+const mockGetProviderStatus = vi.hoisted(() => vi.fn())
+const mockGetVoiceRecordingReadiness = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
   useAgentOptional: mockUseAgentOptional
@@ -21,50 +37,47 @@ vi.mock('@/contexts/tabs', () => ({
   useActiveTab: mockUseActiveTab
 }))
 
+vi.mock('../../../../generated/bindings', async (importOriginal) => {
+  const actual = await importOriginal<typeof Bindings>()
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      ...localProvider,
+      calendarConnectProvider: mockConnectProvider,
+      calendarListEvents: mockCalendarListEvents,
+      calendarGetProviderStatus: mockGetProviderStatus,
+      settingsGetVoiceRecordingReadiness: mockGetVoiceRecordingReadiness
+    }
+  }
+})
+
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn() }
+}))
+
+vi.mock('@/lib/ipc-binary', async (importOriginal) => ({
+  ...(await importOriginal<typeof IpcBinary>()),
+  invokeBinary: mockInvokeBinary
 }))
 
 vi.mock('@/lib/voice-memo-audio', () => ({
   prepareVoiceMemoAudio: mockPrepareVoiceMemoAudio
 }))
 
+vi.mock(
+  '@/lib/pcm-capture',
+  async () => (await import('@tests/utils/fake-pcm-capture')).pcmCaptureModule
+)
+
 import { SettingsModalProvider } from '@/contexts/settings-modal-context'
+import { persistAgentModelPreference } from '../agent-model-preference'
 import { Composer, type ComposerHandle } from '../composer'
-
-class MockMediaRecorder {
-  static isTypeSupported = vi.fn(() => true)
-
-  state: 'inactive' | 'recording' = 'inactive'
-  ondataavailable: ((event: { data: Blob }) => void) | null = null
-  onstop: (() => void) | null = null
-  onerror: ((event: unknown) => void) | null = null
-
-  constructor(
-    public stream: MediaStream,
-    public options: MediaRecorderOptions
-  ) {}
-
-  start(): void {
-    this.state = 'recording'
-  }
-
-  stop(): void {
-    this.state = 'inactive'
-    queueMicrotask(() => {
-      this.ondataavailable?.({ data: new Blob(['voice'], { type: 'audio/webm' }) })
-      this.onstop?.()
-    })
-  }
-}
 
 const mockSendTurn = vi.fn()
 const mockCancelTurn = vi.fn()
 const mockCreateConversation = vi.fn()
 const mockSearchQuery = vi.fn()
-const mockCalendarListEvents = vi.fn()
-const mockGetProviderStatus = vi.fn()
-const mockConnectProvider = vi.fn()
 const mockGetUserMedia = vi.fn()
 const readyBackendStatuses = {
   claude_cli: { backend: 'claude_cli', available: true },
@@ -144,10 +157,6 @@ describe('Composer', () => {
       configurable: true,
       value: { getUserMedia: mockGetUserMedia }
     })
-    Object.defineProperty(globalThis, 'MediaRecorder', {
-      configurable: true,
-      value: MockMediaRecorder
-    })
     mockPrepareVoiceMemoAudio.mockReset()
     mockPrepareVoiceMemoAudio.mockResolvedValue({
       data: new ArrayBuffer(8),
@@ -155,11 +164,11 @@ describe('Composer', () => {
       format: 'wav',
       waveform: []
     })
-    vi.mocked(window.api.settings.getVoiceRecordingReadiness).mockResolvedValue({
+    mockGetVoiceRecordingReadiness.mockResolvedValue({
       ready: true,
       provider: 'local'
     })
-    vi.mocked(window.api.inbox.transcribeAudio).mockReset()
+    mockInvokeBinary.mockReset()
     mockSendTurn.mockReset()
     mockCancelTurn.mockReset()
     mockCreateConversation.mockReset()
@@ -183,40 +192,32 @@ describe('Composer', () => {
       sendTurn: mockSendTurn,
       cancelTurn: mockCancelTurn
     })
-    vi.mocked(window.api.search.query).mockImplementation(mockSearchQuery)
+    localProvider.searchQuery.mockImplementation(mockSearchQuery)
     mockGetProviderStatus.mockReset()
     mockGetProviderStatus.mockResolvedValue({ provider: 'google', connected: true })
     mockConnectProvider.mockReset()
     mockConnectProvider.mockResolvedValue({ success: true })
-    Object.assign(window.api, {
-      calendar: {
-        ...(window.api as unknown as { calendar?: Record<string, unknown> }).calendar,
-        listEvents: mockCalendarListEvents,
-        getProviderStatus: mockGetProviderStatus,
-        connectProvider: mockConnectProvider
-      }
-    })
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
+    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:
         backend === 'claude_cli'
           ? [
+              { id: 'fable', label: 'Fable' },
+              { id: 'opus', label: 'Opus' },
               { id: 'sonnet', label: 'Sonnet' },
-              { id: 'haiku', label: 'Haiku' },
-              { id: 'opus', label: 'Opus' }
+              { id: 'haiku', label: 'Haiku' }
             ]
           : [
-              { id: 'gpt-5.4', label: 'GPT-5.4' },
-              { id: 'gpt-5.5', label: 'GPT-5.5' },
-              { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' }
+              { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+              { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }
             ]
     }))
-    vi.mocked(window.api.agent.getPreferences).mockResolvedValue({
+    localProvider.agentGetPreferences.mockResolvedValue({
       accessMode: 'vault_only',
       toolApprovalMode: 'always_accept'
     })
-    vi.mocked(window.api.agent.getLocalProviderSettings).mockResolvedValue({
+    localProvider.agentGetLocalProviderSettings.mockResolvedValue({
       preset: 'ollama',
       baseUrl: 'http://localhost:11434/v1',
       model: '',
@@ -224,7 +225,7 @@ describe('Composer', () => {
       allowNonLoopback: false,
       thinking: 'default'
     })
-    vi.mocked(window.api.agent.listLocalModels).mockResolvedValue({ models: [] })
+    localProvider.agentListLocalModels.mockResolvedValue({ models: [] })
   })
 
   it('submits on Enter', async () => {
@@ -355,7 +356,7 @@ describe('Composer', () => {
 
   it('records, transcribes, and inserts the transcript into the prompt', async () => {
     let resolveTranscription: (value: { success: boolean; text: string }) => void = () => {}
-    vi.mocked(window.api.inbox.transcribeAudio).mockImplementation(
+    mockInvokeBinary.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveTranscription = resolve
@@ -375,11 +376,14 @@ describe('Composer', () => {
       name: 'Transcribing voice input'
     })
     expect(transcribingMic).toHaveClass('size-7')
-    expect(window.api.inbox.transcribeAudio).toHaveBeenCalledWith({
-      data: expect.any(ArrayBuffer),
-      duration: 1.5,
-      format: 'wav'
-    })
+    expect(mockInvokeBinary).toHaveBeenCalledWith(
+      'inbox_transcribe_audio',
+      expect.any(Uint8Array),
+      {
+        duration: 1.5,
+        format: 'wav'
+      }
+    )
 
     await act(async () => {
       resolveTranscription({ success: true, text: 'call the vet' })
@@ -402,7 +406,7 @@ describe('Composer', () => {
   })
 
   it('returns to idle and surfaces the error when transcription fails', async () => {
-    vi.mocked(window.api.inbox.transcribeAudio).mockResolvedValue({
+    mockInvokeBinary.mockResolvedValue({
       success: false,
       text: '',
       error: 'Whisper is unavailable'
@@ -563,7 +567,7 @@ describe('Composer', () => {
     expect(
       screen.getAllByRole('menuitem', { name: 'Not detected — set up in Settings…' })
     ).toHaveLength(2)
-    expect(screen.queryByRole('menuitem', { name: 'GPT-5.5' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'GPT-6.3-Astra' })).not.toBeInTheDocument()
   })
 
   it('names the real cause when the agent runtime, not the CLI, is unavailable', async () => {
@@ -607,7 +611,7 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
 
     await setPromptText('create a task')
     await submitPrompt()
@@ -617,7 +621,7 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-5.5' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-6.3-astra' }
     })
   })
 
@@ -625,9 +629,9 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
     await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-5.5 · Medium')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-6.3-Astra · Medium')
     )
 
     await openSettingsMenu()
@@ -644,7 +648,7 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
     await openSettingsMenu()
     openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'High' }))
@@ -658,7 +662,7 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-5.5' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-6.3-astra' }
     })
   })
 
@@ -676,7 +680,7 @@ describe('Composer', () => {
       sendTurn: mockSendTurn,
       cancelTurn: mockCancelTurn
     })
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
+    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:
@@ -711,35 +715,14 @@ describe('Composer', () => {
     })
   })
 
-  it('uses the highest suggested Codex model when none was ever picked', async () => {
+  it('omits --model when Codex has no explicit model pick so the CLI uses the account default (#7369)', async () => {
     localStorage.setItem(
       'memry:agent-model-preference',
       JSON.stringify({ provider: 'codex_cli', models: {} })
     )
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
-      backend,
-      supportsCustomModel: true,
-      models:
-        backend === 'codex_cli'
-          ? [
-              { id: 'gpt-5.4', label: 'GPT-5.4' },
-              { id: 'gpt-5.6', label: 'GPT-5.6' },
-              { id: 'gpt-5.5', label: 'GPT-5.5' }
-            ]
-          : [
-              { id: 'sonnet', label: 'Sonnet' },
-              { id: 'haiku', label: 'Haiku' },
-              { id: 'opus', label: 'Opus' }
-            ]
-    }))
     renderComposer('conversation-1')
 
-    // Opening the menu loads the Codex catalogue, which the default derives from.
-    await openSettingsMenu()
-    closeMenus()
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-5.6 · Medium')
-    )
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
 
     await setPromptText('create a task')
     await submitPrompt()
@@ -749,12 +732,78 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-5.6' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium' }
     })
   })
 
+  it('lets the user switch back to Codex default and refresh the live model list', async () => {
+    renderComposer('conversation-1')
+
+    await openModelSubmenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Codex default' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+    )
+
+    await openModelSubmenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }))
+    await waitFor(() =>
+      expect(localProvider.agentListBackendModels).toHaveBeenCalledWith({
+        backend: 'codex_cli',
+        refresh: true
+      })
+    )
+    closeMenus()
+
+    await setPromptText('use account default')
+    await submitPrompt()
+
+    expect(mockSendTurn).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      sourceWindowId: 'window-1',
+      text: 'use account default',
+      attachments: [],
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium' }
+    })
+  })
+
+  it('guides the user to pick another model when a model-rejection error reaches the composer (#7369)', () => {
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        inFlight: {},
+        conversations: {},
+        backendStatuses: readyBackendStatuses,
+        error: "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+      },
+      createConversation: mockCreateConversation,
+      sendTurn: mockSendTurn,
+      cancelTurn: mockCancelTurn
+    })
+    renderComposer('conversation-1')
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(
+      "This model isn't available for your current account. Choose another model from the model menu and try again."
+    )
+    expect(alert).toHaveTextContent('gpt-5.5')
+  })
+
+  it('syncs an open empty composer when Default agent changes in Settings', async () => {
+    renderComposer(null)
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Extra High')
+
+    act(() => {
+      persistAgentModelPreference({ provider: 'codex_cli', models: {} })
+    })
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+    )
+  })
+
   it('lists configured local models and passes the pick with the prompt', async () => {
-    vi.mocked(window.api.agent.listLocalModels).mockResolvedValue({
+    localProvider.agentListLocalModels.mockResolvedValue({
       models: ['llama3', 'qwen2.5']
     })
     renderComposer('conversation-1')
@@ -781,7 +830,7 @@ describe('Composer', () => {
   })
 
   it('offers Default, High and Max depth for an OpenAI-compatible endpoint and sends the pick', async () => {
-    vi.mocked(window.api.agent.getLocalProviderSettings).mockResolvedValue({
+    localProvider.agentGetLocalProviderSettings.mockResolvedValue({
       preset: 'custom',
       baseUrl: 'https://api.deepseek.com/v1',
       model: 'deepseek-chat',
@@ -789,7 +838,7 @@ describe('Composer', () => {
       allowNonLoopback: true,
       thinking: 'default'
     })
-    vi.mocked(window.api.agent.listLocalModels).mockResolvedValue({ models: ['deepseek-chat'] })
+    localProvider.agentListLocalModels.mockResolvedValue({ models: ['deepseek-chat'] })
     renderComposer('conversation-1')
 
     await openModelSubmenu()
@@ -853,11 +902,11 @@ describe('Composer', () => {
   })
 
   it('shows computer access and web search as unavailable on the built-in backend and sends vault-only', async () => {
-    vi.mocked(window.api.agent.getPreferences).mockResolvedValue({
+    localProvider.agentGetPreferences.mockResolvedValue({
       accessMode: 'computer_access',
       toolApprovalMode: 'always_accept'
     })
-    vi.mocked(window.api.agent.listLocalModels).mockResolvedValue({ models: ['deepseek-chat'] })
+    localProvider.agentListLocalModels.mockResolvedValue({ models: ['deepseek-chat'] })
     renderComposer('conversation-1')
 
     await openSettingsMenu()
@@ -897,7 +946,7 @@ describe('Composer', () => {
         model: 'deepseek-chat'
       }
     })
-    expect(window.api.agent.setPreferences).not.toHaveBeenCalled()
+    expect(localProvider.agentSetPreferences).not.toHaveBeenCalled()
   })
 
   it('offers Settings from the local section when no local setup exists', async () => {

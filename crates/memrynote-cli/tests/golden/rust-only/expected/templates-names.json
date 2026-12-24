@@ -1,0 +1,77 @@
+{
+  "name": "templates-names",
+  "steps": [
+    {
+      "argv": ["--json", "templates", "create", "Standup"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Standup\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["templates", "create", "  standup "],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "A template named \"standup\" already exists. Choose a different name.\n"
+    },
+    {
+      "argv": ["--json", "templates", "create", "  standup "],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "A template named \"standup\" already exists. Choose a different name.\n"
+    },
+    {
+      "argv": ["templates", "create", "meeting   NOTES"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "A template named \"meeting   NOTES\" already exists. Choose a different name.\n"
+    },
+    {
+      "argv": ["--json", "templates", "create", "Retro"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Retro\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "templates", "update", "{r}", "--name", "STANDUP"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "A template named \"STANDUP\" already exists. Choose a different name.\n"
+    },
+    {
+      "argv": ["templates", "update", "{r}", "--name", "Weekly Review"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "A template named \"Weekly Review\" already exists. Choose a different name.\n"
+    },
+    {
+      "argv": ["--json", "templates", "update", "{r}", "--name", "retro"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"retro\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", " standup "],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"name\":\"standup 2\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", " standup "],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"name\":\"standup 3\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "templates", "duplicate", "{s}", "Blank Note"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id5>\",\"name\":\"Blank Note 2\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "templates", "list"],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id5>\",\"name\":\"Blank Note 2\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id2>\",\"name\":\"retro\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"name\":\"Standup\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id3>\",\"name\":\"standup 2\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id4>\",\"name\":\"standup 3\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    }
+  ]
+}

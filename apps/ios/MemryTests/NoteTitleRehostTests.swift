@@ -45,7 +45,9 @@ private final class HeldRenames: NoteMetadataWriting, @unchecked Sendable {
         landed.changed()
     }
 
-    func setIcon(id: String, icon: String?) async throws { try await core.setIcon(id: id, icon: icon) }
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws {
+        try await core.setIcon(id: id, icon: icon, iconColor: iconColor)
+    }
     func setTags(id: String, tags: [String]) async throws { try await core.setTags(id: id, tags: tags) }
     func setCover(id: String, url: String?, offsetY: Double) async throws {
         try await core.setCover(id: id, url: url, offsetY: offsetY)

@@ -2,11 +2,11 @@
 //! `Tasks::move_under_places`) through the exported API: any depth, the own
 //! branch locked, and the device-local `tasks.nestedSubtasks` gate.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::FakeSecureStore;
 use memry_core::api::projects::ProjectDraft;
@@ -17,15 +17,12 @@ use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn vault() -> Vault {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-task-tree-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-task-tree-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
 }
@@ -192,7 +189,7 @@ fn kanban_cards_are_the_tree_roots_only() {
             filters_json: None,
             sort_json: None,
             now: "2026-05-01T09:00:00".to_string(),
-            today: None,
+            today_bounds: None,
             week_starts_on: 1,
         })
         .expect("view");

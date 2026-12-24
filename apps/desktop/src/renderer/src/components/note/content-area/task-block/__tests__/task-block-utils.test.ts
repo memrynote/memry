@@ -3,7 +3,8 @@ import {
   isLikelyTask,
   serializeTaskBlock,
   parseTaskBlockSuffix,
-  normalizeTaskBlocks
+  normalizeTaskBlocks,
+  serviceTaskToDisplayTask
 } from '../task-block-utils'
 
 describe('isLikelyTask', () => {
@@ -373,5 +374,46 @@ describe('subtask round-trip: serialize → parse → normalize', () => {
     expect(sub2.props.taskId).toBe('s2')
     expect(sub2.props.parentTaskId).toBe('p1')
     expect(sub2.props.checked).toBe(false)
+  })
+})
+
+describe('serviceTaskToDisplayTask repeat end date', () => {
+  const withEnd = (endDate: string) =>
+    serviceTaskToDisplayTask(
+      {
+        id: 't1',
+        projectId: 'p1',
+        statusId: 's1',
+        parentId: null,
+        title: 'Water the plants',
+        description: null,
+        priority: 0,
+        position: 0,
+        dueDate: '2026-03-10',
+        dueTime: null,
+        startDate: null,
+        repeatConfig: {
+          frequency: 'daily',
+          interval: 1,
+          endType: 'date',
+          endDate,
+          completedCount: 0,
+          createdAt: '2026-01-01T00:00:00.000Z'
+        },
+        repeatFrom: null,
+        sourceNoteId: null,
+        completedAt: null,
+        archivedAt: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        modifiedAt: '2026-01-01T00:00:00.000Z'
+      },
+      's1'
+    ).repeatConfig?.endDate
+
+  it('loads a date-only end date at local midnight of that day', () => {
+    expect(withEnd('2026-03-11')).toEqual(new Date(2026, 2, 11))
+  })
+  it('keeps the instant of an end date with a time part', () => {
+    expect(withEnd('2026-03-11T15:00:00.000Z')).toEqual(new Date('2026-03-11T15:00:00.000Z'))
   })
 })

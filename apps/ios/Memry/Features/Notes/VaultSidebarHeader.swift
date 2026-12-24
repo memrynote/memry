@@ -11,6 +11,7 @@ struct VaultSidebarHeader: View {
     /// the name alone.
     let context: SettingsContext?
     let switchVault: (() -> Void)?
+    @Environment(\.encryptionGate) private var encryptionGate
 
     var body: some View {
         if let switchVault {
@@ -25,7 +26,7 @@ struct VaultSidebarHeader: View {
     }
 
     private var label: some View {
-        let status = context.map(SyncStatusText.sidebar)
+        let status = context.map { SyncStatusText.sidebar($0, encryptionGate: encryptionGate?.state) }
         return VStack(alignment: .leading, spacing: Tokens.Space.tight) {
             Text(name)
                 .font(Tokens.Typography.heading.font)
@@ -48,18 +49,28 @@ struct VaultSidebarHeader: View {
 extension SyncStatusText {
     /// The header's line: the pass state for a vault that syncs, otherwise
     /// the same plan line the Settings account card shows.
-    static func sidebar(_ context: SettingsContext) -> (line: String, dot: SyncDot.State?) {
+    static func sidebar(
+        _ context: SettingsContext,
+        encryptionGate: EncryptionGateState? = nil
+    ) -> (line: String, dot: SyncDot.State?) {
         let state = AccountCardState.of(
             hasSession: context.account.hasSession,
             billing: context.account.billing,
-            vaultIsUnattached: LocalVaultStore().isUnattached(context.vaultId)
+            vaultIsUnattached: LocalVaultStore().isUnattached(context.vaultId),
+            encryptionGate: encryptionGate
         )
         switch state {
         case .local: return (BillingCopy.localLine, nil)
+        case .setupNeeded: return (SettingsCopy.recoveryKeySetupNeeded, .pending)
+        case .unlockNeeded: return (SettingsCopy.syncUnlockNeeded, .pending)
         case .needsPlan: return (BillingCopy.needsPlanLine, nil)
         case .vaultLimit: return (LocalVaultCopy.line, nil)
         case .free: return (BillingCopy.freeLine, nil)
-        case .paid: return (status(context), dot(context))
+        case .paid:
+            return (
+                status(context, encryptionGate: encryptionGate),
+                dot(context, encryptionGate: encryptionGate)
+            )
         }
     }
 }

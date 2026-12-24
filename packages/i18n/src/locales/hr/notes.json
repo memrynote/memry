@@ -77,7 +77,12 @@
       "openExternalFailed": "Otvaranje bilješke nije uspjelo",
       "moved": "Bilješka premještena",
       "moveFailed": "Premještanje bilješke nije uspjelo",
-      "deleteFailed": "Brisanje bilješke nije uspjelo"
+      "deleteFailed": "Brisanje bilješke nije uspjelo",
+      "outsideEditReplaced": "Vaše tipkanje zamijenilo je vanjsku promjenu. Spremljena je u povijesti verzija.",
+      "showVersions": "Prikaži verzije",
+      "notSaved": "Vaše promjene ove bilješke nisu spremljene. Ostaju u uređivaču, a vaša sljedeća izmjena pokušat će ponovno.",
+      "notSavedClosed": "Vaše posljednje promjene ove bilješke nisu se mogle spremiti nakon zatvaranja njezina uređivača.",
+      "readOnlyUnsaved": "Ova je bilješka postala samo za čitanje prije nego što su vaše posljednje promjene spremljene. Ostaju u uređivaču, nespremljene."
     },
     "deleteDialogTitle": "{count, plural, =1 {Izbriši bilješku} one {Izbriši # bilješku} few {Izbriši # bilješke} other {Izbriši # bilješki}}",
     "itemsCount": "{count, plural, one {# stavka} few {# stavke} other {# stavki}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Sinkronizacija – sadržaj ove bilješke možda još stiže",
+    "databaseReadOnly": "Samo za čitanje. Ovaj uređaj ne može spremati promjene.",
     "remoteBodyStuck": "Čeka se sinkronizacija — samo za čitanje dok ne stigne sinkronizirani sadržaj bilješke",
-    "remoteBodyOffline": "Izvan mreže — samo za čitanje dok se bilješka ne sinkronizira",
     "remoteBodySignedOut": "Odjavljeni ste — samo za čitanje dok se ne prijavite i bilješka se ne sinkronizira",
-    "remoteBodyVaultLocked": "Ključ šifriranja trezora ne može se pročitati — samo za čitanje dok se bilješka ne sinkronizira",
     "taskRemoval": {
       "title": "{count, plural, =1 {Zadatak uklonjen iz ove bilješke} one {# zadatak uklonjen iz ove bilješke} few {# zadatka uklonjena iz ove bilješke} other {# zadataka uklonjeno iz ove bilješke}}",
       "description": "{count, plural, =1 {Zadržati ga u Zadacima ili ga izbrisati posvuda?} one {Zadržati ih u Zadacima ili ih izbrisati posvuda?} few {Zadržati ih u Zadacima ili ih izbrisati posvuda?} other {Zadržati ih u Zadacima ili ih izbrisati posvuda?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Veličina tablice. Strelicama odaberite retke i stupce, zatim pritisnite Enter.",
         "size": "{rows, plural, one {# redak} few {# retka} other {# redaka}} × {columns, plural, one {# stupac} few {# stupca} other {# stupaca}}"
+      },
+      "reorder": {
+        "rowUp": "Pomakni redak gore",
+        "rowDown": "Pomakni redak dolje",
+        "columnLeft": "Pomakni stupac ulijevo",
+        "columnRight": "Pomakni stupac udesno"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Izbriši redak} few {Izbriši # retka} other {Izbriši # redaka}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Zalijepljeni privitak više nije u trezoru iz kojeg je kopiran, pa je njegov blok izostavljen",
-      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen"
+      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen",
+      "filesUnreadable": "Kopirane datoteke nije moguće pročitati. Kopirajte ih ponovno u upravitelju datoteka."
     },
     "checkboxTask": {
       "converted": "Potvrdni okvir pretvoren u zadatak",
@@ -616,7 +627,8 @@
         "title": "Premjesti blok u bilješku",
         "searchPlaceholder": "Pretraži bilješke…",
         "noResults": "Nema odgovarajućih bilješki",
-        "failed": "Nije moguće premjestiti blok"
+        "failed": "Nije moguće premjestiti blok",
+        "targetNotTaken": "Ova bilješka je prevelika ili sadrži tekst koji aplikacija ne može preuzeti, pa su blokovi ostali tamo gdje su bili."
       },
       "moveToJournal": {
         "title": "Premjesti u dan dnevnika",
@@ -834,6 +846,7 @@
     "expandSection": "Proširi odjeljak povratnih poveznica",
     "showMore": "{count, plural, one {Prikaži još # povratnu poveznicu} few {Prikaži još # povratne poveznice} other {Prikaži još # povratnih poveznica}}",
     "more": "Još {count}",
+    "moreInNote": "{count, plural, one {Još # poveznica u ovoj bilješci} few {Još # poveznice u ovoj bilješci} other {Još # poveznica u ovoj bilješci}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Prikazano u portalu"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Odaberite veličinu stranice",
     "options": "Mogućnosti",
     "includeMetadata": "Uključi metapodatke (oznake, datume)",
+    "includeProperties": "Uključi svojstva",
+    "includeComments": "Uključi komentare",
     "exporting": "Izvoz…",
     "exported": "Izvezeno!",
     "export": "Izvezi",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Stvaranje predloška nije uspjelo",
-      "saveFailed": "Spremanje predloška nije uspjelo"
+      "saveFailed": "Spremanje predloška nije uspjelo",
+      "duplicateFailed": "Dupliciranje predloška nije uspjelo",
+      "deleteFailed": "Brisanje predloška nije uspjelo"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Odustani",
       "namePlaceholder": "dana_do_roka",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Koristi se bilješka: „{title}”"
+      "usingNoteTitle": "Koristi se bilješka: „{title}”",
+      "functionHelp": "Funkcije formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Očisti grupiranje",
@@ -1280,8 +1298,6 @@
       "moveItems": "Premjesti stavke ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Izbriši ",
-      "notes": "bilješke",
       "open": "Otvori",
       "openInExternalEditor": "Otvori u vanjskom uređivaču",
       "revealInSidebar": "Prikaži na bočnoj traci",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Promijeni veličinu ugrađenog HTML-a",
       "alignLeft": "Poravnaj lijevo",
       "alignCenter": "Poravnaj po sredini",
-      "alignRight": "Poravnaj desno"
+      "alignRight": "Poravnaj desno",
+      "hashProgress": "Provjera... {percent}%",
+      "encryptProgress": "Šifriranje... {percent}%",
+      "uploadProgress": "Prijenos {percent} %",
+      "downloadProgress": "Preuzimanje {percent} %",
+      "uploadDone": "Preneseno",
+      "downloadDone": "Preuzeto",
+      "transferFailed": "Neuspjelo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otvori u panelu zadatka",
       "taskName": "Naziv zadatka…",
       "taskDeleted": "Zadatak izbrisan",
       "loading": "Učitavanje…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritet",
-      "dueDate": "Rok",
-      "cancel": "Odustani"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Nema URL-a videozapisa"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Promjena favorita nije uspjela",
       "failedToRemoveBookmark": "Uklanjanje iz favorita nije uspjelo",
       "failedToReorderBookmarks": "Promjena redoslijeda favorita nije uspjela",
-      "failedToSave": "Spremanje nije uspjelo",
-      "failedToRename": "Preimenovanje nije uspjelo",
-      "failedToUpdateEmoji": "Ažuriranje emotikona nije uspjelo",
-      "failedToUpdateTags": "Ažuriranje oznaka nije uspjelo",
       "failedToSnoozeReminder": "Odgoda podsjetnika nije uspjela",
       "failedToCreateFolder": "Stvaranje mape nije uspjelo",
       "failedToLoadProperties": "Učitavanje svojstava nije uspjelo",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Otključaj bilješku",
     "lockFolder": "Zaključaj mapu",
     "unlockFolder": "Otključaj mapu",
+    "lockingFolder": "Zaključavanje mape…",
+    "unlockingFolder": "Otključavanje mape…",
     "toggleFailed": "Nije moguće promijeniti zaključavanje",
     "readOnlyIndicator": "Zaključano. Samo za čitanje za vas i za agente.",
+    "excludedIndicator": "Ova se bilješka nalazi u isključenoj mapi.",
     "externalEditRestored": "„{title}” je zaključana pa je vanjska izmjena poništena",
     "externalEditRestoredHint": "Uređeni tekst spremljen je u povijesti verzija bilješke."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Preimenuj",
         "taken": "Ova oznaka već ima {name}.",
         "done": "Preimenovano {from} u {to} u: {count, plural, one {# stavci} few {# stavke} other {# stavki}}.",
-        "skipped": "Preimenovano {from} u {to} u: {count, plural, one {# stavci} few {# stavke} other {# stavki}}. {locked, plural, =0 {} one {# zaključana bilješka dovršava se nakon otključavanja.} few {# zaključane bilješke dovršavaju se nakon otključavanja.} other {# zaključanih bilješki dovršava se nakon otključavanja.}} {existing, plural, =0 {} one {# bilješka već je imala {to} i zadržava oba.} few {# bilješke već su imale {to} i zadržavaju oba.} other {# bilješki već je imalo {to} i zadržava oba.}}"
+        "skipped": "Preimenovano {from} u {to} u: {count, plural, one {# stavci} few {# stavke} other {# stavki}}. {locked, plural, =0 {} one {# zaključana bilješka dovršava se nakon otključavanja.} few {# zaključane bilješke dovršavaju se nakon otključavanja.} other {# zaključanih bilješki dovršava se nakon otključavanja.}} {existing, plural, =0 {} one {# bilješka već je imala {to} i zadržava oba.} few {# bilješke već su imale {to} i zadržavaju oba.} other {# bilješki već je imalo {to} i zadržava oba.}}",
+        "kept": "Preimenovano {from} u {to} u: {count, plural, one {# stavci} few {# stavke} other {# stavki}}. {kept, plural, =0 {} one {# bilješka promijenila se tijekom preimenovanja i zadržava {from} dok se trezor ponovno ne otvori.} few {# bilješke promijenile su se tijekom preimenovanja i zadržavaju {from} dok se trezor ponovno ne otvori.} other {# bilješki promijenilo se tijekom preimenovanja i zadržava {from} dok se trezor ponovno ne otvori.}} {existing, plural, =0 {} one {# bilješka već je imala {to} i zadržava oba.} few {# bilješke već su imale {to} i zadržavaju oba.} other {# bilješki već je imalo {to} i zadržava oba.}}"
       },
       "delete": {
         "button": "Izbriši oznaku",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} bit će uklonjena iz svake bilješke koja je ima među oznakama.",
         "statNotes": "bilješke zadržavaju svoj tekst",
         "statValues": "vrijednosti ostaju kao svojstva",
-        "plainText": "Bilješke koje spominju #{tag} u tekstu zadržavaju je kao običan tekst.",
+        "alsoTasks": "{tasks, plural, one {# zadatak također gubi} few {# zadatka također gube} other {# zadataka također gubi}} #{tag}.",
+        "bodyTagsStay": "#{tag} napisana u tekstu bilješki ostaje, pa se te bilješke i dalje prikazuju pod oznakom.",
         "confirm": "Izbriši oznaku",
         "done": "Izbrisano #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# blok više} few {# bloka više} other {# blokova više}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Nije moguće premjestiti u smeće",
+    "description": "„{title}” nije moguće premjestiti u smeće. Trajno izbrisati? Ovo se ne može poništiti.",
+    "keep": "Zadrži bilješku",
+    "deletePermanently": "Trajno izbriši",
+    "kept": "Bilješka je zadržana. Nije ju bilo moguće premjestiti u smeće."
+  },
+  "movedRefsKept": {
+    "changing": "„{title}” je premještena, ali se u tom trenutku mijenjala pa njezine poveznice na slike i datoteke i dalje vode u staru mapu. Provjerite ih u bilješci.",
+    "unreadable": "„{title}” je premještena, ali Memry ne može urediti njezinu datoteku pa njezine poveznice na slike i datoteke i dalje vode u staru mapu. Ažurirajte ih ručno.",
+    "several": "{count, plural, one {# bilješka je premještena, ali njezine poveznice na slike i datoteke i dalje vode u staru mapu. Provjerite ih u bilješci.} few {# bilješke su premještene, ali njihove poveznice na slike i datoteke i dalje vode u stare mape. Provjerite ih u svakoj bilješci.} other {# bilješki je premješteno, ali njihove poveznice na slike i datoteke i dalje vode u stare mape. Provjerite ih u svakoj bilješci.}}",
+    "severalUnreadable": "{count, plural, one {# bilješka je premještena, ali njezine poveznice na slike i datoteke i dalje vode u staru mapu. Memry ne može urediti neke od njihovih datoteka. Ažurirajte ih ručno.} few {# bilješke su premještene, ali njihove poveznice na slike i datoteke i dalje vode u stare mape. Memry ne može urediti neke od njihovih datoteka. Ažurirajte ih ručno.} other {# bilješki je premješteno, ali njihove poveznice na slike i datoteke i dalje vode u stare mape. Memry ne može urediti neke od njihovih datoteka. Ažurirajte ih ručno.}}"
+  },
+  "folderRecovery": {
+    "title": "Mapu nije moguće premjestiti u smeće",
+    "description": "Mapu „{folder}” nije moguće premjestiti u smeće. Želite li umjesto toga premjestiti cijelu mapu u {recoveryRoot}? Memry nikada automatski ne briše mape za oporavak.",
+    "keep": "Zadrži mapu",
+    "confirm": "Premjesti u mapu za oporavak",
+    "kept": "Mapa je zadržana. Nije ju bilo moguće premjestiti u smeće.",
+    "moved": "Mapa „{folder}” premještena je u {path}",
+    "retained": "Mapa „{folder}” zadržana je na lokaciji {path}, ali brisanje nije dovršeno.",
+    "displaced": "Na lokaciji {path} pronađene su neočekivane datoteke. Ništa nije izbrisano.",
+    "reveal": "Prikaži lokaciju"
   }
 }

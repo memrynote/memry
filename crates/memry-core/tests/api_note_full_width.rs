@@ -11,7 +11,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::{PropertyWriteError, SecureStoreError, StorageError};
@@ -22,7 +21,6 @@ use memry_core::storage::{Db, open_data};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 const NOW: i64 = 1_760_000_000_000;
 
 struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
@@ -56,13 +54,7 @@ fn registered() -> Arc<dyn SecureStore> {
 }
 
 fn vault(label: &str) -> (PathBuf, Vault) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-full-width-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dir = crate::support::scratch_dir(&format!("full-width-{label}")).keep();
     let opened = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     (dir, opened)
 }

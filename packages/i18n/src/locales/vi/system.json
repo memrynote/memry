@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Chọn thư mục kho",
-      "button": "Chọn kho"
+      "title": "Chọn thư mục kho"
     },
     "exportPdf": {
       "title": "Xuất dưới dạng PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Tất cả tệp"
     },
     "exportCancelled": "Đã hủy xuất",
+    "exportVaultChanged": "Một kho khác đã được mở trong lúc bạn chọn nơi lưu. Hãy xuất lại ghi chú.",
     "dataDbRecovery": {
       "title": "Sửa chữa cơ sở dữ liệu của kho",
       "message": "Cơ sở dữ liệu của Memry cho kho này đã bị hỏng.",
@@ -57,16 +57,14 @@
       "default": "Lời nhắc",
       "due": "Đến hạn {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
-      "startingNow": "Starting now",
-      "started": "In progress",
-      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
-      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
-      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "startingNow": "Bắt đầu ngay bây giờ",
+      "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
+      "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
+      "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
+      "allDay": "Sự kiện cả ngày"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Không thể cài đặt bản cập nhật khi memrynote chạy từ vị trí này. Di chuyển memrynote vào thư mục Ứng dụng rồi mở lại."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Đang cài đặt bản cập nhật…",
+      "subtitleOpenAgain": "Hãy mở lại MemryNote sau giây lát."
+    },
+    "webview2Missing": {
+      "title": "Không thể khởi động MemryNote",
+      "body": "MemryNote cần Microsoft Edge WebView2 Runtime để hiển thị cửa sổ, nhưng máy tính này chưa có. Hãy tải trình cài đặt từ Microsoft ({url}), chạy nó, rồi mở lại MemryNote.\n\nMở trang tải xuống ngay bây giờ?",
+      "bodyInstallFailed": "MemryNote cần Microsoft Edge WebView2 Runtime để hiển thị cửa sổ, nhưng cài đặt không thành công. Hãy tải trình cài đặt từ Microsoft ({url}), chạy nó, rồi mở lại MemryNote.\n\nMở trang tải xuống ngay bây giờ?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote đang cài đặt Microsoft Edge WebView2 Runtime cần thiết để hiển thị cửa sổ. Việc này có thể mất đến hai phút."
+    },
     "failed": {
       "title": "MemryNote không thể khởi động xong",
       "body": "Điều này có thể xảy ra khi ổ đĩa còn rất ít dung lượng trống, hoặc với trình điều khiển đồ họa cũ. Hãy thử giải phóng dung lượng ổ đĩa rồi mở lại MemryNote. Nếu vẫn tiếp diễn, cài đặt lại thường sẽ khắc phục được."
+    },
+    "crashed": {
+      "title": "MemryNote đã ngừng hoạt động",
+      "body": "Trang liên tục dừng nên MemryNote đã ngừng tải lại trang. Hãy đóng cửa sổ này để thoát, sau đó mở lại MemryNote. Nếu vẫn tiếp tục xảy ra, cài đặt lại thường sẽ khắc phục được.",
+      "details": "Tiến trình của trang đã kết thúc {count} lần trong một phút ({reason})."
+    },
+    "logFolder": "Nhật ký: {path}",
+    "reloaded": "MemryNote đã tải lại sau sự cố. Các chỉnh sửa gần đây có thể đã bị mất."
+  },
+  "migration": {
+    "running": {
+      "title": "Đang chuyển dữ liệu của bạn",
+      "note": "Việc này chỉ diễn ra một lần. Hãy để MemryNote mở cho đến khi xong."
+    },
+    "phase": {
+      "preparing": "Đang chuẩn bị…",
+      "secrets": "Đang chuyển các bí mật của bạn…",
+      "vault": "Đang chuyển kho {current}/{total}…",
+      "checking": "Đang kiểm tra dữ liệu của bạn…"
+    },
+    "failed": {
+      "title": "Dữ liệu của bạn chưa được chuyển",
+      "note": "Không có gì bị mất. Ứng dụng MemryNote trước và dữ liệu của nó vẫn nguyên vẹn.",
+      "check": "Bước kiểm tra không đạt: {check}",
+      "electronRunning": "Ứng dụng MemryNote trước vẫn đang mở. Hãy thoát nó rồi thử lại.",
+      "diskSpace": "Không đủ dung lượng đĩa trống để chuyển dữ liệu. Hãy giải phóng dung lượng rồi thử lại.",
+      "electronSchema": "Ứng dụng MemryNote trước chưa cập nhật xong một kho. Hãy cập nhật ứng dụng đó, mở kho trong đó một lần, thoát rồi thử lại.",
+      "sharedStore": "Một số kho dùng chung một lịch sử đồng bộ nên không thể chuyển. Hãy tiếp tục dùng ứng dụng MemryNote trước cho các kho đó.",
+      "vaultUnreachable": "Hiện không đọc được một kho. Hãy kiểm tra ổ đĩa của nó đã được kết nối rồi thử lại.",
+      "secrets": "Không đọc được một số thông tin đăng nhập đã lưu. Hãy thử lại. Nếu vẫn xảy ra, hãy kiểm tra chuỗi khóa đã được mở khóa.",
+      "secretsSignInAgain": "Không đọc được một số thông tin đăng nhập đã lưu. Hãy thử lại và kiểm tra chuỗi khóa đã được mở khóa. Hoặc chọn Đăng nhập lại: ghi chú và cài đặt của bạn được chuyển ngay, và bạn đăng nhập để đồng bộ sau khi MemryNote mở. Nhập lại các khóa nhà cung cấp không đọc được.",
+      "verification": "Một bước kiểm tra dữ liệu đã chuyển không đạt, nên MemryNote giữ mọi thứ như cũ.",
+      "io": "Không thể đọc hoặc ghi một tệp trong khi chuyển dữ liệu của bạn. Hãy kiểm tra ổ đĩa còn dung lượng trống và có thể ghi vào các thư mục kho của bạn, rồi thử lại.",
+      "sourceChanged": "Ứng dụng MemryNote trước đã thay đổi dữ liệu của nó trong lúc chuyển. Hãy thoát nó rồi thử lại.",
+      "coreFileExists": "Một kho đã có dữ liệu từ phiên bản MemryNote này nên không bị thay thế. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
+      "malformedRow": "Một phần dữ liệu của ứng dụng trước ở dạng không thể chuyển. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
+      "deleteWithoutDevice": "Một thao tác xóa trong kho chưa được đồng bộ. Hãy mở ứng dụng MemryNote trước, đăng nhập, mở kho đã có thao tác xóa, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "unreadableJournalDay": "Không đọc được tệp của một ngày nhật ký, nên văn bản của nó chưa được đồng bộ: {file}. Hãy sửa hoặc xóa khối thuộc tính nằm giữa các dòng --- ở đầu tệp đó. Nếu đó là liên kết đến một tệp bên ngoài kho hoặc quá lớn để mở, hãy thay nó bằng một tệp thông thường trong kho. Sau đó, khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "unreadableJournalDayAny": "Không đọc được tệp của một ngày nhật ký, nên văn bản của nó chưa được đồng bộ. Hãy sửa hoặc xóa khối thuộc tính nằm giữa các dòng --- ở đầu tệp đó. Nếu đó là liên kết đến một tệp bên ngoài kho hoặc quá lớn để mở, hãy thay nó bằng một tệp thông thường trong kho. Sau đó, khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "undrainedJournalDay": "Một ngày nhật ký có thay đổi chưa được đồng bộ: {file}. Khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "undrainedJournalDayAny": "Một ngày nhật ký có thay đổi chưa được đồng bộ. Khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "andMore": "{files} {count, plural, other {và # tệp khác}}",
+      "deviceKeyMismatch": "Khóa thiết bị của ứng dụng trước không khớp với đăng ký đồng bộ của thiết bị này nên thông tin đăng nhập của bạn chưa được chuyển. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
+      "keyVerifierMismatch": "Khóa mã hóa của ứng dụng trước không khớp với tài khoản của bạn nên thông tin đăng nhập của bạn chưa được chuyển. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
+      "targetOccupied": "Phiên bản MemryNote này đã đăng nhập nên thông tin đăng nhập của ứng dụng trước không được chuyển đè lên. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ."
+    },
+    "done": {
+      "title": "Dữ liệu của bạn đã sẵn sàng",
+      "body": "Đang mở MemryNote…"
+    },
+    "retry": "Thử lại",
+    "signInAgain": "Đăng nhập lại",
+    "showDetails": "Hiện chi tiết",
+    "reportMissing": "Chưa có báo cáo.",
+    "completed": {
+      "title": "Dữ liệu của bạn đã ở phiên bản này",
+      "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}."
+    },
+    "completedKept": {
+      "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}.\n\n{count, plural, other {Các kho sau giữ bản sao đã chuyển trước đó, vì MemryNote đã mở chúng:}}\n{vaults}\n\nNhững thay đổi thực hiện sau đó trong ứng dụng MemryNote trước không được chuyển. Chúng vẫn còn ở đó: hãy thực hiện lại trong MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Một số dữ liệu trong các danh mục sau không được nhập:\n{categories}",
+      "held": "Một số bảng vẽ đã được nhập nhưng quá lớn để đồng bộ hóa.",
+      "metadata": "Siêu dữ liệu",
+      "calendar": "Lịch",
+      "navigation": "Điều hướng",
+      "settings": "Cài đặt"
+    },
+    "notice": {
+      "title": "Thay đổi trong ứng dụng trước",
+      "body": "Một kho đã thay đổi trong ứng dụng MemryNote trước sau khi được chuyển sang phiên bản này. Những thay đổi đó không có ở đây: chúng nằm trong dữ liệu của ứng dụng trước tại {path}. Các thay đổi đã đồng bộ sẽ đến qua đồng bộ."
     }
   }
 }

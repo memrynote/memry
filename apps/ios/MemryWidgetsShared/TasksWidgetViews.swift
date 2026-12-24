@@ -18,7 +18,9 @@ struct TasksWidgetView: View {
         case let .content(page):
             Group {
                 if let scope = page.scope, scope.isGone {
-                    gone(page, message: scope.goneMessage)
+                    message(page, scope.goneMessage, count: nil)
+                } else if page.scope?.isOmitted == true {
+                    message(page, TasksWidgetCopy.openList, count: nil)
                 } else if page.isEmpty {
                     empty(page)
                 } else {
@@ -112,12 +114,6 @@ struct TasksWidgetView: View {
         message(page, page.key.emptyTitle, count: 0)
     }
 
-    /// #4924. The project or filter is no longer in the snapshot. The widget
-    /// keeps its configuration and lists it again once it is back.
-    @ViewBuilder private func gone(_ page: TasksPage, message text: String) -> some View {
-        message(page, text, count: nil)
-    }
-
     @ViewBuilder private func message(_ page: TasksPage, _ text: String, count: Int?) -> some View {
         switch family {
         case .accessoryInline:
@@ -196,7 +192,7 @@ struct TasksWidgetView: View {
 }
 
 /// The Lock Screen rectangle: the list's title and count, then the next two
-/// open tasks with their due labels.
+/// visible tasks with their due labels. Completed rows can fill spare slots.
 private struct TasksRectangularView: View {
     let page: TasksPage
 
@@ -207,15 +203,21 @@ private struct TasksRectangularView: View {
                 Spacer(minLength: 0)
                 Text(page.list.openCount, format: .number).font(Tokens.Typography.label.font).monospacedDigit()
             }
-            if page.showContent {
-                ForEach(page.openRows.prefix(2), id: \.id) { item in
-                    TaskWidgetRow(row: item.row, page: page, isAccessory: true)
-                }
+            let rows = page.showContent ? Array(page.rows.prefix(2)) : []
+            if rows.isEmpty {
+                Text(page.list.openCount == 0 ? page.noOpenTitle : TasksWidgetCopy.openCount(page.list.openCount))
+                    .font(Tokens.Typography.caption.font)
             } else {
-                Text(TasksWidgetCopy.openCount(page.list.openCount)).font(Tokens.Typography.caption.font)
-            }
-            if page.list.openCount == 0 {
-                Text(page.noOpenTitle).font(Tokens.Typography.caption.font)
+                ViewThatFits(in: .vertical) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows, id: \.id) { item in
+                            TaskWidgetRow(row: item.row, page: page, isAccessory: true)
+                        }
+                    }
+                    if let row = rows.first?.row {
+                        TaskWidgetRow(row: row, page: page, isAccessory: true)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

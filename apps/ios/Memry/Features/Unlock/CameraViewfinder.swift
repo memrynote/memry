@@ -18,6 +18,10 @@ struct CameraViewfinder: UIViewRepresentable {
         view.attach(preview)
     }
 
+    static func dismantleUIView(_ view: PreviewView, coordinator: ()) {
+        view.detach()
+    }
+
     final class PreviewView: UIView {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
@@ -25,18 +29,28 @@ struct CameraViewfinder: UIViewRepresentable {
         private var rotation: AVCaptureDevice.RotationCoordinator?
         private var observation: NSKeyValueObservation?
 
+        func detach() {
+            observation = nil
+            rotation = nil
+            previewLayer.session = nil
+        }
+
         func attach(_ preview: CameraPreview) {
             guard previewLayer.session !== preview.session else { return }
+            detach()
             previewLayer.session = preview.session
             previewLayer.videoGravity = .resizeAspectFill
             // Keeps the picture upright in every iPad orientation.
-            let coordinator = AVCaptureDevice.RotationCoordinator(device: preview.device, previewLayer: previewLayer)
+            guard let input = preview.session.inputs.first as? AVCaptureDeviceInput else { return }
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: input.device, previewLayer: previewLayer)
             rotation = coordinator
             observation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
                 [weak self] coordinator, _ in
                 let angle = coordinator.videoRotationAngleForHorizonLevelPreview
-                DispatchQueue.main.async {
-                    guard let connection = self?.previewLayer.connection,
+                let source = ObjectIdentifier(coordinator)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let rotation = self.rotation, ObjectIdentifier(rotation) == source,
+                          let connection = self.previewLayer.connection,
                           connection.isVideoRotationAngleSupported(angle) else { return }
                     connection.videoRotationAngle = angle
                 }

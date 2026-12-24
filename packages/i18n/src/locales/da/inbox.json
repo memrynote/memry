@@ -238,6 +238,10 @@
     "voiceMemo": "Stemmememo",
     "play": "Afspil",
     "pause": "Pause",
+    "mute": "Slå lyd fra",
+    "unmute": "Slå lyd til",
+    "seek": "Spol",
+    "volume": "Lydstyrke",
     "audioPosition": "Afspilningsposition",
     "transcription": "Transskription",
     "processing": "behandles",
@@ -573,12 +577,14 @@
     },
     "errors": {
       "empty": "Skriv noget først.",
-      "taskFailed": "Kunne ikke oprette opgaven.",
       "tasksOff": "Opgaver er slået fra i Indstillinger.",
       "journalOff": "Dagbogen er slået fra i Indstillinger.",
       "sendFailed": "Kunne ikke sende stickyen.",
       "undoExpired": "Det er for sent at fortryde.",
-      "undoFailed": "Kunne ikke fortryde afsendelsen."
+      "undoFailed": "Kunne ikke fortryde afsendelsen.",
+      "journalBusy": "Dagens dagbogsindlæg gemmes stadig. Prøv igen om lidt.",
+      "folderExcluded": "Mappen Sticky er udelukket. Fjern den fra de udelukkede mapper i Indstillinger for at sende noter.",
+      "projectMissing": "Opgavens projekt findes ikke. Vælg et standardprojekt i Indstillinger, eller send den som en note."
     },
     "inputLabel": "Sticky-tekst",
     "dismissError": "Luk"

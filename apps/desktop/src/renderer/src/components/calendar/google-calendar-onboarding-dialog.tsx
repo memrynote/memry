@@ -61,7 +61,7 @@ export function GoogleCalendarOnboardingDialog({
           data-testid="google-calendar-onboarding-dialog"
           aria-label={t('onboarding-dialog.aria')}
           className={cn(
-            'fixed left-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 -translate-y-1/2',
+            'fixed start-1/2 top-1/2 z-50 w-[420px] -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
             'rounded-md border bg-popover p-6 text-popover-foreground shadow-lg outline-none'
           )}
         >

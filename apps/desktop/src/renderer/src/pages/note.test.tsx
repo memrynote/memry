@@ -1,16 +1,27 @@
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { commands } from '../../../generated/bindings'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '@tests/utils/render'
 import { TaskDetailHost } from '@/components/tasks/task-detail-host'
 import { NotePage } from './note'
+import {
+  answer as answerTrashQuestion,
+  askPermanentDelete,
+  current as currentTrashQuestion
+} from '@/lib/permanent-delete-question'
 import { isNewNoteTitlePending, markNewNoteTitlePending } from '@/lib/new-note-title'
 import { toast } from 'sonner'
+import { contentHash } from '@/lib/content-hash'
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import type * as ReactQueryModule from '@tanstack/react-query'
 import type * as UseTagSchemasModule from '@/features/tag-fields/use-tag-schemas'
 import type * as VaultLocksStoreModule from '@/lib/vault-locks-store'
+import type * as SyncServiceModule from '@/services/sync-service'
 import type * as BacklinksModule from '@/components/note/backlinks'
+import type * as UseNotesQueryModule from '@/hooks/use-notes-query'
+import type * as NotesServiceModule from '@/services/notes-service'
+import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
 
 // The reveal action's label branches on platform. Pin macOS so these
 // assertions read the Finder wording whatever host the suite runs on.
@@ -24,6 +35,11 @@ Object.defineProperty(navigator, 'platform', {
 
 const mocks = vi.hoisted(() => ({
   isNoteLocked: false,
+  /** What the vault's own health ask says (`useDatabaseReadOnly`). */
+  databaseReadOnly: false,
+  isNoteExcluded: false,
+  /** The links hook and the backlinks panel as they ship, fed by the `notesGetLinks` binding. */
+  realLinks: false,
   /** Null: the note's own lock follows `isNoteLocked`. */
   hasOwnNoteLock: null as boolean | null,
   setVaultLock: vi.fn(),
@@ -31,6 +47,8 @@ const mocks = vi.hoisted(() => ({
   noteState: {
     note: null as Record<string, unknown> | null,
     isLoading: false,
+    isFetchedAfterMount: true,
+    isFetching: false,
     error: null as Error | null
   },
   refetchNote: vi.fn(),
@@ -68,9 +86,12 @@ const mocks = vi.hoisted(() => ({
   pickerOnValueChange: null as ((value: string) => void) | null,
   /** The newest `onMarkdownChange` the editor was handed, kept for late calls. */
   onMarkdownChange: null as ((markdown: string) => void) | null,
+  onReadOnlyChange: undefined as ((readOnly: DocReadOnly | null) => void) | undefined,
   contentAreaMounts: 0,
   /** What the tab would persist; the mind-map toggle lives in here. */
   tabViewState: {} as Record<string, unknown>,
+  /** The focused tab of the focused group, as the tabs context reports it. */
+  focusedTab: { tabId: '/notes/note-1', groupId: 'group-1' },
   spatialCanvasEnabled: true,
   direction: 'ltr' as 'ltr' | 'rtl',
   /** Blocks the mocked editor reports as its live document. */
@@ -90,10 +111,21 @@ const mocks = vi.hoisted(() => ({
   onUpdated: vi.fn(),
   onRenamed: vi.fn(),
   deletedHandler: null as ((event: { id: string }) => void) | null,
+  createdHandler: null as ((event: { note: { id: string; title: string } }) => void) | null,
   updatedHandler: null as
     | ((event: { id: string; changes: Record<string, unknown>; source?: string }) => void)
     | null,
   renamedHandler: null as ((event: { id: string; newTitle: string }) => void) | null,
+  /** The page's created, delete and rename listeners went live (`onListening`). */
+  createdListening: undefined as (() => void) | undefined,
+  deletedListening: undefined as (() => void) | undefined,
+  renamedListening: undefined as (() => void) | undefined,
+  movedListening: undefined as (() => void) | undefined,
+  getListItem: vi.fn(),
+  droppedHandler: null as (() => void) | null,
+  outsideKeptHandler: null as ((event: { id: string }) => void) | null,
+  notesGet: vi.fn(),
+  getFile: vi.fn(),
   findInPageEnabled: undefined as boolean | undefined,
   findInPage: {
     isOpen: true,
@@ -124,11 +156,11 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: {
+  toast: Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn()
-  }
+  })
 }))
 
 vi.mock('@/lib/logger', () => ({
@@ -143,54 +175,63 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   }
 })
 
-vi.mock('@/hooks/use-notes-query', () => ({
-  graphKeys: { local: (id: string) => ['graph', id] },
-  notesKeys: { note: (id: string) => ['notes', 'note', id] },
-  useNote: () => ({
-    note: mocks.noteState.note,
-    isLoading: mocks.noteState.isLoading,
-    error: mocks.noteState.error,
-    refetch: mocks.refetchNote
-  }),
-  useNoteMutations: () => ({
-    createNote: { mutateAsync: mocks.createNote },
-    updateNote: { mutateAsync: mocks.updateNote },
-    renameNote: { mutateAsync: mocks.renameNote },
-    deleteNote: { mutateAsync: mocks.deleteNote },
-    moveNote: { mutateAsync: mocks.moveNote }
-  }),
-  useNoteLinksQuery: () => ({
-    incoming: [
-      {
-        sourceId: 'backlink-1',
-        sourceTitle: 'Backlink Note',
-        sourcePath: 'notes/Work/backlink.md',
-        contexts: [{ snippet: 'See [[Test Note]]', linkStart: 4, linkEnd: 17 }]
-      },
-      // Same sourceId as above, but referenced through a relation property
-      // instead of a wikilink — must resolve to a different `id` (see
-      // backlinkId in components/note/backlinks/types.ts).
-      {
-        sourceId: 'backlink-1',
-        sourceTitle: 'Backlink Note',
-        sourcePath: 'notes/Work/backlink.md',
-        contexts: [],
-        via: { kind: 'property', propertyName: 'father' }
-      }
-    ],
-    outgoing: [
-      { sourceId: 'note-1', targetId: 'existing-note', targetTitle: 'Existing Note' },
-      { sourceId: 'note-1', targetId: null, targetTitle: 'New Note' }
-    ],
-    isLoading: false
-  }),
-  useNoteTagsQuery: () => ({
-    tags: [
-      { tag: 'work', color: 'blue' },
-      { tag: 'later', color: 'green' }
-    ]
-  })
-}))
+vi.mock('@/hooks/use-notes-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof UseNotesQueryModule>()
+  return {
+    graphKeys: { local: (id: string) => ['graph', id] },
+    notesKeys: { note: (id: string) => ['notes', 'note', id] },
+    // A query that does not read on mount never answers after it from a fresh cache.
+    useNote: (_id: string, options?: { readOnMount?: boolean }) => ({
+      note: mocks.noteState.note,
+      isLoading: mocks.noteState.isLoading,
+      isFetching: mocks.noteState.isFetching,
+      isFetchedAfterMount: options?.readOnMount === true && mocks.noteState.isFetchedAfterMount,
+      error: mocks.noteState.error,
+      refetch: mocks.refetchNote
+    }),
+    useNoteMutations: () => ({
+      createNote: { mutateAsync: mocks.createNote },
+      updateNote: { mutateAsync: mocks.updateNote },
+      renameNote: { mutateAsync: mocks.renameNote },
+      deleteNote: { mutateAsync: mocks.deleteNote },
+      moveNote: { mutateAsync: mocks.moveNote }
+    }),
+    useNoteLinksQuery: (...args: Parameters<typeof actual.useNoteLinksQuery>) =>
+      mocks.realLinks
+        ? actual.useNoteLinksQuery(...args)
+        : {
+            incoming: [
+              {
+                sourceId: 'backlink-1',
+                sourceTitle: 'Backlink Note',
+                sourcePath: 'notes/Work/backlink.md',
+                contexts: [{ snippet: 'See [[Test Note]]', linkStart: 4, linkEnd: 17 }]
+              },
+              // Same sourceId as above, but referenced through a relation property
+              // instead of a wikilink — must resolve to a different `id` (see
+              // backlinkId in components/note/backlinks/types.ts).
+              {
+                sourceId: 'backlink-1',
+                sourceTitle: 'Backlink Note',
+                sourcePath: 'notes/Work/backlink.md',
+                contexts: [],
+                via: { kind: 'property', propertyName: 'father' }
+              }
+            ],
+            outgoing: [
+              { sourceId: 'note-1', targetId: 'existing-note', targetTitle: 'Existing Note' },
+              { sourceId: 'note-1', targetId: null, targetTitle: 'New Note' }
+            ],
+            isLoading: false
+          },
+    useNoteTagsQuery: () => ({
+      tags: [
+        { tag: 'work', color: 'blue' },
+        { tag: 'later', color: 'green' }
+      ]
+    })
+  }
+})
 
 vi.mock('@/features/tag-fields/use-tag-schemas', async (importOriginal) => ({
   ...(await importOriginal<typeof UseTagSchemasModule>()),
@@ -239,33 +280,73 @@ vi.mock('@/hooks/use-tasks-linked-to-note', () => ({
   })
 }))
 
-vi.mock('@/services/notes-service', () => ({
-  notesService: {
-    setLocalOnly: mocks.setLocalOnly,
-    update: mocks.notesUpdate,
-    revealInFinder: mocks.revealInFinder,
-    openExternal: mocks.openExternal,
-    // #800 getFile probe (note.tsx): null → treated as a real markdown note.
-    getFile: vi.fn(async () => null),
-    resolveByTitle: mocks.resolveByTitle
-  },
-  onNoteDeleted: (handler: (event: { id: string }) => void) => {
-    mocks.deletedHandler = handler
-    mocks.onDeleted(handler)
-    return vi.fn()
-  },
-  onNoteUpdated: (
-    handler: (event: { id: string; changes: Record<string, unknown>; source?: string }) => void
-  ) => {
-    mocks.updatedHandler = handler
-    mocks.onUpdated(handler)
-    return vi.fn()
-  },
-  onNoteRenamed: (handler: (event: { id: string; newTitle: string }) => void) => {
-    mocks.renamedHandler = handler
-    mocks.onRenamed(handler)
-    return vi.fn()
+vi.mock('@/services/notes-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof NotesServiceModule>()
+  return {
+    ...actual,
+    getNoteListItem: mocks.getListItem,
+    notesService: {
+      ...actual.notesService,
+      setLocalOnly: mocks.setLocalOnly,
+      update: mocks.notesUpdate,
+      revealInFinder: mocks.revealInFinder,
+      openExternal: mocks.openExternal,
+      // #800 getFile probe (note.tsx): null → treated as a real markdown note.
+      getFile: mocks.getFile,
+      get: mocks.notesGet,
+      resolveByTitle: mocks.resolveByTitle,
+      // The cover picker lists the vault's attachments when it opens.
+      listVaultAttachments: async () => []
+    },
+    onNoteEventsDropped: (handler: () => void) => {
+      mocks.droppedHandler = handler
+      return vi.fn()
+    },
+    onNoteOutsideEditKept: (handler: (event: { id: string }) => void) => {
+      mocks.outsideKeptHandler = handler
+      return vi.fn()
+    },
+    onNoteCreated: (
+      handler: (event: { note: { id: string; title: string } }) => void,
+      listening?: () => void
+    ) => {
+      mocks.createdHandler = handler
+      mocks.createdListening = listening
+      return vi.fn()
+    },
+    onNoteDeleted: (handler: (event: { id: string }) => void, listening?: () => void) => {
+      mocks.deletedHandler = handler
+      mocks.deletedListening = listening
+      mocks.onDeleted(handler)
+      return vi.fn()
+    },
+    onNoteUpdated: (
+      handler: (event: { id: string; changes: Record<string, unknown>; source?: string }) => void
+    ) => {
+      mocks.updatedHandler = handler
+      mocks.onUpdated(handler)
+      return vi.fn()
+    },
+    onNoteRenamed: (
+      handler: (event: { id: string; newTitle: string }) => void,
+      listening?: () => void
+    ) => {
+      mocks.renamedHandler = handler
+      mocks.renamedListening = listening
+      mocks.onRenamed(handler)
+      return vi.fn()
+    },
+    onNoteMoved: (_handler: unknown, listening?: () => void) => {
+      mocks.movedListening = listening
+      return vi.fn()
+    }
   }
+})
+
+vi.mock('@/services/sync-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof SyncServiceModule>()),
+  syncService: { downloadNoteFiles: () => Promise.resolve({ success: true }) },
+  onSyncStatusChanged: () => () => undefined
 }))
 
 vi.mock('@/lib/wikilink-resolver', () => ({
@@ -291,6 +372,8 @@ vi.mock('@/contexts/tabs', () => {
     // useOpenPage (wiki/backlink navigation preference) reads openTab from here.
     useTabActions: () => ({ openTab: mocks.openTab }),
     useTabActionsOptional: () => tabActions,
+    useIsTabActive: (tabId: string, groupId?: string) =>
+      tabId === mocks.focusedTab.tabId && groupId === mocks.focusedTab.groupId,
     useActiveTab: () => ({
       id: '/notes/note-1',
       entityId: 'note-1',
@@ -413,6 +496,17 @@ vi.mock('@/hooks/use-find-in-page', () => ({
   }
 }))
 
+// The page only decides whether the viewer mounts; its session is the viewer's own test's.
+vi.mock('@/hooks/use-large-file-session', () => ({
+  useLargeFileSession: () => ({
+    state: { status: 'opening' },
+    sessionId: null,
+    getLine: () => undefined,
+    isTruncated: () => false,
+    ensureRange: () => {}
+  })
+}))
+
 vi.mock('@/hooks/use-graph-data', () => ({
   graphKeys: { local: (id: string) => ['graph', id] }
 }))
@@ -439,6 +533,7 @@ vi.mock('@/components/note', () => ({
     stats,
     sideRail,
     overlay,
+    cover,
     marqueeZoneRef,
     onHeadingClick
   }: {
@@ -450,11 +545,13 @@ vi.mock('@/components/note', () => ({
     stats?: { wordCount?: number }
     sideRail?: React.ReactNode
     overlay?: React.ReactNode
+    cover?: React.ReactNode
     marqueeZoneRef: (element: HTMLDivElement | null) => void
     onHeadingClick: (id: string) => void
   }) => (
     <div>
       <div ref={marqueeZoneRef} data-testid="marquee-zone" />
+      {cover}
       <div data-testid="heading-count">{headings.length}</div>
       <div data-testid="word-count">{stats?.wordCount}</div>
       <button type="button" onClick={() => onHeadingClick('heading-1')}>
@@ -482,7 +579,10 @@ vi.mock('@/components/note', () => ({
     onInternalLinkClick,
     onInlineTagsChange,
     focusAtEndRef,
-    review
+    review,
+    onReadOnlyChange,
+    editable,
+    noteTags
   }: {
     initialContent: string
     externalContentRevision?: number
@@ -495,9 +595,15 @@ vi.mock('@/components/note', () => ({
     onInlineTagsChange: (tags: string[], origin: 'load' | 'edit') => void
     focusAtEndRef: React.RefObject<(() => void) | null>
     review?: { onEditorReady?: (editor: unknown) => void }
+    onReadOnlyChange?: (readOnly: DocReadOnly | null) => void
+    editable?: boolean
+    noteTags?: string[]
   }) => {
     mocks.onMarkdownChange = onMarkdownChange
+    mocks.onReadOnlyChange = onReadOnlyChange
     const [content] = useState(initialContent)
+    // The editor reads the tags it may promote once, when it binds.
+    const [noteTagsAtMount] = useState(noteTags)
     // A fresh mount mints a fresh editor, exactly as the real one does — which
     // is what makes "same instance across a round trip" a real assertion and
     // not a comment.
@@ -523,9 +629,12 @@ vi.mock('@/components/note', () => ({
     return (
       <div>
         {/* frozen at mount — changes only when the editor is rebuilt */}
-        <div data-testid="editor-content">{content}</div>
+        <div data-testid="editor-content" data-editable={String(editable ?? true)}>
+          {content}
+        </div>
         {/* the live prop the editor re-reads when the revision moves */}
         <div data-testid="editor-live-content">{initialContent}</div>
+        <div data-testid="editor-note-tags-at-mount">{(noteTagsAtMount ?? []).join(',')}</div>
         <div data-testid="editor-external-revision">
           {String(externalContentRevision ?? 'none')}
         </div>
@@ -589,8 +698,10 @@ vi.mock('@/components/note/note-title', () => ({
     placeholder,
     inputRef,
     fresh,
-    onFreshEnd
+    onFreshEnd,
+    disabled
   }: {
+    disabled?: boolean
     title: string
     onTitleChange: (title: string) => void
     placeholder?: string
@@ -606,6 +717,7 @@ vi.mock('@/components/note/note-title', () => ({
         }}
         placeholder={placeholder}
         data-fresh={fresh ? 'true' : 'false'}
+        data-disabled={String(!!disabled)}
         onBlur={() => onFreshEnd?.()}
         readOnly
       />
@@ -684,6 +796,30 @@ vi.mock('@/lib/vault-locks-store', async (importOriginal) => ({
   setVaultLock: mocks.setVaultLock
 }))
 
+vi.mock('@/hooks/use-database-read-only', () => ({
+  useDatabaseReadOnly: () => mocks.databaseReadOnly
+}))
+
+vi.mock('@/components/note/note-cover', () => ({
+  NoteCover: ({
+    disabled,
+    onChange
+  }: {
+    disabled?: boolean
+    onChange?: (event: React.MouseEvent<HTMLElement>) => void
+  }) => (
+    <div data-testid="note-cover" data-disabled={String(!!disabled)}>
+      <button type="button" onClick={onChange}>
+        Change cover
+      </button>
+    </div>
+  )
+}))
+
+vi.mock('@/lib/excluded-notes-store', () => ({
+  useIsNoteExcluded: () => mocks.isNoteExcluded
+}))
+
 vi.mock('@/components/note/ghost-affordance-row', () => ({
   GhostAffordanceRow: ({ onAddProperty }: { onAddProperty: (property: unknown) => void }) => (
     <button type="button" onClick={() => onAddProperty({ name: 'Ghost', type: 'text' })}>
@@ -692,32 +828,40 @@ vi.mock('@/components/note/ghost-affordance-row', () => ({
   )
 }))
 
-vi.mock('@/components/note/backlinks', async (importOriginal) => ({
-  ...(await importOriginal<typeof BacklinksModule>()),
-  // Fetches through its own service hook; covered by UnlinkedMentionsSection.test.tsx.
-  UnlinkedMentionsSection: () => null,
-  BacklinksSection: ({
-    backlinks,
-    onBacklinkClick
-  }: {
-    backlinks: { id: string }[]
-    onBacklinkClick: (noteId: string, mention?: { snippet: string }) => void
-  }) => (
-    <div>
-      <button
-        type="button"
-        onClick={() => onBacklinkClick('backlink-1', { snippet: '[[Test Note]]' })}
-      >
-        Open backlink
-      </button>
-      {backlinks.map((backlink) => (
-        <span key={backlink.id} data-testid="backlink-id">
-          {backlink.id}
-        </span>
-      ))}
-    </div>
-  )
-}))
+vi.mock('@/components/note/backlinks', async (importOriginal) => {
+  const actual = await importOriginal<typeof BacklinksModule>()
+  return {
+    ...actual,
+    // Fetches through its own service hook; covered by UnlinkedMentionsSection.test.tsx.
+    UnlinkedMentionsSection: () => null,
+    BacklinksSection: (props: React.ComponentProps<typeof actual.BacklinksSection>) =>
+      mocks.realLinks ? (
+        <actual.BacklinksSection {...props} />
+      ) : (
+        (({
+          backlinks,
+          onBacklinkClick
+        }: {
+          backlinks: { id: string }[]
+          onBacklinkClick: (noteId: string, mention?: { snippet: string }) => void
+        }) => (
+          <div>
+            <button
+              type="button"
+              onClick={() => onBacklinkClick('backlink-1', { snippet: '[[Test Note]]' })}
+            >
+              Open backlink
+            </button>
+            {backlinks.map((backlink) => (
+              <span key={backlink.id} data-testid="backlink-id">
+                {backlink.id}
+              </span>
+            ))}
+          </div>
+        ))(props)
+      )
+  }
+})
 
 // Stands in for the drawer the tab's host opens over the note; the drawer
 // itself is covered by its own tests.
@@ -934,6 +1078,9 @@ vi.mock('@/components/find-bar/find-bar', () => ({
   )
 }))
 
+/** The id the note page's editor names its saves with (#4137). */
+const EDITOR = expect.any(String)
+
 const note = {
   id: 'note-1',
   title: 'Test Note',
@@ -953,6 +1100,8 @@ describe('NotePage', () => {
     vi.clearAllMocks()
     mocks.noteState.note = note
     mocks.noteState.isLoading = false
+    mocks.noteState.isFetchedAfterMount = true
+    mocks.noteState.isFetching = false
     mocks.noteState.error = null
     // `clearAllMocks` keeps a return value set by a test, so the default that
     // stands for a live map is re-asserted here rather than assumed.
@@ -969,15 +1118,20 @@ describe('NotePage', () => {
     })
     mocks.setLocalOnly.mockResolvedValue({ success: true })
     mocks.notesUpdate.mockResolvedValue({ success: true })
+    mocks.getFile.mockReset().mockResolvedValue(null)
     mocks.pickerOnValueChange = null
     mocks.onMarkdownChange = null
     mocks.propertyOnBlocked = null
     mocks.isNoteLocked = false
+    mocks.databaseReadOnly = false
+    mocks.isNoteExcluded = false
+    mocks.realLinks = false
     mocks.hasOwnNoteLock = null
     mocks.setVaultLock.mockReset().mockResolvedValue(undefined)
     mocks.propertyCanEdit = null
     mocks.contentAreaMounts = 0
     mocks.tabViewState = {}
+    mocks.focusedTab = { tabId: '/notes/note-1', groupId: 'group-1' }
     mocks.spatialCanvasEnabled = true
     mocks.direction = 'ltr'
     mocks.editorInstances = []
@@ -1066,6 +1220,23 @@ describe('NotePage', () => {
     act(() => field.blur())
     expect(field).toHaveAttribute('data-fresh', 'false')
     expect(field).toHaveAttribute('placeholder', 'editor.title.untitled')
+  })
+
+  it('focuses the title of a just-created note whose file probe answers after the note', async () => {
+    let answerProbe!: (file: null) => void
+    mocks.getFile.mockReturnValue(new Promise<null>((resolve) => (answerProbe = resolve)))
+    markNewNoteTitlePending('note-1')
+    renderWithProviders(<NotePage noteId="note-1" />)
+    // Frames pass with the note loaded and the page still waiting on the probe.
+    for (let frame = 0; frame < 3; frame++) {
+      await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    }
+    expect(screen.queryByRole('textbox', { name: 'Note title field' })).toBeNull()
+
+    await act(async () => answerProbe(null))
+    const field = await screen.findByRole('textbox', { name: 'Note title field' })
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(isNewNoteTitlePending('note-1')).toBe(false)
   })
 
   it('refuses a blank title instead of letting the rename contract reject it', async () => {
@@ -1164,6 +1335,32 @@ describe('NotePage', () => {
     expect(ids).toEqual(['backlink-1', 'backlink-1:property:father'])
   })
 
+  it('shows every link a dense source holds and how many have no snippet', async () => {
+    mocks.realLinks = true
+    const getLinks = vi.spyOn(commands, 'notesGetLinks').mockResolvedValue({
+      outgoing: [],
+      incoming: [
+        {
+          sourceId: 'dense',
+          sourcePath: 'notes/Dense.md',
+          sourceTitle: 'Dense',
+          contexts: [
+            { snippet: 'one [[Test Note]]', linkStart: 4, linkEnd: 17 },
+            { snippet: 'two [[Test Note]]', linkStart: 4, linkEnd: 17 }
+          ],
+          mentionCount: 60,
+          truncated: true
+        }
+      ]
+    })
+
+    renderWithProviders(<NotePage noteId="note-1" />)
+
+    expect(await screen.findByText('60')).toBeInTheDocument()
+    expect(getLinks).toHaveBeenCalledWith('note-1')
+    expect(screen.getByRole('listitem')).toHaveTextContent('backlinks.moreInNote:{"count":58}')
+  })
+
   it('omits the review rail when there are no comments, keeping note controls', async () => {
     renderWithProviders(<NotePage noteId="note-1" />)
 
@@ -1185,7 +1382,11 @@ describe('NotePage', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(mocks.updateNote).toHaveBeenCalledWith({ id: 'note-1', content: '# Changed' })
+    expect(mocks.updateNote).toHaveBeenCalledWith({
+      id: 'note-1',
+      content: '# Changed',
+      editor: EDITOR
+    })
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['graph', 'note-1'] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Sync inline tags' }))
@@ -1199,6 +1400,30 @@ describe('NotePage', () => {
       id: 'note-1',
       headerTags: { add: [], remove: ['work', 'urgent'], source: 'inline' }
     })
+  })
+
+  it('hands the editor the inline tags of a body the index has not tagged yet', async () => {
+    // #given a note just added to the vault: its body has a tag the index has not projected
+    mocks.noteState.note = { ...note, tags: ['work'], content: 'Tagged #fresh here.' }
+
+    renderWithProviders(<NotePage noteId="note-1" />)
+
+    // #then the editor binds with it, so the first open shows the chip
+    expect(await screen.findByTestId('editor-note-tags-at-mount')).toHaveTextContent('work,fresh')
+  })
+
+  it('hands the editor one chip for a tag the header and the body both name', async () => {
+    // #given the header holds `Work` and the body spells it `#work` and `#WORK`
+    mocks.noteState.note = {
+      ...note,
+      tags: ['Work'],
+      content: 'Tagged #work and #fresh and #WORK #Fresh.'
+    }
+
+    renderWithProviders(<NotePage noteId="note-1" />)
+
+    // #then each tag is listed once, in the header's spelling first
+    expect(await screen.findByTestId('editor-note-tags-at-mount')).toHaveTextContent(/^Work,fresh$/)
   })
 
   it('does not write the note when opening it reports its inline tags', async () => {
@@ -1241,9 +1466,13 @@ describe('NotePage', () => {
       await flush?.()
     })
 
-    expect(mocks.updateNote).toHaveBeenCalledWith({ id: 'note-1', content: '# Changed' })
+    expect(mocks.updateNote).toHaveBeenCalledWith({
+      id: 'note-1',
+      content: '# Changed',
+      editor: EDITOR
+    })
     first.unmount()
-    expect(mocks.unregisterPendingSave).toHaveBeenCalledWith('note-page:note-1')
+    expect(mocks.unregisterPendingSave).toHaveBeenCalledWith('note-page:note-1', flush)
 
     vi.clearAllMocks()
     mocks.updateNote.mockResolvedValue({ success: true })
@@ -1252,8 +1481,15 @@ describe('NotePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Change markdown' }))
     second.unmount()
 
-    expect(mocks.updateNote).toHaveBeenCalledWith({ id: 'note-1', content: '# Changed' })
-    expect(mocks.unregisterPendingSave).toHaveBeenCalledWith('note-page:note-1')
+    expect(mocks.updateNote).toHaveBeenCalledWith({
+      id: 'note-1',
+      content: '# Changed',
+      editor: EDITOR
+    })
+    expect(mocks.unregisterPendingSave).toHaveBeenCalledWith(
+      'note-page:note-1',
+      mocks.registerPendingSave.mock.calls[0]?.[1]
+    )
   })
 
   // The editor's teardown flush serializes its last debounced edit async, so it
@@ -1271,7 +1507,8 @@ describe('NotePage', () => {
 
     expect(mocks.updateNote).toHaveBeenCalledWith({
       id: 'note-1',
-      content: '# Typed while closing'
+      content: '# Typed while closing',
+      editor: EDITOR
     })
   })
 
@@ -1287,7 +1524,8 @@ describe('NotePage', () => {
 
     expect(mocks.updateNote).toHaveBeenCalledWith({
       id: 'note-1',
-      content: '# Typed in note one'
+      content: '# Typed in note one',
+      editor: EDITOR
     })
 
     // Quit flushes whatever note two has pending; note one's text is not it.
@@ -1304,7 +1542,7 @@ describe('NotePage', () => {
   })
 
   it('handles toolbar actions, external links, headings, and marquee focus', async () => {
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const openSpy = vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
     renderWithProviders(<NotePage noteId="note-1" />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Pick reminder' }))
@@ -1314,7 +1552,7 @@ describe('NotePage', () => {
     expect(mocks.toggleBookmark).toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'External link' }))
-    expect(openSpy).toHaveBeenCalledWith('https://memry.test', '_blank', 'noopener,noreferrer')
+    expect(openSpy).toHaveBeenCalledWith('https://memry.test')
 
     fireEvent.click(screen.getByRole('button', { name: 'Jump heading' }))
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
@@ -1486,6 +1724,77 @@ describe('NotePage', () => {
     expect(mocks.contentAreaMounts).toBe(1)
   })
 
+  describe('when note events were dropped', () => {
+    const revision = () => screen.getByTestId('editor-external-revision').textContent
+    let answer: (note: unknown) => void
+    beforeEach(() => {
+      mocks.notesGet.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve
+          })
+      )
+    })
+
+    it('hands text changed on disk to the editor, though the note query took it first', async () => {
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+      expect(revision()).toBe('0')
+
+      act(() => mocks.droppedHandler?.())
+      expect(mocks.notesGet).toHaveBeenCalledWith('note-1')
+      // The note query refetches on the same signal and answers first.
+      mocks.noteState.note = { ...note, content: 'Edited while dropped' }
+      page.rerender(<NotePage noteId="note-1" />)
+      await act(async () => answer({ id: 'note-1', content: 'Edited while dropped' }))
+
+      expect(revision()).toBe('1')
+      expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited while dropped')
+      expect(mocks.contentAreaMounts).toBe(1)
+    })
+
+    it('leaves the editor alone for the same text, a large note, or typing not saved yet', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+      const dropAndRead = async (fresh: unknown) => {
+        act(() => mocks.droppedHandler?.())
+        await act(async () => answer(fresh))
+      }
+
+      await dropAndRead({ id: 'note-1', content: 'Original body' })
+      await dropAndRead({ id: 'note-1', content: '', contentOmitted: true })
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      await dropAndRead({ id: 'note-1', content: 'Edited on disk' })
+
+      expect(mocks.notesGet).toHaveBeenCalledTimes(3)
+      expect(revision()).toBe('0')
+    })
+
+    it('keeps text a save wrote while the read was out', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      act(() => mocks.droppedHandler?.())
+      act(() => mocks.onMarkdownChange?.('Saved during read'))
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled(), { timeout: 3000 })
+      // The read ran before the save landed on disk.
+      await act(async () => answer({ id: 'note-1', content: 'Edited on disk' }))
+
+      expect(revision()).toBe('0')
+    })
+
+    it('reads nothing while a save runs', async () => {
+      mocks.updateNote.mockImplementation(() => new Promise(() => undefined))
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+      act(() => mocks.onMarkdownChange?.('Saving now'))
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled(), { timeout: 3000 })
+
+      act(() => mocks.droppedHandler?.())
+      expect(mocks.notesGet).not.toHaveBeenCalled()
+    })
+  })
+
   it('hands an on-disk external content update to the live editor without remounting', async () => {
     renderWithProviders(<NotePage noteId="note-1" />)
     expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
@@ -1502,6 +1811,990 @@ describe('NotePage', () => {
     expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited on disk')
     expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
     expect(mocks.contentAreaMounts).toBe(1)
+  })
+
+  // The note query refetches on each outside edit's event and reads the file. A read slower
+  // than the next outside edit returns that edit before its own event arrives (#3967).
+  it('takes an outside edit the note query read before its event arrived', async () => {
+    const page = renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+    const outsideEdit = (content: string) =>
+      act(() => {
+        mocks.updatedHandler?.({ id: 'note-1', source: 'external', changes: { content } })
+      })
+
+    outsideEdit('First edit')
+    mocks.noteState.note = { ...note, content: 'First edit\n\nSecond edit' }
+    page.rerender(<NotePage noteId="note-1" />)
+    outsideEdit('First edit\n\nSecond edit')
+
+    expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Second edit')
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('2')
+  })
+
+  // Tauri sends a note event on its own thread, so the reply of the edit that caused it can come
+  // first (#3967): a header tag's reply carries the template its app edit wrote into the body.
+  it('hands an app edit to the editor when the reply that carried it came before its event', async () => {
+    const page = renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    mocks.noteState.note = { ...note, content: 'Template body' }
+    page.rerender(<NotePage noteId="note-1" />)
+    act(() => {
+      mocks.updatedHandler?.({
+        id: 'note-1',
+        source: 'external',
+        changes: { content: 'Template body' }
+      })
+    })
+
+    expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Template body')
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+  })
+
+  // The save's reply reads the note after the save's turn: an outside edit in between is in its
+  // `note`, and only `savedContent` says what the save wrote (#3967).
+  it("takes an outside edit the save's reply read after the save", async () => {
+    vi.useFakeTimers()
+    mocks.updateNote.mockResolvedValue({
+      success: true,
+      note: { ...note, content: 'Agent wrote this' },
+      savedContent: 'Typed'
+    })
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    act(() => mocks.onMarkdownChange?.('Typed'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    act(() => {
+      mocks.updatedHandler?.({
+        id: 'note-1',
+        source: 'external',
+        changes: { content: 'Agent wrote this' }
+      })
+    })
+
+    expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Agent wrote this')
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+  })
+
+  // A tab switch unmounts the page and its event subscription; on return the note opens from the
+  // query's cache and only the read on mount brings an outside edit made meanwhile (#3967).
+  describe('a note opened from the cache', () => {
+    const freshRead = (page: ReturnType<typeof renderWithProviders>, content: string) => {
+      mocks.noteState.note = { ...note, content }
+      mocks.noteState.isFetchedAfterMount = true
+      page.rerender(<NotePage noteId="note-1" />)
+    }
+
+    it('takes the outside edit its read on mount found', async () => {
+      mocks.noteState.isFetchedAfterMount = false
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      freshRead(page, 'Edited while closed')
+
+      expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited while closed')
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+    })
+
+    it('keeps typing over it and says so once the typing saves', async () => {
+      vi.useFakeTimers()
+      mocks.updateNote.mockResolvedValue({
+        success: true,
+        keptReplacedHash: contentHash('Edited while closed')
+      })
+      mocks.noteState.isFetchedAfterMount = false
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Typed at once'))
+      freshRead(page, 'Edited while closed')
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed at once',
+        keepReplaced: true,
+        editor: EDITOR
+      })
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the editor alone when the read on mount finds the cached text', async () => {
+      mocks.noteState.isFetchedAfterMount = false
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      freshRead(page, 'Original body')
+
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('waits for the read on mount, past a text the cache took meanwhile', async () => {
+      mocks.noteState.isFetchedAfterMount = false
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      // A move or a save's answer sets the cached note while the read still runs.
+      mocks.noteState.isFetching = true
+      freshRead(page, 'Set in the cache')
+      mocks.noteState.isFetching = false
+      freshRead(page, 'Edited while closed')
+
+      expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited while closed')
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+    })
+
+    it('does not roll the editor back to a read that started before its own save', async () => {
+      vi.useFakeTimers()
+      mocks.noteState.isFetchedAfterMount = false
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      act(() => mocks.onMarkdownChange?.('Typed'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed',
+        editor: EDITOR
+      })
+
+      freshRead(page, 'Edited while closed')
+
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+  })
+
+  // An event that comes while a save runs may be the save's echo, an edit the save went over, or
+  // one that landed after it: the reply and a read of the file tell which (#3967).
+  describe('an outside edit while a save runs', () => {
+    let finishSave: (result: unknown) => void = () => undefined
+    beforeEach(() => {
+      mocks.updateNote.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSave = resolve
+          })
+      )
+    })
+    const saveStarted = async () => {
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+      act(() => mocks.onMarkdownChange?.('Typed'))
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled(), { timeout: 3000 })
+      return page
+    }
+    const event = (content: string) =>
+      act(() => {
+        mocks.updatedHandler?.({ id: 'note-1', source: 'external', changes: { content } })
+      })
+
+    it('takes an edit that landed after the save', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Edited outside' })
+      await saveStarted()
+
+      event('Edited outside')
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+
+      await waitFor(() =>
+        expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited outside')
+      )
+      expect(toast).not.toHaveBeenCalled()
+    })
+
+    it('says so when the save went over the edit', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      await saveStarted()
+
+      event('Edited outside')
+      await act(async () =>
+        finishSave({
+          success: true,
+          savedContent: 'Typed',
+          keptReplacedHash: contentHash('Edited outside')
+        })
+      )
+
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('says so when the save went over an edit whose event came before its own echo', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      await saveStarted()
+
+      event('Edited outside')
+      event('Typed')
+      await act(async () =>
+        finishSave({
+          success: true,
+          savedContent: 'Typed',
+          keptReplacedHash: contentHash('Edited outside')
+        })
+      )
+
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('says so once when the save went over an edit held before it and one during it', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+      act(() => mocks.onMarkdownChange?.('Typed'))
+      event('Held outside')
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled(), { timeout: 3000 })
+
+      event('Edited outside')
+      await act(async () =>
+        finishSave({
+          success: true,
+          savedContent: 'Typed',
+          keptReplacedHash: contentHash('Edited outside')
+        })
+      )
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+      await act(async () => undefined)
+
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so once when the reply says it kept an outside edit', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      await saveStarted()
+
+      event('Edited outside')
+      await act(async () =>
+        finishSave({
+          success: true,
+          savedContent: 'Typed',
+          keptOutsideEdit: true,
+          keptReplacedHash: contentHash('Edited outside')
+        })
+      )
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+      await act(async () => undefined)
+
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads the file when events were dropped while the save ran', async () => {
+      let file = 'Original body'
+      mocks.notesGet.mockImplementation(async () => ({ id: 'note-1', content: file }))
+      await saveStarted()
+
+      act(() => mocks.droppedHandler?.())
+      event('Typed')
+      file = 'Edited outside'
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+
+      await waitFor(() =>
+        expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited outside')
+      )
+    })
+
+    it('does not roll the editor back to a read that a newer save passed', async () => {
+      let answerRead: (value: unknown) => void = () => undefined
+      mocks.notesGet.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerRead = resolve
+          })
+      )
+      await saveStarted()
+      event('Edited outside')
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+
+      act(() => mocks.onMarkdownChange?.('Typed again'))
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2), { timeout: 3000 })
+      await act(async () => answerRead({ id: 'note-1', content: 'Edited outside' }))
+
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('keeps the typing a refused save left, and the edit that came meanwhile out of the editor', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Edited outside' })
+      await saveStarted()
+
+      event('Edited outside')
+      await act(async () => finishSave({ success: false, note: null, error: 'changed' }))
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+      await act(async () => undefined)
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+
+      // The typing is still unsaved: the next save writes it, over the edit it held.
+      mocks.updateNote.mockResolvedValue({
+        success: true,
+        keptReplacedHash: contentHash('Edited outside')
+      })
+      const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+      await act(async () => flush())
+      expect(mocks.updateNote).toHaveBeenLastCalledWith({
+        id: 'note-1',
+        content: 'Typed',
+        keepReplaced: true,
+        editor: EDITOR
+      })
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a flush's echo out of the editor when a save before it answers first", async () => {
+      let finishFlush: (result: unknown) => void = () => undefined
+      await saveStarted()
+      act(() => mocks.onMarkdownChange?.('Typed more'))
+      mocks.updateNote.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFlush = resolve
+          })
+      )
+      const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+      let flushed: Promise<void> = Promise.resolve()
+      act(() => {
+        flushed = flush()
+      })
+
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      event('Typed more')
+      await act(async () => {
+        finishFlush({ success: true, savedContent: 'Typed more' })
+        await flushed
+      })
+
+      expect(mocks.notesGet).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('takes the file as its own when an older save answers last', async () => {
+      let finishFlush: (result: unknown) => void = () => undefined
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed more' })
+      await saveStarted()
+      act(() => mocks.onMarkdownChange?.('Typed more'))
+      mocks.updateNote.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFlush = resolve
+          })
+      )
+      const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+      let flushed: Promise<void> = Promise.resolve()
+      act(() => {
+        flushed = flush()
+      })
+
+      event('Edited outside')
+      await act(async () => {
+        finishFlush({
+          success: true,
+          savedContent: 'Typed more',
+          keptReplacedHash: contentHash('Edited outside')
+        })
+        await flushed
+      })
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it('takes an outside revert to the text from before the save', async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Original body' })
+      await saveStarted()
+
+      event('Typed')
+      event('Original body')
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+
+      await waitFor(() =>
+        expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+      )
+      expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Original body')
+      expect(toast).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['with', true],
+      ['without', false]
+    ])(
+      'keeps the newer save as the baseline when the older one answers last, %s an outside event',
+      async (_, withOutside) => {
+        let finishFlush: (result: unknown) => void = () => undefined
+        mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed more' })
+        await saveStarted()
+        act(() => mocks.onMarkdownChange?.('Typed more'))
+        mocks.updateNote.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishFlush = resolve
+            })
+        )
+        const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+        let flushed: Promise<void> = Promise.resolve()
+        act(() => {
+          flushed = flush()
+        })
+        if (withOutside) event('Edited outside')
+        await act(async () => {
+          finishFlush({ success: true, savedContent: 'Typed more' })
+          await flushed
+        })
+        await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+        await act(async () => undefined)
+        mocks.updateNote.mockClear()
+
+        // Typing back to the older text is a change: the file holds the newer one.
+        act(() => mocks.onMarkdownChange?.('Typed'))
+        await waitFor(
+          () =>
+            expect(mocks.updateNote).toHaveBeenCalledWith({
+              id: 'note-1',
+              content: 'Typed',
+              editor: EDITOR
+            }),
+          { timeout: 3000 }
+        )
+      }
+    )
+
+    it("hands another note's read on mount to its editor while this note's save runs", async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      const page = await saveStarted()
+
+      // A wiki link opens a note from the cache; its read on mount finds an outside edit.
+      mocks.noteState.note = { ...note, id: 'note-2', title: 'Two', content: 'Cached two' }
+      mocks.noteState.isFetchedAfterMount = false
+      page.rerender(<NotePage noteId="note-2" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Cached two')
+      mocks.noteState.note = { ...note, id: 'note-2', title: 'Two', content: 'Edited two' }
+      mocks.noteState.isFetchedAfterMount = true
+      page.rerender(<NotePage noteId="note-2" />)
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      await act(async () => undefined)
+
+      expect(toast).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-live-content')).toHaveTextContent('Edited two')
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('1')
+      // The other note's reply left this note's baseline alone.
+      act(() => mocks.onMarkdownChange?.('Typed'))
+      await waitFor(
+        () =>
+          expect(mocks.updateNote).toHaveBeenCalledWith({
+            id: 'note-2',
+            content: 'Typed',
+            editor: EDITOR
+          }),
+        { timeout: 3000 }
+      )
+    })
+
+    it('keeps the saves of a note the page left apart from the next note', async () => {
+      mocks.notesGet.mockImplementation(async (id: string) => ({
+        id,
+        content: id === 'note-1' ? 'Typed' : 'Two typed'
+      }))
+      const page = await saveStarted()
+      event('Edited outside')
+
+      mocks.noteState.note = { ...note, id: 'note-2', title: 'Two', content: 'Cached two' }
+      page.rerender(<NotePage noteId="note-2" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Cached two')
+      let finishTwo: (result: unknown) => void = () => undefined
+      mocks.updateNote.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishTwo = resolve
+          })
+      )
+      act(() => mocks.onMarkdownChange?.('Two typed'))
+      await waitFor(
+        () =>
+          expect(mocks.updateNote).toHaveBeenCalledWith({
+            id: 'note-2',
+            content: 'Two typed',
+            editor: EDITOR
+          }),
+        { timeout: 3000 }
+      )
+
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      act(() => {
+        mocks.updatedHandler?.({
+          id: 'note-2',
+          source: 'internal',
+          changes: { content: 'Two typed' }
+        })
+      })
+      await act(async () => finishTwo({ success: true, savedContent: 'Two typed' }))
+      await act(async () => undefined)
+
+      expect(mocks.notesGet).not.toHaveBeenCalled()
+      expect(toast).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+
+    it("reads nothing for the save's own echo, and reads but tells nothing for the echo of the save before", async () => {
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed' })
+      await saveStarted()
+
+      event('Typed')
+      await act(async () => finishSave({ success: true, savedContent: 'Typed' }))
+      expect(mocks.notesGet).not.toHaveBeenCalled()
+
+      // The echo of an older save is the text this one started from.
+      mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Typed more' })
+      mocks.updateNote.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSave = resolve
+          })
+      )
+      act(() => mocks.onMarkdownChange?.('Typed more'))
+      await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2), { timeout: 3000 })
+      event('Typed')
+      await act(async () => finishSave({ success: true, savedContent: 'Typed more' }))
+      await waitFor(() => expect(mocks.notesGet).toHaveBeenCalled())
+
+      expect(toast).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    })
+  })
+
+  it("keeps a flush's echo that came before its reply out of the editor", async () => {
+    let finishFlush: (result: unknown) => void = () => undefined
+    mocks.updateNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFlush = resolve
+        })
+    )
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Flushed'))
+    const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+    let flushed: Promise<void> = Promise.resolve()
+    act(() => {
+      flushed = flush()
+    })
+    act(() => {
+      mocks.updatedHandler?.({ id: 'note-1', source: 'internal', changes: { content: 'Flushed' } })
+    })
+    // A large note's reply carries no text: the flush's own is the baseline.
+    await act(async () => {
+      finishFlush({ success: true })
+      await flushed
+    })
+
+    expect(mocks.notesGet).not.toHaveBeenCalled()
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+  })
+
+  it('says so when a flush went over an outside edit', async () => {
+    let finishFlush: (result: unknown) => void = () => undefined
+    mocks.updateNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFlush = resolve
+        })
+    )
+    mocks.notesGet.mockResolvedValue({ id: 'note-1', content: 'Flushed' })
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Flushed'))
+    const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+    let flushed: Promise<void> = Promise.resolve()
+    act(() => {
+      flushed = flush()
+    })
+    act(() => {
+      mocks.updatedHandler?.({ id: 'note-1', source: 'external', changes: { content: 'Edited' } })
+    })
+    await act(async () => {
+      finishFlush({
+        success: true,
+        savedContent: 'Flushed',
+        keptReplacedHash: contentHash('Edited')
+      })
+      await flushed
+    })
+
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps typing a refused flush left unsaved', async () => {
+    mocks.updateNote.mockResolvedValueOnce({ success: false, note: null, error: 'changed' })
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Flushed'))
+    const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+    await act(async () => {
+      await expect(flush()).rejects.toThrow('changed')
+    })
+    // The editor says the same text again: it is still not the file's.
+    act(() => mocks.onMarkdownChange?.('Flushed'))
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  })
+
+  it('leaves the typing a refused flush did not write to the next flush', async () => {
+    mocks.updateNote.mockResolvedValueOnce({ success: false, note: null, error: 'changed' })
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Flushed'))
+    const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+    await act(async () => {
+      await expect(flush()).rejects.toThrow('changed')
+    })
+    await act(async () => flush())
+
+    expect(mocks.updateNote).toHaveBeenCalledTimes(2)
+    expect(mocks.updateNote).toHaveBeenLastCalledWith({
+      id: 'note-1',
+      content: 'Flushed',
+      editor: EDITOR
+    })
+  })
+
+  it('leaves typing not saved yet in the editor when an outside edit arrives, an emptied body too', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+    act(() => {
+      mocks.updatedHandler?.({ id: 'note-1', source: 'external', changes: { content: '' } })
+    })
+
+    // The typing is the user's newest text, and its save follows.
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    await waitFor(
+      () =>
+        expect(mocks.updateNote).toHaveBeenCalledWith({
+          id: 'note-1',
+          content: 'Typed, not saved',
+          keepReplaced: true,
+          editor: EDITOR
+        }),
+      { timeout: 3000 }
+    )
+  })
+
+  describe('typing saved over an outside edit', () => {
+    // A save over a body that changed: the core keeps the file it replaced.
+    beforeEach(() => {
+      mocks.updateNote.mockResolvedValue({
+        success: true,
+        keptReplacedHash: contentHash('Written by an agent')
+      })
+    })
+    const outsideEdit = (content: string) =>
+      act(() => {
+        mocks.updatedHandler?.({ id: 'note-1', source: 'external', changes: { content } })
+      })
+    const saveLands = async () => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+    }
+
+    it('tells the user once, with a way into version history', async () => {
+      vi.useFakeTimers()
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      outsideEdit('Written by an agent')
+      expect(toast).not.toHaveBeenCalled()
+      await saveLands()
+
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed, not saved',
+        keepReplaced: true,
+        editor: EDITOR
+      })
+      expect(toast).toHaveBeenCalledTimes(1)
+      const [message, options] = vi.mocked(toast).mock.calls[0] as [
+        string,
+        { action: { label: string; onClick: () => void } }
+      ]
+      expect(message).toBe('page.toast.outsideEditReplaced')
+      expect(options.action.label).toBe('page.toast.showVersions')
+      // Long enough to reach for while the eyes are on the typing, as other action toasts.
+      expect(options).toMatchObject({ duration: 10_000 })
+      act(() => options.action.onClick())
+      expect(screen.getByText('Version Test Note')).toBeInTheDocument()
+
+      // The next save replaces nothing from outside.
+      act(() => mocks.onMarkdownChange?.('Typed again'))
+      await saveLands()
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the held outside edit past a failed save, for the save that lands', async () => {
+      vi.useFakeTimers()
+      mocks.updateNote.mockResolvedValueOnce({ success: false, error: 'disk full' })
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      outsideEdit('Written by an agent')
+      await saveLands()
+      expect(toast).not.toHaveBeenCalled()
+
+      act(() => mocks.onMarkdownChange?.('Typed, saved this time'))
+      await saveLands()
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells of a held outside edit once, when the save sent leaving the note lands', async () => {
+      vi.useFakeTimers()
+      const view = renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      outsideEdit('Written by an agent')
+
+      view.rerender(<NotePage noteId="note-2" />)
+      view.rerender(<NotePage noteId="note-1" />)
+      act(() => mocks.onMarkdownChange?.('Typed on coming back'))
+      await saveLands()
+
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed, not saved',
+        keepReplaced: true,
+        editor: EDITOR
+      })
+      expect(mocks.updateNote).toHaveBeenLastCalledWith({
+        id: 'note-1',
+        content: 'Typed on coming back',
+        editor: EDITOR
+      })
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    // The refused save took the typing that held the outside edit off with it: the edit is in the
+    // file, and the next save does not go over it.
+    it('forgets a held outside edit when the save sent leaving the note is refused', async () => {
+      vi.useFakeTimers()
+      mocks.updateNote.mockResolvedValueOnce({ success: false, error: 'disk full' })
+      const view = renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      outsideEdit('Written by an agent')
+
+      view.rerender(<NotePage noteId="note-2" />)
+      view.rerender(<NotePage noteId="note-1" />)
+      act(() => mocks.onMarkdownChange?.('Typed on coming back'))
+      await saveLands()
+
+      expect(mocks.updateNote).toHaveBeenLastCalledWith({
+        id: 'note-1',
+        content: 'Typed on coming back',
+        editor: EDITOR
+      })
+      expect(toast).not.toHaveBeenCalled()
+    })
+
+    // The toast of an editor that moved on opens the replaced note in its tab with its versions.
+    it('opens version history when its tab asks for it, once', async () => {
+      mocks.tabViewState = { versionHistory: true }
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      expect(await screen.findByText('Version Test Note')).toBeInTheDocument()
+      expect(mocks.tabViewState.versionHistory).toBe(false)
+    })
+
+    // Kept, the request would open history later: on a retry, or when the closed tab reopens.
+    it.each([
+      ['fails to load', { note: null, error: new Error('load failed') }],
+      ['is gone', { note: null, error: null }]
+    ])('drops the request of a note that %s', async (_, state) => {
+      Object.assign(mocks.noteState, state)
+      mocks.tabViewState = { versionHistory: true }
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      await waitFor(() => expect(mocks.tabViewState.versionHistory).toBe(false))
+    })
+
+    it('keeps the request while the note loads', () => {
+      Object.assign(mocks.noteState, { note: null, isLoading: true })
+      mocks.tabViewState = { versionHistory: true }
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      expect(mocks.tabViewState.versionHistory).toBe(true)
+    })
+
+    it('tells the user when a flush lands the typing', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      outsideEdit('Written by an agent')
+      const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+      await act(async () => {
+        await flush()
+      })
+
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells the user when the core kept an outside edit under typing its file did not have', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+      act(() => mocks.outsideKeptHandler?.({ id: 'note-2' }))
+      expect(toast).not.toHaveBeenCalled()
+      act(() => mocks.outsideKeptHandler?.({ id: 'note-1' }))
+
+      expect(toast).toHaveBeenCalledTimes(1)
+      const [message, options] = vi.mocked(toast).mock.calls[0] as [
+        string,
+        { action: { label: string; onClick: () => void } }
+      ]
+      expect(message).toBe('page.toast.outsideEditReplaced')
+      act(() => options.action.onClick())
+      expect(screen.getByText('Version Test Note')).toBeInTheDocument()
+    })
+
+    it('tells the user when the save went over an outside edit the editor had no event for', async () => {
+      vi.useFakeTimers()
+      mocks.updateNote.mockResolvedValue({
+        success: true,
+        keptOutsideEdit: true,
+        keptReplacedHash: contentHash('A file the editor never had')
+      })
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Typed, not saved'))
+      await saveLands()
+
+      expect(toast).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe('page.toast.outsideEditReplaced')
+    })
+
+    it('stays quiet when the outside text is what the typing saves, or no save follows', async () => {
+      vi.useFakeTimers()
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Same text'))
+      outsideEdit('Same text')
+      await saveLands()
+      outsideEdit('Edited on disk')
+      act(() => mocks.onMarkdownChange?.('Typed after it'))
+      await saveLands()
+
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed after it',
+        editor: EDITOR
+      })
+      expect(toast).not.toHaveBeenCalled()
+    })
+  })
+
+  it('keeps newer typing pending when an older save finishes, so an outside edit still waits', async () => {
+    let finish: (result: unknown) => void = () => undefined
+    mocks.updateNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('First typing'))
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    act(() => mocks.onMarkdownChange?.('Newer typing'))
+    await act(async () => finish({ success: true }))
+    act(() => {
+      mocks.updatedHandler?.({
+        id: 'note-1',
+        source: 'external',
+        changes: { content: 'Edited outside' }
+      })
+    })
+
+    expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    await waitFor(
+      () =>
+        expect(mocks.updateNote).toHaveBeenLastCalledWith({
+          id: 'note-1',
+          content: 'Newer typing',
+          keepReplaced: true,
+          editor: EDITOR
+        }),
+      { timeout: 3000 }
+    )
+  })
+
+  it('tries a failed save again a second later', async () => {
+    mocks.updateNote.mockRejectedValueOnce(new Error('disk busy, try again'))
+    renderWithProviders(<NotePage noteId="note-1" />)
+    expect(await screen.findByTestId('editor-content')).toHaveTextContent('Original body')
+
+    act(() => mocks.onMarkdownChange?.('Typed once'))
+
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(mocks.updateNote).toHaveBeenLastCalledWith({
+      id: 'note-1',
+      content: 'Typed once',
+      editor: EDITOR
+    })
+  })
+
+  it('a registry flush saves the typing once and stops its timer', async () => {
+    vi.useFakeTimers()
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByTestId('editor-content')
+
+    act(() => mocks.onMarkdownChange?.('Flushed typing'))
+    const flush = mocks.registerPendingSave.mock.calls[0]?.[1] as () => Promise<void>
+    await act(async () => {
+      await flush()
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(1500)
+    })
+
+    expect(mocks.updateNote).toHaveBeenCalledTimes(1)
+    expect(mocks.updateNote).toHaveBeenCalledWith({
+      id: 'note-1',
+      content: 'Flushed typing',
+      editor: EDITOR
+    })
   })
 
   // The other direction: a local edit round-tripping through the save path must
@@ -1532,6 +2825,49 @@ describe('NotePage', () => {
     expect(mocks.contentAreaMounts).toBe(1)
   })
 
+  // The file a save leaves can differ from the typing (a final newline): its echo is the save's.
+  const saveLands: Record<string, () => Promise<void>> = {
+    'the debounced save': () => vi.advanceTimersByTimeAsync(1000).then(() => undefined),
+    'a registry flush': () => {
+      const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
+      return flush()
+    }
+  }
+  it.each(Object.keys(saveLands))(
+    'does not reload the editor for the echo of the file %s wrote',
+    async (path) => {
+      vi.useFakeTimers()
+      mocks.updateNote.mockResolvedValue({
+        success: true,
+        note: { ...note, content: 'Read after the save' },
+        savedContent: 'Typed body\n'
+      })
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      act(() => mocks.onMarkdownChange?.('Typed body'))
+      await act(async () => {
+        await saveLands[path]?.()
+      })
+      expect(mocks.updateNote).toHaveBeenCalledWith({
+        id: 'note-1',
+        content: 'Typed body',
+        editor: EDITOR
+      })
+      act(() => {
+        mocks.updatedHandler?.({
+          id: 'note-1',
+          source: 'internal',
+          changes: { content: 'Typed body\n' }
+        })
+      })
+
+      expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
+    }
+  )
+
   // The CRDT write-back fires 500ms after any Y.Doc change — including local
   // typing, ahead of the 1000ms save — and it now carries `content`. Remounting
   // on it would destroy the editor mid-keystroke, and the IPC CRDT provider has
@@ -1551,6 +2887,117 @@ describe('NotePage', () => {
     expect(screen.getByTestId('editor-content')).toHaveTextContent('Original body')
     expect(screen.getByTestId('editor-external-revision')).toHaveTextContent('0')
     expect(mocks.contentAreaMounts).toBe(1)
+  })
+
+  // S14-1: a delete or rename sent before the page's listeners went live reached nobody.
+  it('reads the note row again once its listeners are live, for a missed delete', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+
+    act(() => {
+      mocks.createdListening?.()
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+    expect(mocks.getListItem).toHaveBeenCalledWith('note-1')
+    expect(mocks.notesGet).not.toHaveBeenCalledWith('note-1')
+  })
+
+  // #3517: a note that arrives before its created listener is live sends `notes:created` to nobody,
+  // and a row check made then would mark it deleted for good: the check waits for that listener.
+  it('reads the note row again only once its created listener is live too', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+
+    act(() => {
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    expect(mocks.getListItem).not.toHaveBeenCalled()
+
+    act(() => {
+      mocks.createdListening?.()
+    })
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+  })
+
+  // #3517: a note opened before it reached this device has no row yet, so the check above read it
+  // as deleted. Its arrival (`notes:created`) takes that back.
+  it('takes back a deleted mark when the note is created', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+    act(() => {
+      mocks.createdListening?.()
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'other', title: 'Other' } })
+    })
+    expect(mocks.setTabDeleted).not.toHaveBeenCalledWith('note-1', false)
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'note-1', title: 'Arrived' } })
+    })
+
+    expect(mocks.setTabDeleted).toHaveBeenLastCalledWith('note-1', false)
+    expect(mocks.updateTabTitleByEntityId).toHaveBeenLastCalledWith('note-1', 'Arrived')
+  })
+
+  it('reads the note row again once its listeners are live, for a missed rename', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce({ id: 'note-1', title: 'Remote title', path: 'x.md' })
+
+    act(() => {
+      mocks.createdListening?.()
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+
+    await waitFor(() =>
+      expect(mocks.updateTabTitleByEntityId).toHaveBeenCalledWith('note-1', 'Remote title')
+    )
+    expect(mocks.setTabDeleted).not.toHaveBeenCalled()
+  })
+
+  it('drops a re-read that a rename overtook', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    let answer = (_item: { id: string; title: string; path: string }): void => undefined
+    mocks.getListItem.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    act(() => {
+      mocks.createdListening?.()
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    await waitFor(() => expect(mocks.getListItem).toHaveBeenCalledWith('note-1'))
+
+    act(() => {
+      mocks.renamedHandler?.({ id: 'note-1', newTitle: 'Newer title' })
+    })
+    await act(async () => {
+      answer({ id: 'note-1', title: 'Older title', path: 'x.md' })
+      await Promise.resolve()
+    })
+
+    expect(mocks.updateTabTitleByEntityId).toHaveBeenLastCalledWith('note-1', 'Newer title')
+    expect(mocks.updateTabTitleByEntityId).not.toHaveBeenCalledWith('note-1', 'Older title')
   })
 
   it('blocks mutations after the note is deleted', async () => {
@@ -1653,6 +3100,114 @@ describe('NotePage', () => {
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('disk is read-only'))
     })
 
+    it('shows the lock notice when the editor host refuses the note as locked', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('info-section')
+      expect(screen.queryByTestId('note-locked-indicator')).not.toBeInTheDocument()
+
+      act(() => mocks.onReadOnlyChange?.('locked'))
+      expect(screen.getByTestId('note-locked-indicator')).toBeInTheDocument()
+
+      act(() => mocks.onReadOnlyChange?.(null))
+      expect(screen.queryByTestId('note-locked-indicator')).not.toBeInTheDocument()
+    })
+
+    it('takes edits again and drops the notice once a note opened locked is unlocked', async () => {
+      // #given a note that was locked when it opened: the store and the host both say so
+      mocks.isNoteLocked = true
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('info-section')
+      act(() => mocks.onReadOnlyChange?.('locked'))
+      expect(screen.getByTestId('note-locked-indicator')).toBeInTheDocument()
+      expect(screen.getByTestId('editor-content')).toHaveAttribute('data-editable', 'false')
+
+      // #when it is unlocked: the store hears it, and the provider's reopen answers unlocked
+      mocks.isNoteLocked = false
+      page.rerender(<NotePage noteId="note-1" />)
+      act(() => mocks.onReadOnlyChange?.(null))
+
+      // #then
+      expect(screen.queryByTestId('note-locked-indicator')).not.toBeInTheDocument()
+      expect(screen.getByTestId('editor-content')).toHaveAttribute('data-editable', 'true')
+    })
+
+    // The editor host opened the note `database-read-only` (#4268): the editor shows the
+    // notice and takes no typing, and the title and properties take no edit either.
+    it('makes the title and properties read-only while the database is read-only', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('info-section')
+      expect(screen.getByLabelText('Note title field')).toHaveAttribute('data-disabled', 'false')
+      expect(mocks.propertyCanEdit?.()).toBe(true)
+
+      act(() => mocks.onReadOnlyChange?.('database-read-only'))
+
+      expect(screen.getByLabelText('Note title field')).toHaveAttribute('data-disabled', 'true')
+      expect(screen.getByTestId('info-section')).toHaveAttribute('data-disabled', 'true')
+      expect(mocks.propertyCanEdit?.()).toBe(false)
+      act(() => mocks.propertyOnBlocked?.('update'))
+      expect(toast.error).toHaveBeenCalledWith('editor.databaseReadOnly')
+    })
+
+    // #4271: a large file mounts no editor to report `database-read-only`, so the vault's own
+    // answer holds its fields, its cover and the commands that edit them.
+    it('keeps a large-file note read-only while the database is read-only', async () => {
+      mocks.databaseReadOnly = true
+      mocks.noteState.note = {
+        ...note,
+        content: '',
+        contentOmitted: true,
+        sizeClass: 'large-file',
+        largeFile: { reason: 'file-bytes', fileBytes: 18_700_000, largestBlockBytes: null },
+        frontmatter: { ...note.frontmatter, cover: 'wash:sage' }
+      }
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('large-file-viewer')
+
+      expect(screen.getByLabelText('Note title field')).toHaveAttribute('data-disabled', 'true')
+      expect(screen.getByTestId('info-section')).toHaveAttribute('data-disabled', 'true')
+      expect(mocks.propertyCanEdit?.()).toBe(false)
+      expect(screen.getByTestId('note-cover')).toHaveAttribute('data-disabled', 'true')
+      expect(screen.getByRole('button', { name: 'editor.toolbar.rename' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'names.addMenu' })).toBeDisabled()
+    })
+
+    // A picker opened while the database was still answering writable would fail on pick.
+    it('closes an open cover picker when the database turns read-only', async () => {
+      mocks.noteState.note = {
+        ...note,
+        frontmatter: { ...note.frontmatter, cover: 'wash:sage' }
+      }
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Change cover' }))
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+
+      mocks.databaseReadOnly = true
+      page.rerender(<NotePage noteId="note-1" />)
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it("keeps one note's lock notice off the large file the tab shows next", async () => {
+      const page = renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('info-section')
+      act(() => mocks.onReadOnlyChange?.('locked'))
+      expect(screen.getByTestId('note-locked-indicator')).toBeInTheDocument()
+
+      // A large file mounts no editor, so nothing reports its read-only state.
+      mocks.noteState.note = {
+        ...note,
+        id: 'note-2',
+        content: '',
+        contentOmitted: true,
+        sizeClass: 'large-file',
+        largeFile: { reason: 'file-bytes', fileBytes: 18_700_000, largestBlockBytes: null }
+      }
+      page.rerender(<NotePage noteId="note-2" />)
+      await screen.findByTestId('large-file-viewer')
+
+      expect(screen.queryByTestId('note-locked-indicator')).not.toBeInTheDocument()
+    })
+
     it('offers no lock toggle for a note locked only by its folder', async () => {
       mocks.isNoteLocked = true
       mocks.hasOwnNoteLock = false
@@ -1661,6 +3216,41 @@ describe('NotePage', () => {
       await screen.findByRole('button', { name: 'editor.toolbar.setLocalOnly' })
       expect(screen.queryByRole('button', { name: 'vaultLock.lockNote' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'vaultLock.unlockNote' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a note in an excluded folder (#3530)', () => {
+    it('opens read-only and says why', async () => {
+      mocks.isNoteExcluded = true
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      expect(await screen.findByTestId('info-section')).toHaveAttribute('data-disabled', 'true')
+      expect(screen.getByTestId('note-locked-indicator')).toHaveTextContent(
+        'vaultLock.excludedIndicator'
+      )
+      expect(screen.getByRole('button', { name: 'editor.toolbar.setLocalOnly' })).toBeDisabled()
+      expect(screen.queryByRole('button', { name: 'vaultLock.lockNote' })).not.toBeInTheDocument()
+    })
+
+    it('says the note is excluded when a property edit is refused', async () => {
+      mocks.isNoteExcluded = true
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('info-section')
+
+      act(() => {
+        mocks.propertyOnBlocked?.('update')
+      })
+
+      expect(toast.error).toHaveBeenCalledWith('errors:note.excluded')
+    })
+
+    it('a locked note keeps its own notice', async () => {
+      mocks.isNoteLocked = true
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      expect(await screen.findByTestId('note-locked-indicator')).toHaveTextContent(
+        'vaultLock.readOnlyIndicator'
+      )
     })
   })
 
@@ -1751,6 +3341,36 @@ describe('NotePage', () => {
       await waitFor(() => expect(mocks.deleteNote).toHaveBeenCalledWith('note-1'))
       expect(mocks.closeTab).not.toHaveBeenCalled()
       expect(toast.error).toHaveBeenCalledWith('nope')
+      // A failure leaves the question open, to try again.
+      expect(screen.getByTestId('delete-dialog')).toBeInTheDocument()
+    })
+
+    it('gives way to the trash question about this note, and stays closed on Keep', async () => {
+      mocks.deleteNote.mockImplementationOnce(async (id: string) =>
+        (await askPermanentDelete(id, 'Original'))
+          ? { success: true }
+          : { success: false, error: 'kept' }
+      )
+      renderWithProviders(<NotePage noteId="note-1" />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'editor.toolbar.delete' }))
+      fireEvent.click(screen.getByRole('button', { name: 'page.deleteConfirm.confirm' }))
+      await waitFor(() => expect(currentTrashQuestion()?.noteId).toBe('note-1'))
+      await waitFor(() => expect(screen.queryByTestId('delete-dialog')).not.toBeInTheDocument())
+
+      act(() => answerTrashQuestion(currentTrashQuestion(), false))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('kept'))
+      expect(screen.queryByTestId('delete-dialog')).not.toBeInTheDocument()
+      expect(mocks.closeTab).not.toHaveBeenCalled()
+    })
+
+    it('keeps its delete dialog for a trash question about another note', async () => {
+      renderWithProviders(<NotePage noteId="note-1" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'editor.toolbar.delete' }))
+
+      act(() => void askPermanentDelete('note-2', 'Other'))
+      expect(screen.getByTestId('delete-dialog')).toBeInTheDocument()
+      act(() => answerTrashQuestion(currentTrashQuestion(), false))
     })
 
     it('surfaces an error toast when copy path fails', async () => {
@@ -1888,6 +3508,19 @@ describe('NotePage', () => {
       expect(mocks.contentAreaMounts).toBe(1)
       // ...and find still walks the editor, which is where the text is
       expect(mocks.findInPageEnabled).toBe(true)
+    })
+
+    it('leaves the keyboard to the other split group when the same note is open in both', async () => {
+      // #given the same note in two groups, with focus in the other one: the focused tab's
+      // entity is this note, but it is not this page's tab
+      mocks.focusedTab = { tabId: '/notes/note-1-other', groupId: 'group-2' }
+
+      // #when
+      renderWithProviders(<NotePage noteId="note-1" />)
+      await screen.findByTestId('editor-content')
+
+      // #then this page does not answer find
+      expect(mocks.findInPageEnabled).toBe(false)
     })
   })
 

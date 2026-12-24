@@ -18,6 +18,7 @@ import {
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useVault } from '@/hooks/use-vault'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import { resolveNoteRelativeUrl } from '@/lib/resolve-note-relative-url'
 import { Folder } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -90,7 +91,7 @@ function GalleryCardCover({ cover, note, vaultPath }: GalleryCardCoverProps): Re
   }
   return (
     <img
-      src={src}
+      src={toWebviewUrl(src)}
       alt={t('cover.alt')}
       draggable={false}
       loading="lazy"
@@ -114,13 +115,15 @@ export function FolderGalleryView({
   scrollKey,
   className
 }: FolderGalleryViewProps): React.JSX.Element {
+  const { t } = useT('notes')
   const { status } = useVault()
   const vaultPath = status?.path ?? null
   const q = searchQuery?.trim().toLowerCase() ?? ''
   const visible = useMemo(() => {
     if (!q) return notes
     return notes.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q))
+      (n) =>
+        n.title.toLowerCase().includes(q) || n.tags.some((tag) => tag.toLowerCase().includes(q))
     )
   }, [notes, q])
 
@@ -201,12 +204,12 @@ export function FolderGalleryView({
                 <div className="flex items-center gap-1.5">
                   <NoteCardKindIcon kind={note.kind} />
                   <span className="line-clamp-2 text-[13px] font-semibold leading-[17px] text-foreground">
-                    {note.title || 'Untitled'}
+                    {note.title || t('editor.title.untitled')}
                   </span>
                 </div>
               ) : (
                 <span className="line-clamp-2 text-[13px] font-semibold leading-[17px] text-foreground">
-                  {note.title || 'Untitled'}
+                  {note.title || t('editor.title.untitled')}
                 </span>
               )}
               {note.tags.length > 0 && (

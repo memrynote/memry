@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Akar bilik kebal",
-      "noNote": "Tiada nota"
+      "noNote": "Tiada nota",
+      "thisWeek": "Minggu ini",
+      "later": "Kemudian",
+      "noDueDate": "Tiada tarikh akhir",
+      "noProject": "Tiada projek",
+      "yesterday": "Semalam",
+      "earlier": "Lebih awal",
+      "uncategorized": "Tanpa kategori"
     },
     "dueDate": {
       "any": "Sebarang tarikh akhir",
@@ -291,7 +298,8 @@
         "title": "Tiada apa-apa dijadualkan",
         "subtitle": "Seret tugas ke sini untuk menjadualkan semula"
       }
-    }
+    },
+    "columnRegion": "Lajur {title}, {count, plural, other {# tugasan}}"
   },
   "toasts": {
     "projectUpdated": "Projek dikemas kini",
@@ -452,7 +460,10 @@
       "removeDate": "Alih keluar tarikh",
       "clearTime": "Kosongkan masa",
       "addTime": "Tambah masa",
-      "time": "Masa"
+      "time": "Masa",
+      "today": "Hari ini",
+      "tomorrow": "Esok",
+      "nextWeek": "Minggu depan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Padam \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "tugas lagi",
       "task": "tugas"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Lepaskan di sini"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "keutamaan: "
@@ -638,10 +646,6 @@
       "search": "Cari…",
       "selected": "dipilih"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Tapis mengikut keutamaan",
-      "priority": "Keutamaan"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Penapis pantas:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Contoh: “Beli susu !tomorrow !!high #peribadi”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Pilihan pantas:"
+      "quickOptions": "Pilihan pantas:",
+      "insertOption": "Sisipkan {option}: {description}",
+      "dueToday": "Tamat tempoh hari ini",
+      "dueTomorrow": "Tamat tempoh esok",
+      "highPriority": "Keutamaan tinggi",
+      "lowPriority": "Keutamaan rendah",
+      "setProject": "Tetapkan projek"
     },
     "componentsTasksRepeatIndicator": {
       "of": "daripada ",
-      "completed": "selesai"
+      "completed": "selesai",
+      "ariaLabel": "Berulang: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Pilih kekerapan ulangan",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Tiada tugas akan datang",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Tugas yang perlu disiapkan dalam 7 hari akan datang akan dipaparkan di sini. Rancang minggu anda dengan menambah beberapa tugas.",
       "addTask2": "Tambah tugas"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Tugas: {title}",
+      "ariaLabelCompleted": "Tugas: {title}, selesai",
+      "selectTask": "Pilih {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Tambah tugas ke {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Tulis gambaran keseluruhan untuk projek ini…",
       "createError": "Tidak dapat membuat nota gambaran keseluruhan",
       "clearError": "Tidak dapat mengosongkan nota gambaran keseluruhan",
-      "loadError": "Tidak dapat memuatkan nota gambaran keseluruhan",
-      "saveError": "Tidak dapat menyimpan nota gambaran keseluruhan"
+      "loadError": "Tidak dapat memuatkan nota gambaran keseluruhan"
     }
   },
   "itemProjects": {

@@ -465,34 +465,7 @@ export const VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS: VoiceTranscriptionSettings =
 }
 
 // ============================================================================
-// Reminder Settings (notification toggle + repeat interval)
-// ============================================================================
-
-export const REMINDER_REPEAT_INTERVAL_OPTIONS = [5, 10, 15, 30, 60] as const
-
-export type ReminderRepeatIntervalMinutes = (typeof REMINDER_REPEAT_INTERVAL_OPTIONS)[number]
-
-export const ReminderSettingsSchema = z.object({
-  notificationsEnabled: z.boolean(),
-  repeatIntervalMinutes: z
-    .union([z.literal(5), z.literal(10), z.literal(15), z.literal(30), z.literal(60)])
-    .nullable()
-})
-
-export type ReminderSettings = z.infer<typeof ReminderSettingsSchema>
-
-export const REMINDER_SETTINGS_DEFAULTS: ReminderSettings = {
-  notificationsEnabled: true,
-  repeatIntervalMinutes: null
-}
-
-export const REMINDERS_SYNCABLE_FIELDS: readonly (keyof ReminderSettings)[] = [
-  'notificationsEnabled',
-  'repeatIntervalMinutes'
-]
-
-// ============================================================================
-// Calendar Settings (Day Panel dot source + click behavior)
+// Calendar Settings (Day Panel dot source + click behavior + event alerts)
 // ============================================================================
 
 export const CALENDAR_EVENT_REMINDER_PRESET_MINUTES = [0, 5, 10, 15, 30, 60, 1440] as const
@@ -504,12 +477,14 @@ export const CalendarSettingsSchema = z.object({
   // When true, every regular note is shown on the calendar as an all-day chip on
   // its creation day (read-side projection only — no date is written to the note).
   showNotesOnCalendar: z.boolean(),
-  // Default popup reminder lead time (in minutes) applied to new calendar events
-  // and events with `useDefault: true` and no explicit overrides. Null = none.
-  // Defaulted so stored blobs written before this shipped still parse.
+  // Default popup reminder offset (in minutes before start) pre-filled on new
+  // Memry events and used as fallback when an event has `useDefault: true` with
+  // no explicit overrides. `null` = no default reminder. Additive: defaulted so
+  // older stored blobs still parse.
   defaultEventReminderMinutes: z.number().int().min(0).max(40320).nullable().default(null),
-  // Whether mirrored external calendar events (Google, CalDAV, EventKit) trigger
-  // Memry notifications. Off by default to avoid double notifications with native calendar apps.
+  // Whether Memry fires OS + in-app alerts for events mirrored from external
+  // calendars (Google, CalDAV, ICS, macOS Calendar). Off by default so Memry
+  // doesn't double-notify alongside the external calendar app unless opted in.
   notifyExternalEvents: z.boolean().default(false)
 })
 
@@ -695,6 +670,76 @@ export const INBOX_SETTINGS_DEFAULTS: InboxSettings = {
   imageFilingMode: 'embed',
   imageFilingModeRemembered: false
 }
+
+// ============================================================================
+// Reminder Settings (desktop notifications + repeat)
+// ============================================================================
+
+export const REMINDER_REPEAT_INTERVAL_OPTIONS = [5, 10, 15, 30, 60] as const
+
+export type ReminderRepeatIntervalMinutes = (typeof REMINDER_REPEAT_INTERVAL_OPTIONS)[number]
+
+export const ReminderSettingsSchema = z.object({
+  notificationsEnabled: z.boolean(),
+  repeatIntervalMinutes: z
+    .union([z.literal(5), z.literal(10), z.literal(15), z.literal(30), z.literal(60)])
+    .nullable()
+})
+
+export type ReminderSettings = z.infer<typeof ReminderSettingsSchema>
+
+export const REMINDER_SETTINGS_DEFAULTS: ReminderSettings = {
+  notificationsEnabled: true,
+  repeatIntervalMinutes: null
+}
+
+export const REMINDERS_SYNCABLE_FIELDS: readonly (keyof ReminderSettings)[] = [
+  'notificationsEnabled',
+  'repeatIntervalMinutes'
+]
+
+// ============================================================================
+// Synced fields
+// ============================================================================
+
+/**
+ * The fields of each group that follow the user across devices, one field clock
+ * per field (`<group>.<field>`). Everything else in a group stays on this
+ * device. `startOnBoot` and `zoomFactor` describe the machine, so they are not
+ * here. `settings-groups.json` pins these lists for the Rust core.
+ */
+export const GENERAL_SYNCABLE_FIELDS: (keyof GeneralSettings)[] = [
+  'theme',
+  'fontSize',
+  'fontSizePx',
+  'fontFamily',
+  'customFontFamily',
+  'accentColor',
+  'colorTheme',
+  'useThemeAccent',
+  'backgroundLight',
+  'foregroundLight',
+  'backgroundDark',
+  'foregroundDark',
+  'language',
+  'createInSelectedFolder',
+  'openPagesInNewTab',
+  'minimizeToTray'
+]
+
+export const INBOX_SYNCABLE_FIELDS: (keyof InboxSettings)[] = [
+  'reviewReminderEnabled',
+  'reviewReminderTime'
+]
+
+// Checklist conversion decides what a note's checkboxes become, and two devices
+// that disagree would convert the same note differently. The PDF display
+// default is pushed so a PDF added on any device starts the same way.
+export const EDITOR_SYNCABLE_FIELDS: (keyof EditorSettings)[] = [
+  'convertChecklistsToTasks',
+  'convertAgentChecklistsToTasks',
+  'pdfDisplayMode'
+]
 
 // ============================================================================
 // Sticky Settings

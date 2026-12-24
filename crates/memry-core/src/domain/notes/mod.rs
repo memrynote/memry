@@ -18,7 +18,10 @@
 //!   [`outbox::enqueue`] commit together. [`outbox::commit`] is that
 //!   transaction for a write that queues exactly one change, and the
 //!   [`outbox::Durable`] it hands back is minted only after `COMMIT` returned
-//!   (§C.4, durable before acknowledged).
+//!   (§C.4, durable before acknowledged). One write is exempt by design: a tag
+//!   definition the note index mints ([`crate::domain::tag_mint::define_used`])
+//!   takes no clock and no outbox row, as Electron's `getOrCreateTag` does, and
+//!   the sync pass seeds and queues it after its pull ([`crate::domain::tag_mint::seed`]).
 //! - **One set of payload bytes.** A create serialises the object it was given
 //!   and stores *that*; an edit merges into the parsed copy and stores *that*
 //!   (§13.2 rule 3). No projection row is ever an input (§13.2 rule 4), and
@@ -44,15 +47,42 @@ use crate::storage::repositories::{
     projectors::ItemContext,
     sync_items::{self, PAYLOAD_STATE_FULL},
 };
+use crate::sync::attachments::release::record_deleted_note;
 use crate::sync::clock::{self, OFFLINE_CLOCK_DEVICE_ID, VectorClock};
 use crate::sync::outbox::{self, Durable};
 use crate::sync::store;
 
+#[cfg(feature = "markdown")]
+pub mod app_move;
 mod attachments;
+#[cfg(feature = "markdown")]
+pub mod binary_files;
 mod duplicate;
-pub(crate) mod link_rewrite;
+#[cfg(feature = "markdown")]
+pub mod file_cover;
+#[cfg(feature = "markdown")]
+pub mod file_tags;
+#[cfg(feature = "markdown")]
+pub mod folder_delete;
+#[cfg(feature = "markdown")]
+pub mod identity;
+#[cfg(feature = "markdown")]
+pub mod journal_change;
+#[cfg(feature = "markdown")]
+pub mod journal_day;
+#[cfg(feature = "markdown")]
+pub mod large_file;
+mod leave_projects;
+pub mod link_rewrite;
+pub mod local_only;
+pub(crate) mod merge;
 mod metadata;
 pub mod names;
+#[cfg(feature = "markdown")]
+pub mod new_files;
+pub mod place_held;
+#[cfg(feature = "markdown")]
+pub mod removal;
 
 pub use attachments::*;
 pub use duplicate::duplicate;
@@ -99,11 +129,23 @@ pub fn create(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
+    create_dated(conn, note, device_id, now_ms, (now_ms, now_ms))
+}
+
+/// [`create`] with the note's `createdAt` and `modifiedAt` given, as an import keeps its
+/// source file's dates (`NoteCreateInput.created`/`modified`).
+pub fn create_dated(
+    conn: &Connection,
+    note: &NewNote<'_>,
+    device_id: &str,
+    now_ms: i64,
+    dates: (i64, i64),
+) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
-        |tx| create_in(tx, note, device_id, now_ms),
+        |tx| create_dated_in(tx, note, Some(&[]), device_id, now_ms, dates),
     )
 }
 
@@ -177,7 +219,9 @@ pub fn move_to_folder(
     Ok(durable)
 }
 
-/// Tombstones a note and the canvases it owns (#6668).
+/// Tombstones a note, the canvases it owns (#6668), and records its attachments
+/// for the deleted-asset release ([`record_deleted_note`], before the row goes).
+/// The note leaves every project first (`leave_projects`).
 pub fn delete(
     conn: &Connection,
     note_id: &str,
@@ -192,6 +236,8 @@ pub fn delete(
             // A deleted note wants none of its pictures (#5675).
             crate::domain::attachment_refs::merge_note_references(tx, note_id, Some(&[]))?;
             crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
+            leave_projects::leave_projects(tx, note_id, device_id, now_ms)?;
+            record_deleted_note(tx, note_id, now_ms)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)
         },
     )
@@ -205,29 +251,23 @@ pub(crate) fn create_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    valid_document_id(note.id)?;
-    let at = iso(now_ms)?;
-    let mut payload = object(json!({
-        "title": note.title,
-        "content": note.content,
-        "fileType": "markdown",
-        "folderPath": note.folder_path,
-        "clock": next_clock(&Object::new(), device_id)?,
-        "createdAt": at,
-        "modifiedAt": at,
-    }));
-    if !note.tags.is_empty() {
-        payload.insert("tags".to_owned(), json!(note.tags));
-    }
-    if let Some(properties) = note.properties.filter(|values| !values.is_empty()) {
-        payload.insert("properties".to_owned(), Value::Object(properties.clone()));
-    }
-    if let Some(emoji) = note.emoji {
-        payload.insert("emoji".to_owned(), json!(emoji));
-    }
-    let stored = insert_local(tx, ITEM_TYPE, note.id, payload, now_ms)?;
-    seed_body(tx, note.id, note.content, now_ms)?;
-    Ok(stored)
+    create_dated_in(tx, note, Some(&[]), device_id, now_ms, (now_ms, now_ms))
+}
+
+/// [`create_in`] with the note's `createdAt` and `modifiedAt` given, and its `aliases`
+/// (stored as [`names::normalize_aliases`] leaves them): a note made for a file that was
+/// already there carries the file's dates and names in its one write, as Electron's indexer
+/// gives them (`syncNoteToCache`). Known aliases are written even when empty, as `[]`
+/// (chapter 13 §13.7.1.2); `None`, a file whose names were not read, leaves the key out.
+pub(crate) fn create_dated_in(
+    tx: &Connection,
+    note: &NewNote<'_>,
+    aliases: Option<&[String]>,
+    device_id: &str,
+    now_ms: i64,
+    dates: (i64, i64),
+) -> Result<String, StorageError> {
+    metadata::create_dated_in_with_icon_color(tx, note, None, aliases, device_id, now_ms, dates)
 }
 
 /// A local edit to one row: stamp it, merge it, queue it, commit once.
@@ -243,12 +283,23 @@ pub(crate) fn edit(
         conn,
         &outbox::Change::upsert(item_type, item_id),
         now_ms,
-        |tx| {
-            let mut merged = stamp(tx, item_type, item_id, device_id, now_ms)?;
-            merged.extend(changes);
-            sync_items::apply_local_edit_in(tx, item_type, item_id, &merged, now_ms)
-        },
+        |tx| edit_in(tx, item_type, item_id, changes, device_id, now_ms),
     )
+}
+
+/// [`edit`] inside a transaction the caller holds, for a write that changes
+/// several rows together. The outbox row is the caller's too.
+pub(crate) fn edit_in(
+    tx: &Connection,
+    item_type: &str,
+    item_id: &str,
+    changes: Vec<(&'static str, Change)>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    let mut merged = stamp(tx, item_type, item_id, device_id, now_ms)?;
+    merged.extend(changes);
+    sync_items::apply_local_edit_in(tx, item_type, item_id, &merged, now_ms)
 }
 
 /// Writes a row that does not exist yet: the create half of §13.2 rule 3.
@@ -523,43 +574,4 @@ fn refuse(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_document_id_follows_the_crdt_route_s_own_grammar() {
-        assert!(valid_document_id("dzxnhc9p3gk3").is_ok());
-        assert!(valid_document_id("j2026-04-16").is_ok());
-        assert!(valid_document_id("").is_err());
-        assert!(valid_document_id("has space").is_err());
-        assert!(valid_document_id("slash/es").is_err());
-        assert!(valid_document_id(&"a".repeat(MAX_DOCUMENT_ID_LEN + 1)).is_err());
-    }
-
-    #[test]
-    fn the_first_local_edit_ticks_this_device_to_one() {
-        let clock = next_clock(&Object::new(), "device-a").expect("a clock");
-        assert_eq!(clock, json!({"device-a": 1}));
-    }
-
-    #[test]
-    fn an_existing_tick_advances_and_every_other_device_is_kept() {
-        let stored = object(json!({"clock": {"device-a": 2, "device-b": 9}}));
-        assert_eq!(
-            next_clock(&stored, "device-a").expect("a clock"),
-            json!({"device-a": 3, "device-b": 9})
-        );
-    }
-
-    #[test]
-    fn a_clock_that_will_not_parse_is_an_error_and_never_an_empty_clock() {
-        let stored = object(json!({"clock": {"device-a": "two"}}));
-        assert!(next_clock(&stored, "device-a").is_err());
-    }
-
-    #[test]
-    fn the_reserved_offline_id_is_refused_before_it_can_reach_a_payload() {
-        assert!(next_clock(&Object::new(), OFFLINE_CLOCK_DEVICE_ID).is_err());
-        assert!(next_clock(&Object::new(), "").is_err());
-    }
-}
+mod tests;

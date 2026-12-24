@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Folder główny sejfu",
-      "noNote": "Bez notatki"
+      "noNote": "Bez notatki",
+      "thisWeek": "Ten tydzień",
+      "later": "Później",
+      "noDueDate": "Bez terminu",
+      "noProject": "Brak projektu",
+      "yesterday": "Wczoraj",
+      "earlier": "Wcześniej",
+      "uncategorized": "Bez kategorii"
     },
     "dueDate": {
       "any": "Dowolny termin",
@@ -291,7 +298,8 @@
         "title": "Nic nie zaplanowano",
         "subtitle": "Przeciągnij tu zadania, aby zmienić ich termin"
       }
-    }
+    },
+    "columnRegion": "Kolumna {title}, {count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}}"
   },
   "toasts": {
     "projectUpdated": "Zaktualizowano projekt",
@@ -452,7 +460,10 @@
       "removeDate": "Usuń datę",
       "clearTime": "Usuń godzinę",
       "addTime": "Dodaj godzinę",
-      "time": "Godzina"
+      "time": "Godzina",
+      "today": "Dzisiaj",
+      "tomorrow": "Jutro",
+      "nextWeek": "Następny tydzień"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Usunąć projekt „",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "zadanie",
       "task": "zadanie"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Upuść tutaj"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorytet: "
@@ -638,10 +646,6 @@
       "search": "Szukaj…",
       "selected": "wybrane"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtruj według priorytetu",
-      "priority": "Priorytet"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Szybkie filtry:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Przykład: „Kup mleko !tomorrow !!high #osobiste”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Szybkie opcje:"
+      "quickOptions": "Szybkie opcje:",
+      "insertOption": "Wstaw {option}: {description}",
+      "dueToday": "Termin dzisiaj",
+      "dueTomorrow": "Termin jutro",
+      "highPriority": "Wysoki priorytet",
+      "lowPriority": "Niski priorytet",
+      "setProject": "Ustaw projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "z ",
-      "completed": "ukończonych"
+      "completed": "ukończonych",
+      "ariaLabel": "Cykliczne: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Wybierz częstotliwość powtarzania",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Brak nadchodzących zadań",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Tutaj pojawią się zadania z terminem w ciągu najbliższych 7 dni. Zaplanuj tydzień, dodając kilka zadań.",
       "addTask2": "Dodaj zadanie"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Zadanie: {title}",
+      "ariaLabelCompleted": "Zadanie: {title}, ukończone",
+      "selectTask": "Zaznacz {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Dodaj zadanie do sekcji {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Napisz przegląd tego projektu…",
       "createError": "Nie udało się utworzyć notatki przeglądowej",
       "clearError": "Nie udało się wyczyścić notatki przeglądowej",
-      "loadError": "Nie udało się załadować notatki przeglądowej",
-      "saveError": "Nie udało się zapisać notatki przeglądowej"
+      "loadError": "Nie udało się załadować notatki przeglądowej"
     }
   },
   "itemProjects": {

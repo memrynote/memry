@@ -45,7 +45,6 @@ protocol NotesWriting: Sendable {
     func snoozeReminder(id: String, until: String) async throws
     /// Creates a `folder_config` at `path` (N806). A path is a folder's id.
     func createFolder(path: String) async throws
-    func setFolderIcon(path: String, icon: String?) async throws
     func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws
     func renameFolder(path: String, newName: String) async throws
     /// Moves a folder under `newParent`, or to the vault root with `nil`.
@@ -66,12 +65,6 @@ protocol NotesWriting: Sendable {
     func fullWidth(id: String) async throws -> Bool?
     /// Sets the note's `fullWidth`, as desktop's page-menu toggle does.
     func setFullWidth(id: String, fullWidth: Bool) async throws
-}
-
-extension NotesWriting {
-    func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {
-        try await setFolderIcon(path: path, icon: icon)
-    }
 }
 
 /// The production writer: the core's own `NotesWriter`, over the shell's one
@@ -157,10 +150,6 @@ struct CoreNotesWriter: NotesWriting {
 
     func createFolder(path: String) async throws {
         try await executor.run { try writer().createFolder(path: path, icon: nil) }
-    }
-
-    func setFolderIcon(path: String, icon: String?) async throws {
-        try await executor.run { try writer().setFolderIcon(path: path, icon: icon) }
     }
 
     func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {
@@ -283,6 +272,7 @@ extension VaultBrowseViewModel {
         guard let metadataWriter else { return }
         do {
             try await metadataWriter.setIcon(id: id, icon: icon, iconColor: iconColor)
+            WidgetSnapshotWriter.current?.request()
             await wrote()
         } catch {
             report(error, "a note icon could not be set")
@@ -327,6 +317,7 @@ extension VaultBrowseViewModel {
         guard let writer else { return }
         do {
             try await writer.setFolderIcon(path: path, icon: icon, iconColor: iconColor)
+            WidgetSnapshotWriter.current?.request()
             await wrote()
         } catch {
             report(error, "a folder icon could not be set")

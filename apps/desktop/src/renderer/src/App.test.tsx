@@ -1,3 +1,4 @@
+import { events, type AppUpdateState } from '../../generated/bindings'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -10,6 +11,7 @@ import { isNewNoteTitlePending } from '@/lib/new-note-title'
 import { isMac } from '@/hooks/use-keyboard-shortcuts-base'
 import { beginVaultSwitch, endVaultSwitch, resetVaultSwitchState } from '@/lib/vault-switch-state'
 import { useVaultScope } from '@/contexts/vault-scope'
+import { useTabSessionPersistence } from '@/contexts/tabs/persistence'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** Every QueryClient VaultStack created, in creation order. */
@@ -43,7 +45,7 @@ const updateSelectedTaskIds = vi.fn()
 const reorderProjects = vi.fn()
 const createNote = vi.fn()
 
-let vaultState = {
+let vaultState: { status: { isOpen: boolean; path: string | null }; isLoading: boolean } = {
   status: { isOpen: true, path: '/vault/a' },
   isLoading: false
 }
@@ -70,7 +72,7 @@ let projects = [
     ]
   }
 ]
-let settingsOpenListener: ((section?: string) => void) | undefined
+
 let selectedFolder = ''
 /** Rendered inside every vault workspace's (mocked) sidebar. */
 let sidebarSlot: React.ReactNode = null
@@ -90,7 +92,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactQuery>()
   return {
     ...actual,
-    useQueryClient: () => ({ clear: vi.fn() }),
+    useQueryClient: () => ({ clear: vi.fn(), invalidateQueries: vi.fn() }),
     // App keeps one real client per vault workspace (VaultStack); recorded so
     // tests can drive each vault's cache directly.
     QueryClient: class extends actual.QueryClient {
@@ -122,6 +124,13 @@ vi.mock('@/lib/icons', () => ({
   )
 }))
 
+vi.mock('@/lib/window-chrome', () => ({
+  useWindowChromeSync: () => undefined,
+  useCaptionButtonsVisible: () => false
+}))
+vi.mock('@/lib/alt-menu', () => ({ useAltMenuToggle: () => undefined }))
+vi.mock('@/lib/native-edit-menu', () => ({ useNativeEditMenu: () => undefined }))
+
 vi.mock('@/lib/startup-theme', () => ({
   THEME_STORAGE_KEY: 'theme',
   getStartupTheme: () => 'system'
@@ -130,6 +139,7 @@ vi.mock('@/lib/startup-theme', () => ({
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({
     info: vi.fn(),
+    warn: vi.fn(),
     error: vi.fn()
   })
 }))
@@ -153,7 +163,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     reorderProjects: (...args: unknown[]) => reorderProjects(...args)
   },
-  queueTaskReorder: vi.fn()
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -163,6 +173,10 @@ vi.mock('@/services/notes-service', () => ({
   },
   onNoteUpdated: () => () => {},
   onFolderConfigUpdated: () => () => {}
+}))
+
+vi.mock('@/services/sticky-service', () => ({
+  stickyService: { onOpenTargetRequested: () => () => {} }
 }))
 
 vi.mock('@/hooks', () => ({
@@ -190,6 +204,10 @@ vi.mock('@/hooks/use-folder-view-events', () => ({
   useFolderViewEvents: vi.fn()
 }))
 
+vi.mock('@/hooks/use-note-metadata-events', () => ({
+  useNoteMetadataEvents: vi.fn()
+}))
+
 vi.mock('@/hooks/use-flush-on-quit', () => ({
   useFlushOnQuit: vi.fn()
 }))
@@ -215,7 +233,7 @@ vi.mock('@/features/tasks/use-task-ui-store', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  TabProvider: ({ children }: { children: React.ReactNode }) => (
+  SavedSettingsTabProvider: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="tab-provider">{children}</div>
   ),
   useTabs: () => ({ openTab }),
@@ -373,6 +391,7 @@ vi.mock('@/components/window-controls', () => ({
 vi.mock('@/components/ui/sonner', () => ({
   Toaster: () => <div data-testid="toaster" />
 }))
+vi.mock('@/components/crdt-persistence-notice', () => ({ CrdtPersistenceNotice: () => null }))
 
 vi.mock('@/components/day-panel', () => ({
   GlobalDayPanel: () => <div data-testid="global-day-panel" />
@@ -414,6 +433,14 @@ vi.mock('@/components/keyboard/keyboard-shortcuts-dialog', () => ({
 vi.mock('@/components/hint-overlay', () => ({
   HintOverlay: () => <div data-testid="hint-overlay" />,
   HintIndicator: () => <div data-testid="hint-indicator" />
+}))
+
+// The window goes idle at once, so the palettes mount without waiting out the 2 s ceiling.
+vi.mock('@/lib/idle-callback', () => ({
+  whenIdle: (callback: () => void) => {
+    const timer = setTimeout(callback, 0)
+    return () => clearTimeout(timer)
+  }
 }))
 
 vi.mock('@/components/commands/commands-palette', () => ({
@@ -475,22 +502,18 @@ describe('App', () => {
         ]
       }
     ]
-    settingsOpenListener = undefined
+
     selectedFolder = ''
     sidebarSlot = null
     createNote.mockResolvedValue({
       success: true,
       note: { id: 'note-1', title: 'Created note' }
     })
-    setProjects.mockImplementation((updater: (current: typeof projects) => typeof projects) => {
-      projects = updater(projects)
-    })
-    ;(
-      window as Window & { api: { onSettingsOpenRequested?: unknown } }
-    ).api.onSettingsOpenRequested = vi.fn((callback: (section?: string) => void) => {
-      settingsOpenListener = callback
-      return vi.fn()
-    })
+    setProjects.mockImplementation(
+      (updater: typeof projects | ((current: typeof projects) => typeof projects)) => {
+        projects = typeof updater === 'function' ? updater(projects) : updater
+      }
+    )
   })
 
   it('renders the vault loading state', () => {
@@ -726,7 +749,8 @@ describe('App', () => {
   it('handles the settings section and test-open-note events', () => {
     render(<App />)
 
-    settingsOpenListener?.('general')
+    const [[openSection]] = vi.mocked(events.settingsOpenSectionEvent.listen).mock.calls
+    openSection({ event: 'settings-open-section-event', id: 1, payload: { section: 'general' } })
     expect(openSettings).toHaveBeenCalledWith('general')
 
     window.dispatchEvent(
@@ -741,6 +765,27 @@ describe('App', () => {
         title: 'Test note'
       })
     )
+  })
+
+  it('drops test-open-note while the session restore is in flight', () => {
+    // RESTORE_SESSION replaces every tab, so a tab opened before it would vanish (#3517).
+    const restoring = {
+      isRestoring: true,
+      restoreError: null,
+      restore: vi.fn(),
+      clearStoredState: vi.fn()
+    }
+    vi.mocked(useTabSessionPersistence).mockReturnValue(restoring)
+    try {
+      render(<App />)
+
+      window.dispatchEvent(
+        new CustomEvent('memry:test-open-note', { detail: { id: 'note-test', title: 'Test note' } })
+      )
+      expect(openTab).not.toHaveBeenCalledWith(expect.objectContaining({ entityId: 'note-test' }))
+    } finally {
+      vi.mocked(useTabSessionPersistence).mockReturnValue({ ...restoring, isRestoring: false })
+    }
   })
 
   it('creates a note from ⌘N in the selected folder, titled for typing, and reveals it', async () => {
@@ -780,13 +825,6 @@ describe('App', () => {
   })
 
   it('ignores new-note and search commands while a vault switch is pending', async () => {
-    let menuCommandListener: ((event: { command: string }) => void) | undefined
-    ;(window as Window & { api: { onMenuCommand?: unknown } }).api.onMenuCommand = vi.fn(
-      (callback: (event: { command: string }) => void) => {
-        menuCommandListener = callback
-        return vi.fn()
-      }
-    )
     render(<App />)
     const palette = await screen.findByTestId('command-palette')
 
@@ -796,9 +834,10 @@ describe('App', () => {
 
     // A key is held back by the runtime; the menu and buttons by the owners.
     expect(pressMod('n')).toBe(true)
-    act(() => menuCommandListener?.({ command: 'nav.newNote' }))
-    act(() => menuCommandListener?.({ command: 'nav.search' }))
-    act(() => menuCommandListener?.({ command: 'nav.commands' }))
+    const [[menuCommand]] = vi.mocked(events.menuCommandInvokedEvent.listen).mock.calls
+    for (const command of ['nav.newNote', 'nav.search', 'nav.commands']) {
+      act(() => menuCommand({ event: 'menu-command-invoked-event', id: 1, payload: { command } }))
+    }
     await act(() => runCommand('nav.search', 'ui'))
     await Promise.resolve()
 
@@ -816,14 +855,8 @@ describe('App', () => {
   })
 
   it('keeps one updater subscription and does not re-render the tree per progress tick', async () => {
-    const updaterListeners: Array<(state: Record<string, unknown>) => void> = []
-    ;(window as Window & { api: { onUpdaterStateChanged?: unknown } }).api.onUpdaterStateChanged =
-      vi.fn((callback: (state: Record<string, unknown>) => void) => {
-        updaterListeners.push(callback)
-        return vi.fn()
-      })
-
-    const downloading = {
+    const downloading: AppUpdateState = {
+      installFailed: null,
       currentVersion: '1.0.0',
       status: 'downloading',
       updateSupported: true,
@@ -844,13 +877,14 @@ describe('App', () => {
     })
 
     // App and the install-failed dialog share one subscription.
-    expect(updaterListeners).toHaveLength(1)
+    expect(events.updaterStateChangedEvent.listen).toHaveBeenCalledTimes(1)
+    const [[listener]] = vi.mocked(events.updaterStateChangedEvent.listen).mock.calls
+    const update = (payload: AppUpdateState) =>
+      listener({ event: 'updater-state-changed-event', id: 1, payload })
 
     const push = async (percent: number): Promise<void> => {
       await act(async () => {
-        for (const listener of updaterListeners) {
-          listener({ ...downloading, downloadProgressPercent: percent })
-        }
+        update({ ...downloading, downloadProgressPercent: percent })
       })
     }
 
@@ -867,14 +901,13 @@ describe('App', () => {
 
     // The installing screen still replaces the tree when main says so.
     await act(async () => {
-      for (const listener of updaterListeners) {
-        listener({ ...downloading, status: 'installing', downloadProgressPercent: 100 })
-      }
+      update({ ...downloading, status: 'installing', downloadProgressPercent: 100 })
     })
     expect(screen.queryByTestId('split-view')).not.toBeInTheDocument()
   })
 
   it('handles project drag reordering and delegates task drags', async () => {
+    reorderProjects.mockResolvedValue({ success: true })
     render(<App />)
 
     await userEvent.click(screen.getByText('project drag'))

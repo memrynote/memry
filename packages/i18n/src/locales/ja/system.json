@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "保管庫のフォルダーを選択",
-      "button": "保管庫を選択"
+      "title": "保管庫のフォルダーを選択"
     },
     "exportPdf": {
       "title": "PDF としてエクスポート",
@@ -17,6 +16,7 @@
       "filterAll": "すべてのファイル"
     },
     "exportCancelled": "エクスポートをキャンセルしました",
+    "exportVaultChanged": "保存先を選んでいる間に別の保管庫が開かれました。ノートをもう一度エクスポートしてください。",
     "dataDbRecovery": {
       "title": "Vault データベースを修復",
       "message": "この Vault の Memry データベースが破損しています。",
@@ -57,16 +57,14 @@
       "default": "リマインダー",
       "due": "期限：{date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "memrynote をこの場所から実行している間は、アップデートをインストールできません。memrynote を「アプリケーション」フォルダーに移動してから、もう一度開いてください。"
   },
   "startup": {
+    "installingUpdate": {
+      "title": "アップデートをインストール中…",
+      "subtitleOpenAgain": "しばらくしてから MemryNote をもう一度開いてください。"
+    },
+    "webview2Missing": {
+      "title": "MemryNote を起動できません",
+      "body": "MemryNote のウィンドウを表示するには Microsoft Edge WebView2 Runtime が必要ですが、このコンピューターにはインストールされていません。Microsoft からインストーラーをダウンロードして ({url}) 実行し、MemryNote を開き直してください。\n\n今すぐダウンロードページを開きますか？",
+      "bodyInstallFailed": "MemryNote のウィンドウを表示するには Microsoft Edge WebView2 Runtime が必要ですが、インストールできませんでした。Microsoft からインストーラーをダウンロードして ({url}) 実行し、MemryNote を開き直してください。\n\n今すぐダウンロードページを開きますか？"
+    },
+    "webview2Installing": {
+      "body": "MemryNote のウィンドウを表示するために必要な Microsoft Edge WebView2 Runtime をインストールしています。最大 2 分ほどかかる場合があります。"
+    },
     "failed": {
       "title": "MemryNote を起動できませんでした",
       "body": "ディスクの空き容量が非常に少ない場合や、古いグラフィックスドライバーをお使いの場合に起こることがあります。ディスクの空き容量を増やしてから MemryNote を開き直してください。それでも解決しない場合は、再インストールすると通常は解消します。"
+    },
+    "crashed": {
+      "title": "MemryNote が動作を停止しました",
+      "body": "ページが繰り返し停止したため、MemryNote は再読み込みを中止しました。このウィンドウを閉じて終了し、MemryNote をもう一度開いてください。繰り返し発生する場合は、再インストールで解決することがほとんどです。",
+      "details": "ページのプロセスが 1 分間に {count} 回終了しました ({reason})。"
+    },
+    "logFolder": "ログ: {path}",
+    "reloaded": "クラッシュ後に MemryNote を再読み込みしました。最近の編集が失われている可能性があります。"
+  },
+  "migration": {
+    "running": {
+      "title": "データを移行しています",
+      "note": "この処理は一度だけ行われます。完了するまで MemryNote を開いたままにしてください。"
+    },
+    "phase": {
+      "preparing": "準備しています…",
+      "secrets": "シークレットを移行しています…",
+      "vault": "保管庫 {current}/{total} を移行しています…",
+      "checking": "データを確認しています…"
+    },
+    "failed": {
+      "title": "データは移行されませんでした",
+      "note": "失われたものはありません。以前の MemryNote アプリとそのデータは変更されていません。",
+      "check": "失敗したチェック: {check}",
+      "electronRunning": "以前の MemryNote アプリがまだ開いています。終了してから、もう一度お試しください。",
+      "diskSpace": "データを移行するための空きディスク容量が足りません。空き容量を増やしてから、もう一度お試しください。",
+      "electronSchema": "以前の MemryNote アプリで保管庫の更新が完了していません。そのアプリを更新し、保管庫を一度開いてから終了し、もう一度お試しください。",
+      "sharedStore": "同期履歴を共有している保管庫があるため、移行できません。これらの保管庫には以前の MemryNote アプリを引き続き使用してください。",
+      "vaultUnreachable": "現在、保管庫を読み取れません。ドライブが接続されていることを確認してから、もう一度お試しください。",
+      "secrets": "保存されたサインイン情報の一部を読み取れませんでした。もう一度お試しください。繰り返し発生する場合は、キーチェーンのロックが解除されていることを確認してください。",
+      "secretsSignInAgain": "保存されたサインイン情報の一部を読み取れませんでした。もう一度お試しのうえ、キーチェーンのロックが解除されていることを確認してください。または「再度サインイン」を選ぶと、ノートと設定は今すぐ移行され、MemryNote が開いたあとで同期のためにサインインします。読み取れなかったプロバイダーキーは入力し直してください。",
+      "verification": "移行したデータのチェックに合格しなかったため、MemryNote はすべてを元のままにしました。",
+      "io": "データの移行中にファイルを読み書きできませんでした。ディスクに空き容量があり、保管庫のフォルダに書き込めることを確認してから、もう一度お試しください。",
+      "sourceChanged": "移行中に以前の MemryNote アプリがデータを変更しました。終了してから、もう一度お試しください。",
+      "coreFileExists": "保管庫にこのバージョンの MemryNote のデータがすでにあるため、置き換えませんでした。以前のアプリを引き続き使用し、「詳細を表示」のレポートをサポートに送ってください。",
+      "malformedRow": "以前のアプリのデータの一部が、移行できない形式になっています。以前のアプリを引き続き使用し、「詳細を表示」のレポートをサポートに送ってください。",
+      "deleteWithoutDevice": "保管庫内の削除がまだ同期されていません。以前の MemryNote アプリを開いてサインインし、削除を行った保管庫を開いて同期を完了させ、終了してから、もう一度お試しください。",
+      "unreadableJournalDay": "ジャーナルの日のファイルを読み取れないため、そのテキストはまだ同期されていません：{file}。このファイルの先頭にある --- の行で囲まれたプロパティブロックを修正するか削除してください。保管庫の外にあるファイルへのリンクであるか、大きすぎて開けない場合は、保管庫内の通常のファイルに置き換えてください。その後、オンラインの状態で以前の MemryNote アプリを開いて同期を完了させ、終了してから、もう一度お試しください。",
+      "unreadableJournalDayAny": "ジャーナルの日のファイルを読み取れないため、そのテキストはまだ同期されていません。このファイルの先頭にある --- の行で囲まれたプロパティブロックを修正するか削除してください。保管庫の外にあるファイルへのリンクであるか、大きすぎて開けない場合は、保管庫内の通常のファイルに置き換えてください。その後、オンラインの状態で以前の MemryNote アプリを開いて同期を完了させ、終了してから、もう一度お試しください。",
+      "undrainedJournalDay": "ジャーナルの日にまだ同期されていない変更があります：{file}。オンラインの状態で以前の MemryNote アプリを開いて同期を完了させ、終了してから、もう一度お試しください。",
+      "undrainedJournalDayAny": "ジャーナルの日にまだ同期されていない変更があります。オンラインの状態で以前の MemryNote アプリを開いて同期を完了させ、終了してから、もう一度お試しください。",
+      "andMore": "{files} {count, plural, other {ほか # 件}}",
+      "deviceKeyMismatch": "以前のアプリのデバイスキーがこのデバイスの同期登録と一致しないため、サインイン情報は移行されませんでした。以前のアプリを引き続き使用し、「詳細を表示」のレポートをサポートに送ってください。",
+      "keyVerifierMismatch": "以前のアプリの暗号化キーがアカウントと一致しないため、サインイン情報は移行されませんでした。以前のアプリを引き続き使用し、「詳細を表示」のレポートをサポートに送ってください。",
+      "targetOccupied": "このバージョンの MemryNote はすでにサインインしているため、以前のアプリのサインイン情報で上書きしませんでした。以前のアプリを引き続き使用し、「詳細を表示」のレポートをサポートに送ってください。"
+    },
+    "done": {
+      "title": "データの準備ができました",
+      "body": "MemryNote を開いています…"
+    },
+    "retry": "再試行",
+    "signInAgain": "再度サインイン",
+    "showDetails": "詳細を表示",
+    "reportMissing": "まだレポートはありません。",
+    "completed": {
+      "title": "データがこのバージョンに移行されました",
+      "body": "ノート、設定、サインインはこのバージョンの MemryNote に移りました。以前のアプリのデータは {path} にそのまま残っています。"
+    },
+    "completedKept": {
+      "body": "ノート、設定、サインインはこのバージョンの MemryNote に移りました。以前のアプリのデータは {path} にそのまま残っています。\n\n{count, plural, other {次の保管庫は MemryNote ですでに開いたため、以前に移行したコピーを保持しています:}}\n{vaults}\n\nその後に以前の MemryNote アプリで行った変更は移行されていません。変更はそちらに残っているので、MemryNote でもう一度行ってください。"
+    },
+    "completedPartial": {
+      "omitted": "次のカテゴリにインポートされなかったデータがあります：\n{categories}",
+      "held": "インポートされたキャンバスの一部は、サイズが大きすぎるため同期できません。",
+      "metadata": "メタデータ",
+      "calendar": "カレンダー",
+      "navigation": "ナビゲーション",
+      "settings": "設定"
+    },
+    "notice": {
+      "title": "以前のアプリでの変更",
+      "body": "このバージョンに移行した後、以前の MemryNote アプリで保管庫が変更されました。これらの変更はここにはありません。以前のアプリのデータ ({path}) に残っています。同期された変更は同期で届きます。"
     }
   }
 }

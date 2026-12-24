@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { ChevronDown } from '@/lib/icons'
 import { BacklinkSnippet } from './BacklinkSnippet'
 import type { Backlink, Mention } from './types'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 
 interface BacklinkCardProps {
@@ -13,10 +14,13 @@ interface BacklinkCardProps {
 
 export function BacklinkCard({ backlink, defaultExpanded = false, onClick }: BacklinkCardProps) {
   const { t } = useT('notes')
-  const { noteId, noteTitle, mentions, via } = backlink
+  const { noteId, noteTitle, mentions, mentionCount, truncated, via } = backlink
   const displayLabel =
     via?.kind === 'property'
-      ? t('backlinks.viaProperty', { property: via.propertyName, title: noteTitle })
+      ? t('backlinks.viaProperty', {
+          property: getPropertyLabel(via.propertyName),
+          title: noteTitle
+        })
       : noteTitle
   const canvasLabel =
     via?.kind === 'canvas'
@@ -93,9 +97,9 @@ export function BacklinkCard({ backlink, defaultExpanded = false, onClick }: Bac
           </div>
         )}
 
-        {mentions.length > 1 && (
+        {mentionCount > 1 && (
           <span className="flex-shrink-0 text-[11px] tabular-nums text-text-tertiary">
-            {mentions.length}
+            {mentionCount}
           </span>
         )}
       </div>
@@ -120,6 +124,12 @@ export function BacklinkCard({ backlink, defaultExpanded = false, onClick }: Bac
               <BacklinkSnippet mention={mention} />
             </button>
           ))}
+          {truncated && (
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an item of the role="list" above, which is a div for its layout
+            <span role="listitem" className="px-1.5 py-1 text-[11px] text-text-tertiary">
+              {t('backlinks.moreInNote', { count: mentionCount - mentions.length })}
+            </span>
+          )}
         </div>
       )}
     </div>

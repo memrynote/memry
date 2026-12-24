@@ -6,17 +6,20 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { day } from '../../vault/cli.mjs'
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { closeOtherTabs, invoke, open, setSettings, settle } from '../../engine/kit.mjs'
 
 const nav = (page, name) =>
   page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true })
 
 const vault = () =>
-  JSON.parse(fs.readFileSync(path.join(process.env.TMPDIR, 'memry-agent-app.json'), 'utf8'))
+  JSON.parse(fs.readFileSync(path.join(process.env.TMPDIR, 'memry-agent-app-tauri.json'), 'utf8'))
     .vaultPath
 const journalText = (d) => fs.readFileSync(path.join(vault(), 'journal', `${d}.md`), 'utf8')
 
 export async function setup({ page }) {
+  const templates = await invoke(page, 'templates_list')
+  const daily = templates.find((t) => t.name === 'Daily page')
+  await setSettings(page, 'setJournalSettings', { defaultTemplate: daily.id })
   await open(page, 'Gratitude')
   await page.getByText('Morning light on my desk').first().waitFor()
   await closeOtherTabs(page, 'Gratitude')

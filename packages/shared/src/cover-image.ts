@@ -124,20 +124,18 @@ export function isCoverCreditUrlValue(value: unknown): value is string {
   return typeof value === 'string' && /^https?:\/\//i.test(value)
 }
 
-/**
- * Whether a credit link points at Unsplash, so the credit may name it. Matched
- * on the parsed hostname, unsplash.com or a subdomain, so a hand-written link
- * such as `https://unsplash.com.example.org` or `?ref=unsplash.com` does not
- * credit a photo to the wrong source.
- */
+/** Name Unsplash only for its own host or a subdomain, not text elsewhere in the URL. */
 export function isUnsplashCreditUrl(url: string): boolean {
-  let hostname: string
   try {
-    hostname = new URL(url).hostname
+    const { hostname, protocol } = new URL(url)
+    const host = hostname.replace(/\.$/, '')
+    return (
+      (protocol === 'https:' || protocol === 'http:') &&
+      (host === 'unsplash.com' || host.endsWith('.unsplash.com'))
+    )
   } catch {
     return false
   }
-  return hostname === 'unsplash.com' || hostname.endsWith('.unsplash.com')
 }
 
 /** Read `coverFocus` or `coverFocusX` off frontmatter, falling back to the centre. */

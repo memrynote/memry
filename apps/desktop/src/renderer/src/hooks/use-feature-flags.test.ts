@@ -1,3 +1,5 @@
+import * as settings from '@/services/settings-service'
+import { commands } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useFeatureFlags } from './use-feature-flags'
@@ -8,8 +10,7 @@ describe('useFeatureFlags', () => {
   beforeEach(() => {
     settingsChangedListener = null
 
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getFeaturesSettings = vi.fn().mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       home: true,
       inbox: false,
       journal: true,
@@ -17,8 +18,8 @@ describe('useFeatureFlags', () => {
       calendar: true,
       graph: true
     })
-    settingsMock.setFeaturesSettings = vi.fn().mockResolvedValue({ success: true })
-    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockImplementation(
+    vi.spyOn(settings.settingsService, 'setFeaturesSettings').mockResolvedValue({ success: true })
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation(
       (cb: (event: { key: string; value: unknown }) => void) => {
         settingsChangedListener = cb
         return () => {
@@ -41,7 +42,7 @@ describe('useFeatureFlags', () => {
     await act(async () => {
       await result.current.setFlag('tasks', false)
     })
-    expect(window.api.settings.setFeaturesSettings).toHaveBeenCalledWith({ tasks: false })
+    expect(settings.settingsService.setFeaturesSettings).toHaveBeenCalledWith({ tasks: false })
     expect(result.current.isEnabled('tasks')).toBe(false)
   })
 
@@ -53,9 +54,8 @@ describe('useFeatureFlags', () => {
   })
 
   it('settings:changed during the initial fetch wins over the stale fetch result', async () => {
-    let resolveGet!: (value: unknown) => void
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getFeaturesSettings = vi.fn().mockReturnValue(
+    let resolveGet!: (value: Record<string, boolean>) => void
+    vi.mocked(commands.settingsGetGroup).mockReturnValue(
       new Promise((resolve) => {
         resolveGet = resolve
       })
@@ -80,9 +80,8 @@ describe('useFeatureFlags', () => {
   })
 
   it('setFlag during the initial fetch wins over the stale fetch result', async () => {
-    let resolveGet!: (value: unknown) => void
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getFeaturesSettings = vi.fn().mockReturnValue(
+    let resolveGet!: (value: Record<string, boolean>) => void
+    vi.mocked(commands.settingsGetGroup).mockReturnValue(
       new Promise((resolve) => {
         resolveGet = resolve
       })

@@ -6,6 +6,22 @@ import { createRendererI18n } from '@memry/i18n/renderer'
 import type { OneNoteNotebookDto } from '@memry/contracts/import-channels'
 import { OneNoteImportPanel, type OneNotePanelState } from './onenote-import-panel'
 
+const onenote = vi.hoisted(() => ({
+  status: (): Promise<unknown> => Promise.resolve(undefined),
+  connect: (): Promise<unknown> => Promise.resolve(undefined),
+  disconnect: (): Promise<unknown> => Promise.resolve(undefined),
+  notebooks: (): Promise<unknown> => Promise.resolve(undefined)
+}))
+
+vi.mock('@/services/import-sources-service', () => ({
+  onenoteService: {
+    status: () => onenote.status(),
+    connect: () => onenote.connect(),
+    disconnect: () => onenote.disconnect(),
+    notebooks: () => onenote.notebooks()
+  }
+}))
+
 const NOTEBOOKS: OneNoteNotebookDto[] = [
   {
     id: 'nb1',
@@ -44,9 +60,7 @@ describe('OneNoteImportPanel', () => {
     )
     disconnect = vi.fn(() => Promise.resolve({ success: true }))
     notebooks = vi.fn(() => Promise.resolve({ notebooks: NOTEBOOKS }))
-    ;(window as unknown as { api: unknown }).api = {
-      import: { onenote: { status, connect, disconnect, notebooks } }
-    }
+    Object.assign(onenote, { status, connect, disconnect, notebooks })
   })
 
   const renderPanel = (onStateChange: (state: OneNotePanelState) => void = () => {}) =>
@@ -140,21 +154,15 @@ describe('OneNoteImportPanel IPC error envelopes', () => {
   })
 
   it('surfaces a failed sign-in instead of crashing on the envelope', async () => {
-    ;(window as unknown as { api: unknown }).api = {
-      import: {
-        onenote: {
-          status: vi.fn(() =>
-            Promise.resolve({ configured: true, connected: false, account: null })
-          ),
-          // registerCommand resolves failures; it never rejects.
-          connect: vi.fn(() =>
-            Promise.resolve({ success: false, error: 'Microsoft sign-in timed out' })
-          ),
-          disconnect: vi.fn(),
-          notebooks: vi.fn(() => Promise.resolve({ success: false, error: 'nope' }))
-        }
-      }
-    }
+    Object.assign(onenote, {
+      status: vi.fn(() => Promise.resolve({ configured: true, connected: false, account: null })),
+      // registerCommand resolves failures; it never rejects.
+      connect: vi.fn(() =>
+        Promise.resolve({ success: false, error: 'Microsoft sign-in timed out' })
+      ),
+      disconnect: vi.fn(),
+      notebooks: vi.fn(() => Promise.resolve({ success: false, error: 'nope' }))
+    })
 
     render(
       <I18nextProvider i18n={i18n}>
@@ -170,22 +178,18 @@ describe('OneNoteImportPanel IPC error envelopes', () => {
   })
 
   it('keeps the connected state when disconnecting fails', async () => {
-    ;(window as unknown as { api: unknown }).api = {
-      import: {
-        onenote: {
-          status: vi.fn(() =>
-            Promise.resolve({
-              configured: true,
-              connected: true,
-              account: { name: 'Kaan', email: 'kaan@example.com' }
-            })
-          ),
-          connect: vi.fn(),
-          disconnect: vi.fn(() => Promise.resolve({ success: false, error: 'keychain locked' })),
-          notebooks: vi.fn(() => Promise.resolve({ notebooks: NOTEBOOKS }))
-        }
-      }
-    }
+    Object.assign(onenote, {
+      status: vi.fn(() =>
+        Promise.resolve({
+          configured: true,
+          connected: true,
+          account: { name: 'Kaan', email: 'kaan@example.com' }
+        })
+      ),
+      connect: vi.fn(),
+      disconnect: vi.fn(() => Promise.resolve({ success: false, error: 'keychain locked' })),
+      notebooks: vi.fn(() => Promise.resolve({ notebooks: NOTEBOOKS }))
+    })
 
     render(
       <I18nextProvider i18n={i18n}>

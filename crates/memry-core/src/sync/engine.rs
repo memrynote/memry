@@ -35,7 +35,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::api::errors::{ApiError, TransportError};
+use crate::api::errors::{ApiError, StorageError, SyncError, TransportError};
 use crate::protocol::http::HttpClient;
 use crate::seams::reachability::{Reachability, Reachable};
 
@@ -43,9 +43,12 @@ use super::policy::PolicyTier;
 use super::pull::{PullLoop, PullReport};
 use super::state::{PassTrigger, SyncState, WriteGate, is_drawn};
 
+mod body_flush;
+
 pub use super::policy::POLICY_POLL_INTERVAL_MS;
 
-/// How many pages one pass will walk before yielding the gate.
+/// How many pages one pass will walk before yielding the gate, unless
+/// [`SyncEngine::with_max_pages`] says otherwise.
 ///
 /// A ceiling rather than "until `hasMore` is false", so a first sync cannot
 /// hold the exclusive gate for the whole feed and starve a foreground pass.
@@ -63,9 +66,56 @@ pub trait PushWave: Send + Sync {
     /// How many rows are queued. Never removes one.
     async fn pending(&self) -> Result<usize, ApiError>;
 
-    /// Drains the wave. Chapter 05 §5.6's halving ladder and the 50-iteration
-    /// cap belong to the implementation, not to the engine.
-    async fn drain(&self) -> Result<(), ApiError>;
+    /// Drains the wave and answers how many rows the server accepted.
+    /// Chapter 05 §5.6's halving ladder and the 50-iteration cap belong to
+    /// the implementation, not to the engine.
+    async fn drain(&self) -> Result<usize, ApiError>;
+
+    /// [`Self::drain`] for a [`PassTrigger::BodyFlush`]: the CRDT rows alone.
+    async fn drain_bodies(&self) -> Result<usize, ApiError> {
+        Ok(0)
+    }
+}
+
+/// Local rows a pass makes syncable before it pushes: Electron's full-sync seed step
+/// (`runInitialSeed`, `full-sync-runner.ts`), whose pull, seed, push order this keeps. The
+/// desktop's learned property types are one (#4025).
+///
+/// A pass seeds only after a pull that reached the feed head, so a record another device pushed
+/// first has landed here and wins, and only when the write gate lets the push run, so nothing is
+/// seeded to sit parked while another device pushes the same record. A failed seed is logged and
+/// the push still runs; the next pass seeds again, so a seed must be idempotent.
+///
+/// A seed runs under the vault's pass gate: awaiting a pass (`run_pass`, `sync_now`) from it
+/// deadlocks.
+#[async_trait::async_trait]
+pub trait PassSeed: Send + Sync {
+    async fn seed(&self) -> Result<(), StorageError>;
+}
+
+/// Runs every seed, in order, when `pull` reached the feed head: the seed step of the driver's
+/// pass and of [`crate::api::sync::VaultSync::sync_now`]. A failure is logged and the push still
+/// runs.
+pub(crate) async fn seed_at_head(pull: &PullReport, seeds: &[Arc<dyn PassSeed>]) {
+    if pull.has_more {
+        return;
+    }
+    for seed in seeds {
+        if let Err(error) = seed.seed().await {
+            eprintln!(
+                "memry-core: a sync pass seed failed; pushing what is queued, the next pass \
+                 seeds again: {error}"
+            );
+        }
+    }
+}
+
+/// Told what each pass's pull did, before its push wave runs. The snapshot
+/// gate reads it (chapter 07 §7.13.2 condition 1): a push wave's snapshot
+/// fallback must see this pass's pull, never the one before.
+pub trait PullSink: Send + Sync {
+    /// `failed` when the pull ended in an error.
+    fn pulled(&self, pull: &PullReport, failed: bool);
 }
 
 /// What one pass did, in enough detail to assert the drawn edges.
@@ -80,6 +130,27 @@ pub struct PassReport {
     /// The outbox was parked by a blocked policy: no attempt was made.
     pub parked: bool,
     pub pushed: bool,
+    /// Rows the push wave's server accepted.
+    pub pushed_items: usize,
+    /// How long a push wave that ran took, from its start (Electron's
+    /// `startTime`, `push-coordinator.ts:165`); 0 when none ran.
+    pub push_ms: u64,
+    /// Why the pull failed, when it did.
+    pub pull_error: Option<SyncError>,
+    /// Why the push failed, when it did (a mid-wave refusal that parked the
+    /// outbox included).
+    pub push_error: Option<SyncError>,
+    /// The driver's body step stopped at its request budget with documents still due
+    /// (`body_step`): a shell runs the next pass without waiting for its timer.
+    pub bodies_left: bool,
+}
+
+impl PassReport {
+    /// What failed the pass, so a shell can name it: the pull's error, else
+    /// the push's. `None` for a pass that failed nothing, offline included.
+    pub fn error(&self) -> Option<&SyncError> {
+        self.pull_error.as_ref().or(self.push_error.as_ref())
+    }
 }
 
 /// The engine. One per vault.
@@ -88,8 +159,13 @@ pub struct SyncEngine {
     http: Arc<HttpClient>,
     reachability: Arc<dyn Reachability>,
     push: Option<Arc<dyn PushWave>>,
+    pull_sink: Option<Arc<dyn PullSink>>,
+    /// Run in order between the pull and the push ([`PassSeed`]).
+    seeds: Vec<Arc<dyn PassSeed>>,
+    /// Pages one pass walks before yielding the gate.
+    max_pages: u32,
     /// The exclusive queue. Held for a whole pass.
-    gate: tokio::sync::Mutex<()>,
+    gate: Arc<tokio::sync::Mutex<()>>,
     /// True while a [`SyncEngine::wake`] pass waits for the gate (#2290).
     wake_queued: AtomicBool,
     state: Mutex<SyncState>,
@@ -113,7 +189,10 @@ impl SyncEngine {
             http,
             reachability,
             push: None,
-            gate: tokio::sync::Mutex::new(()),
+            pull_sink: None,
+            seeds: Vec::new(),
+            max_pages: MAX_PAGES_PER_PASS,
+            gate: Arc::default(),
             wake_queued: AtomicBool::new(false),
             state: Mutex::new(SyncState::Idle),
             policy,
@@ -123,6 +202,42 @@ impl SyncEngine {
     pub fn with_push(mut self, push: Arc<dyn PushWave>) -> Self {
         self.push = Some(push);
         self
+    }
+
+    /// Tells `sink` each pass's pull, before the push ([`PullSink`]).
+    pub fn with_pull_sink(mut self, sink: Arc<dyn PullSink>) -> Self {
+        self.pull_sink = Some(sink);
+        self
+    }
+
+    /// Adds a seed every pass runs after its pull and before its push.
+    pub fn with_seed(mut self, seed: Arc<dyn PassSeed>) -> Self {
+        self.seeds.push(seed);
+        self
+    }
+
+    /// Pages one pass walks before it yields the gate; at least one.
+    pub fn with_max_pages(mut self, pages: u32) -> Self {
+        self.max_pages = pages.max(1);
+        self
+    }
+
+    /// Shares `gate` with every other holder of it, such as the process-wide
+    /// gate of one vault, instead of a gate of this engine's own.
+    pub fn with_gate(mut self, gate: Arc<tokio::sync::Mutex<()>>) -> Self {
+        self.gate = gate;
+        self
+    }
+
+    /// Holds the pass gate, so a caller's own sub-sequence (the first sync)
+    /// runs with no pass between its steps. A pass waits for the guard.
+    pub async fn hold_gate(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.gate.lock().await
+    }
+
+    /// The pull loop every pass walks.
+    pub(crate) fn pull_loop(&self) -> &PullLoop {
+        &self.pull
     }
 
     pub fn state(&self) -> SyncState {
@@ -204,41 +319,63 @@ impl SyncEngine {
             trail.enter(SyncState::Idle);
         }
 
+        let mut done = Done::default();
         if self.reachability.current() == Reachable::Offline {
             trail.enter(SyncState::Offline);
-            return self.finish(trigger, trail, PullReport::default(), false, false);
+            return self.finish(trigger, trail, PullReport::default(), done);
         }
 
         let gate = self.refresh_policy(trigger).await;
+        if trigger == PassTrigger::BodyFlush {
+            return self.flush_bodies(trail, &gate).await;
+        }
 
         // Reads are never gated, so the pull runs before the gate is consulted
         // for anything.
         let (pull, pull_failed) = self.pull_pages(&mut trail).await;
-        if trail.current == SyncState::Refused {
-            return self.finish(trigger, trail, pull, false, false);
+        if let Some(sink) = &self.pull_sink {
+            sink.pulled(&pull, pull_failed.is_some());
         }
-        if pull_failed {
-            return self.finish(trigger, trail, pull, false, false);
+        if trail.current == SyncState::Refused {
+            return self.finish(trigger, trail, pull, done);
+        }
+        if let Some(error) = pull_failed {
+            done.pull_error = Some(error);
+            return self.finish(trigger, trail, pull, done);
         }
 
         if let Some(blocked) = gate.blocked_state() {
             // Parked: no attempt, no backoff, no row removed.
             trail.enter(blocked);
-            return self.finish(trigger, trail, pull, true, false);
+            done.parked = true;
+            return self.finish(trigger, trail, pull, done);
         }
 
-        let pushed = self.push_wave(&mut trail).await;
-        self.finish(trigger, trail, pull, false, pushed)
+        seed_at_head(&pull, &self.seeds).await;
+        self.push_wave(&mut trail, &mut done, false).await;
+        self.finish(trigger, trail, pull, done)
     }
 
     /// `Idle -> Pulling -> Applying -> (Pulling | Idle | Refused)`, one lap
     /// per page.
-    async fn pull_pages(&self, trail: &mut Trail) -> (PullReport, bool) {
+    ///
+    /// The run's start and end are the pull loop's ([`PullLoop::begin_run`],
+    /// [`PullLoop::end_run`]): the stale-cursor reset and the feed restarts
+    /// before the first page, the orphan repair after a page that reached the
+    /// head. A pass that stops at the page ceiling ends no run.
+    async fn pull_pages(&self, trail: &mut Trail) -> (PullReport, Option<SyncError>) {
         let mut total = PullReport::default();
-        for index in 0..MAX_PAGES_PER_PASS {
+        let mut repairing = false;
+        for index in 0..self.max_pages {
             trail.enter(SyncState::Pulling);
             let page = if index == 0 {
-                self.pull.pull_first_page().await
+                match self.pull.begin_run().await {
+                    Ok(pending) => {
+                        repairing = pending;
+                        self.pull.pull_first_page().await
+                    }
+                    Err(error) => Err(error),
+                }
             } else {
                 self.pull.pull_page().await
             };
@@ -261,7 +398,8 @@ impl SyncEngine {
                     } else {
                         SyncState::Failed
                     });
-                    return (total, true);
+                    let error = SyncError::from(error);
+                    return (total, Some(error));
                 }
             };
             trail.enter(SyncState::Applying);
@@ -285,37 +423,50 @@ impl SyncEngine {
 
             if page.refused {
                 trail.enter(SyncState::Refused);
-                return (total, false);
+                return (total, None);
             }
             if !page.has_more {
+                // The pages have committed: a repair marker left unwritten is
+                // written by the next run that reaches the head.
+                if let Err(error) = self.pull.end_run(&total, repairing).await {
+                    eprintln!("memry-core: ending the pull run failed: {error}");
+                }
                 trail.enter(SyncState::Idle);
-                return (total, false);
+                return (total, None);
             }
         }
         // The page ceiling: caught up as far as this pass goes, and the next
         // pass resumes from the committed cursor.
         trail.enter(SyncState::Idle);
-        (total, false)
+        (total, None)
     }
 
     /// `Idle -> Pushing -> (Idle | ReadOnly | BlockedUpgrade | Failed)`.
-    async fn push_wave(&self, trail: &mut Trail) -> bool {
+    async fn push_wave(&self, trail: &mut Trail, done: &mut Done, bodies: bool) {
         let Some(push) = self.push.as_ref() else {
-            return false;
+            return;
         };
+        let started = std::time::Instant::now();
         match push.pending().await {
-            Ok(0) => return false,
+            Ok(0) => return,
             Ok(_) => {}
-            Err(_) => {
+            Err(error) => {
                 trail.enter(SyncState::Failed);
-                return false;
+                done.push_error = Some(error.into());
+                return;
             }
         }
         trail.enter(SyncState::Pushing);
-        match push.drain().await {
-            Ok(()) => {
+        match if bodies {
+            push.drain_bodies().await
+        } else {
+            push.drain().await
+        } {
+            Ok(accepted) => {
                 trail.enter(SyncState::Idle);
-                true
+                done.pushed = true;
+                done.pushed_items = accepted;
+                done.push_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             }
             // §11.9: a mid-wave 403, 426 or 402 is not a sync failure the
             // user can retry. The policy tier records the fact so the next
@@ -325,7 +476,7 @@ impl SyncEngine {
             Err(error) => {
                 let blocked = self.policy.observe(&error);
                 trail.enter(blocked.unwrap_or(SyncState::Failed));
-                false
+                done.push_error = Some(error.into());
             }
         }
     }
@@ -345,7 +496,9 @@ impl SyncEngine {
             return self.write_gate();
         }
 
-        super::policy::poll(&self.http, &self.policy, now_ms()).await
+        // The feed's vault, as every `/sync/*` request sends it (§5.2): a
+        // header-less poll on an account with no vault yet creates `default`.
+        super::policy::poll(&self.http, &self.policy, self.pull.vault_id(), now_ms).await
     }
 
     fn finish(
@@ -353,8 +506,7 @@ impl SyncEngine {
         trigger: PassTrigger,
         trail: Trail,
         pull: PullReport,
-        parked: bool,
-        pushed: bool,
+        done: Done,
     ) -> PassReport {
         *self
             .state
@@ -365,10 +517,26 @@ impl SyncEngine {
             transitions: trail.entered,
             final_state: trail.current,
             pull,
-            parked,
-            pushed,
+            parked: done.parked,
+            pushed: done.pushed,
+            pushed_items: done.pushed_items,
+            push_ms: done.push_ms,
+            pull_error: done.pull_error,
+            push_error: done.push_error,
+            bodies_left: false,
         }
     }
+}
+
+/// What a pass's push half did, for [`PassReport`].
+#[derive(Default)]
+struct Done {
+    parked: bool,
+    pushed: bool,
+    pushed_items: usize,
+    push_ms: u64,
+    pull_error: Option<SyncError>,
+    push_error: Option<SyncError>,
 }
 
 /// Clears [`SyncEngine::wake`]'s queued flag on drop.

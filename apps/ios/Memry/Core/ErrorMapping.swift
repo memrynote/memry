@@ -543,6 +543,12 @@ extension ErrorMapping {
                  String(localized: """
                      Your notes are safe. Search results will be incomplete until it finishes.
                      """), .retryLater)
+        case .Corrupt:
+            copy("storage.corrupt", "Memry's database is damaged.",
+                 "Close Memry and open it again. If it keeps happening, restore from your last backup or sync.")
+        case .ForeignSchema:
+            copy("storage.foreignSchema", "That folder holds a database from another version of Memry.",
+                 "Nothing was changed. Choose a different vault.")
         case .OutOfSpace:
             copy("storage.outOfSpace", String(localized: "This \(ThisDevice.noun) is out of storage."),
                  String(localized: "Free up some space, then try again. Nothing was lost."), .retry)

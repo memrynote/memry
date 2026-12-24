@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Thư mục gốc của kho",
-      "noNote": "Không có ghi chú"
+      "noNote": "Không có ghi chú",
+      "thisWeek": "Tuần này",
+      "later": "Sau này",
+      "noDueDate": "Không có ngày đến hạn",
+      "noProject": "Không có dự án",
+      "yesterday": "Hôm qua",
+      "earlier": "Trước đó",
+      "uncategorized": "Chưa phân loại"
     },
     "dueDate": {
       "any": "Mọi ngày đến hạn",
@@ -291,7 +298,8 @@
         "title": "Chưa có gì được lên lịch",
         "subtitle": "Kéo công việc vào đây để lên lịch lại"
       }
-    }
+    },
+    "columnRegion": "Cột {title}, {count, plural, other {# công việc}}"
   },
   "toasts": {
     "projectUpdated": "Đã cập nhật dự án",
@@ -452,7 +460,10 @@
       "removeDate": "Gỡ ngày",
       "clearTime": "Xóa giờ",
       "addTime": "Thêm giờ",
-      "time": "Giờ"
+      "time": "Giờ",
+      "today": "Hôm nay",
+      "tomorrow": "Ngày mai",
+      "nextWeek": "Tuần tới"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Xóa \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "công việc khác",
       "task": "công việc"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Thả vào đây"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "mức ưu tiên: "
@@ -638,10 +646,6 @@
       "search": "Tìm kiếm…",
       "selected": "đã chọn"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Lọc theo mức ưu tiên",
-      "priority": "Mức ưu tiên"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Bộ lọc nhanh:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Ví dụ: “Mua sữa !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Tùy chọn nhanh:"
+      "quickOptions": "Tùy chọn nhanh:",
+      "insertOption": "Chèn {option}: {description}",
+      "dueToday": "Đến hạn hôm nay",
+      "dueTomorrow": "Đến hạn ngày mai",
+      "highPriority": "Ưu tiên cao",
+      "lowPriority": "Ưu tiên thấp",
+      "setProject": "Đặt dự án"
     },
     "componentsTasksRepeatIndicator": {
       "of": "trên ",
-      "completed": "đã hoàn thành"
+      "completed": "đã hoàn thành",
+      "ariaLabel": "Định kỳ: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Chọn tần suất lặp lại",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Không có công việc sắp tới",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Công việc đến hạn trong 7 ngày tới sẽ xuất hiện ở đây. Hãy lên kế hoạch cho tuần bằng cách thêm vài công việc.",
       "addTask2": "Thêm công việc"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Công việc: {title}",
+      "ariaLabelCompleted": "Công việc: {title}, đã hoàn thành",
+      "selectTask": "Chọn {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Thêm công việc vào {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Viết tổng quan cho dự án này…",
       "createError": "Không thể tạo ghi chú tổng quan",
       "clearError": "Không thể xóa ghi chú tổng quan",
-      "loadError": "Không thể tải ghi chú tổng quan",
-      "saveError": "Không thể lưu ghi chú tổng quan"
+      "loadError": "Không thể tải ghi chú tổng quan"
     }
   },
   "itemProjects": {

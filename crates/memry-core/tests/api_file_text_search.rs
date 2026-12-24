@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
@@ -26,24 +25,20 @@ use memry_core::domain::search::{MatchKind, SnippetSegment};
 use memry_core::storage::{Db, open_data};
 use rusqlite::{Connection, params};
 use serde_json::json;
+use tempfile::TempDir;
 use yrs::{ReadTxn as _, XmlElementPrelim, XmlFragment as _, XmlTextPrelim};
 
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
-fn scratch_vault(label: &str) -> (Db, Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-api-file-text-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+/// The scratch directory comes first so it drops last, after the database and the vault close.
+fn scratch_vault(label: &str) -> (TempDir, Db, Vault) {
+    let scratch = crate::support::scratch_dir(&format!("api-file-text-{label}"));
+    let dir = scratch.path();
     std::fs::create_dir_all(dir.join("images")).expect("scratch images dir");
     let opened = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let db = open_data(&dir.join("data.db")).expect("data db");
-    (db, opened, dir)
+    (scratch, db, opened)
 }
 
 fn body_update(peer: &str, doc_id: &str, text: &str) -> Vec<u8> {
@@ -114,6 +109,7 @@ fn write_inbox_file(db: &Db, id: &str, title: &str, item_type: &str, attachment_
             transcription_status: None,
             capture_source: Some("mobile".to_owned()),
             tags: Vec::new(),
+            created_at: None,
         };
         create_inbox(conn, &capture, DEVICE, NOW)?.acknowledge();
         Ok(())
@@ -129,7 +125,7 @@ fn has_highlight(segments: &[SnippetSegment], word: &str) -> bool {
 
 #[test]
 fn note_attachment_ocr_is_searchable_survives_incremental_reindex_and_clears_on_delete() {
-    let (db, vault, _dir) = scratch_vault("note-ocr");
+    let (_scratch, db, vault) = scratch_vault("note-ocr");
     write_note(&db, "n1", "Taxes 2026", "Quarterly filing checklist");
     write_note(&db, "n2", "Deduction", "Unrelated note");
 
@@ -298,7 +294,7 @@ fn note_attachment_ocr_is_searchable_survives_incremental_reindex_and_clears_on_
 
 #[test]
 fn journal_and_inbox_attachment_ocr_search_and_owner_deletion_prune() {
-    let (db, vault, _dir) = scratch_vault("journal-inbox");
+    let (_scratch, db, vault) = scratch_vault("journal-inbox");
 
     // Create a live journal entry and a live inbox capture.
     let journal_id = db
@@ -449,7 +445,8 @@ fn journal_and_inbox_attachment_ocr_search_and_owner_deletion_prune() {
 
 #[test]
 fn list_indexable_attachments_discovers_all_owner_types_and_enforces_guards() {
-    let (db, vault, dir) = scratch_vault("list-attachments");
+    let (scratch, db, vault) = scratch_vault("list-attachments");
+    let dir = scratch.path();
     let images = dir.join("images");
 
     // 1. Binary note own PDF file (notes.attachment_id -> source == "").
@@ -622,7 +619,7 @@ fn list_indexable_attachments_discovers_all_owner_types_and_enforces_guards() {
 
 #[test]
 fn uniffi_methods_reject_invalid_part_and_pending_finish() {
-    let (_db, vault, _dir) = scratch_vault("guards");
+    let (_scratch, _db, vault) = scratch_vault("guards");
     let search = vault.search(None).expect("search");
     let owner = FileTextOwner::note("n1");
 
@@ -651,7 +648,7 @@ fn uniffi_methods_reject_invalid_part_and_pending_finish() {
 
 #[test]
 fn uniffi_retry_requeues_a_done_job_with_unreadable_parts_keeping_read_text() {
-    let (_db, vault, _dir) = scratch_vault("retry");
+    let (_scratch, _db, vault) = scratch_vault("retry");
     let search = vault.search(None).expect("search");
     let owner = FileTextOwner::note("n1");
     let source = "scan.pdf".to_owned();
@@ -725,7 +722,8 @@ fn uniffi_retry_requeues_a_done_job_with_unreadable_parts_keeping_read_text() {
 
 #[test]
 fn list_indexable_attachments_is_deterministic_for_duplicate_basenames() {
-    let (db, vault, dir) = scratch_vault("dup-basenames");
+    let (scratch, db, vault) = scratch_vault("dup-basenames");
+    let dir = scratch.path();
     let images = dir.join("images");
     write_note(&db, "n1", "Duplicates", "Two scans with the same filename");
 
@@ -769,7 +767,8 @@ fn list_indexable_attachments_is_deterministic_for_duplicate_basenames() {
 
 #[test]
 fn list_indexable_attachments_tolerates_non_string_inbox_attachment_fields() {
-    let (db, vault, dir) = scratch_vault("malformed-inbox");
+    let (scratch, db, vault) = scratch_vault("malformed-inbox");
+    let dir = scratch.path();
 
     // One valid inbox PDF alongside one synced capture with non-string attachmentPath / attachmentId.
     let valid_rel = "attachments/inbox/ibx-good/good.pdf";
@@ -810,7 +809,8 @@ fn list_indexable_attachments_tolerates_non_string_inbox_attachment_fields() {
 
 #[test]
 fn reindex_and_list_indexable_attachments_tolerate_inbox_prefixed_note_id() {
-    let (db, vault, dir) = scratch_vault("legacy-note-id");
+    let (scratch, db, vault) = scratch_vault("legacy-note-id");
+    let dir = scratch.path();
     let images = dir.join("images");
 
     write_note(&db, "n-normal", "Normal Note", "Normal body");

@@ -196,8 +196,7 @@
     "fileNotFound": "Fichier introuvable : {target}",
     "openLinkedItemFailed": "Impossible d'ouvrir l'élément lié",
     "errorPrefix": "Erreur :",
-    "deleteFailed": "Impossible de supprimer l'entrée de journal",
-    "bookmarkFailed": "Impossible de modifier le favori"
+    "deleteFailed": "Impossible de supprimer l'entrée de journal"
   },
   "export": {
     "noteTitle": "Journal – {day} {month} {year}"

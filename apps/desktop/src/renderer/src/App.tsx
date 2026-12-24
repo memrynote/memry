@@ -10,9 +10,11 @@ import {
   useRef
 } from 'react'
 import { useToday } from '@/hooks/use-today'
-import { resolveProjectReorderTarget } from '@/components/sidebar/sidebar-drag-types'
+import {
+  commitProjectReorder,
+  resolveProjectReorderTarget
+} from '@/components/sidebar/sidebar-drag-types'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -25,10 +27,12 @@ import {
 import { ThemeSyncManager, TabPersistenceManager } from '@/components/app-managers'
 import { Loader2 } from '@/lib/icons'
 import { AppSidebar } from '@/components/app-sidebar'
+import { CrdtPersistenceNotice } from '@/components/crdt-persistence-notice'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { APP_RAIL_WIDTH_PX } from '@/components/sidebar/app-rail'
 import { WorkspaceDragStrip } from '@/components/sidebar/workspace-drag-strip'
 import { WindowControls } from '@/components/window-controls'
+import { CaptionButtons } from '@/components/caption-buttons'
 import { Toaster } from '@/components/ui/sonner'
 import { DragProvider, type DragState } from '@/contexts/drag-context'
 import { DroppedPriorityProvider } from '@/contexts/dropped-priority-context'
@@ -42,10 +46,13 @@ import { GlobalDayPanel } from '@/components/day-panel'
 import { TaskDragOverlay } from '@/components/tasks/drag-drop'
 import { taskViews } from '@/data/tasks-data'
 import { ThemeProvider } from 'next-themes'
-import { useTitleBarSymbolColorSync } from '@/lib/window-controls-overlay'
+import { useAltMenuToggle } from '@/lib/alt-menu'
+import { useNativeEditMenu } from '@/lib/native-edit-menu'
+import { useWindowChromeSync } from '@/lib/window-chrome'
+import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
-import { TabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
+import { SavedSettingsTabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
 import { TabsCommandBridge } from '@/contexts/tabs/tabs-command-bridge'
 import {
   AppCommandOwners,
@@ -79,15 +86,20 @@ import { SettingsModalProvider, useSettingsModal } from '@/contexts/settings-mod
 import { useFolderNoteShortcutsRuntime } from '@/hooks/use-folder-note-shortcuts'
 import { onOpenSettingsRequested } from '@/lib/settings-navigation'
 import { useFolderViewEvents } from '@/hooks/use-folder-view-events'
+import { useNoteMetadataEvents } from '@/hooks/use-note-metadata-events'
 import { useCalendarChangeEvents } from '@/hooks/use-calendar-change-events'
 import { useCalendarWriteFailures } from '@/hooks/use-calendar-write-failures'
 import { useJournalChangeEvents } from '@/hooks/use-journal-change-events'
 import { useIndexRecoveryNotice } from '@/hooks/use-index-recovery-notice'
+import { useFolderMoveRecoveryNotice } from '@/hooks/use-folder-move-recovery-notice'
+import { useVaultNotices } from '@/hooks/use-vault-notices'
 import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice'
 import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-delete'
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
-import { tasksService, queueTaskReorder } from '@/services/tasks-service'
+import { onSettingsOpenRequested } from '@/services/settings-service'
+import { tasksService } from '@/services/tasks-service'
+import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
 import { useFirstRunWizardActive } from '@/components/onboarding-wizard/first-run-store'
@@ -99,6 +111,10 @@ import {
 } from '@/lib/vault-switch-state'
 import { UpdatingScreen } from '@/components/updating-screen'
 import { UpdateInstallFailedDialog } from '@/components/updater/update-install-failed-dialog'
+import { KeptRemovalsDialog } from '@/components/kept-removals-dialog'
+import { ExternalLinkOfferDialog } from '@/components/external-link-offer-dialog'
+import { FolderRecoveryConfirm } from '@/components/note/folder-recovery-confirm'
+import { PermanentDeleteConfirm } from '@/components/note/permanent-delete-confirm'
 import { ReleaseNotesDevTrigger } from '@/components/updater/release-notes-dev-trigger'
 import { IosBetaLaunchPrompt } from '@/components/ios-beta/ios-beta-entry-points'
 import { useAppUpdaterSelector } from '@/hooks/use-app-updater'
@@ -110,12 +126,12 @@ import { getStartupTheme, THEME_STORAGE_KEY } from '@/lib/startup-theme'
 import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { getTaskWorkspaceCounts } from '@/lib/task-utils'
+import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
+import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
 import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
 import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
 import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
-import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
-import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
 import { TabIconSync } from '@/components/tabs/tab-icon-sync'
@@ -238,15 +254,7 @@ const AppContent = (): React.JSX.Element => {
         (error: unknown) => log.warn('Commands palette preload failed', error)
       )
     }
-    // jsdom has no requestIdleCallback; Chromium always does.
-    if (typeof window.requestIdleCallback !== 'function') {
-      const timer = setTimeout(mountPalette, 0)
-      return () => clearTimeout(timer)
-    }
-    const handle = window.requestIdleCallback(mountPalette, {
-      timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS
-    })
-    return () => window.cancelIdleCallback(handle)
+    return whenIdle(mountPalette, { timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS })
   }, [])
 
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
@@ -280,8 +288,11 @@ const AppContent = (): React.JSX.Element => {
   useReminderNotifications() // T231-T233: In-app toast notifications for reminders
   useInboxReviewNotifications() // Daily inbox review nudge: toast + open-inbox on click
   useIndexRecoveryNotice() // Says so when Memry repaired its own search index
+  useFolderMoveRecoveryNotice() // Says what the open did with an interrupted folder move
+  useVaultNotices() // The open vault's states the user can act on (unreadable config, watch limit)
   useVaultLockRestoreNotice() // Says so when a locked note's outside edit was undone
   useFolderViewEvents() // Global cache invalidation for folder-view tabs
+  useNoteMetadataEvents() // The one owner of the tag, folder and tag-category list refreshes
   useCalendarChangeEvents() // Global cache invalidation for calendar ranges in background tabs
   useCalendarWriteFailures() // Says so when a calendar provider refused a change
   useJournalChangeEvents() // Global cache invalidation for journal entries/heatmaps in background tabs
@@ -315,60 +326,7 @@ const AppContent = (): React.JSX.Element => {
   })
 
   useEffect(() => {
-    const openTestNote = (
-      event: CustomEvent<{ id?: string; title?: string; emoji?: string | null }>
-    ) => {
-      const { id, title, emoji } = event.detail ?? {}
-      if (!id || !title) return
-
-      openTab({
-        type: 'note',
-        title,
-        icon: 'file-text',
-        emoji: emoji ?? undefined,
-        path: `/notes/${id}`,
-        entityId: id,
-        isPinned: false,
-        isModified: false,
-        isPreview: false,
-        isDeleted: false
-      })
-    }
-
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- window events have no map entry for this custom event name; only CustomEvent is ever dispatched
-    window.addEventListener('memry:test-open-note', openTestNote as EventListener)
-    return () =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- window events have no map entry for this custom event name; only CustomEvent is ever dispatched
-      window.removeEventListener('memry:test-open-note', openTestNote as EventListener)
-  }, [openTab])
-
-  useEffect(() => {
-    const openTestFolder = (event: CustomEvent<{ path?: string; title?: string }>) => {
-      const { path, title } = event.detail ?? {}
-      if (!path) return
-
-      openTab({
-        type: 'folder',
-        title: title ?? path.split('/').pop() ?? 'Folder',
-        icon: 'folder',
-        path: `/folder/${encodeURIComponent(path)}`,
-        entityId: path,
-        isPinned: false,
-        isModified: false,
-        isPreview: false,
-        isDeleted: false
-      })
-    }
-
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- window events have no map entry for this custom event name; only CustomEvent is ever dispatched
-    window.addEventListener('memry:test-open-folder', openTestFolder as EventListener)
-    return () =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- window events have no map entry for this custom event name; only CustomEvent is ever dispatched
-      window.removeEventListener('memry:test-open-folder', openTestFolder as EventListener)
-  }, [openTab])
-
-  useEffect(() => {
-    return window.api.onSettingsOpenRequested((section) => {
+    return onSettingsOpenRequested((section) => {
       openSettings(section)
     })
   }, [openSettings])
@@ -376,7 +334,7 @@ const AppContent = (): React.JSX.Element => {
   useEffect(() => onOpenSettingsRequested(openSettings), [openSettings])
 
   useEffect(() => {
-    return window.api.onInboxOpenItem((itemId) => {
+    return onInboxOpenItem((itemId) => {
       if (isVaultSwitchPending()) return
       openTab({
         type: 'inbox',
@@ -503,25 +461,13 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
 
   const taskOrder = useTaskOrder({ persist: true })
 
-  const handleReorder = useCallback(
-    (updates: Record<string, string[] | null>) => {
-      taskOrder.applyOrderUpdates(updates)
-      for (const [, taskIds] of Object.entries(updates)) {
-        if (!taskIds) continue
-        const positions = taskIds.map((_, i) => i)
-        queueTaskReorder(taskIds, positions)
-      }
-    },
-    [taskOrder]
-  )
-
   // Use the comprehensive drag handlers hook
   const { handleDragEnd: taskDragEnd, droppedPriorities } = useDragHandlers({
     tasks,
     projects,
     onUpdateTask: (...args) => void handleUpdateTask(...args),
     onDeleteTask: (...args) => void handleDeleteTask(...args),
-    onReorder: handleReorder,
+    onReorder: taskOrder.applyOrderUpdates,
     getOrder: taskOrder.getOrder
   })
 
@@ -543,13 +489,11 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
         projectIds: projects.map((p) => p.id)
       })
       if (projectReorder) {
-        setProjects((prev) => {
-          const reorderedProjects = arrayMove(prev, projectReorder.from, projectReorder.to)
-          void tasksService.reorderProjects(
-            reorderedProjects.map((project) => project.id),
-            reorderedProjects.map((_, index) => index)
-          )
-          return reorderedProjects
+        void commitProjectReorder({
+          projects,
+          target: projectReorder,
+          setProjects,
+          persist: tasksService.reorderProjects
         })
         return
       }
@@ -582,7 +526,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
               <AISettingsProvider>
                 <AIInlineProvider>
                   <HintModeProvider>
-                    <TabProvider>
+                    <SavedSettingsTabProvider>
                       <AgentFeatureProvider>
                         <TabPersistenceManager vaultPath={vaultPath}>
                           <SettingsModalProvider>
@@ -615,7 +559,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
                           </SettingsModalProvider>
                         </TabPersistenceManager>
                       </AgentFeatureProvider>
-                    </TabProvider>
+                    </SavedSettingsTabProvider>
                   </HintModeProvider>
                 </AIInlineProvider>
               </AISettingsProvider>
@@ -656,6 +600,18 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
  * workspace (DOM, tabs, query cache) in memory.
  */
 const MAX_KEPT_VAULTS = 2
+
+/**
+ * E2E builds only (production folds it to null): the reads the cache fence dropped and the note
+ * queries' actions, for the harness's note diagnostics.
+ */
+const e2eNoteLog =
+  import.meta.env.VITE_MEMRY_E2E === '1'
+    ? {
+        fenceResets: [] as Record<string, unknown>[],
+        noteQueryActions: [] as { id: string; action: string; data: string; at: number }[]
+      }
+    : null
 
 /**
  * Main opens one vault at a time, but the renderer does not have to forget the
@@ -720,9 +676,38 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
         }
         // A read that got through (nothing cached to keep, or it outran the
         // cancel): drop it rather than serve another vault's rows.
+        if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+          e2eNoteLog.fenceResets.push({
+            key: JSON.stringify(query.queryKey),
+            path,
+            active: activePathRef.current,
+            switchTarget: switchTarget?.path ?? null,
+            at: Date.now()
+          })
+        }
         query.reset()
       })
       clientsRef.current.set(path, created)
+      if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+        const { fenceResets, noteQueryActions } = e2eNoteLog
+        // Each note query's actions (fetch, success, error), for the harness's note diagnostics.
+        created.getQueryCache().subscribe((event) => {
+          if (event.type !== 'updated' || event.query.queryKey[1] !== 'note') return
+          noteQueryActions.push({
+            id: String(event.query.queryKey[2]),
+            action: event.action.type,
+            data: event.query.state.data === null ? 'null' : typeof event.query.state.data,
+            at: Date.now()
+          })
+          if (noteQueryActions.length > 300)
+            noteQueryActions.splice(0, noteQueryActions.length - 300)
+        })
+        Object.assign(window, {
+          __memryE2eVaultClients: clientsRef.current,
+          __memryE2eFenceResets: fenceResets,
+          __memryE2eNoteQueryActions: noteQueryActions
+        })
+      }
       client = created
     }
     return client
@@ -843,10 +828,27 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
 // MAIN APP COMPONENT
 // =============================================================================
 
+/**
+ * The window's own chrome sits over whichever screen shows: on Windows the frameless window has
+ * no other minimize, maximize or close, so the buttons are on the picker, the first-run wizard,
+ * the vault-loading spinner, the vault switch and the update screens too, not only in the app
+ * shell.
+ */
 function App(): React.JSX.Element {
+  return (
+    <>
+      <AppScreen />
+      <CaptionButtons />
+    </>
+  )
+}
+
+function AppScreen(): React.JSX.Element {
   // Flush pending saves when main process requests it (Cmd+Q, window close)
   useFlushOnQuit()
-  useTitleBarSymbolColorSync()
+  useWindowChromeSync()
+  useAltMenuToggle()
+  useNativeEditMenu()
   useCommandDispatcher()
 
   // Update state - show a dedicated "Installing update…" screen while quitting to
@@ -935,6 +937,7 @@ function App(): React.JSX.Element {
           </TabErrorBoundary>
         </IncidentReportProvider>
         <UpdateInstallFailedDialog />
+        <ExternalLinkOfferDialog />
         <Toaster />
       </ThemeProvider>
     )
@@ -949,8 +952,14 @@ function App(): React.JSX.Element {
       storageKey={THEME_STORAGE_KEY}
     >
       <VaultStack activePath={vaultPath} />
+      <KeptRemovalsDialog />
+      <FolderRecoveryConfirm />
+      <PermanentDeleteConfirm />
       <UpdateInstallFailedDialog />
+      <ExternalLinkOfferDialog />
       <Toaster />
+      {/* Beside the open vault's Toaster: a toast sent before it mounts is lost (#4190). */}
+      <CrdtPersistenceNotice />
     </ThemeProvider>
   )
 }

@@ -1,5 +1,9 @@
 import { groupItemsByTimePeriod, type GroupedItems, type TimePeriod } from '@/lib/inbox-utils'
-import type { ProjectLinkedEvent, ProjectLinkedFile, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type {
+  ProjectLinkedEvent,
+  ProjectLinkedFile,
+  ProjectLinkedNote
+} from '@memry/contracts/tasks-api'
 
 /**
  * The hub lists notes, files and events with the Inbox's time sections. Notes

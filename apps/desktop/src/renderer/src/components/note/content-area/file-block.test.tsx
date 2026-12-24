@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Bindings from '../../../../../generated/bindings'
 import {
   createFileBlock,
   createFileBlockContent,
@@ -15,7 +16,22 @@ const mocks = vi.hoisted(() => {
   const emptyProgress = (): Record<string, { progress: number; status: string }> => ({})
   return {
     syncState: { uploadProgress: emptyProgress(), downloadProgress: emptyProgress() },
-    pdfPageCount: 2
+    pdfPageCount: 2,
+    renameAttachment: vi.fn(),
+    resolveAttachment: vi.fn()
+  }
+})
+
+// The rename and the resolve reach Rust through the generated commands.
+vi.mock('../../../../../generated/bindings', async (importOriginal) => {
+  const actual = await importOriginal<typeof Bindings>()
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      notesAttachmentRename: mocks.renameAttachment,
+      notesAttachmentResolve: mocks.resolveAttachment
+    }
   }
 })
 
@@ -31,7 +47,10 @@ const PAGE_POINT_HEIGHT = 600
 const SCROLL_VIEWPORT_HEIGHT = 400
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${JSON.stringify(params)}` : key
+  })
 }))
 
 vi.mock('react-i18next', () => ({
@@ -147,7 +166,7 @@ describe('file block helpers', () => {
 
   it('declares the vault-allowed extensions so the file picker cannot offer a rejected type', () => {
     // Mirrors ALLOWED_IMAGE_EXTENSIONS + ALLOWED_FILE_EXTENSIONS in
-    // apps/desktop/src/main/vault/attachments.ts.
+    // electron-final:src/main/vault/attachments.ts.
     expect(FILE_BLOCK_ACCEPT).toEqual([
       '.png',
       '.jpg',
@@ -218,9 +237,6 @@ describe('file block helpers', () => {
       screen.getByText('phaseF.componentsNoteContentAreaFileBlock.noFileAttached')
     ).toBeInTheDocument()
 
-    mocks.syncState.uploadProgress = {
-      '/vault/manual.pdf': { progress: 42, status: 'uploading' }
-    }
     rerender(
       <Render
         block={{
@@ -235,7 +251,6 @@ describe('file block helpers', () => {
     )
     expect(screen.getByText('manual.pdf')).toBeInTheDocument()
     expect(screen.getByText('2.0 KB')).toBeInTheDocument()
-    expect(screen.getByText(/Uploading/)).toBeInTheDocument()
 
     rerender(
       <Render
@@ -593,13 +608,8 @@ describe('FileBlock missing attachment card (#1713)', () => {
   // the block must say which filename it expected instead of silently failing.
   const RELATIVE = '../attachments/note1/abc123-manual.pdf'
 
-  let savedNotesApi: unknown
-
   function renderWithNoteId(resolveAttachment: ReturnType<typeof vi.fn>) {
-    // The global test setup owns `window.api`; overlay the notes surface.
-    const api = window.api as unknown as Record<string, Record<string, unknown> | undefined>
-    savedNotesApi = api.notes
-    api.notes = { ...api.notes, resolveAttachment }
+    mocks.resolveAttachment.mockImplementation(resolveAttachment)
     const Render = (createFileBlock as any).render
     const block = {
       props: { url: RELATIVE, name: 'manual.pdf', size: 2048, mimeType: 'application/pdf' }
@@ -612,7 +622,7 @@ describe('FileBlock missing attachment card (#1713)', () => {
   }
 
   afterEach(() => {
-    ;(window.api as unknown as Record<string, unknown>).notes = savedNotesApi
+    mocks.resolveAttachment.mockReset()
   })
 
   it('names the expected file when the attachment is gone and unhealable', async () => {
@@ -654,32 +664,156 @@ describe('FileBlock missing attachment card (#1713)', () => {
   })
 })
 
+describe('FileBlock sync progress (#3535)', () => {
+  // Main names each transfer's file vault-relative on its progress events; the
+  // block finds its own by the path its url resolves to on this device.
+  const RELATIVE = '../attachments/note1/abc123-manual.txt'
+
+  function renderBlock(exists: boolean) {
+    mocks.resolveAttachment.mockResolvedValue({
+      absolutePath: 'C:\\vault\\attachments\\note1\\abc123-manual.txt',
+      storedFilename: 'abc123-manual.txt',
+      exists
+    })
+    const Render = (createFileBlock as any).render
+    const block = {
+      props: { url: RELATIVE, name: 'manual.txt', size: 2048, mimeType: 'text/plain' }
+    }
+    return render(
+      <NoteFileUrlProvider resolveFileUrl={async (url) => url} noteId="note1">
+        <Render editor={{ updateBlock: vi.fn() }} block={block} />
+      </NoteFileUrlProvider>
+    )
+  }
+
+  beforeEach(() => {
+    mocks.syncState = { uploadProgress: {}, downloadProgress: {} }
+  })
+
+  afterEach(() => {
+    mocks.resolveAttachment.mockReset()
+  })
+
+  it('shows the upload of its own file', async () => {
+    mocks.syncState.uploadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 42, status: 'uploading' }
+    }
+    renderBlock(true)
+
+    expect(
+      await screen.findByText(
+        'phaseF.componentsNoteContentAreaFileBlock.uploadProgress {"percent":42}'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('distinguishes encrypting from uploading across the upload phase transition', async () => {
+    const key = 'attachments/note1/abc123-manual.txt'
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 0, status: 'hashing' }
+    }
+    const { rerender } = renderBlock(true)
+    const Render = (createFileBlock as any).render
+    const block = {
+      props: { url: RELATIVE, name: 'manual.txt', size: 2048, mimeType: 'text/plain' }
+    }
+    const rerenderBlock = () =>
+      rerender(
+        <NoteFileUrlProvider resolveFileUrl={async (url) => url} noteId="note1">
+          <Render editor={{ updateBlock: vi.fn() }} block={block} />
+        </NoteFileUrlProvider>
+      )
+
+    expect(
+      await screen.findByText(
+        'phaseF.componentsNoteContentAreaFileBlock.hashProgress {"percent":0}'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 100, status: 'encrypting' }
+    }
+    rerenderBlock()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.encryptProgress {"percent":100}')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 50, status: 'uploading' }
+    }
+    rerenderBlock()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.uploadProgress {"percent":50}')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/encryptProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 100, status: 'completed' }
+    }
+    rerenderBlock()
+    expect(
+      screen.queryByText(/uploadProgress|encryptProgress|hashProgress/)
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the download of its file over the not-yet-here card', async () => {
+    mocks.syncState.downloadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 60, status: 'decrypting' }
+    }
+    renderBlock(false)
+
+    expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.downloadProgress {"percent":60}')
+    ).toBeInTheDocument()
+  })
+
+  it('ignores the transfer of another file whose name holds its name', async () => {
+    mocks.syncState.uploadProgress = {
+      'attachments/note2/xyz789-manual.txt': { progress: 42, status: 'uploading' }
+    }
+    renderBlock(true)
+
+    await waitFor(() => expect(mocks.resolveAttachment).toHaveBeenCalled())
+    expect(await screen.findByText('manual.txt')).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+  })
+
+  it('names a failed download over the not-yet-here card', async () => {
+    mocks.syncState.downloadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 30, status: 'failed' }
+    }
+    renderBlock(false)
+
+    expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
+    ).toBeInTheDocument()
+  })
+})
+
 describe('FileBlock rename (#1714)', () => {
   // A plain file card rather than a PDF: the menu button is in the card itself,
   // with no react-pdf load step in the way.
   const RELATIVE = '../attachments/note1/abc123-manual.txt'
-  let savedNotesApi: unknown
 
   afterEach(() => {
-    ;(window.api as unknown as Record<string, unknown>).notes = savedNotesApi
+    mocks.resolveAttachment.mockReset()
   })
 
   it('records the renamed url and name on the block', async () => {
-    const api = window.api as unknown as Record<string, Record<string, unknown> | undefined>
-    savedNotesApi = api.notes
-    api.notes = {
-      ...api.notes,
-      resolveAttachment: vi.fn().mockResolvedValue({
-        absolutePath: '/vault/attachments/note1/abc123-manual.txt',
-        storedFilename: 'abc123-manual.txt',
-        exists: true
-      }),
-      renameAttachment: vi.fn().mockResolvedValue({
-        storedFilename: 'abc123-invoice.txt',
-        url: '../attachments/note1/abc123-invoice.txt',
-        name: 'invoice.txt'
-      })
-    }
+    mocks.resolveAttachment.mockResolvedValue({
+      absolutePath: '/vault/attachments/note1/abc123-manual.txt',
+      storedFilename: 'abc123-manual.txt',
+      exists: true
+    })
+    mocks.renameAttachment.mockResolvedValue({
+      storedFilename: 'abc123-invoice.txt',
+      url: '../attachments/note1/abc123-invoice.txt',
+      name: 'invoice.txt'
+    })
 
     const updateBlock = vi.fn()
     const block = {
@@ -784,5 +918,52 @@ describe('PDF display mode (#2517)', () => {
   it('round-trips link mode through the marker', () => {
     const marker = serializeFileBlock({ ...pdfProps, display: 'link' })
     expect(parseFileBlockMarker(marker)).toEqual({ ...pdfProps, display: 'link' })
+  })
+})
+
+describe('file block URLs the engine can load', () => {
+  const root = document.documentElement
+  const stored = (name: string): string => `memry-file://local/Users/kaan/vault/notes/${name}`
+
+  afterEach(() => {
+    root.removeAttribute('data-platform')
+    delete window.__MEMRY_SHELL__
+  })
+
+  const show = (name: string, mimeType: string): HTMLElement => {
+    const Render = (createFileBlock as any).render
+    return render(<Render block={{ props: { url: stored(name), name, size: 1, mimeType } }} />)
+      .container
+  }
+
+  it('streams audio, video and PDF from the loopback server, which has no response cap', () => {
+    root.setAttribute('data-platform', 'win32')
+    window.__MEMRY_SHELL__ = {
+      maximizable: true,
+      loopbackOrigin: 'http://127.0.0.1:4000',
+      loopbackToken: 'tok'
+    }
+    const loopback = /^http:\/\/127\.0\.0\.1:4000\/m\/tok\/[A-Za-z0-9_-]+$/
+
+    const audio = show('voice.wav', 'audio/wav').querySelector('audio')
+    expect(audio?.getAttribute('src')).toMatch(loopback)
+
+    const clip = show('demo.mp4', 'video/mp4')
+    expect(clip.querySelector('video')?.getAttribute('src')).toMatch(loopback)
+    expect(clip.querySelector('video source')?.getAttribute('src')).toMatch(loopback)
+
+    // pdf.js asks for a PDF whole before any range, and the scheme answers a file over its
+    // response cap 413, so a large PDF would never open from it.
+    show('manual.pdf', 'application/pdf')
+    expect(screen.getAllByTestId('pdf-document')[0].getAttribute('data-file')).toMatch(loopback)
+  })
+
+  it('falls back to the scheme host for a PDF while no loopback server is known', () => {
+    root.setAttribute('data-platform', 'win32')
+    show('manual.pdf', 'application/pdf')
+    expect(screen.getAllByTestId('pdf-document')[0]).toHaveAttribute(
+      'data-file',
+      'https://memry-file.localhost/local/Users/kaan/vault/notes/manual.pdf'
+    )
   })
 })

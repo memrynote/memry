@@ -1,0 +1,110 @@
+{
+  "name": "journal",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["journal"]
+    },
+    {
+      "argv": ["--json", "journal", "frob"]
+    },
+    {
+      "argv": ["journal", "get"]
+    },
+    {
+      "argv": ["--json", "journal", "get", "2025-01-02"]
+    },
+    {
+      "argv": ["journal", "get", "2025-01-02"]
+    },
+    {
+      "argv": ["journal", "write"]
+    },
+    {
+      "argv": ["journal", "append"]
+    },
+    {
+      "argv": ["journal", "delete", "2025-01-02"]
+    },
+    {
+      "argv": ["--json", "journal", "delete", "2025-01-02", "--yes"]
+    },
+    {
+      "argv": ["journal", "month"]
+    },
+    {
+      "argv": ["journal", "month", "x"]
+    },
+    {
+      "argv": ["--json", "journal", "month", "2025", "1"]
+    },
+    {
+      "argv": ["--json", "journal", "month", "2025"]
+    },
+    {
+      "argv": ["journal", "heatmap"]
+    },
+    {
+      "argv": ["--json", "journal", "heatmap", "2025"]
+    },
+    {
+      "argv": ["journal", "stats"]
+    },
+    {
+      "argv": ["--json", "journal", "stats", "2025"]
+    },
+    {
+      "argv": ["--json", "journal", "stats", "0x7e9"]
+    },
+    {
+      "argv": ["journal", "stats", "2025"]
+    },
+    {
+      "argv": ["journal", "context"]
+    },
+    {
+      "argv": ["--json", "journal", "context", "2025-01-02"]
+    },
+    {
+      "argv": ["--json", "journal", "tags"]
+    },
+    {
+      "argv": ["--json", "journal", "streak"]
+    },
+    {
+      "argv": ["journal", "streak"]
+    },
+    {
+      "argv": ["journal", "properties"]
+    },
+    {
+      "argv": ["journal", "properties", "2025-1-1"]
+    },
+    {
+      "argv": ["journal", "properties", "2025-01-01", "nope"]
+    },
+    {
+      "argv": ["journal", "properties", "2025-01-01", ""]
+    },
+    {
+      "argv": ["--json", "journal", "properties", "2025-01-01"]
+    },
+    {
+      "argv": ["--json", "journal", "properties", "2025-01-01", "2025-12-31"]
+    }
+  ]
+}

@@ -15,7 +15,7 @@ runs:
       shell: bash
       run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-    # Only main saves (actions/cache, in its post step); every other ref restores main's entry and
+    # Only main saves (actions/cache, in its post step); every other ref restores its entry and
     # writes nothing. The two steps are exclusive.
     - name: Restore and save the pnpm store
       if: github.ref == 'refs/heads/main'

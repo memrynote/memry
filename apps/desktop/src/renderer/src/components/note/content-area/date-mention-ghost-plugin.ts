@@ -20,6 +20,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorView } from '@tiptap/pm/view'
 import { findActiveDateQuery, resolveTabAction } from './date-mention-ghost'
 import type { DateMentionValue } from './date-mention-popover'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const PLUGIN_KEY = new PluginKey('dateMentionGhost')
 
@@ -117,7 +118,7 @@ export function createDateMentionGhostPlugin({ onAcceptPill }: DateMentionGhostO
       },
 
       handleKeyDown(view: EditorView, event: KeyboardEvent): boolean {
-        if (event.key !== 'Tab') return false
+        if (!isTabKey(event)) return false
         if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false
 
         const active = getActiveDateMention(view.state)

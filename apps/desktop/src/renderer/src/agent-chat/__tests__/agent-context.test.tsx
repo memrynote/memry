@@ -311,7 +311,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const queued = agentReducer(initialAgentState, { type: 'event', event })
@@ -349,7 +350,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const next = agentReducer(state, { type: 'event', event })
@@ -382,7 +384,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
     const queued = agentReducer(
       {
@@ -524,6 +527,28 @@ describe('agentReducer', () => {
         args: { id: 'note-1' },
         status: 'output-error',
         error: { code: 'INTERNAL', message: 'Connection timeout' }
+      }
+    })
+
+    // A request that went away before an answer was never denied by the user.
+    const abandoned = { code: 'APPROVAL_ABANDONED', message: 'Nothing was written.' }
+    const cleared = agentReducer(started, {
+      type: 'event',
+      event: {
+        kind: 'tool_call_failed',
+        conversationId: conversation.id,
+        toolCallId: 'tool-1',
+        error: abandoned
+      }
+    })
+
+    expect(cleared.messagesByConversation[conversation.id][0]?.content).toEqual({
+      role: 'tool_call',
+      data: {
+        tool: 'vault_read_note',
+        args: { id: 'note-1' },
+        status: 'output-error',
+        error: abandoned
       }
     })
   })
@@ -749,7 +774,8 @@ describe('agentReducer', () => {
           name: 'vault_create_task',
           args: { title: 'Buy milk' },
           requiresDiff: false,
-          previewKind: 'none'
+          previewKind: 'none',
+          canAlwaysAllow: true
         }
       }
     )
@@ -815,5 +841,8 @@ describe('agentReducer', () => {
     expect(agentReducer(state, turnError('claude CLI is missing')).error).toBe(
       'claude CLI is missing'
     )
+    // Main cuts a long error to the start of the stored text and an ellipsis.
+    expect(agentReducer(state, turnError('model over…')).error).toBeNull()
+    expect(agentReducer(state, turnError('model under…')).error).toBe('model under…')
   })
 })

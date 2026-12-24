@@ -77,7 +77,12 @@
       "openExternalFailed": "無法開啟筆記",
       "moved": "筆記已移動",
       "moveFailed": "無法移動筆記",
-      "deleteFailed": "無法刪除筆記"
+      "deleteFailed": "無法刪除筆記",
+      "outsideEditReplaced": "你的輸入取代了一項外部變更。該變更已儲存在版本記錄中。",
+      "showVersions": "檢視版本",
+      "notSaved": "你對此筆記的變更未儲存。變更仍保留在編輯器中，下次編輯時會再次嘗試儲存。",
+      "notSavedClosed": "編輯器關閉後，你對此筆記的最新變更未能儲存。",
+      "readOnlyUnsaved": "在你最新的變更儲存之前，此筆記已變為唯讀。變更仍保留在編輯器中，未儲存。"
     },
     "deleteDialogTitle": "{count, plural, other {刪除 # 則筆記}}",
     "itemsCount": "{count, plural, other {# 個項目}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "同步中——這則筆記的內容可能還在傳送中",
+    "databaseReadOnly": "唯讀。此裝置無法儲存變更。",
     "remoteBodyStuck": "等待同步 — 在此筆記的同步內容送達前為唯讀",
-    "remoteBodyOffline": "離線 — 在此筆記同步前為唯讀",
     "remoteBodySignedOut": "已登出 — 在你登入且此筆記同步前為唯讀",
-    "remoteBodyVaultLocked": "無法讀取此保險庫的加密金鑰 — 在此筆記同步前為唯讀",
     "taskRemoval": {
       "title": "{count, plural, other {已從這則筆記移除 # 項任務}}",
       "description": "{count, plural, other {要保留在任務中，還是從所有地方刪除？}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "表格大小。使用方向鍵選擇列與欄，然後按 Enter。",
         "size": "{rows, plural, other {# 列}} × {columns, plural, other {# 欄}}"
+      },
+      "reorder": {
+        "rowUp": "向上移動列",
+        "rowDown": "向下移動列",
+        "columnLeft": "向左移動欄",
+        "columnRight": "向右移動欄"
       },
       "lines": {
         "deleteRows": "{count, plural, other {刪除 # 列}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "貼上的附件已不在複製來源的儲存庫中，因此未加入其區塊",
-      "attachmentFailed": "無法將貼上的附件帶入此筆記，因此未加入其區塊"
+      "attachmentFailed": "無法將貼上的附件帶入此筆記，因此未加入其區塊",
+      "filesUnreadable": "無法讀取複製的檔案。請在檔案管理員中重新複製。"
     },
     "checkboxTask": {
       "converted": "核取方塊已轉換為任務",
@@ -616,7 +627,8 @@
         "title": "將區塊移至筆記",
         "searchPlaceholder": "搜尋筆記…",
         "noResults": "沒有符合的筆記",
-        "failed": "無法移動區塊"
+        "failed": "無法移動區塊",
+        "targetNotTaken": "這則筆記過大，或含有應用程式無法接收的文字，因此這些區塊仍留在原處。"
       },
       "moveToJournal": {
         "title": "移至日記的某一天",
@@ -834,6 +846,7 @@
     "expandSection": "展開反向連結區段",
     "showMore": "再顯示 {count} 個反向連結",
     "more": "還有 {count} 個",
+    "moreInNote": "此筆記中還有 {count} 個連結",
     "viaProperty": "{property} → {title}",
     "viaPortal": "顯示於入口中"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "選擇頁面大小",
     "options": "選項",
     "includeMetadata": "包含中繼資料（標籤、日期）",
+    "includeProperties": "包含屬性",
+    "includeComments": "包含留言",
     "exporting": "正在匯出…",
     "exported": "匯出完成！",
     "export": "匯出",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "無法建立範本",
-      "saveFailed": "無法儲存範本"
+      "saveFailed": "無法儲存範本",
+      "duplicateFailed": "無法複製範本",
+      "deleteFailed": "無法刪除範本"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用筆記：「{title}」"
+      "usingNoteTitle": "使用筆記：「{title}」",
+      "functionHelp": "公式函數"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "取消分組",
@@ -1280,8 +1298,6 @@
       "moveItems": "移動 {count} 項"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "刪除 ",
-      "notes": "則筆記",
       "open": "開啟",
       "openInExternalEditor": "在外部編輯器中開啟",
       "revealInSidebar": "在側邊欄顯示",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "調整 HTML 嵌入內容大小",
       "alignLeft": "靠左對齊",
       "alignCenter": "置中對齊",
-      "alignRight": "靠右對齊"
+      "alignRight": "靠右對齊",
+      "hashProgress": "正在驗證... {percent}%",
+      "encryptProgress": "正在加密... {percent}%",
+      "uploadProgress": "上傳中 {percent}%",
+      "downloadProgress": "下載中 {percent}%",
+      "uploadDone": "已上傳",
+      "downloadDone": "已下載",
+      "transferFailed": "失敗"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "在任務面板中開啟",
       "taskName": "任務名稱…",
       "taskDeleted": "任務已刪除",
       "loading": "載入中…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "專案",
-      "priority": "優先順序",
-      "dueDate": "到期日",
-      "cancel": "取消"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "沒有影片 URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "無法切換書籤",
       "failedToRemoveBookmark": "無法移除書籤",
       "failedToReorderBookmarks": "無法重新排序書籤",
-      "failedToSave": "無法儲存",
-      "failedToRename": "無法重新命名",
-      "failedToUpdateEmoji": "無法更新表情符號",
-      "failedToUpdateTags": "無法更新標籤",
       "failedToSnoozeReminder": "無法延後提醒",
       "failedToCreateFolder": "無法建立資料夾",
       "failedToLoadProperties": "無法載入屬性",
@@ -1724,8 +1737,11 @@
     "unlockNote": "解除鎖定筆記",
     "lockFolder": "鎖定資料夾",
     "unlockFolder": "解除鎖定資料夾",
+    "lockingFolder": "正在鎖定資料夾…",
+    "unlockingFolder": "正在解鎖資料夾…",
     "toggleFailed": "無法變更鎖定狀態",
     "readOnlyIndicator": "已鎖定。對你和代理皆為唯讀。",
+    "excludedIndicator": "此筆記位於已排除的資料夾中。",
     "externalEditRestored": "「{title}」已鎖定，因此外部的編輯已還原",
     "externalEditRestoredHint": "編輯後的文字已儲存在筆記的版本記錄中。"
   },
@@ -1969,7 +1985,8 @@
         "confirm": "重新命名",
         "taken": "這個標籤已有 {name}。",
         "done": "已在 {count, plural, other {# 個項目}}中將 {from} 重新命名為 {to}。",
-        "skipped": "已在 {count, plural, other {# 個項目}}中將 {from} 重新命名為 {to}。{locked, plural, =0 {} other {# 則已鎖定的筆記將在解鎖後完成。}}{existing, plural, =0 {} other {# 則筆記原本就有 {to},將兩者並存。}}"
+        "skipped": "已在 {count, plural, other {# 個項目}}中將 {from} 重新命名為 {to}。{locked, plural, =0 {} other {# 則已鎖定的筆記將在解鎖後完成。}}{existing, plural, =0 {} other {# 則筆記原本就有 {to},將兩者並存。}}",
+        "kept": "已在 {count, plural, other {# 個項目}}中將 {from} 重新命名為 {to}。{kept, plural, =0 {} other {# 則筆記在重新命名期間有所變更,將保留 {from},直到下次開啟保險庫。}}{existing, plural, =0 {} other {# 則筆記原本就有 {to},將兩者並存。}}"
       },
       "delete": {
         "button": "刪除標籤",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} 將從所有標籤中含有它的筆記移除。",
         "statNotes": "筆記保留其文字",
         "statValues": "值會保留為屬性",
-        "plainText": "文字中提到 #{tag} 的筆記會將它保留為純文字。",
+        "alsoTasks": "#{tag} 也會從{tasks, plural, other {# 項任務}}中移除。",
+        "bodyTagsStay": "筆記內文中寫的 #{tag} 會保留，因此這些筆記仍會顯示在此標籤下。",
         "confirm": "刪除標籤",
         "done": "已刪除 #{tag}。"
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {另外 # 個區塊}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "無法移到垃圾桶",
+    "description": "「{title}」無法移到垃圾桶。要永久刪除嗎？此動作無法復原。",
+    "keep": "保留筆記",
+    "deletePermanently": "永久刪除",
+    "kept": "已保留筆記。無法將其移到垃圾桶。"
+  },
+  "movedRefsKept": {
+    "changing": "已移動「{title}」，但它當時正在變更，因此其指向圖片和檔案的連結仍指向原資料夾。請在筆記中檢查。",
+    "unreadable": "已移動「{title}」，但 Memry 無法編輯其檔案，因此其指向圖片和檔案的連結仍指向原資料夾。請手動更新。",
+    "several": "{count, plural, other {已移動 # 則筆記，但其指向圖片和檔案的連結仍指向原資料夾。請在各則筆記中檢查。}}",
+    "severalUnreadable": "{count, plural, other {已移動 # 則筆記，但其指向圖片和檔案的連結仍指向原資料夾。Memry 無法編輯其中部分檔案。請手動更新。}}"
+  },
+  "folderRecovery": {
+    "title": "無法將資料夾移至垃圾桶",
+    "description": "無法將「{folder}」移至垃圾桶。要改為將整個資料夾移至 {recoveryRoot} 嗎？Memry 絕不會自動刪除復原資料夾。",
+    "keep": "保留資料夾",
+    "confirm": "移至復原資料夾",
+    "kept": "已保留該資料夾。無法將其移至垃圾桶。",
+    "moved": "已將「{folder}」移至 {path}",
+    "retained": "「{folder}」已保留於 {path}，但刪除尚未完成。",
+    "displaced": "在 {path} 發現未預期的檔案。未刪除任何內容。",
+    "reveal": "顯示位置"
   }
 }

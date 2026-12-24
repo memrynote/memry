@@ -1,0 +1,97 @@
+{
+  "/v1.0/me/onenote/notebooks?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "nb-broken",
+          "displayName": "Broken"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-broken/sections?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "s-locked",
+          "displayName": "Locked"
+        },
+        {
+          "id": "s-gone",
+          "displayName": "Gone"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-broken/sectionGroups?$select=id,displayName": {
+    "json": {
+      "value": []
+    }
+  },
+  "/v1.0/me/onenote/sections/s-locked/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "status": 403,
+    "text": "{\"error\":{\"code\":\"40004\",\"message\":\"The user does not have permission.\"}}"
+  },
+  "/v1.0/me/onenote/sections/s-gone/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "json": {
+      "value": [
+        {
+          "id": "f-1",
+          "title": "Page 1"
+        },
+        {
+          "id": "f-2",
+          "title": "Page 2"
+        },
+        {
+          "id": "f-3",
+          "title": "Page 3"
+        },
+        {
+          "id": "f-4",
+          "title": "Page 4"
+        },
+        {
+          "id": "f-5",
+          "title": "Page 5"
+        },
+        {
+          "id": "f-6",
+          "title": "Page 6"
+        },
+        {
+          "id": "f-7",
+          "title": "Page 7"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/pages/f-1/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-2/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-3/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-4/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-5/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-6/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  },
+  "/v1.0/me/onenote/pages/f-7/content?includeInkML=true": {
+    "status": 404,
+    "text": "gone"
+  }
+}

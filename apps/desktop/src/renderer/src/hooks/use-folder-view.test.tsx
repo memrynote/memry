@@ -1,10 +1,11 @@
+import { folderViewService } from '@/services/folder-view-service'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFolderView, folderViewKeys, resolveViewIndex } from './use-folder-view'
-import type { ViewScope } from '@memry/contracts/folder-view-api'
+import type { ViewConfig, ViewScope } from '@memry/contracts/folder-view-api'
 
 const workScope: ViewScope = { kind: 'folder', path: 'Work' }
 const missingScope: ViewScope = { kind: 'folder', path: 'Missing' }
@@ -135,51 +136,56 @@ function makeWrapper() {
   )
 }
 
-function folderApi(overrides: Partial<typeof window.api.folderView> = {}) {
-  return {
-    folderExists: vi.fn().mockResolvedValue(true),
-    getViews: vi.fn().mockResolvedValue({
-      defaultIndex: 0,
-      views: [
-        {
-          name: 'Main',
-          type: 'table',
-          default: true,
-          columns: [{ id: 'title' }, { id: 'status' }],
-          filters: { op: 'equals', property: 'status', value: 'draft' },
-          showSummaries: false
-        },
-        {
-          name: 'Second',
-          type: 'table',
-          columns: [{ id: 'title' }]
-        }
-      ]
-    }),
-    getConfig: vi.fn().mockResolvedValue({
-      config: {
-        summaries: { title: { type: 'count' } },
-        properties: { title: { displayName: 'Title' } },
-        formulas: { Score: 'wordCount * 2' }
+function renderView(scope: ViewScope) {
+  return renderHook(() => useFolderView({ scope }), { wrapper: makeWrapper() })
+}
+
+vi.mock('@/services/folder-view-service')
+const folder = vi.mocked(folderViewService)
+function mockFolder() {
+  folder.folderExists.mockResolvedValue(true)
+  folder.getViews.mockResolvedValue({
+    defaultIndex: 0,
+    views: [
+      {
+        name: 'Main',
+        type: 'table',
+        default: true,
+        columns: [{ id: 'title' }, { id: 'status' }],
+        filters: 'status == "draft"',
+        showSummaries: false
+      },
+      {
+        name: 'Second',
+        type: 'table',
+        columns: [{ id: 'title' }]
       }
-    }),
-    getAvailableProperties: vi.fn().mockResolvedValue({
-      properties: [{ name: 'status', type: 'text', usageCount: 2 }],
-      builtIn: [{ id: 'title', displayName: 'Title', type: 'text' }],
-      formulas: [{ id: 'Score', expression: 'wordCount * 2' }]
-    }),
-    listWithProperties: vi.fn().mockImplementation(({ offset }) =>
-      Promise.resolve({
-        notes: offset === 0 ? firstPage : secondPage,
-        hasMore: offset === 0,
-        total: 3
-      })
-    ),
-    setView: vi.fn().mockResolvedValue({ success: true }),
-    deleteView: vi.fn().mockResolvedValue({ success: true }),
-    setConfig: vi.fn().mockResolvedValue({ success: true }),
-    ...overrides
-  }
+    ]
+  })
+  folder.getConfig.mockResolvedValue({
+    isDefault: false,
+    config: {
+      path: 'Work',
+      summaries: { title: { type: 'count' } },
+      properties: { title: { displayName: 'Title' } },
+      formulas: { Score: 'wordCount * 2' }
+    }
+  })
+  folder.getAvailableProperties.mockResolvedValue({
+    properties: [{ name: 'status', type: 'text', usageCount: 2 }],
+    builtIn: [{ id: 'title', displayName: 'Title', type: 'text' }],
+    formulas: [{ id: 'Score', expression: 'wordCount * 2' }]
+  })
+  folder.listWithProperties.mockImplementation(({ offset }) =>
+    Promise.resolve({
+      notes: offset === 0 ? firstPage : secondPage,
+      hasMore: offset === 0,
+      total: 3
+    })
+  )
+  folder.setView.mockResolvedValue({ success: true })
+  folder.deleteView.mockResolvedValue({ success: true })
+  folder.setConfig.mockResolvedValue({ success: true })
 }
 
 describe('useFolderView', () => {
@@ -191,14 +197,7 @@ describe('useFolderView', () => {
     mocks.evaluateFilter.mockImplementation((note: { id: string }) => note.id === 'n1')
     mocks.propertiesSet.mockResolvedValue({ success: true })
     mocks.notesUpdate.mockResolvedValue({ success: true })
-    vi.stubGlobal('window', {
-      // oxlint-disable-next-line typescript/no-misused-spread -- test stub copies the jsdom window (a class instance) on purpose so the stubbed global keeps its own properties
-      ...window,
-      api: {
-        ...(window as any).api,
-        folderView: folderApi()
-      }
-    })
+    mockFolder()
   })
 
   it('loads folder metadata, filters notes, paginates, and exposes formulas', async () => {
@@ -208,8 +207,8 @@ describe('useFolderView', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
-    expect(window.api.folderView.folderExists).toHaveBeenCalledWith('Work')
-    expect(window.api.folderView.listWithProperties).toHaveBeenCalledWith({
+    expect(folder.folderExists).toHaveBeenCalledWith('Work')
+    expect(folder.listWithProperties).toHaveBeenCalledWith({
       scope: workScope,
       properties: undefined,
       limit: 2,
@@ -234,8 +233,8 @@ describe('useFolderView', () => {
       await result.current.loadMore()
     })
 
-    await waitFor(() => expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(2))
-    expect(window.api.folderView.listWithProperties).toHaveBeenLastCalledWith({
+    await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalledTimes(2))
+    expect(folder.listWithProperties).toHaveBeenLastCalledWith({
       scope: workScope,
       properties: undefined,
       limit: 2,
@@ -244,9 +243,7 @@ describe('useFolderView', () => {
   })
 
   it('optimistically updates views, summaries, formulas, note properties, and tags', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -256,7 +253,7 @@ describe('useFolderView', () => {
       await Promise.resolve()
     })
 
-    expect(window.api.folderView.setView).toHaveBeenCalledWith(
+    expect(folder.setView).toHaveBeenCalledWith(
       workScope,
       expect.objectContaining({
         name: 'Main',
@@ -267,7 +264,7 @@ describe('useFolderView', () => {
     await act(async () => {
       await result.current.setViewAsDefault(1)
     })
-    expect(window.api.folderView.setView).toHaveBeenCalledWith(
+    expect(folder.setView).toHaveBeenCalledWith(
       workScope,
       expect.objectContaining({ name: 'Second', default: true })
     )
@@ -275,7 +272,7 @@ describe('useFolderView', () => {
     await act(async () => {
       await result.current.updateSummaryConfig('wordCount', { type: 'sum' })
     })
-    expect(window.api.folderView.setConfig).toHaveBeenCalledWith(
+    expect(folder.setConfig).toHaveBeenCalledWith(
       'Work',
       expect.objectContaining({
         summaries: expect.objectContaining({ wordCount: { type: 'sum' } })
@@ -287,13 +284,13 @@ describe('useFolderView', () => {
       await result.current.updateFormula('Reading', 'wordCount / 250')
       await result.current.deleteFormula('Score')
     })
-    expect(window.api.folderView.setConfig).toHaveBeenCalledWith(
+    expect(folder.setConfig).toHaveBeenCalledWith(
       'Work',
       expect.objectContaining({
         formulas: expect.objectContaining({ Reading: 'wordCount / 200' })
       })
     )
-    expect(window.api.folderView.setConfig).toHaveBeenCalledWith(
+    expect(folder.setConfig).toHaveBeenCalledWith(
       'Work',
       expect.objectContaining({
         formulas: expect.objectContaining({ Reading: 'wordCount / 250' })
@@ -308,24 +305,26 @@ describe('useFolderView', () => {
       await result.current.refresh()
     })
 
-    expect(mocks.propertiesSet).toHaveBeenCalledWith('n1', { status: 'review' })
+    expect(mocks.propertiesSet).toHaveBeenCalledWith(
+      'n1',
+      { status: 'review' },
+      { status: 'draft' }
+    )
     expect(mocks.notesUpdate).toHaveBeenCalledWith({ id: 'n1', headerTags: { add: ['new'] } })
     expect(mocks.notesUpdate).toHaveBeenCalledWith({ id: 'n1', emoji: '🚀' })
-    expect(window.api.folderView.getViews).toHaveBeenCalled()
+    expect(folder.getViews).toHaveBeenCalled()
   })
 
   it('covers filter errors, debounced view writes, and display-name rollback', async () => {
     mocks.evaluateFilter.mockImplementation(() => {
       throw new Error('bad filter')
     })
-    ;(window.api.folderView.setView as any).mockResolvedValueOnce({
+    folder.setView.mockResolvedValueOnce({
       success: false,
       error: 'cannot save'
     })
 
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.notes).toEqual(firstPage)
@@ -340,14 +339,14 @@ describe('useFolderView', () => {
       await Promise.resolve()
     })
 
-    await waitFor(() => expect(window.api.folderView.setView).toHaveBeenCalled())
+    await waitFor(() => expect(folder.setView).toHaveBeenCalled())
 
     await act(async () => {
       await result.current.updateDisplayName('status', 'Status')
       vi.advanceTimersByTime(300)
       await Promise.resolve()
     })
-    expect(window.api.folderView.setConfig).toHaveBeenCalledWith(
+    expect(folder.setConfig).toHaveBeenCalledWith(
       'Work',
       expect.objectContaining({
         properties: expect.objectContaining({
@@ -355,7 +354,7 @@ describe('useFolderView', () => {
         })
       })
     )
-    ;(window.api.folderView.setView as any).mockRejectedValueOnce(new Error('display failed'))
+    folder.setView.mockRejectedValueOnce(new Error('display failed'))
     await act(async () => {
       await result.current.updateDisplayName('status', 'State')
       vi.advanceTimersByTime(300)
@@ -364,9 +363,9 @@ describe('useFolderView', () => {
   })
 
   it('covers view-management success and failure branches', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    // addView reads the saved view back, so the added view has to reach the disk.
+    viewsOnDisk()
+    const { result } = renderView(workScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -376,24 +375,24 @@ describe('useFolderView', () => {
       await result.current.setViewAsDefault(99)
     })
 
-    expect(window.api.folderView.setView).toHaveBeenCalledWith(
+    expect(folder.setView).toHaveBeenCalledWith(
       workScope,
       expect.objectContaining({ name: 'Added' })
     )
-    expect(window.api.folderView.deleteView).toHaveBeenCalledWith(workScope, 'Second')
-    ;(window.api.folderView.setView as any).mockResolvedValueOnce({
+    expect(folder.deleteView).toHaveBeenCalledWith(workScope, 'Second')
+    folder.setView.mockResolvedValueOnce({
       success: false,
       error: 'add failed'
     })
     await expect(
       result.current.addView({ name: 'Broken', type: 'table', columns: [{ id: 'title' }] })
     ).rejects.toThrow('add failed')
-    ;(window.api.folderView.deleteView as any).mockResolvedValueOnce({
+    folder.deleteView.mockResolvedValueOnce({
       success: false,
       error: 'delete failed'
     })
     await expect(result.current.deleteView('Broken')).rejects.toThrow('delete failed')
-    ;(window.api.folderView.setView as any).mockResolvedValueOnce({
+    folder.setView.mockResolvedValueOnce({
       success: false,
       error: 'default failed'
     })
@@ -401,9 +400,7 @@ describe('useFolderView', () => {
   })
 
   it('renames a view in place via setView with the name still on disk', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -419,29 +416,137 @@ describe('useFolderView', () => {
     })
 
     expect(result.current.views.map((v) => v.name)).toEqual(['Main', 'Renamed'])
-    expect(window.api.folderView.setView).toHaveBeenCalledTimes(1)
-    expect(window.api.folderView.setView).toHaveBeenCalledWith(
+    expect(folder.setView).toHaveBeenCalledTimes(1)
+    expect(folder.setView).toHaveBeenCalledWith(
       workScope,
       expect.objectContaining({ name: 'Renamed' }),
       'Second'
     )
-    expect(window.api.folderView.setConfig).not.toHaveBeenCalled()
+    expect(folder.setConfig).not.toHaveBeenCalled()
 
     // Empty names and names that collide with another view are a no-op.
-    const calls = (window.api.folderView.setView as any).mock.calls.length
+    const calls = folder.setView.mock.calls.length
     await act(async () => {
       await result.current.renameView(0, '   ')
       await result.current.renameView(1, 'Main')
       vi.advanceTimersByTime(300)
       await Promise.resolve()
     })
-    expect((window.api.folderView.setView as any).mock.calls.length).toBe(calls)
+    expect(folder.setView.mock.calls.length).toBe(calls)
+  })
+
+  // folder-view.e2e.ts T129 (#3967): "New view" was clicked while the rename of the previous
+  // "New view" was still debounced, so the disk held the old name and the add replaced it.
+  /**
+   * `.folder.md`'s views as the commands keep them. `setView` replaces the view named
+   * `previousName` (else its own name) or appends, as `with_view` does; `setConfig` writes the
+   * views it is given back whole.
+   */
+  function viewsOnDisk(): { names: () => string[] } {
+    let disk: ViewConfig[] = [
+      { name: 'Main', type: 'table' },
+      { name: 'Second', type: 'table' }
+    ]
+    folder.getViews.mockImplementation(() => Promise.resolve({ defaultIndex: 0, views: disk }))
+    folder.setView.mockImplementation((_scope, view, previousName) => {
+      const at = disk.findIndex((v) => v.name === (previousName ?? view.name))
+      disk = at >= 0 ? disk.map((v, i) => (i === at ? view : v)) : [...disk, view]
+      return Promise.resolve({ success: true })
+    })
+    folder.setConfig.mockImplementation((_path, config) => {
+      if (config.views) disk = config.views
+      return Promise.resolve({ success: true })
+    })
+    return { names: () => disk.map((v) => v.name) }
+  }
+
+  it('keeps a view added while a rename is still debounced', async () => {
+    const disk = viewsOnDisk()
+    const { result } = renderView(workScope)
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.renameView(1, 'Renamed')
+    })
+    // The switcher names a new view after the names in the cache, where 'Second' is free again.
+    await act(async () => {
+      await result.current.addView({ name: 'Second', type: 'table' })
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+      await Promise.resolve()
+    })
+
+    expect(disk.names()).toEqual(['Main', 'Renamed', 'Second'])
+  })
+
+  // A folder with no `.folder.md` lists an implicit Default that is not on disk, so the first view
+  // saved there replaces it and lands at index 0 of a one-view list.
+  it('returns the index the added view lands at', async () => {
+    let disk: ViewConfig[] = []
+    folder.getViews.mockImplementation(() =>
+      Promise.resolve({
+        defaultIndex: 0,
+        views: disk.length > 0 ? disk : [{ name: 'Default', type: 'table', default: true }]
+      })
+    )
+    folder.setView.mockImplementation((_scope, view) => {
+      disk = [...disk, view]
+      return Promise.resolve({ success: true })
+    })
+    const { result } = renderView(workScope)
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    let index: number | undefined
+    await act(async () => {
+      index = await result.current.addView({ name: 'New view', type: 'table' })
+    })
+
+    expect(index).toBe(0)
+    expect(result.current.activeViewIndex).toBe(0)
+  })
+
+  it('writes a view change made before a rename under the name it had then', async () => {
+    const disk = viewsOnDisk()
+    const { result } = renderView(workScope)
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.toggleShowSummaries()
+    })
+    await act(async () => {
+      await result.current.renameView(0, 'Renamed')
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+
+    expect(disk.names()).toEqual(['Renamed', 'Second'])
+  })
+
+  it('keeps a rename that lands while a summary change rewrites the config', async () => {
+    const disk = viewsOnDisk()
+    // The config is read, then the debounce runs out before it is written back.
+    folder.getConfig.mockImplementation(async () => {
+      const views = (await folder.getViews(workScope)).views
+      await vi.advanceTimersByTimeAsync(300)
+      return { isDefault: false, config: { path: 'Work', views } }
+    })
+    const { result } = renderView(workScope)
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.renameView(1, 'Renamed')
+    })
+    await act(async () => {
+      await result.current.updateSummaryConfig('title', { type: 'count' })
+    })
+
+    expect(disk.names()).toEqual(['Main', 'Renamed'])
   })
 
   it('covers summary delete, note-property deletion, missing cache, and formula failures', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -451,8 +556,8 @@ describe('useFolderView', () => {
       await result.current.updateNoteProperty('missing', 'status', 'new')
     })
 
-    expect(mocks.propertiesSet).toHaveBeenCalledWith('n1', {})
-    expect(mocks.propertiesSet).toHaveBeenCalledWith('missing', { status: 'new' })
+    expect(mocks.propertiesSet).toHaveBeenCalledWith('n1', {}, { status: 'draft' })
+    expect(mocks.propertiesSet).toHaveBeenCalledWith('missing', { status: 'new' }, {})
 
     mocks.notesUpdate.mockResolvedValueOnce({ success: false, error: 'No tags' })
     await act(async () => {
@@ -466,31 +571,27 @@ describe('useFolderView', () => {
     })
     expect(mocks.notesUpdate).toHaveBeenCalledWith({ id: 'n1', emoji: null })
     expect(toast.error).toHaveBeenCalledWith('phaseI.toasts.failedToUpdateIcon')
-    ;(window.api.folderView.getConfig as any).mockRejectedValueOnce(new Error('summary failed'))
+    folder.getConfig.mockRejectedValueOnce(new Error('summary failed'))
     await act(async () => {
       await result.current.updateSummaryConfig('title', { type: 'count' })
     })
-    ;(window.api.folderView.setConfig as any).mockRejectedValueOnce(new Error('formula failed'))
+    folder.setConfig.mockRejectedValueOnce(new Error('formula failed'))
     await expect(result.current.addFormula('Broken', '1 + 1')).rejects.toThrow('formula failed')
-    ;(window.api.folderView.setConfig as any).mockRejectedValueOnce(new Error('formula failed'))
+    folder.setConfig.mockRejectedValueOnce(new Error('formula failed'))
     await expect(result.current.updateFormula('Score', '1 + 2')).rejects.toThrow('formula failed')
-    ;(window.api.folderView.setConfig as any).mockRejectedValueOnce(new Error('formula failed'))
+    folder.setConfig.mockRejectedValueOnce(new Error('formula failed'))
     await expect(result.current.deleteFormula('Score')).rejects.toThrow('formula failed')
   })
 
   it('bulk-sets an icon with one write per note and returns an Undo that restores each one', async () => {
     mocks.evaluateFilter.mockReturnValue(true)
-    ;(window.api.folderView as any) = folderApi({
-      listWithProperties: vi.fn().mockResolvedValue({
-        notes: [{ ...firstPage[0], emoji: '📚' }, firstPage[1]],
-        hasMore: false,
-        total: 2
-      })
+    folder.listWithProperties.mockResolvedValue({
+      notes: [{ ...firstPage[0], emoji: '📚' }, firstPage[1]],
+      hasMore: false,
+      total: 2
     })
 
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     const icons = (): Array<[string, string | null]> =>
       result.current.notes.map((note) => [note.id, note.emoji])
@@ -538,9 +639,7 @@ describe('useFolderView', () => {
       Promise.resolve(id === 'n2' ? { success: false, error: 'disk full' } : { success: true })
     )
 
-    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(workScope)
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
     let undo: Awaited<ReturnType<typeof result.current.updateNoteIcons>> = []
@@ -561,15 +660,11 @@ describe('useFolderView', () => {
   })
 
   it('surfaces not-found and rolls back failed note edits', async () => {
-    ;(window.api.folderView as any) = folderApi({
-      folderExists: vi.fn().mockResolvedValue(false)
-    })
+    folder.folderExists.mockResolvedValue(false)
     mocks.propertiesSet.mockResolvedValueOnce({ success: false, error: 'No write' })
     mocks.notesUpdate.mockRejectedValueOnce(new Error('No tags'))
 
-    const { result } = renderHook(() => useFolderView({ scope: missingScope }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView(missingScope)
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.folderNotFound).toBe(true)
@@ -590,87 +685,73 @@ describe('useFolderView', () => {
   })
 
   it('requests tag-scoped rows through the folder view channel', async () => {
-    renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    renderView({ kind: 'tag', tag: 'araba' })
 
     await waitFor(() =>
-      expect(window.api.folderView.listWithProperties).toHaveBeenCalledWith(
+      expect(folder.listWithProperties).toHaveBeenCalledWith(
         expect.objectContaining({ scope: { kind: 'tag', tag: 'araba' } })
       )
     )
   })
 
   it('never calls folderExists for a tag scope', async () => {
-    renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    renderView({ kind: 'tag', tag: 'araba' })
 
-    await waitFor(() => expect(window.api.folderView.listWithProperties).toHaveBeenCalled())
-    expect(window.api.folderView.folderExists).not.toHaveBeenCalled()
+    await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalled())
+    expect(folder.folderExists).not.toHaveBeenCalled()
   })
 
   it('refetches when a note gains or loses this tag', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView({ kind: 'tag', tag: 'araba' })
     // Wait for the initial fetch to fully settle, not just for the mock to
     // have been invoked — invalidating a still-in-flight query is a no-op,
     // it just rides along with the fetch already underway.
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(1)
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(1)
 
     act(() => emitTagNotesChanged({ tag: 'araba' }))
 
-    await waitFor(() => expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalledTimes(2))
   })
 
   it('ignores a change to a different tag', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView({ kind: 'tag', tag: 'araba' })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(1)
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(1)
 
     act(() => emitTagNotesChanged({ tag: 'bisiklet' }))
     await act(async () => {
       await Promise.resolve()
     })
 
-    expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(1)
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(1)
   })
 
   it('refetches on the untargeted tags-changed signal', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView({ kind: 'tag', tag: 'araba' })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(1)
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(1)
 
     act(() => emitTagsChanged())
 
-    await waitFor(() => expect(window.api.folderView.listWithProperties).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalledTimes(2))
   })
 
   it('rereads the views and columns on tags-changed, so a renamed field heads its column', async () => {
-    const { result } = renderHook(() => useFolderView({ scope: { kind: 'tag', tag: 'araba' } }), {
-      wrapper: makeWrapper()
-    })
+    const { result } = renderView({ kind: 'tag', tag: 'araba' })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(window.api.folderView.getViews).toHaveBeenCalledTimes(1)
-    expect(window.api.folderView.getAvailableProperties).toHaveBeenCalledTimes(1)
+    expect(folder.getViews).toHaveBeenCalledTimes(1)
+    expect(folder.getAvailableProperties).toHaveBeenCalledTimes(1)
 
     act(() => emitTagsChanged())
 
-    await waitFor(() => expect(window.api.folderView.getViews).toHaveBeenCalledTimes(2))
-    expect(window.api.folderView.getAvailableProperties).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(folder.getViews).toHaveBeenCalledTimes(2))
+    expect(folder.getAvailableProperties).toHaveBeenCalledTimes(2)
   })
 
   it('does not subscribe to tag events under folder scope', async () => {
-    renderHook(() => useFolderView({ scope: workScope }), {
-      wrapper: makeWrapper()
-    })
-    await waitFor(() => expect(window.api.folderView.listWithProperties).toHaveBeenCalled())
+    renderView(workScope)
+    await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalled())
 
     expect(mocks.onTagNotesChanged).not.toHaveBeenCalled()
   })

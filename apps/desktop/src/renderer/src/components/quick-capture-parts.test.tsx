@@ -2,6 +2,7 @@ import { createRef } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { commands } from '../../../generated/bindings'
 import { QuickCaptureFooter } from './quick-capture-footer'
 import { FilePreviewCard, formatFileSize } from './quick-capture-image-preview'
 import { QuickCaptureInput } from './quick-capture-input'
@@ -23,10 +24,8 @@ describe('quick capture child components', () => {
   let closeMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
-    closeMock = vi.fn()
-    const existingApi = (window as any).api
-    existingApi.quickCapture = existingApi.quickCapture ?? {}
-    existingApi.quickCapture.close = closeMock
+    closeMock = vi.fn().mockResolvedValue(null)
+    vi.spyOn(commands, 'windowClose').mockImplementation(closeMock)
   })
 
   afterEach(() => {

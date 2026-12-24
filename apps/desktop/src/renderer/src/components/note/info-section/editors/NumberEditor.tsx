@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
+import { isWindowBlur } from '@/lib/inline-rename-focus'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface NumberEditorProps {
   value: number | null
@@ -37,21 +39,31 @@ export function NumberEditor({
 
   // Leaving the field without typing writes nothing. A value that is not a
   // number (`rating: good`) would otherwise parse to null and be deleted.
-  const commit = useCallback(() => {
-    if (draftValue !== null) {
-      const num = draftValue ? parseFloat(draftValue) : null
-      onChange(num !== null && !isNaN(num) ? num : null)
-    }
-    setDraftValue(null)
-    onBlur?.()
-  }, [draftValue, onChange, onBlur])
+  const save = useCallback(() => {
+    if (draftValue === null) return
+    const num = draftValue ? parseFloat(draftValue) : null
+    onChange(num !== null && !isNaN(num) ? num : null)
+  }, [draftValue, onChange])
+
+  const handleBlur = useCallback(
+    (e: React.FocusEvent<HTMLInputElement>) => {
+      save()
+      // The window lost focus, not the field: keep it open with the typed text (#3967).
+      if (isWindowBlur(e)) return
+      setDraftValue(null)
+      onBlur?.()
+    },
+    [save, onBlur]
+  )
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       // Handle Enter - save value
       if (e.key === 'Enter') {
         e.preventDefault()
-        commit()
+        save()
+        setDraftValue(null)
+        onBlur?.()
         return
       }
 
@@ -67,7 +79,6 @@ export function NumberEditor({
       const allowedKeys = [
         'Backspace',
         'Delete',
-        'Tab',
         'ArrowLeft',
         'ArrowRight',
         'ArrowUp',
@@ -75,7 +86,7 @@ export function NumberEditor({
         'Home',
         'End'
       ]
-      if (allowedKeys.includes(e.key)) return
+      if (isTabKey(e) || allowedKeys.includes(e.key)) return
 
       // Allow Ctrl/Cmd shortcuts (copy, paste, select all, cut)
       if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x'].includes(e.key.toLowerCase())) return
@@ -92,7 +103,7 @@ export function NumberEditor({
       // Block everything else (letters, special characters, etc.)
       e.preventDefault()
     },
-    [inputValue, commit, onBlur]
+    [inputValue, save, onBlur]
   )
 
   return (
@@ -101,7 +112,7 @@ export function NumberEditor({
       type="number"
       value={inputValue}
       onChange={handleChange}
-      onBlur={commit}
+      onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       placeholder={placeholder ?? t('properties.empty')}
       aria-label={t('properties.types.number')}

@@ -96,9 +96,9 @@
       "languageRegion": "Nyelv és régió",
       "privacy": "Adatvédelem",
       "startupWindows": "Indítás és ablakok",
-      "notifications": "Notifications",
       "newNotes": "Új jegyzetek",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Nem sikerült módosítani a tálcára helyezés beállítását"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Létrehozás a kiválasztott mappában"
@@ -253,34 +277,6 @@
         "left": "Bal szél",
         "right": "Jobb szél"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Minden jegyzet megjelenítése a naptárban egész napos elemként a létrehozása napján",
       "error": "Nem sikerült frissíteni a jegyzetek naptárban való megjelenítését"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Napló megnyitása",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Elrendezés",
+        "notifications": "Notifications",
         "connected": "Csatlakoztatott naptárak"
       },
       "addCalendar": "Naptár hozzáadása",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Csatlakozás…",
         "localOnly": "Csak helyi",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# feltöltve} other {# feltöltve}}",
         "pulled": "{count, plural, one {# letöltve} other {# letöltve}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Kiválasztottak letöltése"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Eszközök betöltése…",
     "loadingAria": "Eszközök betöltése",
     "none": "Még nincsenek társított eszközök",
     "linkNew": "Új eszköz társítása",
-    "linkNeedsPlan": {
-      "title": "A társításhoz szinkronizálási csomag szükséges",
-      "description": "A társított eszköz csak akkor látja a jegyzeteit, ha a szinkronizálás be van kapcsolva. Csomag nélkül jelentkezzen be rajta a helyreállítási kifejezéssel, és az eszköz megtartja a saját széfjét."
-    },
     "thisDevice": "Ez az eszköz",
     "lastSeen": "Utoljára aktív: {time} ezelőtt",
     "notSyncedYet": "Bejelentkezve: {time} ezelőtt, még nincs szinkronizálva",
@@ -1370,11 +1400,8 @@
       "failed": "Az utolsó futás sikertelen ·",
       "retry": "Újrapróbálkozás",
       "retryError": "Nem sikerült újrapróbálni az összefoglalást",
-      "agentLabel": "Az összefoglalókat író ügynök",
-      "agentAuto": "Automatikus",
-      "agentError": "Nem sikerült módosítani az összefoglaló ügynököt",
       "noAgent": "Nem található ügynök ·",
-      "openAgents": "Ügynökök megnyitása"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Képek keresése tartalom alapján",
@@ -1383,6 +1410,8 @@
       "disabled": "Képkeresés kikapcsolva"
     },
     "unknownError": "Ismeretlen hiba",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Beszédfelismerő szolgáltató a hangjegyzetekhez",
       "memoNameModeDescription": "A hangjegyzetek elnevezése átírás után",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Nincs letöltve"
       },
       "cacheHint": "Nem része az alkalmazásnak · Letöltés a Beállításokból · Gyorsítótárazva ezen az eszközön",
+      "redownloadNotice": "Ez a verzió új hangmotort használ, ezért a Whisper Small modellt újra le kell tölteni (kb. 490 MB).",
       "preparing": "Whisper Small előkészítése…",
       "download": "Whisper Small letöltése",
       "apiKey": "OpenAI API-kulcs",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Nyelvi modell az újraíráshoz és összefoglaláshoz",
       "selectModel": "Modell kiválasztása",
       "apiKey": "API-kulcs",
-      "apiKeyDescription": "Helyben tárolva, csak a szolgáltatónak küldjük",
+      "apiKeyKeychainDescription": "Az operációs rendszer kulcskarikájában tárolva, csak a szolgáltatónak küldjük",
       "apiKeyPlaceholder": "{provider} API-kulcs megadása",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "Helyi szerver címe",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API-kulcs (nem kötelező)",
       "customModelPlaceholder": "Modellazonosító",
       "connection": "Kapcsolat",
-      "activePort": "Aktív, port: {port}",
       "notConnected": "Nincs csatlakoztatva",
       "test": "Tesztelés",
       "connected": "Csatlakozva! A szerver fut, port: {port}",
+      "connectedProvider": "Csatlakozva: {provider}",
       "connectFailed": "Nem sikerült csatlakozni",
       "testFailed": "A kapcsolatteszt sikertelen",
-      "updateFailed": "Nem sikerült frissíteni a beállítást"
+      "updateFailed": "Nem sikerült frissíteni a beállítást",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modellek",
-      "agents": "Ügynökök",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Csatlakoztatás"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Címke törlése",
       "deleteDescription": "Eltávolítja a(z) „{name}” címkét {count, plural, one {# elemről} other {# elemről}}? Ez a művelet nem vonható vissza.",
+      "deleteTasks": "A(z) #{tag} címkéjű feladatokról is lekerül.",
       "mergeTitle": "Címke egyesítése",
-      "mergeDescription": "A(z) „{source}” címkével ellátott összes elem a célcímkét kapja meg. A forráscímke törlődik.",
+      "mergeRetags": "A(z) „{source}” címkéjű jegyzetek, napok és feladatok helyette a célcímkét kapják.",
+      "mergeBodyTagsStay": "A jegyzetek szövegébe írt #{source} megmarad, így ezek a jegyzetek megtartják.",
       "targetPlaceholder": "Célcímke kiválasztása…",
       "colorTitle": "Szín módosítása: „{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "#{oldName} átnevezése: {done} / {total} jegyzet",
       "renamedBodySkipped": "A(z) „{newName}” nem írható be beágyazott címkeként, ezért a jegyzetszövegben a #{oldName} változatlan marad",
       "renamedSomeFailed": "{count, plural, one {# jegyzetet} other {# jegyzetet}} nem sikerült frissíteni. Nyissa meg, és adja hozzá újra a címkét",
+      "mergedSomeKept": "{count, plural, one {# jegyzetet} other {# jegyzetet}} nem sikerült frissíteni. A befejezéshez egyesítse újra a(z) #{tag} címkét.",
+      "deletedSomeKept": "{count, plural, one {# jegyzetet} other {# jegyzetet}} nem sikerült frissíteni. A befejezéshez törölje újra a(z) #{tag} címkét.",
+      "mergedSomeStuck": "{count, plural, one {# jegyzetet} other {# jegyzetet}} nem sikerült frissíteni. Javítsa ki az alábbi jegyzeteket, majd egyesítse újra a(z) #{tag} címkét.",
+      "deletedSomeStuck": "{count, plural, one {# jegyzetet} other {# jegyzetet}} nem sikerült frissíteni. Javítsa ki az alábbi jegyzeteket, majd törölje újra a(z) #{tag} címkét.",
+      "renameUnfinished": "A(z) #{oldName} átnevezése erre: #{newName} {count, plural, one {# jegyzetnél} other {# jegyzetnél}} nem fejeződött be. Nevezze át újra a(z) #{oldName} címkét erre: #{newName} a befejezéshez.",
+      "renameUnfinishedMore": "{names} és még {count, plural, one {#} other {#}}",
+      "stopRename": "Átnevezés leállítása",
+      "renameStopped": "A(z) #{oldName} átnevezése erre: #{newName} leállt. A nem frissíthető jegyzetek megtartják a(z) #{oldName} címkét.",
+      "stopRenameFailed": "Nem sikerült leállítani az átnevezést",
       "deleteFailed": "Nem sikerült törölni a címkét",
       "deleted": "„{name}” törölve {count, plural, one {# elemről} other {# elemről}}",
       "mergeFailed": "Nem sikerült egyesíteni a címkéket",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Előző széf",
           "description": "Ugrás az oldalsáv előző széfére"
+        },
+        "todayJournal": {
+          "label": "Mai napló",
+          "description": "A napló megnyitása a mai bejegyzésnél"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Az eszköz kulcsai helyreálltak, de ez a széf még nincs szinkronizálásra beállítva a fiókjával. A szinkronizálás menüben válassza ki, hogyan szinkronizálja.",
         "vault-foreign": "Az eszköz kulcsai helyreálltak, de ez a széf egy másik fiókhoz tartozik. Ezen az eszközön helyi marad.",
         "entitlement": "Az eszköz kulcsai helyreálltak, de a szinkronizáláshoz aktív Sync-csomag szükséges.",
-        "unavailable": "Az eszköz kulcsai helyreálltak, de a szinkronizálás nem tudott elindulni. Újra próbálkozik; ha nem sikerül, indítsa újra a Memryt."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Az eszköz kulcsai helyreálltak, de a szinkronizálás nem tudott elindulni. Újra próbálkozik; ha nem sikerül, indítsa újra a Memryt.",
+        "unavailable-restart": "Az eszköz kulcsai helyreálltak, de a szinkronizálás nem tudott elindulni. Indítsa újra a Memryt; ha a szinkronizálás így sem indul el, jelentkezzen ki, majd újra be."
+      },
+      "statusLabel": "Szinkronizálás állapota: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Nem sikerült frissíteni a címke színét",
       "failedToSendVerificationCode": "Nem sikerült elküldeni az ellenőrző kódot",
       "invalidVerificationCode": "Érvénytelen ellenőrző kód",
-      "accountSetupFailed": "A fiók beállítása sikertelen",
       "failedToResendCode": "Nem sikerült újraküldeni a kódot",
       "failedToSetUpDevice": "Nem sikerült beállítani az eszközt",
       "failedToConfirmRecoveryPhrase": "Nem sikerült megerősíteni a helyreállítási kifejezést",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Ügynökjogosultságok",
       "subtitle": "Válassza ki az Ügynökcsevegés alapértelmezett hozzáférését, megerősítéseit és helyi szolgáltatóit."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Jogosultságok",
         "hint": "Minden ügynökcsevegésre vonatkozik",
         "access": "Hozzáférés",
-        "changes": "Módosítások"
+        "changes": "Módosítások",
+        "saveFailed": "A módosítás nem lett mentve. A megjelenített beállítás van érvényben."
       },
       "runtimes": {
         "group": "Ügynökök futtatókörnyezetei",
@@ -2669,7 +2726,8 @@
         "hint": "OpenAI-kompatibilis szerver ezen a gépen",
         "notChecked": "Nincs ellenőrizve",
         "optional": "Nem kötelező",
-        "fetchModels": "Modellek lekérése"
+        "fetchModels": "Modellek lekérése",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Mindig engedélyezett eszközök"

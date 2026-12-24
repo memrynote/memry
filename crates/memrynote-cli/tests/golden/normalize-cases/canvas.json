@@ -1,0 +1,11 @@
+[
+  {
+    "input": "{\"id\":\"canvas_V1St-GXR8_Z5\"} canvas_V1St-GXR8_Z5 xcanvas_V1St-GXR8_Z5 canvas_short",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\"} <id1> xcanvas_V1St-GXR8_Z5 canvas_short"
+  }
+]

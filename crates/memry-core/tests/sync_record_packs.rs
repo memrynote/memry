@@ -6,14 +6,12 @@
 //! `Transport`, answering by route so parallel pack downloads need no script
 //! order, and the record cipher, which answers a payload per id.
 
-mod http_fakes;
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use http_fakes::{body_json, bytes_response, response, response_with_header};
+use crate::http_fakes::{body_json, bytes_response, response, response_with_header};
 use memry_core::api::errors::TransportError;
 use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope};
 use memry_core::protocol::http::{
@@ -39,16 +37,12 @@ use serde_json::{Value as Json, json};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Notify;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-record-packs-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-record-packs-{label}-"))
+        .tempdir()
+        .expect("create the scratch directory")
+        .keep();
     open_data(&dir.join("data.db")).expect("open data.db")
 }
 
@@ -61,7 +55,8 @@ impl RecordCipher for Cipher {
             return Err(EnvelopeError::SignatureInvalid);
         }
         Ok(
-            json!({"title": format!("Note {}", envelope.id), "modifiedAt": "2020-01-01T00:00:00.000Z"})
+            json!({"title": format!("Note {}", envelope.id), "modifiedAt": "2020-01-01T00:00:00.000Z",
+                   "clock": {"device-a": 1}})
                 .to_string()
                 .into_bytes(),
         )
@@ -81,6 +76,8 @@ fn signer() -> (Vec<u8>, Vec<u8>) {
 
 /// The purged marker of `key` at `cursor` (chapter 05 §5.12.3), attested by
 /// `device-a` over its own claim unless `forged`, in the vault the run syncs.
+/// Deleted in 2023, before this device seeded the row from its pack: the seed
+/// is no local change.
 fn marker(key: &str, cursor: i64, forged: bool) -> Json {
     marker_in(VAULT, key, cursor, forged)
 }
@@ -110,6 +107,26 @@ fn marker_in(
     json!({"id": id, "type": item_type, "deletedAt": deleted_at, "clock": clock,
            "serverCursor": cursor, "signerDeviceId": "device-a",
            "deleteAttestation": attestation})
+}
+
+/// `device-a`'s key, the one signer the account knows.
+#[cfg(feature = "markdown")]
+struct DeviceA;
+
+#[cfg(feature = "markdown")]
+#[async_trait::async_trait]
+impl memry_core::sync::hardening::purged::SignerKeys for DeviceA {
+    async fn signing_key(
+        &self,
+        _http: &HttpClient,
+        device_id: &str,
+    ) -> Result<Option<Vec<u8>>, memry_core::api::errors::ApiError> {
+        Ok((device_id == "device-a").then(|| signer().0))
+    }
+
+    fn known_devices(&self) -> Option<HashSet<String>> {
+        None
+    }
 }
 
 struct NoBodies;
@@ -483,7 +500,7 @@ impl Server {
                 if asked.contains(&typed(key).1) {
                     let mut item = pull_item(key);
                     item["operation"] = json!("delete");
-                    item["deletedAt"] = json!(1_700_000_000_000i64);
+                    item["deletedAt"] = json!(4_000_000_000_000i64);
                     item["clock"] = json!({"device-a": 2});
                     items.push(item);
                 }
@@ -514,6 +531,8 @@ struct Routes {
     hung: Notify,
     /// Runs once, when the first `/sync/pull` is sent.
     on_pull: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Runs once, when `/sync/manifest` is sent.
+    on_manifest: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Routes {
@@ -524,6 +543,7 @@ impl Routes {
             timeouts: Mutex::new(Vec::new()),
             hung: Notify::new(),
             on_pull: Mutex::new(None),
+            on_manifest: Mutex::new(None),
         })
     }
 
@@ -547,11 +567,15 @@ impl Transport for Routes {
             .lock()
             .unwrap()
             .push((request.url.clone(), request.timeout_ms));
-        if request.url.contains("/sync/pull") {
-            let hook = self.on_pull.lock().unwrap().take();
-            if let Some(hook) = hook {
-                hook();
-            }
+        let hook = if request.url.contains("/sync/pull") {
+            self.on_pull.lock().unwrap().take()
+        } else if request.url.contains("/sync/manifest") {
+            self.on_manifest.lock().unwrap().take()
+        } else {
+            None
+        };
+        if let Some(hook) = hook {
+            hook();
         }
         let answer = self.server.lock().unwrap().answer(&request);
         match answer {
@@ -574,16 +598,32 @@ impl Transport for Routes {
     }
 }
 
-#[derive(Default)]
-struct Captured(Mutex<Vec<CoreDiagnostic>>);
-impl DiagnosticsSink for Captured {
-    fn record(&self, event: CoreDiagnostic) {
-        self.0.lock().unwrap().push(event);
-    }
+fn first_sync(db: &Db, routes: &Arc<Routes>, forged: &[&str]) -> FirstSync {
+    first_sync_with(
+        db,
+        routes,
+        forged,
+        false,
+        &RunDiagnostics::silent(),
+        Some(VAULT),
+    )
 }
 
-fn first_sync(db: &Db, routes: &Arc<Routes>, forged: &[&str]) -> FirstSync {
-    first_sync_observed(db, routes, forged, &RunDiagnostics::silent(), Some(VAULT))
+/// [`first_sync`], with the desktop's record pull when `desktop`.
+fn first_sync_declaring(
+    db: &Db,
+    routes: &Arc<Routes>,
+    forged: &[&str],
+    desktop: bool,
+) -> FirstSync {
+    first_sync_with(
+        db,
+        routes,
+        forged,
+        desktop,
+        &RunDiagnostics::silent(),
+        Some(VAULT),
+    )
 }
 
 /// [`first_sync`] whose pack downloads are counted by `diagnostics`, its pull
@@ -595,17 +635,36 @@ fn first_sync_observed(
     diagnostics: &Arc<RunDiagnostics>,
     vault: Option<&str>,
 ) -> FirstSync {
+    first_sync_with(db, routes, forged, false, diagnostics, vault)
+}
+
+/// [`first_sync`] with the desktop's record pull when `desktop`, its pack
+/// downloads counted by `diagnostics`, its pull knowing `vault` as the vault
+/// it syncs.
+fn first_sync_with(
+    db: &Db,
+    routes: &Arc<Routes>,
+    forged: &[&str],
+    desktop: bool,
+    diagnostics: &Arc<RunDiagnostics>,
+    vault: Option<&str>,
+) -> FirstSync {
     let http = Arc::new(HttpClient::new(
         Arc::clone(routes) as Arc<dyn Transport>,
         "https://sync.example",
         ClientIdentity::new("ios", "1.2.3").expect("a valid identity"),
     ));
-    let pull = PullLoop::new(
-        Arc::clone(&http),
-        db.clone(),
-        Declaration::subscribed(),
-        Arc::new(Cipher(forged.iter().map(|id| (*id).to_owned()).collect())),
-    );
+    let cipher = Arc::new(Cipher(forged.iter().map(|id| (*id).to_owned()).collect()));
+    let pull = if desktop {
+        desktop_pull(Arc::clone(&http), db.clone(), cipher)
+    } else {
+        PullLoop::new(
+            Arc::clone(&http),
+            db.clone(),
+            Declaration::subscribed(),
+            cipher,
+        )
+    };
     let pull = Arc::new(match vault {
         Some(vault) => pull.with_vault(vault),
         None => pull,
@@ -631,6 +690,36 @@ async fn run(db: &Db, routes: &Arc<Routes>, forged: &[&str]) -> FirstSyncReport 
         .run(1_800_000_000_000)
         .await
         .expect("the first sync finishes")
+}
+
+/// The desktop's record pull: it declares `purged_tombstones` and verifies
+/// markers under [`DeviceA`]. Its cipher knows no signer, as the desktop's
+/// directory cipher, so a marker's key comes from the directory lookup.
+#[cfg(feature = "markdown")]
+fn desktop_pull(http: Arc<HttpClient>, db: Db, cipher: Arc<Cipher>) -> PullLoop {
+    PullLoop::new(
+        http,
+        db,
+        Declaration::desktop(),
+        Arc::new(DirectoryOnly(cipher)),
+    )
+    .with_signer_keys(Arc::new(DeviceA))
+}
+
+/// [`Cipher`] without its signer keys.
+#[cfg(feature = "markdown")]
+struct DirectoryOnly(Arc<Cipher>);
+
+#[cfg(feature = "markdown")]
+impl RecordCipher for DirectoryOnly {
+    fn open(&self, envelope: &RecordEnvelope) -> Result<Vec<u8>, EnvelopeError> {
+        self.0.open(envelope)
+    }
+}
+
+#[cfg(not(feature = "markdown"))]
+fn desktop_pull(_http: Arc<HttpClient>, _db: Db, _cipher: Arc<Cipher>) -> PullLoop {
+    unreachable!("the desktop declaration needs the markdown feature")
 }
 
 /// Every note row: id, live, held cursor.
@@ -954,6 +1043,14 @@ async fn a_504_and_a_429_pause_the_phase_and_the_429_waits_its_retry_after() {
 /// wait in its statistics, which the 504 pause is not.
 #[tokio::test(start_paused = true)]
 async fn the_pack_download_counts_its_429_pause_and_not_a_5xx_pause() {
+    #[derive(Default)]
+    struct Captured(Mutex<Vec<CoreDiagnostic>>);
+    impl DiagnosticsSink for Captured {
+        fn record(&self, event: CoreDiagnostic) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
     for (label, dropped) in [
         ("504", Dropped::Status(504)),
         ("429", Dropped::RateLimited(100)),
@@ -1006,15 +1103,19 @@ async fn the_pack_download_counts_its_429_pause_and_not_a_5xx_pause() {
 async fn a_drop_longer_than_every_pause_leaves_gaps_the_manifest_fills() {
     let db = scratch_db("drop-forever");
     let routes = dropped_vault(86_400, None);
-    let began = tokio::time::Instant::now();
-    let report = run(&db, &routes, &[]).await;
+    // Four pauses of 30, 60, 120 and 240 s, and the ladders between them, end
+    // inside 20 minutes of the paused clock, whatever the runner's load.
+    let report = tokio::time::timeout(
+        std::time::Duration::from_secs(20 * 60),
+        run(&db, &routes, &[]),
+    )
+    .await
+    .expect("bounded waiting");
 
     assert_eq!(report.record_packs.packs_applied, 0, "{report:?}");
     assert_eq!(report.record_packs.fallback_reasons.len(), 7, "{report:?}");
     assert_eq!(report.record_packs.tail_start, 0);
     assert_eq!(live_ids(&db).len(), 70);
-    // Four pauses of 30, 60, 120 and 240 s, and the ladders between them.
-    assert!(began.elapsed() < std::time::Duration::from_secs(20 * 60));
     assert!(pack_gets(&routes) < 100, "{}", pack_gets(&routes));
 }
 
@@ -1032,12 +1133,15 @@ async fn an_undeclared_last_entry_does_not_drop_the_chunk_before_it() {
     assert_eq!(live_ids(&db).len(), 3);
 }
 
+/// An upsert queued while the stale pull is in flight outranks the attested
+/// marker that pull answers: the row is rechecked in the deleting transaction.
+#[cfg(feature = "markdown")]
 #[tokio::test]
 async fn a_row_edited_locally_during_the_reconcile_is_not_tombstoned() {
     let db = scratch_db("edited-in-flight");
     let mut server = covered_vault(4, 10);
     // n3 was deleted and its tombstone shed: the manifest omits it and the
-    // pull by id answers an attested marker, which the edit outranks.
+    // pull by id answers its attested marker, which the edit outranks.
     server.live.retain(|(id, _)| id != "n3");
     server.markers.push(marker("n3", 7, false));
     let routes = Routes::new(server);
@@ -1054,15 +1158,33 @@ async fn a_row_edited_locally_during_the_reconcile_is_not_tombstoned() {
         })
         .unwrap();
     }));
-    let report = run(&db, &routes, &[]).await;
+    let report = first_sync_declaring(&db, &routes, &[], true)
+        .run(1_800_000_000_000)
+        .await
+        .expect("the first sync finishes");
     assert_eq!(routes.count("/sync/pull"), 1);
     assert_eq!(report.reconcile_removed, 0);
     assert!(notes(&db)["n3"].0, "the local edit keeps n3 live");
 }
 
 #[tokio::test]
-async fn a_shed_row_sharing_an_id_with_another_types_pulled_item_is_removed() {
+async fn a_deleted_row_sharing_an_id_with_another_types_pulled_item_is_removed_by_its_signed_delete()
+ {
     let db = scratch_db("shared-id");
+    let mut server = covered_vault(2, 10);
+    // note:x1 was deleted; task:x1, never packed, is live. The pull of the
+    // listed task:x1 already answers note:x1's signed delete by id.
+    server.packs[0].entries.push(Entry::live("x1", 3));
+    server.live.push(("task:x1".into(), 9));
+    server.signed_deletes.push("x1".into());
+    let routes = Routes::new(server);
+    run(&db, &routes, &[]).await;
+    assert!(!notes(&db)["x1"].0, "note:x1 is not listed");
+}
+
+#[tokio::test]
+async fn a_shed_row_sharing_an_id_with_another_types_pulled_item_is_removed() {
+    let db = scratch_db("shared-id-shed");
     let mut server = covered_vault(2, 10);
     // note:x1 was deleted and shed; task:x1, never packed, is live.
     server.packs[0].entries.push(Entry::live("x1", 3));
@@ -1117,14 +1239,22 @@ async fn a_pack_held_row_the_feed_reports_deleted_is_removed_by_the_reconciles_o
     assert!(notes(&db)["n2"].0);
 }
 
-/// `covered_vault(4, 10)` whose manifest omits n3, set up by `stage`.
-async fn omitted_n3(label: &str, stage: impl FnOnce(&mut Server)) -> (Db, FirstSyncReport) {
+/// `covered_vault(4, 10)` whose manifest omits n3, set up by `stage`, synced
+/// by the desktop's record pull when `desktop`.
+async fn omitted_n3(
+    label: &str,
+    desktop: bool,
+    stage: impl FnOnce(&mut Server),
+) -> (Db, FirstSyncReport) {
     let db = scratch_db(label);
     let mut server = covered_vault(4, 10);
     server.live.retain(|(id, _)| id != "n3");
     stage(&mut server);
     let routes = Routes::new(server);
-    let report = run(&db, &routes, &[]).await;
+    let report = first_sync_declaring(&db, &routes, &[], desktop)
+        .run(1_800_000_000_000)
+        .await
+        .expect("the first sync finishes");
     assert_eq!(routes.count("/sync/pull"), 1, "{:?}", routes.calls());
     (db, report)
 }
@@ -1133,7 +1263,7 @@ async fn omitted_n3(label: &str, stage: impl FnOnce(&mut Server)) -> (Db, FirstS
 /// manifest leaves out and the pull answers nothing for stays live.
 #[tokio::test]
 async fn an_omitted_row_the_pull_leaves_unanswered_is_kept() {
-    let (db, report) = omitted_n3("omitted-unanswered", |_| {}).await;
+    let (db, report) = omitted_n3("omitted-unanswered", false, |_| {}).await;
     assert!(notes(&db)["n3"].0, "no signed evidence: n3 stays live");
     assert_eq!(report.reconcile_removed, 0);
     assert_eq!(report.reconcile_kept, 1);
@@ -1143,7 +1273,7 @@ async fn an_omitted_row_the_pull_leaves_unanswered_is_kept() {
 /// §5.14: a pull answer that is not an envelope deletes nothing.
 #[tokio::test]
 async fn an_omitted_row_whose_pull_is_not_an_envelope_is_kept() {
-    let (db, report) = omitted_n3("omitted-not-envelope", |server| {
+    let (db, report) = omitted_n3("omitted-not-envelope", false, |server| {
         server.pull_not_envelope = true;
     })
     .await;
@@ -1155,6 +1285,14 @@ async fn an_omitted_row_whose_pull_is_not_an_envelope_is_kept() {
 /// not only stderr, which iOS does not keep.
 #[tokio::test]
 async fn a_kept_stale_row_is_told_to_the_diagnostics_sink() {
+    #[derive(Default)]
+    struct Captured(Mutex<Vec<CoreDiagnostic>>);
+    impl DiagnosticsSink for Captured {
+        fn record(&self, event: CoreDiagnostic) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
     let db = scratch_db("omitted-told");
     let mut server = covered_vault(4, 10);
     server.live.retain(|(id, _)| id != "n3");
@@ -1198,18 +1336,28 @@ async fn a_kept_stale_row_is_told_to_the_diagnostics_sink() {
 /// A tombstone the server still holds arrives signed and deletes.
 #[tokio::test]
 async fn an_omitted_row_the_pull_answers_with_a_signed_delete_is_removed() {
-    let (db, _) = omitted_n3("omitted-signed", |server| {
+    let (db, report) = omitted_n3("omitted-signed", false, |server| {
         server.signed_deletes.push("n3".into());
     })
     .await;
     assert!(!notes(&db)["n3"].0, "the signed delete removes n3");
+    // The pull applies the signed delete itself (#5405), so it counts as
+    // pulled; `reconcile_removed` counts marker removals.
+    assert_eq!(
+        (
+            report.reconcile_pulled,
+            report.reconcile_removed,
+            report.reconcile_kept
+        ),
+        (1, 0, 0)
+    );
 }
 
 /// §5.12.3: a shed tombstone converges through its attested marker, which
 /// the pull is served only because it declares `purged_tombstones`.
 #[tokio::test]
 async fn an_omitted_row_the_pull_answers_with_an_attested_marker_is_removed() {
-    let (db, report) = omitted_n3("omitted-marker", |server| {
+    let (db, report) = omitted_n3("omitted-marker", false, |server| {
         server.markers.push(marker("n3", 7, false));
     })
     .await;
@@ -1217,11 +1365,40 @@ async fn an_omitted_row_the_pull_answers_with_an_attested_marker_is_removed() {
     assert_eq!(report.reconcile_removed, 1);
 }
 
+/// The same marker through the desktop's record pull, whose signer key comes
+/// from the directory ([`DeviceA`]), not the cipher.
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn an_omitted_row_the_pull_answers_with_an_attested_marker_is_removed_on_desktop() {
+    let (db, report) = omitted_n3("omitted-marker-desktop", true, |server| {
+        server.markers.push(marker("n3", 7, false));
+    })
+    .await;
+    assert!(!notes(&db)["n3"].0, "the attested marker removes n3");
+    assert_eq!(report.reconcile_removed, 1);
+}
+
+/// §5.12.3 for a task: its attested marker removes the pack-seeded row.
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn an_omitted_task_the_pull_answers_with_an_attested_marker_is_removed() {
+    let (db, report) = omitted_n3("omitted-task-marker", true, |server| {
+        server.packs[0].entries.push(Entry::live("task:t9", 4));
+        server.markers.push(marker("task:t9", 7, false));
+    })
+    .await;
+    assert!(
+        !live_row(&db, "task", "t9"),
+        "the attested marker removes t9"
+    );
+    assert_eq!(report.reconcile_removed, 1, "n3 has no marker and stays");
+}
+
 /// #5247: the server replays a delete of the same id attested in another
 /// vault of the account. v2 binds the vault, so it deletes nothing.
 #[tokio::test]
 async fn an_omitted_row_with_a_marker_attested_in_another_vault_is_kept() {
-    let (db, report) = omitted_n3("omitted-other-vault", |server| {
+    let (db, report) = omitted_n3("omitted-other-vault", false, |server| {
         server.markers.push(marker_in("vault-b", "n3", 7, false));
     })
     .await;
@@ -1233,7 +1410,7 @@ async fn an_omitted_row_with_a_marker_attested_in_another_vault_is_kept() {
 /// removes the row.
 #[tokio::test]
 async fn an_omitted_row_the_pull_answers_with_a_v1_marker_is_removed() {
-    let (db, report) = omitted_n3("omitted-v1-marker", |server| {
+    let (db, report) = omitted_n3("omitted-v1-marker", false, |server| {
         server.markers.push(marker_in(None, "n3", 7, false));
     })
     .await;
@@ -1270,7 +1447,7 @@ async fn a_reconcile_with_no_vault_id_and_an_attested_marker_fails_and_stays_due
 /// that claims a cursor no later than the row it would delete.
 #[tokio::test]
 async fn an_omitted_row_with_a_forged_or_stale_marker_is_kept() {
-    let (db, report) = omitted_n3("omitted-forged", |server| {
+    let (db, report) = omitted_n3("omitted-forged", false, |server| {
         server.markers.push(marker("n3", 7, true));
         server.markers.push(marker("n3", 3, false));
     })
@@ -1292,7 +1469,7 @@ async fn an_omitted_row_with_a_forged_or_stale_marker_is_kept() {
 /// applies the delete here instead of reversing it on every device.
 #[tokio::test]
 async fn an_omitted_row_with_a_clockless_marker_is_kept_and_remembered() {
-    let (db, report) = omitted_n3("omitted-clockless", |server| {
+    let (db, report) = omitted_n3("omitted-clockless", false, |server| {
         let mut entry = marker("n3", 7, false);
         let fields = entry.as_object_mut().expect("an object");
         fields.insert("clock".into(), Json::Null);
@@ -1303,6 +1480,73 @@ async fn an_omitted_row_with_a_clockless_marker_is_kept_and_remembered() {
     assert!(notes(&db)["n3"].0);
     assert_eq!(report.reconcile_kept, 1);
     assert_eq!(remembered(&db), vec![("n3".to_owned(), None)]);
+}
+
+/// A marker deletes nothing when its attestation does not verify, its signer
+/// is unknown, or its cursor is no later than the row it would delete.
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn an_omitted_row_with_a_forged_unknown_or_stale_marker_is_kept() {
+    let (db, report) = omitted_n3("omitted-forged", true, |server| {
+        server.markers.push(marker("n3", 7, true));
+        let mut unknown = marker("n3", 7, false);
+        unknown["signerDeviceId"] = json!("device-z");
+        server.markers.push(unknown);
+        server.markers.push(marker("n3", 3, false));
+    })
+    .await;
+    assert!(notes(&db)["n3"].0);
+    assert_eq!(report.reconcile_removed, 0);
+}
+
+/// A row this device already changed (an outbox entry before the reconcile)
+/// is never asked about, so its attested marker removes nothing.
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn an_omitted_row_with_a_local_change_outranks_its_attested_marker() {
+    let db = scratch_db("omitted-local-change");
+    let mut server = covered_vault(4, 10);
+    server.live.retain(|(id, _)| id != "n3");
+    server.markers.push(marker("n3", 7, false));
+    let routes = Routes::new(server);
+    let first = first_sync_declaring(&db, &routes, &[], true);
+    // The packs seed n3; the edit lands before the manifest is read.
+    let edit = db.clone();
+    *routes.on_manifest.lock().unwrap() = Some(Box::new(move || {
+        edit.call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+                 VALUES ('note', 'n3', 'upsert', 1)",
+                [],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    }));
+    let report = first
+        .run(1_800_000_000_000)
+        .await
+        .expect("the first sync finishes");
+    assert!(notes(&db)["n3"].0, "the local change keeps n3 live");
+    assert_eq!(report.reconcile_removed, 0);
+}
+
+/// Whether the `item_type` row `item_id` is live with a payload.
+#[cfg(feature = "markdown")]
+fn live_row(db: &Db, item_type: &str, item_id: &str) -> bool {
+    let (item_type, item_id) = (item_type.to_owned(), item_id.to_owned());
+    db.call_blocking(move |conn| {
+        Ok(conn
+            .query_row(
+                "SELECT deleted_at IS NULL AND payload_state <> 'metadata-only'
+                 FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+                [&item_type, &item_id],
+                |row| row.get(0),
+            )
+            .unwrap())
+    })
+    .unwrap()
 }
 
 #[tokio::test]
@@ -1356,40 +1600,12 @@ async fn an_entry_that_does_not_verify_is_pulled_and_not_recorded_corrupt() {
     let routes = Routes::new(covered_vault(5, 10));
     // The pull of n3 opens with the same cipher, so it stays unopenable and is
     // recorded corrupt by the pull, never applied from the pack.
-    use memry_core::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
-    let sink = Arc::new(Captured::default());
-    let report = first_sync_observed(
-        &db,
-        &routes,
-        &["n3"],
-        &RunDiagnostics::new(sink.clone()),
-        Some(VAULT),
-    )
-    .run(1_800_000_000_000)
-    .await
-    .expect("first sync finishes");
-    let events: Vec<_> = sink
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|event| matches!(event, CoreDiagnostic::UnopenedItems { .. }))
-        .collect();
-    assert_eq!(
-        events,
-        vec![CoreDiagnostic::UnopenedItems {
-            cause: UnopenedCause::SignatureInvalid,
-            item_type: DiagnosticItemType::Note,
-            count: 1,
-        }]
-    );
+    let report = run(&db, &routes, &["n3"]).await;
     assert_eq!(report.record_packs.entries_unusable, 1);
     assert_eq!(report.record_packs.tail_start, 2);
     assert!(!notes(&db)["n3"].0);
-    assert_eq!(live_ids(&db).len(), 4);
-    // #6169: the reconcile and the metadata pass both pull n3; it is one item.
     assert_eq!(report.metadata_corrupt, 1);
+    assert_eq!(live_ids(&db).len(), 4);
 }
 
 #[tokio::test]

@@ -5,9 +5,7 @@ import type {
   AgentBackendModelList,
   AgentCliBackendId,
   AgentBackendOptions,
-  AgentLocalProviderSettings,
   AttachmentInput,
-  BackendStatusesResponse,
   CodexReasoningEffort,
   ClaudeEffort,
   LocalReasoningEffort
@@ -19,6 +17,8 @@ import { Button } from '@/components/ui/button'
 import { useActiveTab } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { ArrowUp, AtSign, Square } from '@/lib/icons'
+import { createLogger } from '@/lib/logger'
+import { commands, type AgentLocalProviderSettings } from '../../../generated/bindings'
 import { ConnectedToolsTray } from './connected-tools-tray'
 import {
   ComposerSettingsMenu,
@@ -44,16 +44,21 @@ import { RefPicker } from './ref-picker'
 import {
   type AgentProvider,
   persistAgentModelPreference,
-  readAgentModelPreference
+  readAgentModelPreference,
+  subscribeAgentModelPreference
 } from './agent-model-preference'
 import {
+  CLI_PROVIDER_LABEL_KEYS,
   DEFAULT_SELECTED_MODELS,
   EMPTY_MODEL_OPTIONS,
   MODEL_LABEL_FALLBACKS,
   catalogFor,
-  defaultModelForProvider,
+  cliAvailability,
+  dedupeAttachments,
+  hasEffortControl,
   isCliProvider
 } from './composer-models'
+import { isModelRejectedError } from './model-errors'
 
 export interface ComposerHandle {
   /** Sends `text` as a new turn with the current settings, leaving the draft alone. */
@@ -68,57 +73,7 @@ interface ComposerProps {
 
 const DEFAULT_CODEX_REASONING: CodexReasoningEffort = 'medium'
 const DEFAULT_ACCESS_MODE: AgentAccessMode = 'vault_only'
-
-/**
- * Antigravity model ids already name their reasoning tier, so the composer
- * shows no separate effort control for that backend. The Ollama preset ignores
- * the built-in backend's depth, so it gets none either.
- */
-function hasEffortControl(
-  provider: AgentProvider,
-  localSettings: AgentLocalProviderSettings | null
-): boolean {
-  if (provider === 'local_openai_compatible') {
-    return localSettings !== null && localSettings.preset !== 'ollama'
-  }
-  return provider === 'claude_cli' || provider === 'codex_cli'
-}
-
-/**
- * Which CLI backends the picker may offer, and whether the runtime itself is
- * down.
- *
- * Every backend is read through `?.` rather than assumed present: the map is
- * typed as complete, but a status payload shaped by a different build would
- * otherwise take the whole composer down on a missing key. An absent status is
- * read as "not yet known" (permissive) so rows do not flicker during bootstrap.
- */
-function cliAvailability(statuses: BackendStatusesResponse | null | undefined): {
-  claude: boolean
-  codex: boolean
-  antigravity: boolean
-  runtimeUnavailable: boolean
-} {
-  const backends: AgentCliBackendId[] = ['claude_cli', 'codex_cli', 'antigravity_cli']
-  return {
-    claude: statuses?.claude_cli?.available !== false,
-    codex: statuses?.codex_cli?.available !== false,
-    antigravity: statuses?.antigravity_cli?.available !== false,
-    runtimeUnavailable: backends.some(
-      (backend) => statuses?.[backend]?.reason === 'agent_unavailable'
-    )
-  }
-}
-
-function dedupeAttachments(attachments: AttachmentInput[]): AttachmentInput[] {
-  const seen = new Set<string>()
-  return attachments.filter((attachment) => {
-    const key = `${attachment.kind}:${attachment.ref_id}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-}
+const log = createLogger('AgentChat:Composer')
 
 export function Composer({
   conversationId,
@@ -160,6 +115,9 @@ export function Composer({
     useState<Record<AgentCliBackendId, AgentBackendModelList | null>>(EMPTY_MODEL_OPTIONS)
   const [localSettings, setLocalSettings] = useState<AgentLocalProviderSettings | null>(null)
   const [localModels, setLocalModels] = useState<string[] | null>(null)
+  const [refreshingModels, setRefreshingModels] = useState(false)
+  const inFlightModelsRef = useRef<Set<AgentCliBackendId>>(new Set())
+  const modelRequestSeqRef = useRef<Partial<Record<AgentCliBackendId, number>>>({})
   const [claudeReasoning, setClaudeReasoning] = useState<ClaudeEffort>(
     storedPreference?.efforts?.claude_cli ?? DEFAULT_CLAUDE_EFFORT
   )
@@ -172,8 +130,8 @@ export function Composer({
 
   useEffect(() => {
     let cancelled = false
-    void window.api.agent
-      .getPreferences()
+    void commands
+      .agentGetPreferences()
       .then((preferences) => {
         if (cancelled) return
         setAccessMode(preferences.accessMode)
@@ -197,6 +155,21 @@ export function Composer({
 
   const conversations = agent?.state.conversations
   const activeConversation = conversationId ? conversations?.[conversationId] : null
+  const hasActiveConversation = Boolean(activeConversation)
+
+  useEffect(() => {
+    if (hasActiveConversation) return undefined
+    return subscribeAgentModelPreference((pref) => {
+      setSelectedProvider(pref.provider)
+      setSelectedModels({ ...DEFAULT_SELECTED_MODELS, ...pref.models })
+      if (pref.localModel !== undefined) setLocalModel(pref.localModel)
+      if (pref.efforts?.claude_cli) setClaudeReasoning(pref.efforts.claude_cli)
+      if (pref.efforts?.codex_cli) setCodexReasoning(pref.efforts.codex_cli)
+      if (pref.efforts?.local_openai_compatible) {
+        setLocalReasoning(pref.efforts.local_openai_compatible)
+      }
+    })
+  }, [hasActiveConversation])
   const [syncedConversation, setSyncedConversation] = useState<{
     conversations: typeof conversations
     conversationId: typeof conversationId
@@ -213,8 +186,8 @@ export function Composer({
           ...current,
           [activeConversation.backend]: activeConversation.backendModel
         }))
-      } else if (activeConversation.backendModel) {
-        setLocalModel(activeConversation.backendModel)
+      } else {
+        setLocalModel(activeConversation.backendModel ?? null)
       }
     }
   }
@@ -225,10 +198,6 @@ export function Composer({
     return () => window.clearTimeout(focusTimer)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- conversationId is an intentional trigger: refocus the prompt on conversation switch
   }, [conversationId])
-
-  const selectedModelOptions = isCliProvider(selectedProvider)
-    ? modelOptions[selectedProvider]
-    : null
 
   const backendStatuses = agent?.state.backendStatuses
   const {
@@ -260,8 +229,7 @@ export function Composer({
   const pickerQuery = pickerOpen ? (mentionQuery ?? '') : ''
   const localProviderLabel = t('agentChat.composer.providers.local')
   const selectedBackendModel = isCliProvider(selectedProvider)
-    ? (selectedModels[selectedProvider] ??
-      defaultModelForProvider(selectedProvider, selectedModelOptions))
+    ? selectedModels[selectedProvider]
     : null
   const cliModelLabel = (backend: AgentCliBackendId, modelId: string): string =>
     modelOptions[backend]?.models.find((model) => model.id === modelId)?.label ??
@@ -288,7 +256,9 @@ export function Composer({
   const currentModelValueLabel = isCliProvider(selectedProvider)
     ? selectedBackendModel
       ? cliModelLabel(selectedProvider, selectedBackendModel)
-      : t('agentChat.composer.models.default')
+      : t('agentChat.composer.models.providerDefault', {
+          provider: t(CLI_PROVIDER_LABEL_KEYS[selectedProvider])
+        })
     : (effectiveLocalModel ?? localProviderLabel)
   const summaryLabel = !providerReady
     ? t('agentChat.composer.chooseModel')
@@ -297,7 +267,11 @@ export function Composer({
       : currentModelValueLabel
   const modelSettingsAriaLabel = t('agentChat.composer.modelSettingsLabel', {
     model: currentModelValueLabel,
-    settings: showEffort ? effortSummary : localProviderLabel
+    settings: showEffort
+      ? effortSummary
+      : isCliProvider(selectedProvider)
+        ? t(CLI_PROVIDER_LABEL_KEYS[selectedProvider])
+        : localProviderLabel
   })
   const backendOptions = (): AgentBackendOptions => {
     if (selectedProvider === 'local_openai_compatible') {
@@ -353,7 +327,7 @@ export function Composer({
       localModel: overrides.localModel !== undefined ? overrides.localModel : localModel
     })
   }
-  const selectCliModel = (backend: AgentCliBackendId, model: string): void => {
+  const selectCliModel = (backend: AgentCliBackendId, model: string | null): void => {
     const nextModels = { ...selectedModels, [backend]: model }
     setSelectedProvider(backend)
     setSelectedModels(nextModels)
@@ -385,34 +359,52 @@ export function Composer({
     setClaudeReasoning(effort)
     persistPreference({ claudeEffort: effort })
   }
-  const loadModelOptions = async (provider: AgentCliBackendId): Promise<void> => {
-    if (modelOptions[provider]) return
+  const loadModelOptions = async (provider: AgentCliBackendId, refresh = false): Promise<void> => {
+    if (!refresh && inFlightModelsRef.current.has(provider)) return
+    const seq = (modelRequestSeqRef.current[provider] ?? 0) + 1
+    modelRequestSeqRef.current[provider] = seq
+    inFlightModelsRef.current.add(provider)
     try {
-      const result = await window.api.agent.listBackendModels({ backend: provider })
+      const result = await commands.agentListBackendModels(
+        refresh ? { backend: provider, refresh: true } : { backend: provider }
+      )
+      if (modelRequestSeqRef.current[provider] !== seq) return
       setModelOptions((current) => ({ ...current, [provider]: result }))
-    } catch {
-      setModelOptions((current) => ({
-        ...current,
-        [provider]: {
-          backend: provider,
-          supportsCustomModel: true,
-          models: []
-        }
-      }))
+    } catch (error) {
+      log.warn('Failed to load backend model list', { provider, refresh, error })
+      if (modelRequestSeqRef.current[provider] !== seq) return
+      setModelOptions((current) =>
+        current[provider]
+          ? current
+          : {
+              ...current,
+              [provider]: {
+                backend: provider,
+                supportsCustomModel: true,
+                models: []
+              }
+            }
+      )
+    } finally {
+      if (modelRequestSeqRef.current[provider] === seq) {
+        inFlightModelsRef.current.delete(provider)
+      }
     }
   }
-  const loadLocalProviderData = async (): Promise<void> => {
-    if (localSettings !== null && localModels !== null) return
+  const loadLocalProviderData = async (refresh = false): Promise<void> => {
+    if (!refresh && localSettings !== null && localModels !== null) return
     try {
-      const settings = await window.api.agent.getLocalProviderSettings()
+      const settings = await commands.agentGetLocalProviderSettings()
       setLocalSettings(settings)
-    } catch {
+    } catch (error) {
+      log.warn('Failed to read local provider settings', error)
       setLocalSettings(null)
     }
     try {
-      const list = await window.api.agent.listLocalModels()
+      const list = await commands.agentListLocalModels()
       setLocalModels(list.models)
-    } catch {
+    } catch (error) {
+      log.warn('Failed to list local provider models', error)
       setLocalModels([])
     }
   }
@@ -422,6 +414,14 @@ export function Composer({
     if (codexAvailable) void loadModelOptions('codex_cli')
     if (antigravityAvailable) void loadModelOptions('antigravity_cli')
     void loadLocalProviderData()
+  }
+  const handleRefreshModels = (): void => {
+    setRefreshingModels(true)
+    const tasks: Promise<void>[] = [loadLocalProviderData(true)]
+    if (claudeAvailable) tasks.push(loadModelOptions('claude_cli', true))
+    if (codexAvailable) tasks.push(loadModelOptions('codex_cli', true))
+    if (antigravityAvailable) tasks.push(loadModelOptions('antigravity_cli', true))
+    void Promise.allSettled(tasks).finally(() => setRefreshingModels(false))
   }
   const insertTranscript = useCallback((text: string): void => {
     const editor = promptEditorRef.current
@@ -600,12 +600,15 @@ export function Composer({
         />
       )}
       {agent?.state.error && (
-        <p
+        <div
           role="alert"
           className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive"
         >
-          {agent.state.error}
-        </p>
+          {isModelRejectedError(agent.state.error) && (
+            <p className="mb-1 font-medium">{t('agentChat.errors.modelRejected')}</p>
+          )}
+          <p>{agent.state.error}</p>
+        </div>
       )}
       {conversationId && (
         <QueuedTurns
@@ -700,6 +703,8 @@ export function Composer({
                 onSelectReasoning={selectReasoning}
                 onSelectCliModel={selectCliModel}
                 onSelectLocalModel={selectLocalModel}
+                onRefreshModels={handleRefreshModels}
+                refreshingModels={refreshingModels}
                 onOpenProviderSettings={() => openSettings('agent-providers')}
               />
             </div>

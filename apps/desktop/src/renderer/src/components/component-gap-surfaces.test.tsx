@@ -111,6 +111,7 @@ vi.mock('next-themes', () => ({
 }))
 
 vi.mock('@blocknote/react', () => ({
+  FormattingToolbarController: () => null,
   useCreateBlockNote: () => ({
     document: [{ type: 'paragraph', content: 'First title' }],
     tryParseMarkdownToBlocks: mocks.tryParseMarkdownToBlocks,
@@ -351,6 +352,8 @@ describe('major renderer gap surfaces', () => {
       expect(mocks.exportPdf).toHaveBeenCalledWith({
         noteId: 'note-1',
         includeMetadata: true,
+        includeProperties: false,
+        includeComments: false,
         pageSize: 'A4'
       })
     )
@@ -366,9 +369,16 @@ describe('major renderer gap surfaces', () => {
       <ExportDialog open onOpenChange={onOpenChange} noteId="note-1" noteTitle="Plan" />
     )
     await user.click(screen.getByRole('radio', { name: /html/ }))
+    await user.click(screen.getByLabelText('includeProperties'))
+    await user.click(screen.getByLabelText('includeComments'))
     await user.click(screen.getByRole('button', { name: 'export' }))
     await waitFor(() =>
-      expect(mocks.exportHtml).toHaveBeenCalledWith({ noteId: 'note-1', includeMetadata: true })
+      expect(mocks.exportHtml).toHaveBeenCalledWith({
+        noteId: 'note-1',
+        includeMetadata: true,
+        includeProperties: true,
+        includeComments: true
+      })
     )
     htmlDialog.unmount()
 
@@ -382,6 +392,24 @@ describe('major renderer gap surfaces', () => {
       expect(mocks.toastError).toHaveBeenCalledWith('failed', { description: 'No permission' })
     )
     failedHtmlDialog.unmount()
+
+    // A dismissed save dialog is told by its code, so a localized message is no failure.
+    mocks.toastError.mockClear()
+    mocks.exportHtml.mockClear()
+    mocks.exportHtml.mockResolvedValueOnce({
+      success: false,
+      code: 'cancelled',
+      error: 'Exportación cancelada'
+    })
+    const cancelledHtmlDialog = renderWithProviders(
+      <ExportDialog open onOpenChange={onOpenChange} noteId="note-1" noteTitle="Plan" />
+    )
+    await user.click(screen.getByRole('radio', { name: /html/ }))
+    await user.click(screen.getByRole('button', { name: 'export' }))
+    await waitFor(() => expect(mocks.exportHtml).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    cancelledHtmlDialog.unmount()
 
     renderWithProviders(
       <ExportDialog open onOpenChange={onOpenChange} noteId="note-1" noteTitle="Plan" />

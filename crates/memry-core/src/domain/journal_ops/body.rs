@@ -42,7 +42,8 @@ pub struct EditDayOutcome {
 /// The id is resolved through [`journal::open_day_in`]: an existing record's id
 /// wins over `j<date>`, even a tombstoned one, which is revived under its own
 /// id (D5) with a new body. Creation and the update row commit in one
-/// transaction.
+/// transaction. A locked day refuses it ([`CrdtError::Locked`]), as
+/// [`edit_entry`] does.
 pub fn edit_day(
     conn: &Connection,
     date: &str,
@@ -55,6 +56,8 @@ pub fn edit_day(
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
     let opened = journal::open_day_in(&tx, date, device_id, now_ms)?;
     let id = opened.id;
+    body_write::refuse_locked(&tx, &id)?;
+
     let Some(update) = body_write::author(&tx, &id, edit, device_id)? else {
         return Ok(EditDayOutcome {
             id,
@@ -89,6 +92,7 @@ pub fn edit_entry(
     if !journal::journal_exists(conn, id) {
         return Ok(false);
     }
+    body_write::refuse_locked(conn, id)?;
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
     let Some(update) = body_write::author(&tx, id, edit, device_id)? else {
         return Ok(true);

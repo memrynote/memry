@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Széfmappa kiválasztása",
-      "button": "Széf kiválasztása"
+      "title": "Széfmappa kiválasztása"
     },
     "exportPdf": {
       "title": "Exportálás PDF-ként",
@@ -17,6 +16,7 @@
       "filterAll": "Minden fájl"
     },
     "exportCancelled": "Exportálás megszakítva",
+    "exportVaultChanged": "Egy másik széf nyílt meg, miközben a mentés helyét választotta. Exportálja újra a jegyzetet.",
     "dataDbRecovery": {
       "title": "Széf-adatbázis javítása",
       "message": "A Memry ehhez a széfhez tartozó adatbázisa sérült.",
@@ -57,16 +57,14 @@
       "default": "Emlékeztető",
       "due": "Határidő: {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "A frissítések nem telepíthetők, amíg a memrynote erről a helyről fut. Helyezze át a memrynote-ot az Alkalmazások mappába, és nyissa meg újra."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Frissítés telepítése…",
+      "subtitleOpenAgain": "Egy pillanat múlva nyissa meg újra a MemryNote-ot."
+    },
+    "webview2Missing": {
+      "title": "A MemryNote nem tud elindulni",
+      "body": "A MemryNote ablakának megjelenítéséhez a Microsoft Edge WebView2 Runtime szükséges, és ezen a számítógépen nincs meg. Töltse le a telepítőt a Microsofttól ({url}), futtassa, majd nyissa meg újra a MemryNote-ot.\n\nMegnyitja most a letöltési oldalt?",
+      "bodyInstallFailed": "A MemryNote ablakának megjelenítéséhez a Microsoft Edge WebView2 Runtime szükséges, és a telepítése nem sikerült. Töltse le a telepítőt a Microsofttól ({url}), futtassa, majd nyissa meg újra a MemryNote-ot.\n\nMegnyitja most a letöltési oldalt?"
+    },
+    "webview2Installing": {
+      "body": "A MemryNote telepíti a Microsoft Edge WebView2 Runtime-ot, amely az ablaka megjelenítéséhez szükséges. Ez legfeljebb két percig tarthat."
+    },
     "failed": {
       "title": "A MemryNote nem tudott elindulni",
       "body": "Ez akkor fordulhat elő, ha nagyon kevés a szabad lemezterület, vagy régebbi a grafikus illesztőprogram. Szabadítson fel egy kis lemezterületet, majd nyissa meg újra a MemryNote-ot. Ha továbbra is előfordul, az újratelepítés általában megoldja."
+    },
+    "crashed": {
+      "title": "A MemryNote leállt",
+      "body": "Az oldal folyamatosan leállt, ezért a MemryNote nem tölti be újra. Zárd be ezt az ablakot a kilépéshez, majd nyisd meg újra a MemryNote-ot. Ha továbbra is előfordul, az újratelepítés általában megoldja.",
+      "details": "Az oldal folyamata egy percen belül {count} alkalommal leállt ({reason})."
+    },
+    "logFolder": "Naplók: {path}",
+    "reloaded": "A MemryNote egy összeomlás után újratöltődött. A legutóbbi módosítások elveszhettek."
+  },
+  "migration": {
+    "running": {
+      "title": "Az adatok áthelyezése",
+      "note": "Ez csak egyszer történik meg. Hagyd nyitva a MemryNote-ot, amíg be nem fejeződik."
+    },
+    "phase": {
+      "preparing": "Előkészítés…",
+      "secrets": "A titkaid áthelyezése…",
+      "vault": "{current}. széf áthelyezése (összesen {total})…",
+      "checking": "Az adatok ellenőrzése…"
+    },
+    "failed": {
+      "title": "Az adataid nem lettek áthelyezve",
+      "note": "Semmi nem veszett el. Az előző MemryNote-alkalmazás és az adatai változatlanok.",
+      "check": "Sikertelen ellenőrzés: {check}",
+      "electronRunning": "Az előző MemryNote-alkalmazás még nyitva van. Lépj ki belőle, majd próbáld újra.",
+      "diskSpace": "Nincs elég szabad lemezterület az adatok áthelyezéséhez. Szabadíts fel helyet, majd próbáld újra.",
+      "electronSchema": "Az előző MemryNote-alkalmazás még nem fejezte be egy széf frissítését. Frissítsd azt az alkalmazást, nyisd meg benne egyszer a széfet, lépj ki, majd próbáld újra.",
+      "sharedStore": "Néhány széf ugyanazon a szinkronizálási előzményen osztozik, ezért nem helyezhetők át. Ezekhez továbbra is az előző MemryNote-alkalmazást használd.",
+      "vaultUnreachable": "Egy széf most nem olvasható. Ellenőrizd, hogy a meghajtója csatlakoztatva van-e, majd próbáld újra.",
+      "secrets": "Néhány mentett bejelentkezési adatot nem sikerült beolvasni. Próbáld újra. Ha továbbra is előfordul, ellenőrizd, hogy a kulcskarika fel van-e oldva.",
+      "secretsSignInAgain": "Néhány mentett bejelentkezési adatot nem sikerült beolvasni. Próbáld újra, és ellenőrizd, hogy a kulcskarika fel van-e oldva. Vagy válaszd az Újbóli bejelentkezés lehetőséget: a jegyzeteid és beállításaid most átkerülnek, a szinkronizáláshoz pedig a MemryNote megnyitása után jelentkezel be. Add meg újra azokat a szolgáltatói kulcsokat, amelyeket nem sikerült beolvasni.",
+      "verification": "Az áthelyezett adatok egyik ellenőrzése nem sikerült, ezért a MemryNote mindent úgy hagyott, ahogy volt.",
+      "io": "Az adatok áthelyezése közben egy fájlt nem sikerült olvasni vagy írni. Ellenőrizd, hogy van-e szabad hely a lemezen, és írhatók-e a tárolóid mappái, majd próbáld újra.",
+      "sourceChanged": "Az előző MemryNote-alkalmazás az áthelyezés közben módosította az adatait. Lépj ki belőle, majd próbáld újra.",
+      "coreFileExists": "Egy tárolóban már vannak adatok a MemryNote ezen verziójából, ezért nem lett felülírva. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
+      "malformedRow": "Az előző alkalmazás adatainak egy része olyan formában van, amely nem helyezhető át. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
+      "deleteWithoutDevice": "Egy tárolóban egy törlés még nincs szinkronizálva. Nyisd meg az előző MemryNote-alkalmazást, jelentkezz be, nyisd meg azt a tárolót, amelyben a törlés történt, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "unreadableJournalDay": "Egy naplónap fájlja nem olvasható, ezért a szövege még nincs szinkronizálva: {file}. Javítsd ki vagy töröld a fájl elején a --- sorok közötti tulajdonságblokkot. Ha a fájl egy tárolón kívüli fájlra mutató hivatkozás, vagy túl nagy a megnyitáshoz, cseréld le egy egyszerű fájlra a tárolóban. Ezután nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "unreadableJournalDayAny": "Egy naplónap fájlja nem olvasható, ezért a szövege még nincs szinkronizálva. Javítsd ki vagy töröld a fájl elején a --- sorok közötti tulajdonságblokkot. Ha a fájl egy tárolón kívüli fájlra mutató hivatkozás, vagy túl nagy a megnyitáshoz, cseréld le egy egyszerű fájlra a tárolóban. Ezután nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "undrainedJournalDay": "Egy naplónapon olyan módosítások vannak, amelyek még nincsenek szinkronizálva: {file}. Nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "undrainedJournalDayAny": "Egy naplónapon olyan módosítások vannak, amelyek még nincsenek szinkronizálva. Nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "andMore": "{files} {count, plural, one {és még #} other {és még #}}",
+      "deviceKeyMismatch": "Az előző alkalmazás eszközkulcsa nem egyezik ennek az eszköznek a szinkronizálási regisztrációjával, ezért a bejelentkezésed nem lett áthelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
+      "keyVerifierMismatch": "Az előző alkalmazás titkosítási kulcsa nem egyezik a fiókoddal, ezért a bejelentkezésed nem lett áthelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
+      "targetOccupied": "A MemryNote ezen verziója már be van jelentkezve, ezért az előző alkalmazás bejelentkezése nem lett ráhelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést."
+    },
+    "done": {
+      "title": "Az adataid készen állnak",
+      "body": "A MemryNote megnyitása…"
+    },
+    "retry": "Újrapróbálás",
+    "signInAgain": "Újbóli bejelentkezés",
+    "showDetails": "Részletek megjelenítése",
+    "reportMissing": "Még nincs jelentés.",
+    "completed": {
+      "title": "Az adataid ebben a verzióban vannak",
+      "body": "A jegyzeteid, beállításaid és a bejelentkezésed most a MemryNote ezen verziójában vannak. Az előző alkalmazás adatai érintetlenül maradnak itt: {path}."
+    },
+    "completedKept": {
+      "body": "A jegyzeteid, beállításaid és a bejelentkezésed most a MemryNote ezen verziójában vannak. Az előző alkalmazás adatai érintetlenül maradnak itt: {path}.\n\n{count, plural, one {Ez a széf megtartja a korábban áthelyezett másolatot, mert a MemryNote már megnyitotta:} other {Ezek a széfek megtartják a korábban áthelyezett másolatot, mert a MemryNote már megnyitotta őket:}}\n{vaults}\n\nAz előző MemryNote-alkalmazásban ezután végzett módosítások nem kerültek át. Még mindig ott vannak: végezd el őket újra a MemryNote-ban."
+    },
+    "completedPartial": {
+      "omitted": "Az alábbi kategóriák egyes adatai nem lettek importálva:\n{categories}",
+      "held": "Néhány vászon importálva lett, de túl nagy a szinkronizáláshoz.",
+      "metadata": "Metaadatok",
+      "calendar": "Naptár",
+      "navigation": "Navigáció",
+      "settings": "Beállítások"
+    },
+    "notice": {
+      "title": "Módosítások az előző alkalmazásban",
+      "body": "Egy széf megváltozott az előző MemryNote-alkalmazásban, miután átkerült ebbe a verzióba. Ezek a módosítások nincsenek itt: az előző alkalmazás adataiban maradnak itt: {path}. A szinkronizált módosítások a szinkronizálással érkeznek."
     }
   }
 }

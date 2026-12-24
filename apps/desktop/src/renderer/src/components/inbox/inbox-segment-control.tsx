@@ -31,7 +31,9 @@ export function InboxSegmentControl({
   const handleKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
-    const delta = e.key === 'ArrowRight' ? 1 : -1
+    const forward =
+      getComputedStyle(e.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+    const delta = e.key === forward ? 1 : -1
     const nextIndex = (VIEWS.indexOf(value) + delta + VIEWS.length) % VIEWS.length
     onChange(VIEWS[nextIndex])
     tabRefs.current[nextIndex]?.focus()

@@ -1,0 +1,3290 @@
+{
+  "source": "notion",
+  "cases": [
+    {
+      "name": "export",
+      "sources": [
+        "Export.zip"
+      ],
+      "exactCreated": true,
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 3,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 5,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 6,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 7,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 8,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 9,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 10,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 11,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 12,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 13,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 14,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 15,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 16,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 17,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Café menu é.png",
+          "size": 33,
+          "sha256": "be141bc24e7152dcc31fe9cefaf8df3bc3223d03c313cde65567f7caaed6724f"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Spec sheet (v2).pdf",
+          "size": 13,
+          "sha256": "84d8fc4283e615138fd9d1b9797eaa40c805cd32f3cd7c5fa129598e8f88a856"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "setup.exe",
+          "refused": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Projects",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": "2024-01-01T15:00:00.000Z",
+          "modified": "2024-01-03T04:30:00.000Z",
+          "content": "# Overview\n\nAll our **projects** live here, *for now*. Run `make ship`.\n\nNext: [[Roadmap]], the [Notion copy](https://www.notion.so/Roadmap-a1b2c3d4e5f60718293a4b5c6d7e8f90?pvs=21), [the site](https://example.com/a?b=c) and [mail us](mailto:team@example.com).\n\n- [x] Pick a name\n\n- [ ] Write the plan\n\n- First point\n  - Nested point\n\n1. Step one\n\n> A quote worth keeping.\n\n> Callout text\n\n- Toggle headingInside the toggle.\n\n```javascript\nconst answer = 42\nconsole.log(answer)\n```\n\n| Name | Owner |\n| --- | --- |\n| Roadmap | Ada |\n\n---\n\n![](attachments/note-1/Café%20menu%20é.png)\n\n<!-- file:{\"url\":\"attachments/note-1/Spec sheet (v2).pdf\",\"name\":\"Spec sheet (v2).pdf\",\"size\":13,\"mimeType\":\"application/pdf\"} -->\n\n[setup.exe](Projects 4f3a2b1c9d8e7f6a5b4c3d2e1f0a9b8c/setup.exe)\n\n![](Projects%204f3a2b1c9d8e7f6a5b4c3d2e1f0a9b8c/missing.png)\n\n![remote](https://images.example.com/remote.png)\n\nSee the [[Row one]] and the [[Tasks]] database."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "diagram.png",
+          "size": 36,
+          "sha256": "98e09b992455e1b871b3f15bca2d183a571d5e7c49b86098d7e92d87e3d339b8"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 1,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Roadmap",
+          "folder": "Notion/Projects",
+          "tags": [],
+          "properties": [],
+          "created": "2024-07-04T13:00:00.000Z",
+          "modified": "2024-07-05T22:15:00.000Z",
+          "content": "Back to [[Projects]]; deeper in [[Deep dive]].\n\n![](attachments/note-2/diagram.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "image.png",
+          "size": 43,
+          "sha256": "a61edb8e1e357bef461256d140a63d15d16177e29e11c0a87b40f5b61c683a07"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Deep dive",
+          "folder": "Notion/Projects/Roadmap",
+          "tags": [],
+          "properties": [],
+          "created": "2024-03-10T12:00:00.000Z",
+          "modified": null,
+          "content": "The shared picture: ![which one](attachments/note-3/image.png)\n\nAn empty link and an unknown page."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-4",
+          "title": "Row one",
+          "folder": "Notion/Projects/Inline DB",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "A row of an inline database."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-5",
+          "name": "image.png",
+          "size": 40,
+          "sha256": "7346967f85fd463320b25ae2046f8e61021e6077579e43e86fa62cbed09cb077"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 4,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-5",
+          "title": "Tasks",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "| Name | Status | Tags |\n| --- | --- | --- |\n| [[Write spec]] | Done | docsurgent |\n| [[Ship it]] | Not started | release |\n\n![board](attachments/note-5/image.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-6",
+          "name": "brief.txt",
+          "size": 10,
+          "sha256": "c4647aac063859eb96ed79b2531c7183daf647cc39f5254db23747dc9fa04d6b"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 5,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-6",
+          "title": "Write spec",
+          "folder": "Notion/Tasks",
+          "tags": [
+            "docs",
+            "urgent"
+          ],
+          "properties": [
+            [
+              "1",
+              "first"
+            ],
+            [
+              "Status",
+              "Done"
+            ],
+            [
+              "Assignee",
+              "Ada Lovelace"
+            ],
+            [
+              "Due",
+              "@February 1, 2024"
+            ],
+            [
+              "Files",
+              [
+                "brief.txt"
+              ]
+            ],
+            [
+              "Related",
+              [
+                "Projects"
+              ]
+            ]
+          ],
+          "created": "2024-01-05T14:15:00.000Z",
+          "modified": "2024-01-06T21:45:00.000Z",
+          "content": "Draft the spec. Attached: <!-- file:{\"url\":\"attachments/note-6/brief.txt\",\"name\":\"brief.txt\",\"size\":10,\"mimeType\":\"text/plain\"} -->."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-7",
+          "title": "Ship it",
+          "folder": "Notion/Tasks",
+          "tags": [
+            "release"
+          ],
+          "properties": [
+            [
+              "Link",
+              "https://example.com/release"
+            ]
+          ],
+          "created": "2024-02-20T17:00:00.000Z",
+          "modified": null,
+          "content": "Release day."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-8",
+          "title": "Notes",
+          "folder": "Notion/Tasks",
+          "tags": [],
+          "properties": [],
+          "created": "2024-04-01T17:00:00.000Z",
+          "modified": null,
+          "content": "First notes."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-9",
+          "title": "Notes 2",
+          "folder": "Notion/Tasks",
+          "tags": [],
+          "properties": [],
+          "created": "2024-04-02T17:00:00.000Z",
+          "modified": null,
+          "content": "Second notes."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-10",
+          "title": "Q&A- Ship-launch 1 draft",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Links to [[Notes 2]]."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-11",
+          "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Long title page."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 11,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 11,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 11,
+          "total": 11,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 11,
+        "attachments": 6,
+        "skipped": 2,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "No Notion id found for: Broken 1234567890abcdef1234567890abcdef.html",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .exe",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-zips",
+      "sources": [
+        "Export.zip",
+        "More.zip"
+      ],
+      "exactCreated": true,
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 3,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 5,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 6,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 7,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 8,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 9,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 10,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 11,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 12,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 13,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 14,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 15,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 16,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 17,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 18,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 19,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 20,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 21,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Café menu é.png",
+          "size": 33,
+          "sha256": "be141bc24e7152dcc31fe9cefaf8df3bc3223d03c313cde65567f7caaed6724f"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Spec sheet (v2).pdf",
+          "size": 13,
+          "sha256": "84d8fc4283e615138fd9d1b9797eaa40c805cd32f3cd7c5fa129598e8f88a856"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "setup.exe",
+          "refused": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Projects",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": "2024-01-01T15:00:00.000Z",
+          "modified": "2024-01-03T04:30:00.000Z",
+          "content": "# Overview\n\nAll our **projects** live here, *for now*. Run `make ship`.\n\nNext: [[Roadmap]], the [Notion copy](https://www.notion.so/Roadmap-a1b2c3d4e5f60718293a4b5c6d7e8f90?pvs=21), [the site](https://example.com/a?b=c) and [mail us](mailto:team@example.com).\n\n- [x] Pick a name\n\n- [ ] Write the plan\n\n- First point\n  - Nested point\n\n1. Step one\n\n> A quote worth keeping.\n\n> Callout text\n\n- Toggle headingInside the toggle.\n\n```javascript\nconst answer = 42\nconsole.log(answer)\n```\n\n| Name | Owner |\n| --- | --- |\n| Roadmap | Ada |\n\n---\n\n![](attachments/note-1/Café%20menu%20é.png)\n\n<!-- file:{\"url\":\"attachments/note-1/Spec sheet (v2).pdf\",\"name\":\"Spec sheet (v2).pdf\",\"size\":13,\"mimeType\":\"application/pdf\"} -->\n\n[setup.exe](Projects 4f3a2b1c9d8e7f6a5b4c3d2e1f0a9b8c/setup.exe)\n\n![](Projects%204f3a2b1c9d8e7f6a5b4c3d2e1f0a9b8c/missing.png)\n\n![remote](https://images.example.com/remote.png)\n\nSee the [[Row one]] and the [[Tasks]] database."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 22,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Projects",
+            "params": {
+              "title": "Projects"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "diagram.png",
+          "size": 36,
+          "sha256": "98e09b992455e1b871b3f15bca2d183a571d5e7c49b86098d7e92d87e3d339b8"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 1,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Roadmap",
+          "folder": "Notion/Projects",
+          "tags": [],
+          "properties": [],
+          "created": "2024-07-04T13:00:00.000Z",
+          "modified": "2024-07-05T22:15:00.000Z",
+          "content": "Back to [[Projects]]; deeper in [[Deep dive]].\n\n![](attachments/note-2/diagram.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Roadmap",
+            "params": {
+              "title": "Roadmap"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "image.png",
+          "size": 43,
+          "sha256": "a61edb8e1e357bef461256d140a63d15d16177e29e11c0a87b40f5b61c683a07"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Deep dive",
+          "folder": "Notion/Projects/Roadmap",
+          "tags": [],
+          "properties": [],
+          "created": "2024-03-10T12:00:00.000Z",
+          "modified": null,
+          "content": "The shared picture: ![which one](attachments/note-3/image.png)\n\nAn empty link and an unknown page."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Deep dive",
+            "params": {
+              "title": "Deep dive"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-4",
+          "title": "Row one",
+          "folder": "Notion/Projects/Inline DB",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "A row of an inline database."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Row one",
+            "params": {
+              "title": "Row one"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-5",
+          "name": "image.png",
+          "size": 40,
+          "sha256": "7346967f85fd463320b25ae2046f8e61021e6077579e43e86fa62cbed09cb077"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 4,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-5",
+          "title": "Tasks",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "| Name | Status | Tags |\n| --- | --- | --- |\n| [[Write spec]] | Done | docsurgent |\n| [[Ship it]] | Not started | release |\n\n![board](attachments/note-5/image.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks",
+            "params": {
+              "title": "Tasks"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-6",
+          "name": "brief.txt",
+          "size": 10,
+          "sha256": "c4647aac063859eb96ed79b2531c7183daf647cc39f5254db23747dc9fa04d6b"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 5,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-6",
+          "title": "Write spec",
+          "folder": "Notion/Tasks",
+          "tags": [
+            "docs",
+            "urgent"
+          ],
+          "properties": [
+            [
+              "1",
+              "first"
+            ],
+            [
+              "Status",
+              "Done"
+            ],
+            [
+              "Assignee",
+              "Ada Lovelace"
+            ],
+            [
+              "Due",
+              "@February 1, 2024"
+            ],
+            [
+              "Files",
+              [
+                "brief.txt"
+              ]
+            ],
+            [
+              "Related",
+              [
+                "Projects"
+              ]
+            ]
+          ],
+          "created": "2024-01-05T14:15:00.000Z",
+          "modified": "2024-01-06T21:45:00.000Z",
+          "content": "Draft the spec. Attached: <!-- file:{\"url\":\"attachments/note-6/brief.txt\",\"name\":\"brief.txt\",\"size\":10,\"mimeType\":\"text/plain\"} -->."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 5,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Write spec",
+            "params": {
+              "title": "Write spec"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 6,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-7",
+          "title": "Ship it",
+          "folder": "Notion/Tasks",
+          "tags": [
+            "release"
+          ],
+          "properties": [
+            [
+              "Link",
+              "https://example.com/release"
+            ]
+          ],
+          "created": "2024-02-20T17:00:00.000Z",
+          "modified": null,
+          "content": "Release day."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 6,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Ship it",
+            "params": {
+              "title": "Ship it"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 7,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-8",
+          "title": "Notes",
+          "folder": "Notion/Tasks",
+          "tags": [],
+          "properties": [],
+          "created": "2024-04-01T17:00:00.000Z",
+          "modified": null,
+          "content": "First notes."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 7,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes",
+            "params": {
+              "title": "Notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 8,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-9",
+          "title": "Notes 2",
+          "folder": "Notion/Tasks",
+          "tags": [],
+          "properties": [],
+          "created": "2024-04-02T17:00:00.000Z",
+          "modified": null,
+          "content": "Second notes."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 8,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Notes 2",
+            "params": {
+              "title": "Notes 2"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 9,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-10",
+          "title": "Q&A- Ship-launch 1 draft",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Links to [[Notes 2]]."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 9,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Q&A- Ship-launch 1 draft",
+            "params": {
+              "title": "Q&A- Ship-launch 1 draft"
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 10,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-11",
+          "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Long title page."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 11,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 10,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12...",
+            "params": {
+              "title": "Longwordnumber01 Longwordnumber02 Longwordnumber03 Longwordnumber04 Longwordnumber05 Longwordnumber06 Longwordnumber07 Longwordnumber08 Longwordnumber09 Longwordnumber10 Longwordnumber11 Longwordnumber12..."
+            }
+          },
+          "imported": 11,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 11,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 11,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 11,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-12",
+          "name": "Café menu é.png",
+          "size": 33,
+          "sha256": "be141bc24e7152dcc31fe9cefaf8df3bc3223d03c313cde65567f7caaed6724f"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 11,
+          "attachments": 7,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 11,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-12",
+          "name": "2",
+          "refused": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 11,
+          "attachments": 7,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 11,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-12",
+          "title": "Meeting notes",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": "2024-11-03T05:30:00.000Z",
+          "modified": null,
+          "content": "Agenda from [[Projects]].\n\n![menu again](attachments/note-12/Café%20menu%20é.png)\n\nThe [second file](2)."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 12,
+          "attachments": 7,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 11,
+          "total": 12,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 12,
+          "attachments": 7,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 12,
+          "total": 12,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 12,
+        "attachments": 7,
+        "skipped": 3,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "No Notion id found for: Broken 1234567890abcdef1234567890abcdef.html",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .exe",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "electron-fixture",
+      "sources": [
+        "electron-fixture.zip"
+      ],
+      "exactCreated": true,
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 3,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.scanningExport",
+            "message": "Scanning export…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks DB",
+            "params": {
+              "title": "Tasks DB"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Tasks DB",
+          "folder": "Notion",
+          "tags": [
+            "work",
+            "home"
+          ],
+          "properties": [
+            [
+              "Status",
+              "Active"
+            ]
+          ],
+          "created": "2024-02-02T13:00:00.000Z",
+          "modified": null,
+          "content": "Database overview page."
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks DB",
+            "params": {
+              "title": "Tasks DB"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 4,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Tasks DB",
+            "params": {
+              "title": "Tasks DB"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Child Page",
+            "params": {
+              "title": "Child Page"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Child Page",
+          "folder": "Notion/Parent Page",
+          "tags": [],
+          "properties": [],
+          "created": "2024-03-05T14:00:00.000Z",
+          "modified": "2024-03-06T14:30:00.000Z",
+          "content": "I am a nested child page.\n\n```\nconst x = 1\n```"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Child Page",
+            "params": {
+              "title": "Child Page"
+            }
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Child Page",
+            "params": {
+              "title": "Child Page"
+            }
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Parent Page",
+            "params": {
+              "title": "Parent Page"
+            }
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "cat.png",
+          "size": 70,
+          "sha256": "43be52f97ed308911037af5b5cc41f02117f6e22cc86f42c9fcb3387af06de49"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Parent Page",
+            "params": {
+              "title": "Parent Page"
+            }
+          },
+          "imported": 2,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Parent Page",
+          "folder": "Notion",
+          "tags": [],
+          "properties": [],
+          "created": "2024-01-01T15:00:00.000Z",
+          "modified": "2024-01-02T16:00:00.000Z",
+          "content": "## Overview\n\nThis parent links to [[Child Page]] below.\n\n- [x] finished item\n\n- [ ] pending item\n\n![](attachments/note-3/cat.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Parent Page",
+            "params": {
+              "title": "Parent Page"
+            }
+          },
+          "imported": 3,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Parent Page",
+            "params": {
+              "title": "Parent Page"
+            }
+          },
+          "imported": 3,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 3,
+          "total": 3,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 3,
+        "attachments": 1,
+        "skipped": 0,
+        "failed": []
+      }
+    }
+  ]
+}

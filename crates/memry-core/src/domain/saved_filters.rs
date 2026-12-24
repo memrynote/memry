@@ -174,8 +174,9 @@ pub fn create(
 ///
 /// `config` is deep-merged into the stored config ([`merge_config`]): a key
 /// the caller sends replaces the stored one (an explicit `null` clears it),
-/// and a key it does not send survives. Desktop replaces `config` wholesale;
-/// merging is what keeps a key a newer build wrote (D7).
+/// and a key it does not send survives. Desktop merges two levels deep
+/// (`saved-filters-handlers.ts` `mergeSavedFilterConfig`); merging at every
+/// depth is what keeps a key a newer build wrote (D7).
 pub fn update(
     conn: &Connection,
     filter_id: &str,

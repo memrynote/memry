@@ -394,6 +394,36 @@ the next time you open it.
 Earlier builds could show such a page as plain, unclickable text until you typed into the
 note or reopened it a few times. Opening the note is now enough.
 
+## Opening Items From Other Apps
+
+A `memry://` link opens one item in memrynote from anywhere on your computer: a launcher, a
+script, a bookmark, or a terminal (`open "memry://note/<id>"` on macOS). memrynote comes to
+the front and opens the item in a tab, the same way clicking the link inside the app does.
+If memrynote is not running, the link starts it and opens the item once the window is ready.
+
+| Link                                            | Opens                                                    |
+| ----------------------------------------------- | -------------------------------------------------------- |
+| `memry://note/<id>`                             | The note                                                 |
+| `memry://task/<id>`                             | The task's details, beside the Tasks page                |
+| `memry://canvas/<id>`                           | The canvas                                               |
+| `memry://journal/<YYYY-MM-DD>`                  | The journal for that day                                 |
+| `memry://calendar/event/<id>?date=<YYYY-MM-DD>` | The Calendar, on that day, with the event's details open |
+
+The `<id>` is the item's id, which the [command line](/user-guide/cli-reference) prints.
+
+Some things to know:
+
+- A journal date must be a real day written as `YYYY-MM-DD`. Opening a day only shows it:
+  memrynote writes no journal file until you type in it.
+- A calendar link needs its `date`. Without a valid one, memrynote comes to the front and
+  opens nothing.
+- An id that does not exist shows what the app shows for a deleted item: a canvas says it
+  could not be found, and a note opens as a crossed-out tab with an empty page.
+- With no vault open, memrynote comes to the front and opens nothing.
+- A link can carry a `label=` with a title. A link from another app could say anything, so
+  memrynote ignores that label and shows the item's own title.
+- A link only opens an item. It never creates, changes or deletes anything.
+
 ## Link Syntax in Code
 
 Link syntax written inside inline code, a fenced code block or an indented code block (lines
@@ -544,7 +574,7 @@ A canvas entry says **Connected on** and the canvas name, and has no text snippe
 Each entry shows:
 
 - The source note's title
-- A snippet of the surrounding text from the note's body, never its frontmatter (for a relation, the property name and value instead)
+- A snippet of the surrounding text from the note's body, never its frontmatter (for a relation, the property name and value instead). The snippet is plain text, like a note preview: colours, underline, bold and other formatting marks are left out, other links show their names, and only the link to this note keeps its `[[...]]` form so you can spot it
 - A timestamp
 - A click target to open the source note
 
@@ -678,12 +708,21 @@ on the current note instead, so it stays put while you move through linked notes
 tab; the panel then names the note it is pinned to. Click the pin again to follow the open
 note.
 
-Memry turns on Chromium's software WebGL renderer, so a device without GPU acceleration — a
-remote desktop session, a virtual machine, a blocklisted graphics driver, or a launch where Memry
-disabled hardware acceleration after a GPU crash — still draws the graph, only more slowly.
+The graph draws with WebGL, which the system webview provides, usually on the graphics card.
+When the graphics process crashes, or the window never paints, Memry records it, and the next
+launch of the same version renders without hardware acceleration:
 
-If even the software renderer cannot start, Memry shows a safe fallback instead of opening the
-graph. Your notes remain available, and **Close** removes the graph tab so it will not be
+- **Windows**: the WebView2 webview starts with `--disable-gpu`.
+- **Linux**: WebKitGTK starts with compositing and its DMA-BUF renderer turned off.
+- **macOS**: nothing changes. The system webview has no such switch, so Memry never turns off
+  acceleration there.
+
+An update tries hardware acceleration again. Memry does not turn on a separate software WebGL
+renderer, so on a device without GPU WebGL (a remote desktop session, a virtual machine, a
+blocklisted graphics driver, or a launch without hardware acceleration) the graph may not be
+available.
+
+If the webview has no WebGL, Memry shows a safe fallback instead of opening the graph. Your notes remain available, and **Close** removes the graph tab so it will not be
 restored on the next launch.
 
 ## Renaming a Linked Note

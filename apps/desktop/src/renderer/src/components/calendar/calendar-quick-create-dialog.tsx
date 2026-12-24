@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useCalendarPreferences } from '@/hooks/use-calendar-preferences'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { useAnchoredPopoverPosition } from './popover-position'
@@ -70,7 +69,6 @@ export function CalendarQuickCreateDialog({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
-  const { settings: calendarSettings } = useCalendarPreferences()
   const { t, i18n } = useT('calendar')
   const { t: tCommon } = useT('common')
 
@@ -79,7 +77,6 @@ export function CalendarQuickCreateDialog({
   }, [])
 
   function buildDraft(): CalendarEventDraft {
-    const defaultMinutes = calendarSettings.defaultEventReminderMinutes
     return {
       title,
       description: '',
@@ -88,11 +85,7 @@ export function CalendarQuickCreateDialog({
       endAt,
       targetCalendarId: null,
       projectId: null,
-      color: null,
-      reminders:
-        typeof defaultMinutes === 'number' && Number.isFinite(defaultMinutes)
-          ? { useDefault: false, overrides: [{ method: 'popup', minutes: defaultMinutes }] }
-          : null
+      color: null
     }
   }
 

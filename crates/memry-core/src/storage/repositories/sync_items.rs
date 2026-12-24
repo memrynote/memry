@@ -39,6 +39,11 @@ use super::payload::{Change, StoredPayload};
 use super::projectors::{self, ItemContext, failed};
 use super::schema::{Object, ProjectionError};
 
+mod projections;
+mod restore;
+pub use projections::{heal_projections, rebuild_projections};
+pub(crate) use restore::restore_projections;
+
 /// Metadata arrived, the body has not. The windowed first sync fills these in
 /// newest first.
 pub const PAYLOAD_STATE_METADATA_ONLY: &str = "metadata-only";
@@ -96,6 +101,10 @@ pub enum ApplyOutcome {
     Skipped,
     /// Stored, not projected, and flagged. §13.2 rule 5: never a silent skip.
     Corrupt { reason: String },
+    /// The type's schema refused the remote and nothing was written; the pull
+    /// records it in [`crate::sync::refused_items`] (§13.2 rule 5). Only the
+    /// type dispatch at [`crate::sync::apply::apply_inbound`] returns it.
+    Refused,
     /// A `task_activity` row past the 90-day horizon (§13.12). **Not corrupt**:
     /// the row is expired, nothing is written, and the caller still advances
     /// its cursor past it.
@@ -229,6 +238,29 @@ pub fn apply_local_edit_in(
     merge_local_edit_in(tx, item_type, item_id, changes, now_ms, None)
 }
 
+/// [`apply_local_edit_in`] when the caller already parsed the live row's
+/// [`StoredPayload`], avoiding a second SQLite read and JSON parse.
+pub(crate) fn apply_local_edit_with_stored_in(
+    tx: &Connection,
+    item_type: &str,
+    item_id: &str,
+    stored: StoredPayload,
+    row_deleted_at: Option<i64>,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    if tx.is_autocommit() {
+        return Err(StorageError::Failed {
+            what: "a local edit must be merged in the same transaction as its outbox row \
+                   (FR-030, data-model §A.2, chapter 13 §13.2)"
+                .to_owned(),
+        });
+    }
+    journal_day_merge::note_local_edit(tx, item_type, item_id, stored.raw())?;
+    let deleted_at = shown_deleted_at(tx, item_type, item_id, row_deleted_at)?;
+    apply_merged_local_edit_in(tx, item_type, item_id, stored, changes, now_ms, deleted_at)
+}
+
 /// The local edit that decides whether the item is shown: a delete
 /// (`Some(deleted_at)`, already written to the row) or a re-create (`None`,
 /// the row's tombstone already cleared). Every other edit is
@@ -278,18 +310,31 @@ fn merge_local_edit_in(
     };
 
     let stored = StoredPayload::parse(&stored).map_err(refuse(item_type, item_id))?;
-    let mut merged = stored.merge(changes);
-    if item_type == "journal" {
+    apply_merged_local_edit_in(
+        conn, item_type, item_id, stored, changes, now_ms, deleted_at,
+    )
+}
+
+fn apply_merged_local_edit_in(
+    transaction: &Connection,
+    item_type: &str,
+    item_id: &str,
+    stored: StoredPayload,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+    deleted_at: Option<i64>,
+) -> Result<String, StorageError> {
+    let (merged, merged_object) = if item_type == "journal" {
         // Chapter 06 §6.12.2: every journal edit restamps its unit clocks.
+        let merged = stored.merge(changes);
         let edited = StoredPayload::parse(&merged).map_err(refuse(item_type, item_id))?;
         let stamp = journal_merge::local_edit_changes(stored.object(), edited.object())?;
-        merged = edited.merge(&stamp);
-    }
-    let reparsed = StoredPayload::parse(&merged).map_err(refuse(item_type, item_id))?;
-    let view =
-        projectors::read(item_type, reparsed.object()).map_err(refuse(item_type, item_id))?;
+        edited.into_merged(&stamp)
+    } else {
+        stored.into_merged(changes)
+    };
+    let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
 
-    let transaction = conn;
     transaction
         .execute(
             "UPDATE sync_items SET
@@ -461,52 +506,6 @@ pub fn load(
         })
         .optional()
         .map_err(failed)
-}
-
-/// Replays every stored payload through its projector (§A.1).
-///
-/// Dropping the tables of migration `0002` and calling this is a supported
-/// recovery, and it is the operation that makes "a projection column is a cache
-/// of a parse" true rather than aspirational. Returns how many rows projected.
-/// A row that fails its reader is flagged and passed over, not retried.
-pub fn rebuild_projections(conn: &Connection, now_ms: i64) -> Result<usize, StorageError> {
-    let rows: Vec<(String, String, String, Option<i64>)> = {
-        let mut statement = conn
-            .prepare(
-                "SELECT item_type, item_id, payload, deleted_at FROM sync_items
-                 WHERE payload IS NOT NULL",
-            )
-            .map_err(failed)?;
-        let mapped = statement
-            .query_map([], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-            })
-            .map_err(failed)?;
-        mapped.collect::<Result<_, _>>().map_err(failed)?
-    };
-
-    let mut projected = 0;
-    for (item_type, item_id, stored, deleted_at) in rows {
-        let read = StoredPayload::parse(&stored)
-            .and_then(|payload| projectors::read(&item_type, payload.object()));
-        match read {
-            Ok(view) => {
-                projectors::project(
-                    conn,
-                    &item_type,
-                    ItemContext {
-                        item_id: &item_id,
-                        synced_at: now_ms,
-                        deleted_at,
-                    },
-                    &view,
-                )?;
-                projected += 1;
-            }
-            Err(error) => mark_corrupt(conn, &item_type, &item_id, &error.to_string(), now_ms)?,
-        }
-    }
-    Ok(projected)
 }
 
 /// Writes the payload column and the bookkeeping around it.

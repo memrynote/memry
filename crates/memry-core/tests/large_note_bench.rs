@@ -20,7 +20,6 @@ mod http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use http_fakes::FakeSecureStore;
@@ -30,8 +29,6 @@ use memry_core::api::vault::Vault;
 use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
-
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 const SAMPLES: usize = 21;
 const BUDGET: f64 = 3.0;
@@ -51,8 +48,11 @@ impl Drop for Note {
 }
 
 fn note() -> Note {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("memry-edit-cost-{}-{unique}", std::process::id()));
+    let dir = tempfile::Builder::new()
+        .prefix("memry-large-note-bench-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let (_public, secret) = sodium::sign_seed_keypair(&[3u8; 32]).expect("a keypair");

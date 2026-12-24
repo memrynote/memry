@@ -127,12 +127,6 @@ pub enum DiagnosticItemType {
 /// One fact about a sync run. See the module doc for what it may carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CoreDiagnostic {
-    UnopenedItems {
-        cause: UnopenedCause,
-        item_type: DiagnosticItemType,
-        count: u32,
-    },
-    UnopenedInventoryFailed,
     /// The bootstrap session open finished. `status` is the HTTP status, or 0
     /// when there was no HTTP answer or the failure names none.
     BootstrapOpened {
@@ -177,6 +171,14 @@ pub enum CoreDiagnostic {
         non_envelope: u32,
         cursor: Option<i64>,
     },
+    /// A completed first sync could not open these items. Only closed
+    /// categories and the aggregate count cross into the shell.
+    UnopenedItems {
+        cause: UnopenedCause,
+        item_type: DiagnosticItemType,
+        count: u32,
+    },
+    UnopenedInventoryFailed,
 }
 
 impl CoreDiagnostic {

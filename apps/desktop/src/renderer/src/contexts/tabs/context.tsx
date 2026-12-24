@@ -16,7 +16,6 @@ import {
 
 import type {
   Tab,
-  TabType,
   TabGroup,
   TabSystemState,
   TabAction,
@@ -31,6 +30,7 @@ import { tabReducer } from './reducer'
 import { createInitialState, createTabFromSidebarItem, generateId } from './helpers'
 import { useCloseGuardRegistry, type TabCloseGuard } from './close-guard'
 import { UnsavedChangesDialog } from '@/components/tabs/unsaved-changes-dialog'
+import { onSettingsChanged } from '@/services/settings-service'
 
 // =============================================================================
 // CONTEXT TYPE
@@ -171,11 +171,12 @@ interface TabActionsContextType {
   updateTabTitleByEntityId: (entityId: string, title: string) => void
 
   /**
-   * Update a tab's emoji and/or iconColor by entity ID and tab type (searches all groups)
+   * Update a tab's emoji and/or iconColor by entity ID and tab type (searches all groups).
+   * Filtering by `tabType` prevents folder tabs and tag tabs with the same entityId from colliding.
    */
   updateTabIconByEntityId: (
     entityId: string,
-    tabType: TabType,
+    tabType: 'note' | 'folder' | 'canvas',
     icon: { emoji?: string | null; iconColor?: string | null }
   ) => void
 
@@ -394,7 +395,7 @@ export const TabProvider = ({
 
   // Listen for settings changes from the database (other windows, settings page)
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'tabs') {
         // Update settings from database change
         dispatch({
@@ -659,7 +660,7 @@ export const TabProvider = ({
   const updateTabIconByEntityId = useCallback(
     (
       entityId: string,
-      tabType: TabType,
+      tabType: 'note' | 'folder' | 'canvas',
       icon: { emoji?: string | null; iconColor?: string | null }
     ) => {
       for (const [groupId, group] of Object.entries(tabGroupsRef.current)) {

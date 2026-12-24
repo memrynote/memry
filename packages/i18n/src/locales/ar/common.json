@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, zero {لا توجد تذكيرات أخرى مستحقة} one {تذكير آخر مستحق} two {تذكيران آخران مستحقان} few {# تذكيرات أخرى مستحقة} many {# تذكيرًا آخر مستحقًا} other {# تذكير آخر مستحق}}",
     "moreRemindersDueHint": "راجع لوحة التذكيرات للاطلاع على التفاصيل",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "تم إصلاح فهرس البحث",
-    "searchIndexRepairedHint": "تلف جزء من فهرس البحث، لذا أعاد Memry إنشاءه. لم تتأثر ملاحظاتك."
+    "searchIndexRepairedHint": "تلف جزء من فهرس البحث، لذا أعاد Memry إنشاءه. لم تتأثر ملاحظاتك.",
+    "folderMoveUndone": "تم التراجع عن نقل مجلد تمت مقاطعته",
+    "folderMoveUndoneHint": "عادت الملاحظات إلى المجلد الذي نُقلت منه.",
+    "folderMoveShown": "أصبحت ملاحظات نقل مجلد تمت مقاطعته مرئية مجددًا",
+    "folderMoveConflictCopies": "الملاحظات التي أُخذ اسمها في الأثناء تنتهي بـ “{suffix}”.",
+    "folderMoveIncomplete": "بعض الملاحظات موجودة في مجلدات ينتهي اسمها بـ “{suffix}”.",
+    "folderMoveNothingDeleted": "لم يُحذف أي شيء.",
+    "drop": {
+      "tooLarge": "حجم أحد الملفات المسحوبة أكبر من 2 غيغابايت.",
+      "tooMany": "هناك ملفات كثيرة جدًا بانتظار الاستيراد. اسحب عددًا أقل من الملفات وحاول مرة أخرى.",
+      "notAFile": "لا يمكن إفلات المجلدات هنا. أفلت الملفات الموجودة بداخلها بدلاً من ذلك.",
+      "unreadable": "تعذرت قراءة الملفات المسحوبة. حاول إفلاتها مرة أخرى."
+    }
   },
   "dateRelative": {
     "today": "اليوم",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, zero {متأخرة بـ# يوم} one {متأخرة بيوم واحد} two {متأخرة بيومين} few {متأخرة بـ# أيام} many {متأخرة بـ# يومًا} other {متأخرة بـ# يوم}}",
     "daysLate": "{count, plural, zero {متأخرة بـ# يوم} one {متأخرة بيوم} two {متأخرة بيومين} few {متأخرة بـ# أيام} many {متأخرة بـ# يومًا} other {متأخرة بـ# يوم}}",
     "inDays": "{count, plural, zero {خلال # يوم} one {خلال يوم واحد} two {خلال يومين} few {خلال # أيام} many {خلال # يومًا} other {خلال # يوم}}",
-    "inWeeks": "{count, plural, zero {خلال # أسبوع} one {خلال أسبوع واحد} two {خلال أسبوعين} few {خلال # أسابيع} many {خلال # أسبوعًا} other {خلال # أسبوع}}"
+    "inWeeks": "{count, plural, zero {خلال # أسبوع} one {خلال أسبوع واحد} two {خلال أسبوعين} few {خلال # أسابيع} many {خلال # أسبوعًا} other {خلال # أسبوع}}",
+    "now": "الآن",
+    "minutesShort": "{count}د",
+    "hoursShort": "{count}س",
+    "daysShort": "{count}ي"
   },
   "recurrence": {
     "everyNDays": "{count, plural, zero {كل # يوم} one {كل يوم} two {كل يومين} few {كل # أيام} many {كل # يومًا} other {كل # يوم}}",
@@ -432,7 +438,8 @@
         "label": "البحث في الويب"
       },
       "models": {
-        "default": "الافتراضي",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "النموذج",
         "search": "البحث في النماذج…",
         "useCustom": "استخدام «{query}»",
@@ -536,7 +543,8 @@
       "resolveWindow": "تعذّر تحديد نافذة مصدر الوكيل",
       "detectCli": "تعذّر اكتشاف الواجهات الخلفية للوكيل",
       "loadDisclosure": "تعذّر تحميل حالة الإفصاح",
-      "turnFailed": "توقف الرد بسبب خطأ. رسالتك محفوظة، يمكنك إرسالها مرة أخرى."
+      "turnFailed": "توقف الرد بسبب خطأ. رسالتك محفوظة، يمكنك إرسالها مرة أخرى.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "نسخ",
@@ -729,7 +737,7 @@
       "feedbackDescription": "أخبرنا بما يعمل، وما لا يعمل، أو بما تتمنى أن يفعله MemryNote. نقرأ كل رسالة.",
       "feedbackPlaceholder": "رأيك…",
       "feedbackEmailLabel": "البريد الإلكتروني (اختياري)",
-      "feedbackEmailHint": "نرد على كل رسالة. أضف بريدك الإلكتروني لتصلك إجابتنا.",
+      "feedbackReplyExplanation": "نرد على كل رسالة. أضف بريدك الإلكتروني لتصلك إجابتنا.",
       "feedbackPrivacyTitle": "ما الذي يُرسَل",
       "feedbackPrivacyMessage": "رسالتك، تمامًا كما كتبتها",
       "feedbackPrivacyEmailOptional": "بريدك الإلكتروني — فقط إن أضفته، ولا نستخدمه إلا للرد عليك",
@@ -781,7 +789,8 @@
       "searchIcons": "البحث في الأيقونات…",
       "all": "الكل",
       "clearIcon": "مسح الأيقونة",
-      "noIconsFoundFor": "لم يُعثر على أيقونات تطابق \""
+      "noIconsFoundFor": "لم يُعثر على أيقونات تطابق \"",
+      "selectNamedIcon": "تحديد الأيقونة {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "اختصارات لوحة المفاتيح",
@@ -832,7 +841,8 @@
       "unknownTabType": "نوع علامة التبويب غير معروف: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "التغييرات غير المحفوظة"
+      "unsavedChanges": "التغييرات غير المحفوظة",
+      "closeTab": "إغلاق علامة التبويب {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "علامة تبويب جديدة",
@@ -924,6 +934,7 @@
         "openFolderDesc": "استخدم مجلدًا يضم ملفات Markdown التي تحتفظ بها بالفعل.",
         "openFromSync": "فتح من مزامنة Memrynote",
         "openFromSyncDesc": "سجّل الدخول ونزّل خزنة من حسابك.",
+        "moveVaultNow": "انقل هذه الخزنة الآن",
         "back": "رجوع",
         "createTitle": "إنشاء خزنة جديدة",
         "createSubtitle": "الخزنة مجلد يضم ملفات Markdown. يمكنك نقلها لاحقًا.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "لا توجد خزائن بعد",
       "openVault": "فتح خزنة",
+      "createVault": "إنشاء الخزنة",
+      "openFolderAsVault": "فتح مجلد كخزنة",
       "settings": "الإعدادات",
       "remove": "إزالة «",
       "removeVaultTitle": "هل تريد إزالة «{name}» من القائمة؟",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "التركيز على جزء آخر",
         "moveTabToPane": "نقل علامة التبويب إلى جزء",
-        "maximizePane": "تكبير الجزء الحالي"
+        "maximizePane": "تكبير الجزء الحالي",
+        "resetPaneSizes": "إعادة تعيين أحجام الأجزاء"
       },
       "inbox": {
         "nextItem": "العنصر التالي",
@@ -1271,7 +1285,8 @@
     "resetIcon": "إعادة تعيين الأيقونة",
     "iconButton": "تغيير أيقونة {name}",
     "leaveSandbox": "العودة إلى {name}",
-    "iconFailed": "تعذّر تغيير أيقونة الخزنة"
+    "iconFailed": "تعذّر تغيير أيقونة الخزنة",
+    "iconPickerFailed": "تعذّر تحميل منتقي الأيقونات"
   },
   "sidebarHelp": {
     "label": "المساعدة والآراء",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "تعذّر فتح صفحة الدفع. تحقق من اتصالك وحاول مرة أخرى.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "مساحتك جاهزة",
       "body": "نظرة أخيرة قبل أن يُفتح MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 أكتوبر"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "ملف الحجر مفقود ولا يوجد سجل استرداد مطابق.",
+    "configUnreadable": "يتعذّر على Memry قراءة إعدادات هذه الخزنة",
+    "configUnreadableHint": "إلى أن يُصلَح ملف ⁦.memry/config.json⁩، لا يستطيع Memry تحويل الملفات إلى ملاحظات أو تتبّع نقلها. أصلِح الملف، ثم أعد تشغيل Memry. ملاحظاتك في أمان.",
+    "watchLimit": "تظهر التغييرات من التطبيقات الأخرى متأخرة",
+    "watchLimitHint": "يسمح Linux بعدد قليل جدًا من مراقبات الملفات لهذه الخزنة، لذا لا يرى Memry التغييرات الخارجية إلا عند إعادة الفحص. شغّل هذا الأمر، ثم أعد تشغيل Memry:",
+    "copyCommand": "نسخ الأمر",
+    "commandCopied": "نُسخ الأمر. الصقه في نافذة الطرفية.",
+    "copyFailed": "تعذّر نسخ الأمر. اكتبه من الإشعار بدلًا من ذلك.",
+    "undecidedFiles": "لم تتحوّل بعض الملفات إلى ملاحظات",
+    "undecidedFilesHint": "توجد ملاحظة أو صفحة يوميات بالاسم نفسه ولكن بنص مختلف، أو لم تتم مزامنتها مع هذا الجهاز بعد. يترك Memry هذه الملفات كما هي ويتحقق منها مجددًا في المرة القادمة التي يفتح فيها هذه الخزنة.",
+    "keptRemovals": "احتفظ Memry بملاحظات حُذفت ملفاتها",
+    "keptRemovalsHint": "حُذفت هذه الملفات خارج Memry، لكن ملاحظاتها كانت تحتوي على نص لم يصل إلى الملفات قط. احتفظ Memry بالملاحظات بدلًا من حذف هذا النص من أجهزتك الأخرى.",
+    "moreUnlisted": "هناك عناصر أخرى غير مدرجة هنا.",
+    "keptReview": "مراجعة",
+    "keptReviewTitle": "ملاحظات محفوظة بعد حذف ملفاتها",
+    "keptReviewHint": "استعد ملف الملاحظة من النص الذي احتفظ به Memry، أو احذف الملاحظة من جميع أجهزتك.",
+    "keptRestore": "استعادة الملف",
+    "keptDelete": "حذف الملاحظة",
+    "keptDeleteConfirm": "حذف هذه الملاحظة من جميع أجهزتك؟ سينتقل نصها إلى سلة المهملات.",
+    "keptRestored": "تمت استعادة الملف",
+    "keptDeleted": "تم حذف الملاحظة",
+    "keptActionFailed": "حدث خطأ ما. لا تزال الملاحظة محفوظة.",
+    "journalDaysHeld": "إدخالات اليوميات تنتظر في مجلد منقول",
+    "journalDaysHeldHint": "نُقل مجلد اليوميات أو أُعيدت تسميته خارج Memry، ولا يستطيع إعداد مجلد اليوميات أن يتبعه بعد. وحتى ذلك الحين، لن ينشئ Memry إدخالات يوميات ولن يغيّر إعدادات اليوميات، ولا يمكن نقل هذه المجلدات أو حذفها. ضع كل إدخالات اليوميات في مجلد واحد، أو أعد المجلد إلى مكانه. إدخالاتك في أمان.",
+    "journalChangeWaits": "لم يكتمل تغيير في إعدادات اليوميات",
+    "journalChangeWaitsSettingsHint": "أُغلق Memry أثناء نقل إدخالات اليوميات لتغيير في الإعدادات، ولا يمكنه إعادتها حتى يتمكن من قراءة ⁦.memry/config.json⁩. أصلح الملف، ثم أعد تشغيل Memry. إدخالاتك في أمان.",
+    "journalChangeWaitsTakenHint": "أُغلق Memry أثناء نقل إدخالات اليوميات لتغيير في الإعدادات. يوجد ملف أو مجلد آخر في المكان الذي يجب أن يعود إليه أحد الإدخالات. انقله من مكانه، ثم أعد تشغيل Memry. إدخالاتك في أمان.",
+    "journalChangeWaitsHint": "أُغلق Memry أثناء نقل إدخالات اليوميات لتغيير في الإعدادات، ولم يتمكن من إعادتها. سيحاول مجددًا في المرة القادمة التي يفتح فيها هذه الخزنة. وحتى ذلك الحين، لا يمكن نقل مجلدات اليوميات أو حذفها. إدخالاتك في أمان.",
+    "journalChangeWaitsRefusedHint": "لم يتمكن Memry من إكمال نقل إدخالات اليوميات لتغيير في الإعدادات، ولم يتمكن من إعادتها كلها. سيحاول مجددًا في المرة القادمة التي يفتح فيها هذه الخزنة. وحتى ذلك الحين، لا يمكن نقل مجلدات اليوميات أو حذفها. إدخالاتك في أمان.",
+    "movesWait": "لا يمكن نقل بعض الملاحظات بعد",
+    "movesWaitHint": "أُغلق Memry أثناء نقل هذه الملاحظات أو إعادة تسميتها، ولم يتمكن من الإكمال. لا يمكن نقلها أو إعادة تسميتها حتى يكمل ذلك. سيحاول Memry مجددًا في المرة القادمة التي يفتح فيها هذه الخزنة.",
+    "journalDaysRenamed": "بعض إدخالات اليوميات لم تعد أسماؤها تواريخ",
+    "journalDaysRenamedHint": "أُعيدت تسمية إدخالات اليوميات هذه خارج Memry بينما كان مجلدها ينتظر إعداد مجلد اليوميات، فلم تعد أسماؤها تواريخ. تبقى إدخالات يوميات إلى أن تعيد تسميتها كما كانت. تحويل أحدها إلى ملاحظة يحذف إدخال اليوميات الخاص به على جميع أجهزتك ويحتفظ بنصه كملاحظة. لا تُحفظ وسومه.",
+    "turnIntoNotes": "تحويل إلى ملاحظات",
+    "electronNotImported": "ملاحظاتك من تطبيق MemryNote السابق ليست هنا بعد",
+    "electronNotImportedHint": "يحتوي هذا المجلد على بيانات من تطبيق MemryNote السابق لم ينقلها Memry، لذا ملفاته ليست ملاحظات بعد. أعد استيراده لاستعادة ملاحظاتك. تبقى ملفاتك كما هي.",
+    "electronReimport": "إعادة الاستيراد من هذا المجلد",
+    "electronReimported": "أُعيد استيراد الملاحظات من هذا المجلد"
+  },
   "iosBeta": {
     "badge": "جديد · TestFlight",
     "title": "Memry لـ iPhone في مرحلة تجريبية",
@@ -1686,5 +1749,19 @@
     "entryJoin": "انضم إلى النسخة التجريبية",
     "entrySent": "تم إرسال الدعوة إلى {email}",
     "sendAgain": "إعادة الإرسال"
+  },
+  "externalLink": {
+    "title": "تعذّر فتح المتصفح.",
+    "body": "انسخ الرابط وافتحه في متصفح على هذا الكمبيوتر. أبقِ memrynote مفتوحًا حتى تنتهي.",
+    "label": "الرابط",
+    "copy": "نسخ الرابط",
+    "copied": "تم نسخ الرابط.",
+    "copyFailed": "تعذّر نسخ الرابط. حدّده وانسخه من الحقل أعلاه."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

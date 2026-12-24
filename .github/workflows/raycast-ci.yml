@@ -1,0 +1,109 @@
+# Raycast CI: the Store gate of apps/raycast (npm ci, ray lint, ray build) and its tests, which run the
+# real `memrynote-cli` binary against a sandbox vault (apps/raycast/AGENTS.md). Not a required check, so
+# the `paths` filter on pull requests is safe.
+name: Raycast CI
+
+on:
+  pull_request:
+    # Root lint inputs too: the repo's oxlint config lints apps/raycast only here (scripts/raycast-ci.test.mjs).
+    paths: &paths
+      - 'apps/raycast/**'
+      - 'crates/memrynote-cli/**'
+      - '.github/workflows/raycast-ci.yml'
+      - 'oxlint.config.mts'
+      - 'scripts/lint-baseline.json'
+      - 'scripts/raycast-ci.test.mjs'
+      - 'tools/oxlint/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  # Pushes test only the branches the extension lands on; feature branches are covered by pull_request.
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raycast-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  raycast:
+    name: Raycast extension
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      # memry-desktop, under memrynote-cli, links the keyring and Tauri's system libraries on Linux;
+      # the same list as rust-ci.yml.
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf gnome-keyring libsecret-tools dbus-x11
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # No cargo cache: a restore-only cache keyed on this job never hits, and a saved one would take
+      # room from Rust CI's entries under the repo's 10 GB cap. The cold build takes about 5 minutes.
+      - name: Build memrynote-cli
+        working-directory: crates
+        run: cargo build -p memrynote-cli
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install
+        working-directory: apps/raycast
+        run: npm ci
+
+      - name: Lint
+        working-directory: apps/raycast
+        run: npm run lint
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Install root dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The repo's type-aware oxlint, which root `pnpm lint` skips for this folder (oxlint.config.mts).
+      # It runs after `npm ci` above, so `@raycast/api` types resolve.
+      - name: Repo lint (oxlint)
+        env:
+          OXLINT_RAYCAST: '1'
+        run: |
+          pnpm exec oxlint --deny-warnings apps/raycast
+          node --test scripts/raycast-ci.test.mjs
+
+      - name: Build
+        working-directory: apps/raycast
+        run: npm run build
+
+      - name: Test
+        working-directory: apps/raycast
+        env:
+          MEMRYNOTE_CLI_BIN: ${{ github.workspace }}/crates/target/debug/memrynote-cli
+        run: npm test

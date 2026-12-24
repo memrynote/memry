@@ -123,6 +123,10 @@ impl RunDiagnostics {
         Arc::new(http.observed(Arc::clone(self) as Arc<dyn RequestObserver>))
     }
 
+    pub(super) fn has_sink(&self) -> bool {
+        self.sink.is_some()
+    }
+
     pub fn emit(&self, event: CoreDiagnostic) {
         if let Some(sink) = &self.sink {
             sink.record(event);

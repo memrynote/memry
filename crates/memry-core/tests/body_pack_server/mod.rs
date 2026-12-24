@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::Engine as _;
@@ -31,6 +31,7 @@ use memry_core::seams::transport::{
 use memry_core::storage::{Db, open_data};
 use memry_core::sync::body_debt;
 use memry_core::sync::body_pull::{BodyPull, CrdtCipher, PackedUpdate, crdt_cursor_scope};
+use memry_core::sync::driver::observer::Observers;
 use memry_core::sync::first_sync::FirstSync;
 use memry_core::sync::pack_bootstrap::PackBootstrap;
 use memry_core::sync::pull::{PullLoop, RecordCipher};
@@ -40,7 +41,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::Notify;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Doc, ReadTxn as _, StateVector, Text as _, Transact as _, Update, XmlElementPrelim,
+    Doc, ReadTxn as _, StateVector, Text as _, Transact as _, Update, Xml as _, XmlElementPrelim,
     XmlFragment as _, XmlTextPrelim,
 };
 
@@ -74,7 +75,24 @@ fn seal(doc_id: &str, update: &[u8]) -> Vec<u8> {
     .expect("seal")
 }
 
-/// `n` edits of one paragraph: edit `i` appends the word `w<i>`.
+/// Sealed under a signing key that is not `SIGNER`'s: the vault key is right,
+/// the signature is not the account's.
+fn forge(doc_id: &str, update: &[u8]) -> Vec<u8> {
+    let (_, secret) = memry_core::crypto::sodium::sign_seed_keypair(&[9u8; 32]).expect("keypair");
+    pack(
+        &CrdtRequest {
+            note_id: doc_id,
+            update,
+            vault_key: &VAULT_KEY,
+            signing_secret_key: &secret,
+        },
+        &CrdtMaterial::random(),
+    )
+    .expect("forge")
+}
+
+/// `n` edits of one paragraph of a body the desktop write-back serializes
+/// (§12.5.0's `blockGroup`, a block id): edit `i` appends the word `w<i>`.
 fn edits(n: i64) -> Vec<Vec<u8>> {
     let doc = Doc::with_client_id(99);
     let fragment = doc.get_or_insert_xml_fragment("prosemirror");
@@ -86,8 +104,11 @@ fn edits(n: i64) -> Vec<Vec<u8>> {
                 let mut txn = doc.transact_mut();
                 match &text {
                     None => {
+                        let group =
+                            fragment.insert(&mut txn, 0, XmlElementPrelim::empty("blockGroup"));
                         let container =
-                            fragment.insert(&mut txn, 0, XmlElementPrelim::empty("blockContainer"));
+                            group.insert(&mut txn, 0, XmlElementPrelim::empty("blockContainer"));
+                        container.insert_attribute(&mut txn, "id", "block-1");
                         let paragraph =
                             container.insert(&mut txn, 0, XmlElementPrelim::empty("paragraph"));
                         text = Some(paragraph.insert(&mut txn, 0, XmlTextPrelim::new("w1")));
@@ -195,6 +216,23 @@ impl ServerDoc {
             .enumerate()
             .map(|(i, update)| (i as i64 + 1, seal(&id, update)))
             .collect();
+        self
+    }
+
+    /// Re-seals the snapshot under a key outside the account ([`forge`]).
+    pub fn snapshot_forged(mut self) -> Self {
+        let state = state_of(&self.raw);
+        let snapshot = self.snapshot.as_mut().expect("a snapshot");
+        snapshot.packed = forge(&self.id, &state);
+        self
+    }
+
+    /// Re-seals update `sequence_num` under a key outside the account
+    /// ([`forge`]).
+    pub fn update_forged(mut self, sequence_num: i64) -> Self {
+        let raw = &self.raw[sequence_num as usize - 1];
+        let forged = forge(&self.id, raw);
+        self.updates.insert(sequence_num, forged);
         self
     }
 
@@ -385,6 +423,17 @@ pub struct Server {
     listings: usize,
     /// Rewrites each batch answer, to send a malformed one.
     pub batch_rewrite: Option<fn(&mut Json)>,
+    /// The next this many batch requests answer 429 with `Retry-After: 1`.
+    pub batch_rate_limits: usize,
+    /// Each batch request is refused once with `Retry-After: 1`, then
+    /// answered: a bucket that refills while the client waits.
+    pub batch_refused_once_each: bool,
+    batch_refused_last: bool,
+    /// The next this many snapshot GETs answer 429 with `Retry-After: 1`.
+    pub snapshot_rate_limits: usize,
+    /// The manifest pages after the first answer 429 with `Retry-After: 1`
+    /// this many times.
+    pub manifest_rate_limits: usize,
     /// Runs once before the first request whose URL holds the key, so a test
     /// can change the server between two requests of one pull.
     pub before: Vec<(String, ServerHook)>,
@@ -409,6 +458,11 @@ impl Server {
             listing_missing_from: None,
             listings: 0,
             batch_rewrite: None,
+            batch_rate_limits: 0,
+            batch_refused_once_each: false,
+            batch_refused_last: false,
+            snapshot_rate_limits: 0,
+            manifest_rate_limits: 0,
             before: Vec::new(),
         }
     }
@@ -573,6 +627,10 @@ impl Server {
             return Some(response(200, &self.listing(offset).to_string()));
         }
         if url.contains("/sync/crdt/manifest") {
+            if url.contains("cursor=") && self.manifest_rate_limits > 0 {
+                self.manifest_rate_limits -= 1;
+                return Some(rate_limited());
+            }
             if self
                 .manifest_window
                 .is_some_and(|window| self.manifest_in_window >= window)
@@ -588,6 +646,16 @@ impl Server {
             return Some(self.body_manifest(url));
         }
         if url.contains("/sync/crdt/updates/batch") {
+            if self.batch_rate_limits > 0 {
+                self.batch_rate_limits -= 1;
+                return Some(rate_limited());
+            }
+            if self.batch_refused_once_each {
+                self.batch_refused_last = !self.batch_refused_last;
+                if self.batch_refused_last {
+                    return Some(rate_limited());
+                }
+            }
             let asked = serde_json::from_slice::<Json>(request.body.as_deref().unwrap_or(b"{}"))
                 .expect("a JSON body");
             let limit = asked["limit"].as_u64().unwrap_or(100) as usize;
@@ -605,6 +673,10 @@ impl Server {
             return Some(response(200, &body.to_string()));
         }
         if let Some(id) = url.split("/sync/crdt/snapshot/").nth(1) {
+            if self.snapshot_rate_limits > 0 {
+                self.snapshot_rate_limits -= 1;
+                return Some(rate_limited());
+            }
             let body = match self.find(id).and_then(|doc| doc.snapshot.as_ref()) {
                 Some(snapshot) => json!({"snapshot": BASE64.encode(&snapshot.packed),
                     "sequenceNum": snapshot.sequence_num, "revision": snapshot.revision,
@@ -667,6 +739,14 @@ fn response(status: u16, body: &str) -> Result<HttpResponse, TransportError> {
         status,
         headers: Default::default(),
         body: body.as_bytes().to_vec(),
+    })
+}
+
+fn rate_limited() -> Result<HttpResponse, TransportError> {
+    Ok(HttpResponse {
+        status: 429,
+        headers: [("retry-after".to_owned(), "1".to_owned())].into(),
+        body: br#"{"error":{"code":"RATE_LIMITED","message":"slow down"}}"#.to_vec(),
     })
 }
 
@@ -785,17 +865,13 @@ impl RecordCipher for Records {
     }
 }
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 /// A fresh vault directory and its `data.db`.
 pub fn scratch(label: &str) -> (Db, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-body-packs-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-body-packs-{label}-"))
+        .tempdir()
+        .expect("create the scratch directory")
+        .keep();
     (open_data(&dir.join("data.db")).expect("open data.db"), dir)
 }
 
@@ -826,8 +902,54 @@ pub fn bootstrap(db: &Db, routes: &Arc<Routes>, dir: &std::path::Path) -> PackBo
     PackBootstrap::new(http, db.clone(), bodies).with_spill_dir(dir.join("pack-spill"))
 }
 
+/// [`bootstrap`] whose body pull tells `observers`, as the desktop driver's does.
+pub fn bootstrap_observed(
+    db: &Db,
+    routes: &Arc<Routes>,
+    dir: &std::path::Path,
+    observers: Arc<Observers>,
+) -> PackBootstrap {
+    let http = http(routes);
+    let bodies = Arc::new(
+        BodyPull::new(
+            Arc::clone(&http),
+            db.clone(),
+            Declaration::subscribed(),
+            Arc::new(Directory),
+        )
+        .with_observers(observers),
+    );
+    PackBootstrap::new(http, db.clone(), bodies).with_spill_dir(dir.join("pack-spill"))
+}
+
 /// A whole first sync, wired as `api/sync` wires it.
 pub fn first_sync(db: &Db, routes: &Arc<Routes>, dir: &std::path::Path) -> FirstSync {
+    first_sync_with(db, routes, dir, body_pull(db, &http(routes)))
+}
+
+/// [`first_sync`] whose body pull tells `observers`, as the desktop driver's does.
+pub fn first_sync_observed(
+    db: &Db,
+    routes: &Arc<Routes>,
+    dir: &std::path::Path,
+    observers: Arc<Observers>,
+) -> FirstSync {
+    let bodies = BodyPull::new(
+        http(routes),
+        db.clone(),
+        Declaration::subscribed(),
+        Arc::new(Directory),
+    )
+    .with_observers(observers);
+    first_sync_with(db, routes, dir, Arc::new(bodies))
+}
+
+fn first_sync_with(
+    db: &Db,
+    routes: &Arc<Routes>,
+    dir: &std::path::Path,
+    bodies: Arc<BodyPull>,
+) -> FirstSync {
     let http = http(routes);
     let pull = Arc::new(PullLoop::new(
         Arc::clone(&http),
@@ -835,7 +957,6 @@ pub fn first_sync(db: &Db, routes: &Arc<Routes>, dir: &std::path::Path) -> First
         Declaration::subscribed(),
         Arc::new(Records),
     ));
-    let bodies = body_pull(db, &http);
     let packs = PackBootstrap::new(Arc::clone(&http), db.clone(), Arc::clone(&bodies))
         .with_spill_dir(dir.join("pack-spill"));
     FirstSync::new(pull, bodies, db.clone()).with_packs(Arc::new(packs))

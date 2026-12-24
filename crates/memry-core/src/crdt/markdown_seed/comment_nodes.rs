@@ -88,7 +88,7 @@ pub(super) fn source_lines(line: &str) -> Vec<String> {
 pub(super) fn into_nodes(blocks: &mut [SeedBlock]) {
     for block in blocks {
         let literal = matches!(block.kind, SeedKind::CodeBlock { .. } | SeedKind::Diagram);
-        if let SeedKind::Table { rows } = &mut block.kind {
+        if let SeedKind::Table { rows, .. } = &mut block.kind {
             for cell in rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
                 cell.content = nodes_in(std::mem::take(&mut cell.content), false);
             }

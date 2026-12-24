@@ -1,0 +1,147 @@
+{
+  "name": "notes-folders-write",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--content",
+        "Hello [[World|there]] and **bold** words",
+        "--tag",
+        "Work",
+        "--tag",
+        "work",
+        "--tag",
+        "Home",
+        "--properties",
+        "{\"status\":\"draft\",\"n\":2}"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "notes",
+        "create",
+        "Beta",
+        "--folder",
+        "projects",
+        "--content",
+        "# Beta\n\n- one item"
+      ]
+    },
+    {
+      "argv": ["notes", "get", "{a}"]
+    },
+    {
+      "argv": ["--json", "notes", "get", "notes/Alpha.md"]
+    },
+    {
+      "argv": ["--json", "notes", "get", "nope"]
+    },
+    {
+      "argv": ["notes", "get"]
+    },
+    {
+      "argv": ["--json", "notes", "list"]
+    },
+    {
+      "argv": ["--json", "notes", "list", "--folder", "projects"]
+    },
+    {
+      "argv": ["--json", "notes", "list", "--limit", "1"]
+    },
+    {
+      "argv": ["--json", "notes", "update", "{a}", "--append", "more text"]
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "update",
+        "{a}",
+        "--content",
+        "new body",
+        "--tag",
+        "Home",
+        "--tag",
+        "Extra",
+        "--properties",
+        "{\"status\":\"done\"}"
+      ]
+    },
+    {
+      "argv": ["--json", "notes", "update", "nope", "--content", "x"]
+    },
+    {
+      "argv": ["--json", "notes", "rename", "{a}", "Gamma"]
+    },
+    {
+      "argv": ["--json", "notes", "move", "{a}", "projects"]
+    },
+    {
+      "argv": ["--json", "notes", "set-local-only", "{a}"]
+    },
+    {
+      "argv": ["notes", "set-local-only", "{a}", "maybe"]
+    },
+    {
+      "argv": ["--json", "notes", "local-only-count"]
+    },
+    {
+      "argv": ["--json", "notes", "set-local-only", "{a}", "false"]
+    },
+    {
+      "argv": ["notes", "delete", "{a}"]
+    },
+    {
+      "argv": ["--json", "notes", "delete", "{a}", "--yes"]
+    },
+    {
+      "argv": ["--json", "notes", "delete", "{a}", "--yes"]
+    },
+    {
+      "argv": ["notes", "create"]
+    },
+    {
+      "argv": ["--json", "folders", "create", "archive/2026/"]
+    },
+    {
+      "argv": ["--json", "folders", "rename", "archive/2026", "archive/old"]
+    },
+    {
+      "argv": ["folders", "list"]
+    },
+    {
+      "argv": ["folders", "delete", "archive"]
+    },
+    {
+      "argv": ["--json", "folders", "delete", "archive", "--yes"]
+    },
+    {
+      "argv": ["--json", "folders", "delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["folders", "create"]
+    }
+  ]
+}

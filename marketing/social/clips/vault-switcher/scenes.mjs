@@ -1,29 +1,20 @@
 // Three vaults, one shortcut: Cmd+Shift+O opens the switcher on the current vault, arrow keys move,
-// Enter switches. Setup registers Work and Family through the app's own Open vault action (the
-// folder picker is stubbed), then returns to Maya's vault, with a note open.
-import { execFileSync } from 'node:child_process'
+// Enter switches. Setup registers Work and Family through the app's own "Open folder as vault" action (the
+// folder picker's answer is queued in the test-mode build), then returns to Maya's vault, with a
+// note open.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, open, settle } from '../../engine/kit.mjs'
 
 const SLOT_TMP = process.env.TMPDIR
-
-const agentEval = (code) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', code],
-    { encoding: 'utf8', env: process.env }
-  )
 
 const list = (page) => page.getByRole('button', { name: /Open the vault list/ })
 
 async function addVault(page, dir) {
-  agentEval(
-    `(()=>{const {dialog}=process.mainModule.require('electron');dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(dir)}]});return 'ok'})()`
-  )
+  await answerNextDialog(page, 'OpenFolder', [dir])
   await list(page).click()
   await page.waitForTimeout(500)
-  await page.getByRole('option', { name: 'Open vault' }).click()
+  await page.getByRole('option', { name: 'Open folder as vault' }).click()
   await page
     .getByRole('button', { name: new RegExp(`^${path.basename(dir)}\\. Open the vault list`) })
     .waitFor({ timeout: 20000 })
@@ -47,13 +38,6 @@ export async function setup({ page }) {
   await row(page, 'Maya').click()
   await list(page).filter({ hasText: 'Maya' }).waitFor({ timeout: 20000 })
   await page.waitForTimeout(3000)
-  // Opening vaults can leave the window a few px narrower, and frames of mixed size break the take.
-  agentEval(
-    `(()=>{const {BrowserWindow}=process.mainModule.require('electron');const w=BrowserWindow.getAllWindows().find((w)=>w.webContents.getURL().includes('renderer/index.html'));w.setContentSize(1600,900);return 'ok'})()`
-  )
-  await page.waitForTimeout(1000)
-  const size = await page.evaluate(() => [innerWidth, innerHeight])
-  if (size[0] !== 1600 || size[1] !== 900) throw new Error(`window is ${size}`)
   await open(page, 'Website Redesign Brief')
   await closeOtherTabs(page, 'Website Redesign Brief')
   await settle(page, 1000, 650)

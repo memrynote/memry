@@ -16,11 +16,12 @@
 //! | a failed renewal drops the header     | §10.11 (Q10.2), mid-run           |
 //! | a renewal keeps the window elevated   | §10.11 rule 1                     |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use http_fakes::{FakeTransport, error_response, response};
@@ -41,21 +42,18 @@ use memry_core::sync::pull::{PullLoop, RecordCipher};
 use memry_core::sync::socket::{
     APP_VERSION_HEADER, CLOSE_DEVICE_REVOKED, CLOSE_RATE_LIMITED, CLOSE_TOKEN_EXPIRED,
     CLOSE_VERSION_INCOMPATIBLE, Hint, HintSink, KEEPALIVE_FRAME, RealtimeClient, Reconnect,
-    Terminal,
+    SOCKET_ITEMS_HEADER, Terminal,
 };
 use memry_core::sync::state::PassTrigger;
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 use serde_json::json;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-realtime-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-realtime-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -251,6 +249,10 @@ async fn one_hint_triggers_exactly_one_pull_and_carries_no_data() {
         Some("1.2.3")
     );
     assert!(handshake.headers.contains_key("authorization"));
+    assert!(
+        !handshake.headers.contains_key(SOCKET_ITEMS_HEADER),
+        "§9.13: a client that applies no socket items never opts in"
+    );
     assert!(
         !handshake.url.contains("token"),
         "§9.2: never a query parameter"
@@ -577,6 +579,52 @@ async fn a_501_open_falls_back_silently_and_is_not_retried() {
 }
 
 #[tokio::test]
+async fn a_renewal_names_its_session_and_keeps_the_window_open() {
+    // §10.2: renew carries the session's token, as Electron's renew does
+    // (`bootstrap-session.ts:155-170`). Without it the server answers 401 and
+    // the client drops elevation at the lead.
+    let (transport, client) = bootstrap(vec![
+        response(
+            200,
+            &json!({"session": {"token": "tok-1", "expiresAt": 4_600}, "tailCursor": 0})
+                .to_string(),
+        ),
+        response(
+            200,
+            &json!({"session": {"token": "tok-2", "expiresAt": 8_200, "ttlSeconds": 3_600}})
+                .to_string(),
+        ),
+    ]);
+    assert!(client.open(1_000).await.elevated());
+
+    let lead = 4_600 - BOOTSTRAP_RENEW_LEAD_SECONDS;
+    assert!(client.renew_if_due(lead).await);
+
+    let renews = transport.calls_to("/sync/bootstrap/renew");
+    assert_eq!(renews.len(), 1);
+    assert_eq!(
+        renews[0]
+            .headers
+            .get(BOOTSTRAP_TOKEN_HEADER)
+            .map(String::as_str),
+        Some("tok-1")
+    );
+    // The response's token and expiry replace the old ones, as Electron's
+    // `setBootstrapSessionState(res.session.token, res.session.expiresAt)`.
+    assert_eq!(client.state(), SessionState::Elevated);
+    assert_eq!(
+        client.header(4_700),
+        Some((BOOTSTRAP_TOKEN_HEADER, "tok-2".to_owned()))
+    );
+    assert!(client.renew_if_due(4_700).await);
+    assert_eq!(
+        transport.call_count(),
+        2,
+        "not due again until 8_200's lead"
+    );
+}
+
+#[tokio::test]
 async fn a_successful_renewal_keeps_the_window_elevated_under_the_new_token() {
     // #5287 tests the renewal that fails. A client that dropped the session on
     // a 200 would fall back to steady-state pacing in the middle of a healthy
@@ -632,7 +680,10 @@ async fn a_first_sync_that_outlives_the_session_drops_the_header_mid_run() {
 
     let opened = client.open(1_000).await;
     assert!(opened.elevated());
-    assert_eq!(opened.tail_cursor, 9_001, "§10.4: the progress denominator");
+    assert_eq!(
+        opened.tail_cursor, 9_001,
+        "§10.4: MAX(server_cursor) at open"
+    );
     assert_eq!(
         client.header(1_000),
         Some((BOOTSTRAP_TOKEN_HEADER, "tok-1".to_owned()))

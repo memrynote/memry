@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { commands } from '../../../../generated/bindings'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -19,17 +20,6 @@ import {
 } from './tag-table'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-
-type Api = {
-  tags: Record<string, Mock>
-  notes: Record<string, Mock>
-  tasks: Record<string, Mock>
-  properties: Record<string, Mock>
-  folderView: Record<string, Mock>
-  onTagsChanged: Mock
-  onPropertyDefinitionChanged: Mock
-}
-const api = window.api as unknown as Api
 
 function field(name: string, extra: Partial<ResolvedField> = {}): ResolvedField {
   return { name, type: 'text', relation: null, definedBy: 'person', ...extra }
@@ -86,29 +76,28 @@ function match(id: string, title: string) {
 }
 
 beforeEach(() => {
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot)
-  api.tags.searchObjects = vi.fn().mockResolvedValue({
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
+  vi.mocked(commands.tagsSearchObjects).mockResolvedValue({
     matches: [match('n_acme', 'Acme'), match('n_globex', 'Globex')],
     complete: true
   })
-  api.notes.create = vi
-    .fn()
-    .mockResolvedValue({ success: true, note: { id: 'n_new', title: 'New Person' } })
-  api.tasks.update = vi.fn().mockResolvedValue({ success: true })
-  api.properties.resolveRefs = vi.fn().mockImplementation((uris: string[]) =>
+  vi.mocked(commands.notesCreate, { partial: true }).mockResolvedValue({
+    id: 'n_new',
+    title: 'New Person'
+  })
+  vi.mocked(commands.tasksUpdate).mockResolvedValue({ success: true, task: null })
+  vi.mocked(commands.propertiesResolveRefs).mockImplementation((uris: string[]) =>
     Promise.resolve(
       uris.map((uri) => ({
         uri,
         targetType: 'note',
-        targetId: uri.split('/').pop(),
+        targetId: uri.slice(uri.lastIndexOf('/') + 1),
         title: TITLES[uri] ?? 'Unknown',
         exists: true
       }))
     )
   )
-  api.folderView = { listWithProperties: vi.fn().mockResolvedValue({ notes: [] }) }
+  vi.mocked(commands.folderViewList).mockResolvedValue({ notes: [], total: 0, hasMore: false })
   vi.mocked(toast.error).mockClear()
 })
 
@@ -179,7 +168,7 @@ describe('NewInGroupButton', () => {
     await userEvent.click(button)
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith({
+      expect(commands.notesCreate).toHaveBeenCalledWith({
         title: 'New Person',
         content: '',
         tags: ['person'],
@@ -199,7 +188,7 @@ describe('NewInGroupButton', () => {
     fireEvent.keyDown(button, { key: 'Enter', metaKey: true })
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(2))
     expect(onCreated).toHaveBeenLastCalledWith('n_new', 'New Person', true)
-    expect(api.notes.create).toHaveBeenCalledTimes(2)
+    expect(commands.notesCreate).toHaveBeenCalledTimes(2)
   })
 
   it('creates an unfiled object in the "no value" group', async () => {
@@ -208,7 +197,7 @@ describe('NewInGroupButton', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'New Person' }))
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled())
-    expect(api.notes.create).toHaveBeenCalledWith({
+    expect(commands.notesCreate).toHaveBeenCalledWith({
       title: 'New Person',
       content: '',
       tags: ['person']
@@ -222,7 +211,7 @@ describe('NewInGroupButton', () => {
     await userEvent.click(button)
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith({
+      expect(commands.notesCreate).toHaveBeenCalledWith({
         title: 'New Person',
         content: '',
         tags: ['person'],
@@ -240,7 +229,7 @@ describe('NewInGroupButton', () => {
   })
 
   it('tells the user when creating fails', async () => {
-    api.notes.create.mockResolvedValue({ success: false, error: 'vault locked' })
+    vi.mocked(commands.notesCreate).mockRejectedValue(new Error('vault locked'))
     renderButton('Role', 'CTO')
 
     await userEvent.click(await screen.findByRole('button', { name: 'New Person in CTO' }))
@@ -252,14 +241,18 @@ describe('NewInGroupButton', () => {
 describe('updateTaskField', () => {
   it('writes the field value to the task, and null when cleared', async () => {
     await updateTaskField('t1', 'Effort', 3)
-    expect(api.tasks.update).toHaveBeenLastCalledWith({ id: 't1', fields: { Effort: 3 } })
+    expect(commands.tasksUpdate).toHaveBeenLastCalledWith({ id: 't1', fields: { Effort: 3 } })
 
     await updateTaskField('t1', 'Effort', undefined)
-    expect(api.tasks.update).toHaveBeenLastCalledWith({ id: 't1', fields: { Effort: null } })
+    expect(commands.tasksUpdate).toHaveBeenLastCalledWith({ id: 't1', fields: { Effort: null } })
   })
 
   it('throws the refusal so the cell can report it', async () => {
-    api.tasks.update.mockResolvedValue({ success: false, error: 'task is locked' })
+    vi.mocked(commands.tasksUpdate).mockResolvedValue({
+      success: false,
+      task: null,
+      error: 'task is locked'
+    })
 
     await expect(updateTaskField('t1', 'Effort', 3)).rejects.toThrow('task is locked')
   })
@@ -395,7 +388,7 @@ describe('LinkedFilterBar', () => {
     )
 
     expect(screen.getByText(/Role includes/)).toBeInTheDocument()
-    expect(api.properties.resolveRefs).not.toHaveBeenCalled()
+    expect(commands.propertiesResolveRefs).not.toHaveBeenCalled()
   })
 })
 
@@ -409,10 +402,25 @@ describe('withLinkedFilter', () => {
 })
 
 describe('MentionedInSection', () => {
-  const note = (id: string, title: string) => ({ id, title })
+  const note = (id: string, title: string) => ({
+    id,
+    title,
+    path: `${title}.md`,
+    emoji: null,
+    iconColor: null,
+    folder: '',
+    tags: [],
+    created: '',
+    modified: '',
+    wordCount: 0,
+    properties: {},
+    fileType: 'markdown'
+  })
 
   it('lists notes that mention the tag in their text and opens one on click', async () => {
-    api.folderView.listWithProperties.mockResolvedValue({
+    vi.mocked(commands.folderViewList).mockResolvedValue({
+      total: 2,
+      hasMore: false,
       notes: [note('n1', 'Standup'), note('n2', 'Retro')]
     })
     const onOpen = vi.fn()
@@ -420,7 +428,7 @@ describe('MentionedInSection', () => {
 
     const toggle = await screen.findByRole('button', { name: /Mentioned in/ })
     expect(toggle).toHaveTextContent('2 notes with #Person in their text')
-    expect(api.folderView.listWithProperties).toHaveBeenCalledWith({
+    expect(commands.folderViewList).toHaveBeenCalledWith({
       scope: { kind: 'tag', tag: 'person' },
       rows: 'mentions',
       limit: 200,
@@ -439,7 +447,7 @@ describe('MentionedInSection', () => {
   it('renders nothing when no note mentions the tag', async () => {
     renderWithProviders(<MentionedInSection tag={person} onOpen={vi.fn()} />)
 
-    await waitFor(() => expect(api.folderView.listWithProperties).toHaveBeenCalled())
+    await waitFor(() => expect(commands.folderViewList).toHaveBeenCalled())
     expect(screen.queryByTestId('mentioned-in')).not.toBeInTheDocument()
   })
 })

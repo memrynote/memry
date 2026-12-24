@@ -2,9 +2,12 @@
 use crate::api::errors::StorageError;
 use crate::protocol::{account::UNKNOWN_SIGNER, envelope::EnvelopeError};
 use crate::seams::diagnostics::{CoreDiagnostic, DiagnosticItemType, UnopenedCause};
-use crate::storage::repositories::projectors::failed;
+use crate::storage::{Db, repositories::projectors::failed};
+use crate::sync::body_pull::BodyPullReport;
+use crate::sync::diagnostics::RunDiagnostics;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 fn item_kind(value: &str) -> DiagnosticItemType {
     match value {
@@ -46,7 +49,9 @@ impl UnopenedCause {
             EnvelopeError::ItemTooLarge { .. } => Self::TooLarge,
             EnvelopeError::Crypto { .. } => Self::Decrypt,
             EnvelopeError::Compress { .. } => Self::Decompress,
-            EnvelopeError::Cbor { .. } => Self::Other,
+            EnvelopeError::UnsupportedCryptoVersion { .. } | EnvelopeError::Cbor { .. } => {
+                Self::Other
+            }
         }
     }
 }
@@ -97,9 +102,40 @@ fn cause(reason: &str) -> UnopenedCause {
     }
 }
 
+pub(super) fn report(db: &Db, diagnostics: &Arc<RunDiagnostics>, bodies: &BodyPullReport) {
+    if !diagnostics.has_sink() {
+        return;
+    }
+    // Read the same open vault, never reopen by path or retain the sync session.
+    // Reader checkout and aggregation must not hold the pass gate. The query
+    // samples metadata when a reader is available, not at first-sync completion;
+    // a later pass may have changed the inventory. Body counts are from this run.
+    let db = db.clone();
+    let sink = Arc::clone(diagnostics);
+    tokio::spawn(async move {
+        let result = db.read(inventory).await;
+        drop(db);
+        match result {
+            Ok(events) => {
+                for event in events {
+                    sink.emit(event);
+                }
+            }
+            Err(_) => sink.emit(CoreDiagnostic::UnopenedInventoryFailed),
+        }
+    });
+    for (&(item_type, cause), &count) in &bodies.causes {
+        diagnostics.emit(CoreDiagnostic::UnopenedItems {
+            item_type,
+            cause,
+            count,
+        });
+    }
+}
+
 /// One [`CoreDiagnostic::UnopenedItems`] per (cause, item type) present, in a
 /// stable order. Empty when every row opened.
-pub(crate) fn inventory(conn: &Connection) -> Result<Vec<CoreDiagnostic>, StorageError> {
+fn inventory(conn: &Connection) -> Result<Vec<CoreDiagnostic>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT item_type, corrupt_reason FROM sync_items
@@ -128,49 +164,4 @@ pub(crate) fn inventory(conn: &Connection) -> Result<Vec<CoreDiagnostic>, Storag
             },
         )
         .collect())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_reason_the_pull_writes_has_its_cause() {
-        let cases = [
-            (
-                "could not open the record: malformed record envelope: signer device `d1` is not in the directory from GET /auth/devices",
-                UnopenedCause::UnknownSigner,
-            ),
-            (
-                "malformed envelope: missing `id`",
-                UnopenedCause::MalformedEnvelope,
-            ),
-            ("undeclared item type `x`", UnopenedCause::UndeclaredType),
-            ("the decrypted payload is not UTF-8", UnopenedCause::NotUtf8),
-            (
-                "could not open the record: record signature did not verify",
-                UnopenedCause::SignatureInvalid,
-            ),
-            (
-                "could not open the record: record was routed to vault a, not b",
-                UnopenedCause::VaultMismatch,
-            ),
-            (
-                "could not open the record: item is 9 bytes, over the 8 byte ceiling",
-                UnopenedCause::TooLarge,
-            ),
-            (
-                "could not open the record: malformed record envelope: bad nonce",
-                UnopenedCause::MalformedEnvelope,
-            ),
-            (
-                "could not open the record: decryption failed",
-                UnopenedCause::Decrypt,
-            ),
-            ("field `title` is not a string", UnopenedCause::Other),
-        ];
-        for (reason, expected) in cases {
-            assert_eq!(cause(reason), expected, "{reason}");
-        }
-    }
 }

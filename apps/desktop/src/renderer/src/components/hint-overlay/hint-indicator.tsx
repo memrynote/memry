@@ -11,7 +11,7 @@ export const HintIndicator = (): React.JSX.Element | null => {
   return (
     <div
       className={cn(
-        'fixed bottom-4 left-1/2 -translate-x-1/2 z-50',
+        'fixed bottom-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50',
         'flex items-center gap-2',
         'bg-amber-500 text-black',
         'px-4 py-2 rounded-md shadow-lg',

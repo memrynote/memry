@@ -88,6 +88,7 @@ describe('hint overlay components', () => {
     const hint = {
       element: document.createElement('button'),
       label: 'AB',
+      text: 'Inbox',
       rect: {
         x: 0,
         y: 0,

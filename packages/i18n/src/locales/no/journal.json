@@ -196,8 +196,7 @@
     "fileNotFound": "Filen ble ikke funnet: {target}",
     "openLinkedItemFailed": "Kunne ikke åpne det lenkede elementet",
     "errorPrefix": "Feil:",
-    "deleteFailed": "Kunne ikke slette dagbokinnlegget",
-    "bookmarkFailed": "Kunne ikke oppdatere bokmerket"
+    "deleteFailed": "Kunne ikke slette dagbokinnlegget"
   },
   "export": {
     "noteTitle": "Dagbok – {day}. {month} {year}"

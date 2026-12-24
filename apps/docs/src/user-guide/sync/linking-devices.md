@@ -12,12 +12,19 @@ of its own. On a free account, sign in on the new device with your recovery phra
 
 When you link a new device:
 
-1. The new device generates a fresh Ed25519 keypair
-2. The existing device approves the link (you confirm a fingerprint match)
-3. The vault key is **sealed** for the new device's public key
-4. The new device pulls every encrypted item and decrypts locally
+1. The existing device creates a one-time key pair and puts its public key in the QR code and
+   linking code
+2. The new device reads the code, creates its own one-time key pair, and both devices derive the
+   same shared secret from the two keys. Each device shows a 6-digit **verification code**
+   computed from that secret
+3. You approve the link on the existing device after checking that the two codes match
+4. The existing device encrypts the vault key with a key derived from the shared secret and sends
+   the encrypted vault key, its nonce and a key confirmation code through the server
+5. The new device checks the confirmation code, decrypts the vault key, then pulls every encrypted
+   item and decrypts it locally
 
-The new device never sees your passphrase. The existing device never exposes the unsealed vault key.
+The new device never receives your recovery phrase. The server only relays the encrypted vault
+key and cannot read it.
 
 ## On the Existing Device
 
@@ -57,10 +64,11 @@ final step after a network change and required a fresh code.
 The existing device shows an approval prompt:
 
 - New device's name (auto-generated, editable)
-- Public key fingerprint (visual hash)
+- Verification code (6 digits)
 - Platform (macOS / Windows / Linux)
 
-Compare the fingerprint with what the new device shows. If they match, approve. The vault key is sealed for the new device and the new device starts pulling.
+Compare the verification code with the one the new device shows. If they match, approve. The
+existing device sends the encrypted vault key and the new device starts pulling.
 
 If something looks wrong, **deny** and start over.
 
@@ -149,18 +157,19 @@ From the device list, click **Revoke**. Effects:
 - Future pulls from that device fail with auth errors
 - The local data on that device is untouched (it's still readable until you wipe it)
 
-Revoke when you no longer use a device. **Revoke immediately** if you suspect compromise — and follow up with a [key rotation](/user-guide/sync/recovery-rotation).
+Revoke when you no longer use a device. **Revoke immediately** if you suspect compromise — see [If You Think Your Key Leaked](/user-guide/sync/recovery-rotation#if-you-think-your-key-leaked).
 
-Revoking is not permanent for that machine: signing in again from it registers the same device anew and restores its access. To lock someone out for good, revoke **and** rotate your keys.
+Revoking is not permanent for that machine: signing in again from it registers the same device anew and restores its access. Revoking does not change your vault key, which cannot be replaced, so also keep your email account secure: signing in needs it.
 
 ## Lost Device
 
 You **cannot** revoke from a device you don't have. Use any other linked device:
 
-1. Devices list → **Revoke** the lost device
-2. Recommended: **Rotate keys** to invalidate any sealed key copies that may have been exfiltrated
+- In the Devices list, click **Revoke** on the lost device.
 
-If you have **only** the lost device, restore on a new machine using your **recovery phrase** (see [Recovery Key & Rotation](/user-guide/sync/recovery-rotation)).
+To revoke every device at once, use **Log out everywhere** on [memrynote.com](/user-guide/sync/web-account#profile).
+
+If you have **only** the lost device, restore on a new machine using your **recovery phrase** (see [Recovery Key](/user-guide/sync/recovery-rotation)), then revoke the lost device from there.
 
 ## Renaming Devices
 
@@ -170,9 +179,9 @@ Click a device's name in the list to rename. The name is local convenience — i
 
 An account can have up to 50 active devices. Setting up a 51st is refused until you revoke one: on a device that is signed in, open the Devices list and click **Revoke** on one you no longer use, then start setting up the new device again.
 
-Large numbers of linked devices also increase the time to seal the vault key during rotation. Practically: keep your active devices and revoke the rest.
+Practically: keep your active devices and revoke the rest.
 
 ## See Also
 
 - [How Sync Works](/user-guide/sync/how-sync-works)
-- [Recovery Key & Rotation](/user-guide/sync/recovery-rotation)
+- [Recovery Key](/user-guide/sync/recovery-rotation)

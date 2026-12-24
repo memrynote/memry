@@ -96,9 +96,9 @@
       "languageRegion": "اللغة والمنطقة",
       "privacy": "الخصوصية",
       "startupWindows": "بدء التشغيل والنوافذ",
-      "notifications": "Notifications",
       "newNotes": "الملاحظات الجديدة",
-      "sticky": "الملاحظات اللاصقة"
+      "sticky": "الملاحظات اللاصقة",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "تعذّر تحديث إعداد التصغير إلى علبة النظام"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "إنشاء في المجلد المحدد"
@@ -253,34 +277,6 @@
         "left": "الحافة اليسرى",
         "right": "الحافة اليمنى"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "إظهار كل ملاحظة في التقويم كعنصر طوال اليوم في يوم إنشائها",
       "error": "تعذّر تحديث إعداد إظهار الملاحظات في التقويم"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "فتح اليوميات",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "التخطيط",
+        "notifications": "Notifications",
         "connected": "التقويمات المتصلة"
       },
       "addCalendar": "إضافة تقويم",
@@ -1019,6 +1003,8 @@
         "offline": "غير متصل",
         "connecting": "جارٍ الاتصال…",
         "localOnly": "محلي فقط",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, zero {تم رفع # عنصر} one {تم رفع عنصر واحد} two {تم رفع عنصرين} few {تم رفع # عناصر} many {تم رفع # عنصرًا} other {تم رفع # عنصر}}",
         "pulled": "{count, plural, zero {تم تنزيل # عنصر} one {تم تنزيل عنصر واحد} two {تم تنزيل عنصرين} few {تم تنزيل # عناصر} many {تم تنزيل # عنصرًا} other {تم تنزيل # عنصر}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "تنزيل المحدد"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "جارٍ تحميل الأجهزة…",
     "loadingAria": "جارٍ تحميل الأجهزة",
     "none": "لم تُربط أي أجهزة بعد",
     "linkNew": "ربط جهاز جديد",
-    "linkNeedsPlan": {
-      "title": "يتطلب الربط اشتراك مزامنة",
-      "description": "لا يرى الجهاز المرتبط ملاحظاتك إلا عند تشغيل المزامنة. بدون اشتراك، سجّل الدخول عليه باستخدام عبارة الاسترداد وسيحتفظ بخزنته الخاصة."
-    },
     "thisDevice": "هذا الجهاز",
     "lastSeen": "شوهد آخر مرة منذ {time}",
     "notSyncedYet": "سجّل الدخول منذ {time}، ولم تتم المزامنة بعد",
@@ -1370,11 +1400,8 @@
       "failed": "فشلت آخر عملية ·",
       "retry": "إعادة المحاولة",
       "retryError": "تعذّرت إعادة محاولة التلخيص",
-      "agentLabel": "الوكيل الذي يكتب الملخصات",
-      "agentAuto": "تلقائي",
-      "agentError": "تعذّر تغيير وكيل الملخصات",
       "noAgent": "لم يُعثر على وكيل ·",
-      "openAgents": "فتح الوكلاء"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "البحث في الصور حسب المحتوى",
@@ -1383,6 +1410,8 @@
       "disabled": "تم تعطيل البحث في الصور"
     },
     "unknownError": "خطأ غير معروف",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "مزوّد خدمة تحويل الكلام إلى نص للمذكرات الصوتية",
       "memoNameModeDescription": "كيفية تسمية المذكرات الصوتية بعد النسخ",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "لم يُنزَّل"
       },
       "cacheHint": "غير مضمَّن في التطبيق · يُنزَّل من الإعدادات · مخزَّن مؤقتًا على هذا الجهاز",
+      "redownloadNotice": "يستخدم هذا الإصدار محرك صوت جديدًا، لذا يجب تنزيل Whisper Small مرة أخرى (نحو 490 ميغابايت).",
       "preparing": "جارٍ تجهيز Whisper Small…",
       "download": "تنزيل Whisper Small",
       "apiKey": "مفتاح OpenAI API",
@@ -1453,7 +1483,7 @@
       "modelDescription": "نموذج اللغة لإعادة الكتابة والتلخيص",
       "selectModel": "اختيار نموذج",
       "apiKey": "مفتاح API",
-      "apiKeyDescription": "يُخزَّن محليًا ولا يُرسَل إلا إلى المزوّد",
+      "apiKeyKeychainDescription": "يُخزَّن في سلسلة مفاتيح نظام التشغيل ولا يُرسَل إلا إلى المزوّد",
       "apiKeyPlaceholder": "إدخال مفتاح {provider} API",
       "ollamaUrl": "عنوان URL لخادم Ollama",
       "ollamaUrlDescription": "عنوان الخادم المحلي",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "مفتاح API (اختياري)",
       "customModelPlaceholder": "معرّف النموذج",
       "connection": "الاتصال",
-      "activePort": "نشط على المنفذ {port}",
       "notConnected": "غير متصل",
       "test": "اختبار",
       "connected": "متصل! الخادم يعمل على المنفذ {port}",
+      "connectedProvider": "متصل بـ {provider}",
       "connectFailed": "تعذّر الاتصال",
       "testFailed": "فشل اختبار الاتصال",
-      "updateFailed": "تعذّر تحديث الإعداد"
+      "updateFailed": "تعذّر تحديث الإعداد",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "النماذج",
-      "agents": "الوكلاء",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "التوصيل"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "حذف الوسم",
       "deleteDescription": "هل تريد إزالة «{name}» من {count, plural, zero {# عنصر} one {عنصر واحد} two {عنصرين} few {# عناصر} many {# عنصرًا} other {# عنصر}}؟ لا يمكن التراجع عن هذا الإجراء.",
+      "deleteTasks": "تفقد المهام الموسومة بـ #{tag} الوسم أيضًا.",
       "mergeTitle": "دمج الوسم",
-      "mergeDescription": "سيُعاد وسم كل العناصر الموسومة بالوسم «{source}» بالوسم المستهدف، وسيُحذف الوسم المصدر.",
+      "mergeRetags": "تحصل الملاحظات والأيام والمهام الموسومة بالوسم «{source}» على الوسم المستهدف بدلًا منه.",
+      "mergeBodyTagsStay": "يبقى #{source} المكتوب في نص الملاحظات، لذا تحتفظ به تلك الملاحظات.",
       "targetPlaceholder": "اختيار الوسم المستهدف…",
       "colorTitle": "تغيير لون «{name}»"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "جارٍ إعادة تسمية #{oldName}: {done} / {total} ملاحظة",
       "renamedBodySkipped": "لا يمكن كتابة \"{newName}\" كوسم مضمّن، لذا يبقى #{oldName} في نص الملاحظة كما كُتب",
       "renamedSomeFailed": "تعذّر تحديث {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. افتحها وأضف الوسم مرة أخرى",
+      "mergedSomeKept": "تعذّر تحديث {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. ادمج #{tag} مرة أخرى للإنهاء.",
+      "deletedSomeKept": "تعذّر تحديث {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. احذف #{tag} مرة أخرى للإنهاء.",
+      "mergedSomeStuck": "تعذّر تحديث {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. أصلح الملاحظات أدناه، ثم ادمج #{tag} مرة أخرى.",
+      "deletedSomeStuck": "تعذّر تحديث {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. أصلح الملاحظات أدناه، ثم احذف #{tag} مرة أخرى.",
+      "renameUnfinished": "لم تكتمل إعادة تسمية #{oldName} إلى #{newName} في {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}. أعد تسمية #{oldName} إلى #{newName} مرة أخرى لإكمالها.",
+      "renameUnfinishedMore": "{names} و{count, plural, zero {# أخرى} one {واحدة أخرى} two {اثنتان أخريان} few {# أخرى} many {# أخرى} other {# أخرى}}",
+      "stopRename": "إيقاف إعادة التسمية هذه",
+      "renameStopped": "أُوقفت إعادة تسمية #{oldName} إلى #{newName}. تحتفظ الملاحظات التي تعذّر تحديثها بـ #{oldName}.",
+      "stopRenameFailed": "تعذّر إيقاف إعادة التسمية",
       "deleteFailed": "تعذّر حذف الوسم",
       "deleted": "تم حذف «{name}» من {count, plural, zero {# عنصر} one {عنصر واحد} two {عنصرين} few {# عناصر} many {# عنصرًا} other {# عنصر}}",
       "mergeFailed": "تعذّر دمج الوسوم",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "الخزنة السابقة",
           "description": "الانتقال إلى الخزنة السابقة في الشريط الجانبي"
+        },
+        "todayJournal": {
+          "label": "يوميات اليوم",
+          "description": "فتح اليوميات على مدخل اليوم"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "تمت استعادة مفاتيح هذا الجهاز، لكن هذه الخزنة لم تُضبط للمزامنة مع حسابك بعد. اختر طريقة مزامنتها من قائمة المزامنة.",
         "vault-foreign": "تمت استعادة مفاتيح هذا الجهاز، لكن هذه الخزنة تخص حسابًا آخر. تبقى محلية على هذا الجهاز.",
         "entitlement": "تمت استعادة مفاتيح هذا الجهاز، لكن المزامنة تحتاج إلى خطة مزامنة نشطة.",
-        "unavailable": "تمت استعادة مفاتيح هذا الجهاز، لكن تعذّر بدء المزامنة. ستعيد المحاولة؛ أعد تشغيل Memry إن لم تفعل."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "تمت استعادة مفاتيح هذا الجهاز، لكن تعذّر بدء المزامنة. ستعيد المحاولة؛ أعد تشغيل Memry إن لم تفعل.",
+        "unavailable-restart": "تمت استعادة مفاتيح هذا الجهاز، لكن تعذّر بدء المزامنة. أعد تشغيل Memry؛ وإن لم تبدأ المزامنة بعد ذلك، فسجّل الخروج ثم سجّل الدخول مجددًا."
+      },
+      "statusLabel": "حالة المزامنة: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "تعذّر تحديث لون الوسم",
       "failedToSendVerificationCode": "تعذّر إرسال رمز التحقق",
       "invalidVerificationCode": "رمز التحقق غير صالح",
-      "accountSetupFailed": "فشل إعداد الحساب",
       "failedToResendCode": "تعذّر إعادة إرسال الرمز",
       "failedToSetUpDevice": "تعذّر إعداد الجهاز",
       "failedToConfirmRecoveryPhrase": "تعذّر تأكيد عبارة الاسترداد",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "أذونات الوكيل",
       "subtitle": "اختر الوصول الافتراضي والتأكيدات والمزوّدين المحليين لدردشة الوكيل."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "الأذونات",
         "hint": "تُطبَّق على كل دردشات الوكيل",
         "access": "الوصول",
-        "changes": "التغييرات"
+        "changes": "التغييرات",
+        "saveFailed": "لم يُحفظ التغيير. الإعداد المعروض هو الساري."
       },
       "runtimes": {
         "group": "بيئات تشغيل الوكيل",
@@ -2669,7 +2726,8 @@
         "hint": "خادم متوافق مع OpenAI على هذا الجهاز",
         "notChecked": "لم يتم التحقق",
         "optional": "اختياري",
-        "fetchModels": "جلب النماذج"
+        "fetchModels": "جلب النماذج",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "الأدوات المسموح بها دائمًا"

@@ -79,7 +79,7 @@ private struct TaskFieldValueWriter: NoteMetadataWriting {
     }
 
     func rename(id: String, title: String) async throws { throw NoteMetadataWriteUnsupported() }
-    func setIcon(id: String, icon: String?) async throws { throw NoteMetadataWriteUnsupported() }
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws { throw NoteMetadataWriteUnsupported() }
     func setTags(id: String, tags: [String]) async throws { throw NoteMetadataWriteUnsupported() }
     func setCover(id: String, url: String?, offsetY: Double) async throws { throw NoteMetadataWriteUnsupported() }
     func setAliases(id: String, aliases: [String]) async throws { throw NoteMetadataWriteUnsupported() }

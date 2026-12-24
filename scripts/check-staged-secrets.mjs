@@ -3,6 +3,8 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 
+import { isMain } from './release/is-main.mjs'
+
 const ignoredPathPatterns = [
   /^node_modules\//,
   /\/node_modules\//,
@@ -13,7 +15,9 @@ const ignoredPathPatterns = [
   /^apps\/ios\/Memry\/Resources\/Whiteboard\.bundle\//
 ]
 
-const binaryPathPattern =
+// The Secret scan job in .github/workflows/security-ci.yml leaves these media extensions out of its
+// sparse checkout; a path dropped from this list must come back there too, or it is never read.
+export const binaryPathPattern =
   /\.(?:avif|br|dmg|eot|flac|gif|gz|icns|ico|jpe?g|m4v|mov|mp3|mp4|ogg|otf|pdf|png|tgz|ttf|wav|webm|webp|woff2?|zip)$/i
 const sourceCodePathPattern = /\.[cm]?[jt]sx?$/i
 
@@ -165,7 +169,13 @@ function isRustDeclarationValue(filePath, value) {
     return false
   }
 
-  const normalized = normalizeValue(value)
+  // A lifetime (`token: &'a str`, `Cow<'a, str>`) is part of the type, not a quote. A value with
+  // another quote character, or ending in `'`, keeps its lifetimes, so a literal stays flagged.
+  const normalized = /["`]|'\s*[,;]?\s*$/.test(value)
+    ? normalizeValue(value)
+    : normalizeValue(value)
+        .replace(/&'[a-z_]\w*\s+/g, '&')
+        .replace(/<'[a-z_]\w*(?:\s*,\s*|(?=>))/g, '<')
 
   return (
     // A typed parameter or field: `password: &[u8]`, `key: Option<&[u8]>`,
@@ -413,20 +423,23 @@ export function scanTextForSecrets(filePath, text) {
 }
 
 function getStagedFiles() {
-  return execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'], {
+  // `-z`: paths come raw, never quoted, so a non-ASCII file name reads back through `git show`.
+  return execFileSync('git', ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'], {
     encoding: 'utf8'
   })
-    .split('\n')
-    .map((file) => file.trim())
+    .split('\0')
     .filter(Boolean)
 }
 
 function getChangedFiles(baseRef) {
-  return execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', baseRef], {
-    encoding: 'utf8'
-  })
-    .split('\n')
-    .map((file) => file.trim())
+  return execFileSync(
+    'git',
+    ['diff', '--no-renames', '--name-only', '-z', '--diff-filter=ACMR', baseRef],
+    {
+      encoding: 'utf8'
+    }
+  )
+    .split('\0')
     .filter(Boolean)
 }
 
@@ -508,6 +521,6 @@ function runCli() {
   process.exit(1)
 }
 
-if (process.argv[1]?.endsWith('/check-staged-secrets.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }

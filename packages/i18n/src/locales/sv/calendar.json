@@ -89,32 +89,22 @@
     "color": "Färg",
     "default-color": "Standardfärg",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Radera händelsen?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Det gick inte att planera om uppgiften",
       "could-not-remove-due-date": "Det gick inte att ta bort förfallodatumet",
       "could-not-open-note": "Det gick inte att öppna anteckningen"
-    },
-    "change-due": "Förfaller {due}. Ändra datum eller tid",
-    "change-series-time": "Förfaller {due}. Ändra tiden för alla förekomster",
-    "series-time-hint": "Det här är en senare förekomst. Tiden gäller för alla förekomster av uppgiften."
+    }
   },
   "eventNotes": {
     "heading": "Anteckningar",
@@ -415,6 +402,37 @@
       "other": "Upprepas"
     }
   },
+  "series": {
+    "repeat": "Upprepa",
+    "customRule": "Angivet i en annan app. Välj en ny upprepning för att ersätta den.",
+    "scope": {
+      "editTitle": "Redigera återkommande händelse",
+      "moveTitle": "Flytta återkommande händelse",
+      "deleteTitle": "Ta bort återkommande händelse",
+      "editDescription": "Använd ändringarna på",
+      "deleteDescription": "Ta bort",
+      "this": "Den här händelsen",
+      "following": "Den här och följande händelser",
+      "all": "Alla händelser",
+      "thisUnavailable": {
+        "repeatChanged": "En ny upprepning gäller den här och följande händelser, eller alla.",
+        "provider": "Den här händelsen finns i en Google- eller CalDAV-kalender, som inte kan ändra en enskild händelse i en serie. Använd ändringen på den här och följande händelser, eller på alla."
+      }
+    },
+    "errors": {
+      "saveFailed": "Det gick inte att spara den återkommande händelsen. Försök igen.",
+      "deleteFailed": "Det gick inte att ta bort den återkommande händelsen. Försök igen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Ändra förfallodatum och tid: {when}",
+    "changeTime": "Ändra tid: {when}",
+    "timeOnlyHint": "Tiden gäller varje upprepning av den här uppgiften.",
+    "undo": "Boka om återkommande uppgift",
+    "errors": {
+      "couldNotSchedule": "Det gick inte att boka om den återkommande uppgiften. Försök igen."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Redigera återkommande händelse",
-    "delete-title": "Ta bort återkommande händelse",
-    "description": "Välj vilka förekomster av den här återkommande händelsen som ändringen gäller.",
-    "this": "Den här händelsen",
-    "following": "Den här och följande händelser",
-    "all": "Alla händelser",
-    "confirm": "OK",
-    "move-failed": "Det gick inte att flytta den återkommande händelsen. Den är oförändrad.",
-    "this-unavailable": "{provider} kan ännu inte spara en ändring för bara en förekomst."
   }
 }

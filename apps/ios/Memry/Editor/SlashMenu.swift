@@ -387,7 +387,7 @@ extension EditorSession {
 
     /// The Task row needs a page that can write tasks.
     private func offers(_ row: BlockCatalog.Row) -> Bool {
-        row.action != .task || convertChecklist != nil
+        row.action != .task || applyTaskCommand != nil
     }
 
     /// The `+` grid's rows. A code block holds plain text on desktop, so
@@ -410,7 +410,7 @@ extension EditorSession {
     /// A slash row chosen: `/query` goes, then the row acts. A row that turns
     /// the line takes the spaces before the `/` with it, as desktop does.
     func chooseSlash(_ row: BlockCatalog.Row) {
-        guard let field, let trigger, case .slash = trigger else { return }
+        guard offers(row), let field, let trigger, case .slash = trigger else { return }
         if case let .date(remind) = row.action {
             // The date node replaces `/query` through the `@` path.
             if let mention = BlockCatalog.mention(remind: remind) { choose(mention) }
@@ -426,6 +426,10 @@ extension EditorSession {
                 cut = NSRange(location: cut.location - 1, length: cut.length + 1)
             }
         }
+        if row.action == .task, turnsLine {
+            applyTaskCommand(to: field, text: (textView.text as NSString).replacingCharacters(in: cut, with: ""))
+            return
+        }
         textView.textStorage.replaceCharacters(in: cut, with: "")
         textView.selectedRange = NSRange(location: cut.location, length: 0)
         field.dirty = true
@@ -437,7 +441,7 @@ extension EditorSession {
     /// A `+` grid row chosen: the grid closes, then the row acts at the caret
     /// as the same slash row would.
     func chooseFromGrid(_ row: BlockCatalog.Row) {
-        guard let field else { return }
+        guard offers(row), let field else { return }
         show(.none)
         if case let .date(remind) = row.action {
             if let mention = BlockCatalog.mention(remind: remind) {
@@ -470,7 +474,7 @@ extension EditorSession {
         case let .columns(count):
             insertColumns(field, count: count)
         case .task:
-            insertTask(field, turnsLine: turnsLine)
+            insertTask(field)
         case .date:
             break
         }
@@ -564,33 +568,19 @@ extension EditorSession {
         }
     }
 
-    /// Desktop's `/task`: the line becomes a checkbox that is not plain, and
-    /// a task as soon as it has text. A block the line cannot turn into one
-    /// (a `+` grid pick on a line with text) gets a new line after it.
-    private func insertTask(_ field: BlockField, turnsLine: Bool) {
+    /// A grid pick on a line with text inserts a draft after it.
+    private func insertTask(_ field: BlockField) {
+        let text = field.textView.text ?? ""
+        if field.block.kind != "codeBlock", BlockActionTarget.textKinds.contains(field.block.kind),
+           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applyTaskCommand(to: field, text: text)
+            return
+        }
         let blockId = field.blockId
-        let text = field.textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let turns = BlockActionTarget.textKinds.contains(field.block.kind) && (text.isEmpty || turnsLine)
-        let previous = field.block.kind
         commit(field) { [weak self] in
-            guard let self, let model = self.model else { return }
-            let lineId: String
-            if turns {
-                if previous != "checkListItem" {
-                    await model.turnInto(blockId, kind: "checkListItem")
-                    self.history.record(.turnInto(blockId: blockId, from: previous, to: "checkListItem"))
-                }
-                await model.setProp(blockId, "plain", "false")
-                lineId = blockId
-            } else {
-                guard let newId = await model.insert("checkListItem", after: blockId) else { return }
-                self.history.record(.insert(blockId: newId, after: blockId, kind: "checkListItem", text: ""))
-                lineId = newId
-            }
-            if turns, !text.isEmpty {
-                await self.convertChecklist?(lineId)
-                return
-            }
+            guard let self, let model = self.model,
+                  let lineId = await model.insert("checkListItem", after: blockId) else { return }
+            self.history.record(.insert(blockId: lineId, after: blockId, kind: "checkListItem", text: ""))
             self.taskDrafts.insert(lineId)
             self.pendingFocus = lineId
         }

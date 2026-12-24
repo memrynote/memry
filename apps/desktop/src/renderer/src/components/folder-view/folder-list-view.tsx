@@ -10,8 +10,10 @@
 
 import { foldTag } from '@memry/shared/tag-fold'
 import { useCallback, useMemo, useRef } from 'react'
+import { useT } from '@memry/i18n/renderer'
 import { FileText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { handleMiddleClick } from '@/lib/middle-click'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
@@ -61,11 +63,13 @@ export function FolderListView({
   scrollKey,
   className
 }: FolderListViewProps): React.JSX.Element {
+  const { t } = useT('notes')
   const q = searchQuery?.trim().toLowerCase() ?? ''
   const visible = useMemo(() => {
     if (!q) return notes
     return notes.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q))
+      (n) =>
+        n.title.toLowerCase().includes(q) || n.tags.some((tag) => tag.toLowerCase().includes(q))
     )
   }, [notes, q])
 
@@ -127,7 +131,7 @@ export function FolderListView({
               <FileText className="size-[15px] shrink-0 text-muted-foreground/70" />
             )}
             <span className="shrink-0 truncate text-[13px] font-medium text-foreground/90">
-              {note.title || 'Untitled'}
+              {note.title || t('editor.title.untitled')}
             </span>
             <NoteCardKindIcon kind={note.kind} />
             <div className="flex shrink-0 items-center gap-1.5">
@@ -141,7 +145,7 @@ export function FolderListView({
             </div>
             <div className="flex-1" />
             <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
-              {`${note.wordCount.toLocaleString()}w`}
+              {`${note.wordCount.toLocaleString(getActiveLocale())}w`}
             </span>
             <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground/60">
               {formatRelative(note.modified)}

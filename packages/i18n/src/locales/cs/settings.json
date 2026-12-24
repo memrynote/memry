@@ -96,9 +96,9 @@
       "languageRegion": "Jazyk a region",
       "privacy": "Soukromí",
       "startupWindows": "Spouštění a okna",
-      "notifications": "Notifications",
       "newNotes": "Nové poznámky",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Nastavení minimalizace do oznamovací oblasti se nepodařilo aktualizovat"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Vytvářet ve vybrané složce"
@@ -253,34 +277,6 @@
         "left": "Levému okraji",
         "right": "Pravému okraji"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Zobrazovat každou poznámku v kalendáři jako celodenní položku v den jejího vytvoření",
       "error": "Nastavení zobrazování poznámek v kalendáři se nepodařilo aktualizovat"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Otevřít deník",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Rozložení",
+        "notifications": "Notifications",
         "connected": "Připojené kalendáře"
       },
       "addCalendar": "Přidat kalendář",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Připojování…",
         "localOnly": "Pouze místně",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# odeslána} few {# odeslány} other {# odesláno}}",
         "pulled": "{count, plural, one {# stažena} few {# staženy} other {# staženo}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Stáhnout vybrané"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Načítání zařízení…",
     "loadingAria": "Načítání zařízení",
     "none": "Zatím nejsou propojena žádná zařízení",
     "linkNew": "Propojit nové zařízení",
-    "linkNeedsPlan": {
-      "title": "Propojení vyžaduje plán synchronizace",
-      "description": "Propojené zařízení vidí vaše poznámky, jen když je zapnutá synchronizace. Bez plánu se na něm přihlaste frází pro obnovení a zachová si vlastní trezor."
-    },
     "thisDevice": "Toto zařízení",
     "lastSeen": "Naposledy aktivní před {time}",
     "notSyncedYet": "Přihlášeno před {time}, zatím nesynchronizováno",
@@ -1370,11 +1400,8 @@
       "failed": "Poslední spuštění selhalo ·",
       "retry": "Zkusit znovu",
       "retryError": "Shrnutí se nepodařilo zopakovat",
-      "agentLabel": "Agent, který píše shrnutí",
-      "agentAuto": "Automaticky",
-      "agentError": "Agenta pro shrnutí se nepodařilo změnit",
       "noAgent": "Nenalezen žádný agent ·",
-      "openAgents": "Otevřít agenty"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Vyhledávat obrázky podle obsahu",
@@ -1383,6 +1410,8 @@
       "disabled": "Vyhledávání obrázků vypnuto"
     },
     "unknownError": "Neznámá chyba",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Poskytovatel převodu řeči na text pro hlasové poznámky",
       "memoNameModeDescription": "Jak jsou hlasové poznámky pojmenovány po přepisu",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Nestaženo"
       },
       "cacheHint": "Není součástí aplikace · Stahuje se z Nastavení · Uloženo v mezipaměti tohoto zařízení",
+      "redownloadNotice": "Tato verze používá nový hlasový engine, proto je potřeba Whisper Small stáhnout znovu (asi 490 MB).",
       "preparing": "Příprava modelu Whisper Small…",
       "download": "Stáhnout Whisper Small",
       "apiKey": "Klíč API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Jazykový model pro přepsání a shrnutí",
       "selectModel": "Vyberte model",
       "apiKey": "Klíč API",
-      "apiKeyDescription": "Uložen místně, odesílán pouze poskytovateli",
+      "apiKeyKeychainDescription": "Uložen v úložišti klíčů systému, odesílán pouze poskytovateli",
       "apiKeyPlaceholder": "Zadejte klíč API pro {provider}",
       "ollamaUrl": "URL serveru Ollama",
       "ollamaUrlDescription": "Adresa místního serveru",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Klíč API (volitelné)",
       "customModelPlaceholder": "ID modelu",
       "connection": "Připojení",
-      "activePort": "Aktivní na portu {port}",
       "notConnected": "Nepřipojeno",
       "test": "Otestovat",
       "connected": "Připojeno! Server běží na portu {port}",
+      "connectedProvider": "Připojeno k {provider}",
       "connectFailed": "Připojení se nezdařilo",
       "testFailed": "Test připojení se nezdařil",
-      "updateFailed": "Nastavení se nepodařilo aktualizovat"
+      "updateFailed": "Nastavení se nepodařilo aktualizovat",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modely",
-      "agents": "Agenti",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Připojení"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Smazat štítek",
       "deleteDescription": "Odebrat štítek „{name}“ z {count, plural, one {# položky} few {# položek} other {# položek}}? Tuto akci nelze vrátit zpět.",
+      "deleteTasks": "Úkoly se štítkem #{tag} o něj přijdou také.",
       "mergeTitle": "Sloučit štítek",
-      "mergeDescription": "Všechny položky označené štítkem „{source}“ dostanou cílový štítek. Zdrojový štítek bude smazán.",
+      "mergeRetags": "Poznámky, dny a úkoly se štítkem „{source}“ dostanou místo něj cílový štítek.",
+      "mergeBodyTagsStay": "#{source} napsaný v textu poznámek zůstane, takže si ho tyto poznámky ponechají.",
       "targetPlaceholder": "Vyberte cílový štítek…",
       "colorTitle": "Změnit barvu štítku „{name}“"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Přejmenování #{oldName}: {done} / {total} poznámek",
       "renamedBodySkipped": "„{newName}“ nelze zapsat jako vložený štítek, proto #{oldName} v textu poznámky zůstane beze změny",
       "renamedSomeFailed": "Nepodařilo se aktualizovat {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Otevřete {count, plural, one {ji} few {je} many {je} other {je}} a přidejte štítek znovu",
+      "mergedSomeKept": "Nepodařilo se aktualizovat {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Dokončete to dalším sloučením #{tag}.",
+      "deletedSomeKept": "Nepodařilo se aktualizovat {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Dokončete to dalším smazáním #{tag}.",
+      "mergedSomeStuck": "Nepodařilo se aktualizovat {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Opravte níže uvedené poznámky a pak #{tag} sloučte znovu.",
+      "deletedSomeStuck": "Nepodařilo se aktualizovat {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Opravte níže uvedené poznámky a pak #{tag} smažte znovu.",
+      "renameUnfinished": "Přejmenování #{oldName} na #{newName} se nedokončilo u {count, plural, one {# poznámky} few {# poznámek} many {# poznámky} other {# poznámek}}. Dokončíte ho, když #{oldName} znovu přejmenujete na #{newName}.",
+      "renameUnfinishedMore": "{names} a {count, plural, one {# další} few {# další} many {# dalších} other {# dalších}}",
+      "stopRename": "Zastavit toto přejmenování",
+      "renameStopped": "Přejmenování #{oldName} na #{newName} bylo zastaveno. Poznámky, které se nepodařilo aktualizovat, si ponechají #{oldName}.",
+      "stopRenameFailed": "Přejmenování se nepodařilo zastavit",
       "deleteFailed": "Štítek se nepodařilo smazat",
       "deleted": "Štítek „{name}“ odebrán z {count, plural, one {# položky} few {# položek} other {# položek}}",
       "mergeFailed": "Štítky se nepodařilo sloučit",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Předchozí trezor",
           "description": "Přejít na předchozí trezor v bočním panelu"
+        },
+        "todayJournal": {
+          "label": "Dnešní deník",
+          "description": "Otevřít deník na dnešním záznamu"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Klíče tohoto zařízení jsou obnoveny, ale tento trezor zatím není nastaven k synchronizaci s vaším účtem. Způsob synchronizace zvolte v nabídce synchronizace.",
         "vault-foreign": "Klíče tohoto zařízení jsou obnoveny, ale tento trezor patří jinému účtu. Zůstane jen na tomto zařízení.",
         "entitlement": "Klíče tohoto zařízení jsou obnoveny, ale synchronizace vyžaduje aktivní plán Sync.",
-        "unavailable": "Klíče tohoto zařízení jsou obnoveny, ale synchronizaci se nepodařilo spustit. Zkusí to znovu; pokud ne, restartujte Memry."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Klíče tohoto zařízení jsou obnoveny, ale synchronizaci se nepodařilo spustit. Zkusí to znovu; pokud ne, restartujte Memry.",
+        "unavailable-restart": "Klíče tohoto zařízení jsou obnoveny, ale synchronizaci se nepodařilo spustit. Restartujte Memry; pokud se synchronizace ani pak nespustí, odhlaste se a znovu přihlaste."
+      },
+      "statusLabel": "Stav synchronizace: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Barvu štítku se nepodařilo aktualizovat",
       "failedToSendVerificationCode": "Ověřovací kód se nepodařilo odeslat",
       "invalidVerificationCode": "Neplatný ověřovací kód",
-      "accountSetupFailed": "Účet se nepodařilo nastavit",
       "failedToResendCode": "Kód se nepodařilo znovu odeslat",
       "failedToSetUpDevice": "Zařízení se nepodařilo nastavit",
       "failedToConfirmRecoveryPhrase": "Frázi pro obnovení se nepodařilo potvrdit",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Oprávnění agenta",
       "subtitle": "Zvolte výchozí přístup, potvrzování a místní poskytovatele pro chat s agentem."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Oprávnění",
         "hint": "Platí pro všechny chaty s agentem",
         "access": "Přístup",
-        "changes": "Změny"
+        "changes": "Změny",
+        "saveFailed": "Změna nebyla uložena. Zobrazené nastavení je to, které platí."
       },
       "runtimes": {
         "group": "Běhová prostředí agentů",
@@ -2669,7 +2726,8 @@
         "hint": "Server kompatibilní s OpenAI v tomto počítači",
         "notChecked": "Nezkontrolováno",
         "optional": "Volitelné",
-        "fetchModels": "Načíst modely"
+        "fetchModels": "Načíst modely",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Vždy povolené nástroje"

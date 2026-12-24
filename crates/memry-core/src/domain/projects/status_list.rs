@@ -16,11 +16,12 @@ use serde_json::{Map, Value, json};
 
 use crate::api::errors::StorageError;
 
-use super::write::{mint_id, valid_color};
+use super::write::{Names, mint_id, valid_color};
 
 /// `StatusInputSchema` / `StatusUpsertSchema` (`packages/contracts/src/tasks-api.ts:124`).
 pub const MIN_STATUSES: usize = 2;
-pub const MAX_STATUS_NAME_CHARS: usize = 50;
+/// In UTF-16 code units, as zod's `max` counts them.
+pub const MAX_STATUS_NAME_UNITS: usize = 50;
 
 /// The three types desktop's status editor offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,9 +105,10 @@ pub(super) fn default_statuses(project_id: &str, at: &str) -> Vec<Value> {
 pub(super) fn custom_statuses(
     project_id: &str,
     inputs: &[StatusInput<'_>],
+    names: Names,
     at: &str,
 ) -> Result<Vec<Value>, StorageError> {
-    validate(inputs)?;
+    validate(inputs, names)?;
     let mut orders = HashSet::new();
     if let Some(repeated) = inputs.iter().find(|input| !orders.insert(input.order)) {
         return Err(invalid(format!(
@@ -143,7 +145,7 @@ pub(super) fn reconcile(
     inputs: &[StatusInput<'_>],
     at: &str,
 ) -> Result<Vec<Value>, StorageError> {
-    validate(inputs)?;
+    validate(inputs, Names::Checked)?;
     let existing: Vec<&Map<String, Value>> = match stored {
         Some(Value::Array(entries)) => entries.iter().filter_map(Value::as_object).collect(),
         _ => Vec::new(),
@@ -191,12 +193,13 @@ fn entry(id: &str, project_id: &str, input: &StatusInput<'_>, at: &str) -> Value
 }
 
 /// `StatusInputSchema`'s rules: at least two, each named (1..=50), a
-/// `#rrggbb` colour and a non-negative order.
+/// `#rrggbb` colour and a non-negative order. [`Names::AsWritten`] skips the
+/// name rule, as Electron's importers do.
 ///
 /// The renderer's extra editor rules (one todo, one done, unique names) are
 /// **not** enforced here: desktop's main process does not enforce them either,
 /// so a payload a desktop wrote without them must stay editable.
-fn validate(inputs: &[StatusInput<'_>]) -> Result<(), StorageError> {
+fn validate(inputs: &[StatusInput<'_>], names: Names) -> Result<(), StorageError> {
     if inputs.len() < MIN_STATUSES {
         return Err(invalid(format!(
             "a project needs at least {MIN_STATUSES} statuses, got {}",
@@ -204,17 +207,23 @@ fn validate(inputs: &[StatusInput<'_>]) -> Result<(), StorageError> {
         )));
     }
     for input in inputs {
-        let chars = input.name.chars().count();
-        if input.name.trim().is_empty() || chars > MAX_STATUS_NAME_CHARS {
-            return Err(invalid(format!(
-                "status name `{}` must be 1 to {MAX_STATUS_NAME_CHARS} characters",
-                input.name
-            )));
+        if names == Names::Checked {
+            valid_status_name(input.name)?;
         }
         valid_color(input.color)?;
         if input.order < 0 {
             return Err(invalid(format!("status order {} is negative", input.order)));
         }
+    }
+    Ok(())
+}
+
+/// A status name: 1 to [`MAX_STATUS_NAME_UNITS`] UTF-16 units, not blank.
+pub(super) fn valid_status_name(name: &str) -> Result<(), StorageError> {
+    if name.trim().is_empty() || name.encode_utf16().count() > MAX_STATUS_NAME_UNITS {
+        return Err(invalid(format!(
+            "status name `{name}` must be 1 to {MAX_STATUS_NAME_UNITS} characters"
+        )));
     }
     Ok(())
 }
@@ -264,7 +273,7 @@ mod tests {
     #[test]
     fn fewer_than_two_statuses_are_refused() {
         let one = [input(None, "Todo", StatusType::Todo, 0)];
-        assert!(custom_statuses("p", &one, "2026-01-01T00:00:00.000Z").is_err());
+        assert!(custom_statuses("p", &one, Names::Checked, "2026-01-01T00:00:00.000Z").is_err());
     }
 
     #[test]
@@ -273,6 +282,6 @@ mod tests {
             input(None, "A", StatusType::Todo, 0),
             input(None, "B", StatusType::Done, 0),
         ];
-        assert!(custom_statuses("p", &clash, "2026-01-01T00:00:00.000Z").is_err());
+        assert!(custom_statuses("p", &clash, Names::Checked, "2026-01-01T00:00:00.000Z").is_err());
     }
 }

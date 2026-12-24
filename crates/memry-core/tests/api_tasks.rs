@@ -15,11 +15,11 @@
 //! | undoing a delete brings the task and subtasks back        | TP051             |
 //! | a missing item and a refused write are typed errors       | TP092             |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::FakeSecureStore;
 use memry_core::api::errors::StorageError;
@@ -30,18 +30,19 @@ use memry_core::api::tasks::{TaskViewQuery, Tasks};
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
+use memry_core::domain::projects;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use serde_json::{Value, json};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 const NOW: &str = "2026-01-14T12:00:00";
 
 fn vault() -> Vault {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("memry-api-tasks-{}-{unique}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-tasks-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
 }
@@ -135,7 +136,7 @@ fn query(tab: &str) -> TaskViewQuery {
         filters_json: None,
         sort_json: None,
         now: NOW.to_string(),
-        today: None,
+        today_bounds: None,
         week_starts_on: 1,
     }
 }
@@ -460,18 +461,26 @@ fn an_empty_vault_gets_desktops_inbox_and_a_synced_one_keeps_its_own() {
     tasks
         .create(input("First", "inbox"))
         .expect("a task lands in it");
-    let queued: i64 = vault_db(&vault)
-        .call_blocking(|conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT COUNT(*) FROM outbox WHERE item_type = 'project' AND item_id = 'inbox'",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap())
-        })
+    let queued = || -> i64 {
+        vault_db(&vault)
+            .call_blocking(|conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM outbox WHERE item_type = 'project' AND item_id = 'inbox'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap())
+            })
+            .unwrap()
+    };
+    // Unclocked and unqueued, as desktop seeds it: the sync pass queues it after its pull.
+    assert_eq!(queued(), 0);
+    let seeded = vault_db(&vault)
+        .call_blocking(|conn| projects::seed_unclocked(conn, "desk", 1))
         .unwrap();
-    assert_eq!(queued, 1);
+    assert_eq!(seeded, ["inbox"]);
+    assert_eq!(queued(), 1);
 
     let synced = self::vault();
     inbound(

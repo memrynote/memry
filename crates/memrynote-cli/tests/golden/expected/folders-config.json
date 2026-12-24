@@ -1,0 +1,15 @@
+{
+  "name": "folders-config",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"path\":\"days\"},{\"path\":\"days/2026\"},{\"path\":\"node_modules\"}]\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,891 @@
+{
+  "name": "inbox",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[],\"total\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "patterns"
+      ],
+      "exit": 0,
+      "stdout": "{\"timeHeatmap\":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],\"typeDistribution\":[],\"topDomains\":[],\"topTags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\"totalItems\":0,\"archivedCount\":0,\"snoozedCount\":0,\"viewedCount\":0,\"itemsByType\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "first thought",
+        "--tag",
+        "Home",
+        "--tag",
+        "work",
+        "--tag",
+        "  "
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"first thought\",\"content\":\"first thought\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Home\",\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "second body",
+        "--title",
+        "Second item"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "third"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox content\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"first thought\",\"content\":\"first thought\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Home\",\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "get",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id2>\",\n  \"type\": \"note\",\n  \"title\": \"Second item\",\n  \"content\": \"second body\",\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\",\n  \"filedAt\": null,\n  \"filedTo\": null,\n  \"filedAction\": null,\n  \"archivedAt\": null,\n  \"viewedAt\": null,\n  \"snoozedUntil\": null,\n  \"snoozeReason\": null,\n  \"processingStatus\": \"complete\",\n  \"sourceUrl\": null,\n  \"sourceTitle\": null,\n  \"metadata\": null,\n  \"attachmentPath\": null,\n  \"thumbnailPath\": null,\n  \"tags\": []\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "get",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"first thought\",\"content\":\"first thought\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Home\",\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":3}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[{\"tag\":\"Home\",\"count\":1},{\"tag\":\"work\",\"count\":1}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"tag\": \"Home\",\n    \"count\": 1\n  },\n  {\n    \"tag\": \"work\",\n    \"count\": 1\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\"totalItems\":3,\"archivedCount\":0,\"snoozedCount\":0,\"viewedCount\":0,\"itemsByType\":{\"note\":3}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "update",
+        "{a}",
+        "--title",
+        "  Renamed  ",
+        "--content",
+        "new body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Home\",\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "update",
+        "{a}",
+        "--title",
+        "   "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox title is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "update",
+        "nope",
+        "--title",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "add-tag",
+        "{b}",
+        " Urgent "
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "add-tag",
+        "{b}",
+        "  "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox tag is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "add-tag",
+        "nope",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "remove-tag",
+        "{a}",
+        "Home"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "remove-tag",
+        "nope",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "mark-viewed",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "mark-viewed",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "{c}",
+        "--until",
+        "2999-01-01T00:00:00.000Z",
+        "--reason",
+        "later"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":\"<iso>\",\"snoozeReason\":\"later\",\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "{c}",
+        "--until",
+        "yesterday"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid snooze date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "{c}",
+        "--until",
+        "2000-01-01T00:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Snooze date must be in the future\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "{c}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid snooze date\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "nope",
+        "--until",
+        "2999-01-01T00:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}],\"total\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list",
+        "--include-snoozed"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":\"<iso>\",\"snoozeReason\":\"later\",\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":3}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snoozed"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":\"<iso>\",\"snoozeReason\":\"later\",\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\"totalItems\":2,\"archivedCount\":0,\"snoozedCount\":1,\"viewedCount\":1,\"itemsByType\":{\"note\":2}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unsnooze",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unsnooze",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unsnooze",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archive",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archive",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archive",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list",
+        "--archived"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":3}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list",
+        "--archived",
+        "--include-snoozed"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":3}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived",
+        "--search",
+        "SECOND"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}],\"total\":1,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived",
+        "--search",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[],\"total\":0,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived",
+        "--limit",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"Renamed\",\"content\":\"new body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]}],\"total\":2,\"hasMore\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived",
+        "--limit",
+        "0",
+        "--offset",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":\"<iso>\",\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "archived",
+        "--offset",
+        "5"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "archived",
+        "--limit",
+        "abc"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: abc\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snoozed"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[],\"total\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\"totalItems\":1,\"archivedCount\":2,\"snoozedCount\":0,\"viewedCount\":1,\"itemsByType\":{\"note\":1}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unarchive",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unarchive",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "unarchive",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "filing-history"
+      ],
+      "exit": 0,
+      "stdout": "{\"entries\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "filing-history",
+        "--limit",
+        "500"
+      ],
+      "exit": 0,
+      "stdout": "{\"entries\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "filing-history",
+        "--limit",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stale-threshold"
+      ],
+      "exit": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "set-stale-threshold",
+        "30"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stale-threshold"
+      ],
+      "exit": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "set-stale-threshold",
+        "9999"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "stale-threshold"
+      ],
+      "exit": 0,
+      "stdout": "365\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "set-stale-threshold",
+        "2.9"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "stale-threshold"
+      ],
+      "exit": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "set-stale-threshold"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing stale threshold days\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "set-stale-threshold",
+        "abc"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: abc\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "suggestions",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"suggestions\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "suggestions",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "jobs"
+      ],
+      "exit": 0,
+      "stdout": "{\"jobs\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "jobs",
+        "--item",
+        "{a}",
+        "--status",
+        "pending"
+      ],
+      "exit": 0,
+      "stdout": "{\"jobs\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "delete",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete an inbox item\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "delete",
+        "{a}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "delete",
+        "nope",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list",
+        "--archived"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Second item\",\"content\":\"second body\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"Urgent\"]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"third\",\"content\":\"third\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":\"<iso>\",\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}],\"total\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "frobnicate"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] inbox capture|capture-link|capture-file|get|list|tags|stats|patterns|archived|filing-history|stale-threshold|set-stale-threshold|update|add-tag|remove-tag|mark-viewed|convert-note|convert-task|link-note|snooze|unsnooze|snoozed|bulk-tag|bulk-snooze|bulk-archive|archive|unarchive|delete|file|bulk-file|file-all-stale|convert-event|convert-reminder|suggestions|undo|capture-image|capture-pdf|capture-voice|jobs|retry\n"
+    },
+    {
+      "argv": [
+        "inbox"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] inbox capture|capture-link|capture-file|get|list|tags|stats|patterns|archived|filing-history|stale-threshold|set-stale-threshold|update|add-tag|remove-tag|mark-viewed|convert-note|convert-task|link-note|snooze|unsnooze|snoozed|bulk-tag|bulk-snooze|bulk-archive|archive|unarchive|delete|file|bulk-file|file-all-stale|convert-event|convert-reminder|suggestions|undo|capture-image|capture-pdf|capture-voice|jobs|retry\n"
+    }
+  ]
+}

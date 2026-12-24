@@ -1,23 +1,37 @@
 //! `parseContentWithMarkers` (`blocknote-converter.ts`): the lines of one
 //! content piece, read one at a time. A line that opens a construct desktop
 //! claims outside BlockNote's parser becomes its block; the lines between go
-//! to the parser in one run ([`super::blocks::parse_chunk`]). A colour or
-//! alignment marker line sets props on the next block either path writes
-//! ([`super::sidecars`]).
+//! to the parser in one run ([`super::blocks::parse_chunk`]).
 
 use std::borrow::Cow;
 
 use crate::domain::journal_rules::js_trim;
 
 use super::block_starts::{Above, opens_block};
-use super::blocks::parse_chunk;
+use super::blocks::parse_chunk_with_table_sidecars;
 use super::claims::{Claim, callout_at, math_at, quote_at};
 use super::comment_nodes::source_lines;
 use super::comments::encode;
+use super::link_cards;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
-use super::sidecars::Patch;
+use super::style::SeedStyle;
+use super::table_style::TablePatch;
 use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
+
+enum Sidecar {
+    Block(SeedStyle),
+    Table(TablePatch),
+    Card(link_cards::Display),
+}
+
+impl Sidecar {
+    fn apply_block_style(self, block: &mut SeedBlock) {
+        if let Self::Block(style) = self {
+            block.style.merge(style);
+        }
+    }
+}
 
 pub(super) fn parse_content(
     text: &str,
@@ -27,7 +41,7 @@ pub(super) fn parse_content(
     let mut buffer: Vec<Cow<str>> = Vec::new();
     let mut fence = FenceTracker::default();
     let mut above = Above::default();
-    let mut pending = Pending::default();
+    let mut pending = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
     let mut index = 0;
     while index < lines.len() {
@@ -41,18 +55,23 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
-        // Not fence-guarded, as desktop's is not (`parseContentWithMarkers`): a
-        // marker line inside a fence is read as a marker, and splits the fence.
-        if let Some(patch) = Patch::of_line(js_trim(line)) {
+        // Desktop reads style markers even inside a fence: the marker splits
+        // the parser buffer, but does not close the line scanner's fence.
+        let trimmed = js_trim(line);
+        let sidecar = SeedStyle::from_line(trimmed)
+            .map(Sidecar::Block)
+            .or_else(|| TablePatch::from_line(trimmed).map(Sidecar::Table))
+            .or_else(|| link_cards::marker(trimmed).map(Sidecar::Card));
+        if let Some(sidecar) = sidecar {
             flush(&mut buffer, out, fallbacks, &mut pending);
-            pending.push(js_trim(line), patch);
+            pending.push((line, sidecar));
             index += 1;
             continue;
         }
         if !inside_fence {
             let at_paragraph_start = index == 0
                 || js_trim(lines[index - 1]).is_empty()
-                || (buffer.is_empty() && !pending.lines.is_empty());
+                || (buffer.is_empty() && !pending.is_empty());
             // A claim also stands where BlockNote opens a block of its own
             // (`block_starts`): the canonical form's blank line makes a
             // paragraph start of it on the next seed. A bare `[!info]` still
@@ -64,15 +83,20 @@ pub(super) fn parse_content(
                 flush(&mut buffer, out, fallbacks, &mut pending);
             }
             match claimed {
-                Ok(Some((block, end))) => {
-                    let start = out.len();
-                    let marker_line_block = block.kind.is_marker_line_block();
-                    out.push(block);
-                    if marker_line_block {
-                        pending = Pending::default();
-                    } else {
-                        pending.apply(out, start, false, fallbacks);
+                Ok(Some((mut block, end))) => {
+                    if matches!(
+                        block.kind,
+                        SeedKind::File(_)
+                            | SeedKind::YoutubeEmbed { .. }
+                            | SeedKind::Bookmark { .. }
+                            | SeedKind::Whiteboard { .. }
+                    ) {
+                        pending.clear();
                     }
+                    for (_, patch) in pending.drain(..) {
+                        patch.apply_block_style(&mut block);
+                    }
+                    out.push(block);
                     for consumed in &lines[index + 1..end] {
                         fence.consume(consumed);
                     }
@@ -86,12 +110,12 @@ pub(super) fn parse_content(
                         .flat_map(|line| source_lines(line))
                         .collect();
                     let start = out.len();
+                    keep_pending_literal(out, fallbacks, start, &mut pending);
                     out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
                     fallbacks.push(SeedFallback {
                         reason,
                         lines: kept,
                     });
-                    pending.apply(out, start, true, fallbacks);
                     for consumed in &lines[index + 1..end] {
                         fence.consume(consumed);
                     }
@@ -107,112 +131,91 @@ pub(super) fn parse_content(
     flush(&mut buffer, out, fallbacks, &mut pending);
 }
 
-impl SeedKind {
-    /// A block a marker line makes (a file, YouTube, bookmark or whiteboard
-    /// line). Desktop's custom-block-marker branch of `parseContentWithMarkers`
-    /// pushes it and clears `pending`, so the colour and alignment lines above
-    /// it are dropped, not applied.
-    fn is_marker_line_block(&self) -> bool {
-        matches!(
-            self,
-            Self::File(_)
-                | Self::YoutubeEmbed { .. }
-                | Self::Bookmark { .. }
-                | Self::Whiteboard { .. }
-        )
-    }
-}
-
-/// `flushBuffer`: the buffer's blocks, the pending marker lines set on the
-/// first of them.
-fn flush(
-    buffer: &mut Vec<Cow<str>>,
+fn flush<'a>(
+    buffer: &mut Vec<Cow<'a, str>>,
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
-    pending: &mut Pending,
+    pending: &mut Vec<(&'a str, Sidecar)>,
 ) {
     if buffer.is_empty() {
         return;
     }
-    let (start, kept_before) = (out.len(), fallbacks.len());
-    // `parseMarkdownWithNestingMarkers` cuts the newlines off both ends of the
-    // buffer (`trimEdgeNewlines`), so a lone indented line is one line again
-    // for `fenceIndentedCodeBlocks`.
-    parse_buffer(buffer.join("\n").trim_matches('\n'), out, fallbacks);
+    let start = out.len();
+    let chunk = buffer.join("\n");
+    // Desktop trims edge newlines on every buffer before detecting indented code.
+    let first_is_literal = parse_buffer(chunk.trim_matches('\n'), out, fallbacks, pending);
     buffer.clear();
-    let kept_literal = fallbacks.len() > kept_before;
-    pending.apply(out, start, kept_literal, fallbacks);
-}
-
-/// The marker lines read since the last block (`pending` of
-/// `parseContentWithMarkers`), each with its patch.
-#[derive(Default)]
-struct Pending {
-    patches: Vec<Patch>,
-    lines: Vec<String>,
-}
-
-impl Pending {
-    fn push(&mut self, line: &str, patch: Patch) {
-        self.patches.push(patch);
-        self.lines.push(line.to_owned());
+    if first_is_literal {
+        keep_pending_literal(out, fallbacks, start, pending);
+    } else if let Some(first) = out.get_mut(start) {
+        // The last card replaces all settings. Scan the paragraph only once.
+        if let Some(display) = pending.iter().rev().find_map(|(_, patch)| match patch {
+            Sidecar::Card(display) => Some(display),
+            _ => None,
+        }) {
+            link_cards::apply(display, first);
+        }
+        for (_, patch) in pending.drain(..) {
+            patch.apply_block_style(first);
+        }
+    } else {
+        pending.clear();
     }
+}
 
-    /// `applyPending` on the first block written from `start` on, each patch
-    /// in the order its line came. It drops the lines when no block follows;
-    /// keeps them literal on `Unsupported` or when the write kept lines
-    /// literal.
-    fn apply(
-        &mut self,
-        out: &mut Vec<SeedBlock>,
-        start: usize,
-        kept_literal: bool,
-        fallbacks: &mut Vec<SeedFallback>,
-    ) {
-        let Pending { patches, lines } = std::mem::take(self);
-        if lines.is_empty() || start >= out.len() {
-            return;
-        }
-        let patched = if kept_literal {
-            Err(Unsupported("marker line above a block kept as text"))
-        } else {
-            let mut block = out[start].clone();
-            patches
-                .into_iter()
-                .try_for_each(|patch| patch.apply(&mut block))
-                .map(|()| block)
-        };
-        match patched {
-            Ok(block) => out[start] = block,
-            Err(Unsupported(reason)) => {
-                out.splice(
-                    start..start,
-                    lines.iter().map(|line| SeedBlock::literal(line)),
-                );
-                fallbacks.push(SeedFallback { reason, lines });
-            }
-        }
+fn keep_pending_literal(
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    start: usize,
+    pending: &mut Vec<(&str, Sidecar)>,
+) {
+    if !pending.is_empty() {
+        let lines: Vec<String> = pending.drain(..).map(|(line, _)| line.to_owned()).collect();
+        out.splice(
+            start..start,
+            lines.iter().map(|line| SeedBlock::literal(line)),
+        );
+        fallbacks.push(SeedFallback {
+            reason: "style marker above a block kept as text",
+            lines,
+        });
     }
 }
 
 /// One unclaimed buffer: the parser's blocks, with each image that is a marker
 /// line made that block. One whose address this port cannot decide keeps the
 /// buffer's lines as literal text.
-fn parse_buffer(chunk: &str, out: &mut Vec<SeedBlock>, fallbacks: &mut Vec<SeedFallback>) {
+fn parse_buffer(
+    chunk: &str,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    pending: &[(&str, Sidecar)],
+) -> bool {
+    let table_sidecars: Vec<_> = pending
+        .iter()
+        .filter_map(|(_, sidecar)| match sidecar {
+            Sidecar::Table(table) => Some(table),
+            Sidecar::Block(_) | Sidecar::Card(_) => None,
+        })
+        .collect();
     let (mut blocks, mut found) = (Vec::new(), Vec::new());
-    parse_chunk(chunk, &mut blocks, &mut found);
+    let first_is_literal =
+        parse_chunk_with_table_sidecars(chunk, &mut blocks, &mut found, &table_sidecars);
     match with_marker_images(&mut blocks) {
         Ok(()) => {
             out.append(&mut blocks);
             fallbacks.append(&mut found);
+            first_is_literal
         }
         Err(Unsupported(reason)) => {
             let kept: Vec<String> = chunk.split('\n').flat_map(source_lines).collect();
+            let first_is_literal = !kept.is_empty();
             out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
             fallbacks.push(SeedFallback {
                 reason,
                 lines: kept,
             });
+            first_is_literal
         }
     }
 }

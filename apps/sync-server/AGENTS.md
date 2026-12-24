@@ -18,8 +18,8 @@ The server never sees plaintext. That is the product.
 
 ## Compatibility
 
-- The sync protocol in `docs/protocol/` is a public contract. Changes are additive. A field an older client reads keeps its name and meaning.
-- The protocol has no negotiated version. Gate new behavior on the client identity header and its server-side version floor (`src/services/client-policies.ts`, chapter 11) or on a per-format version byte (§0.2), and build no other negotiation.
+- The sync protocol in `packages/contracts` and `packages/contracts/test-vectors/` is a public contract. Changes are additive. A field an older client reads keeps its name and meaning.
+- The protocol has no negotiated version. Gate new behavior on the client identity header and its server-side version floor (`src/services/client-policies.ts`) or on a per-format version byte, and build no other negotiation.
 - Before a protocol or schema change, state the compat plan and what an old client does when it meets the new server.
 - Both deploy workflows apply D1 migrations before `wrangler deploy`, so each migration must work with the Worker already running. Never edit an applied migration. Add the next `NNNN_description.sql`, keep it additive, and remove a column by expand-then-contract across two releases.
 - Keep semicolons out of trailing `-- comments` in migrations. The `tests/sync-harness` runner splits on `;`, and a stray one breaks every harness-backed desktop integration test with `D1_ERROR: incomplete input`.
@@ -32,16 +32,12 @@ The server never sees plaintext. That is the product.
 
 ## Local state
 
-`.wrangler/state` holds miniflare's local D1, R2, and Durable Object data, and the root `scripts/link-env.mjs` links it across worktrees. Migrate or seed it once in the main worktree and every tree sees it. `.dev.vars` is gitignored. In a worktree that lacks either, run `pnpm env:link`. `pnpm sync:init-db` applies migrations locally, and `pnpm sync:reset` wipes the local state.
+`.wrangler/state` holds miniflare's local D1, R2, and Durable Object data, and the root `scripts/link-env.mjs` links it across worktrees. Migrate or seed it once in the main worktree and every tree sees it. `.dev.vars` is gitignored and linked the same way. Run `pnpm env:link` if a worktree predates that. `pnpm sync:init-db` applies migrations locally, and `pnpm sync:reset` wipes the local state.
 
 ## Tests
 
 - `pnpm --filter @memry/sync-server test` runs Vitest against miniflare through `vitest.config.ts` and `wrangler.test.ts`, with no real Cloudflare account or production bindings. `pnpm --filter @memry/sync-server typecheck` is the type gate. Root `pnpm lint` (oxlint) covers this app.
-- A change that touches the wire also runs `pnpm test:sync-harness` and desktop's `test:main-integration`, the real desktop client against the real Worker. Unit suites on both sides mocked that seam and stayed green through a 58-day attachment upload outage.
-- `pnpm test:sync-harness` also builds and drives the Rust core device (`crates/memry-cli`), so it needs the Rust toolchain pinned by `crates/rust-toolchain.toml`. Without cargo, the build warns and the core zero-loss scenario skips locally. In CI (`CI` set), a missing toolchain or binary fails the run.
+- A change that touches the wire also runs `pnpm test:sync-harness` and the Rust attachment harness (`cargo test -p memry-desktop --features harness --test attachments_harness`), the real desktop client against the real Worker. Unit suites on both sides mocked that seam and stayed green through a 58-day attachment upload outage.
+- `pnpm test:sync-harness` also builds and drives the Rust core device (`crates/memry-cli`), so it needs the Rust toolchain pinned by the root `rust-toolchain.toml`. Without cargo, the build warns and the core zero-loss scenario skips locally. In CI (`CI` set), a missing toolchain or binary fails the run.
 - Every fixed sync bug gets a regression test that names its issue number in a comment.
 - CI validates the bundle with `wrangler deploy --dry-run --outdir .wrangler/ci --env staging`.
-
-## Docs
-
-Update `docs/protocol/` in the same change as a protocol change.

@@ -67,7 +67,7 @@ describe('NoteCover image covers', () => {
     renderCover()
 
     const image = screen.getByRole('img', { name: 'Cover image' })
-    expect(image.getAttribute('src')?.split('?')[0]).toBe(EXPECTED_SRC)
+    expect(image).toHaveAttribute('src', EXPECTED_SRC)
   })
 
   it('leaves a cover that already carries a scheme untouched', () => {
@@ -242,16 +242,19 @@ describe('NoteCover credit', () => {
     expect(screen.queryByTestId('note-cover-credit')).not.toBeInTheDocument()
   })
 
-  it('names no source for a credit link that is not on Unsplash', () => {
-    renderCover({
-      credit: 'George Chernilevsky',
-      creditUrl: 'https://commons.wikimedia.org/wiki/File:Owl.jpg'
-    })
+  it.each([
+    ['https://images.UNSPLASH.com/photo-1', 'Photo by Ana Ruiz on Unsplash'],
+    ['https://images%EF%BC%8Eunsplash.com./photo-1', 'Photo by Ana Ruiz on Unsplash'],
+    ['https://commons.wikimedia.org/wiki/File:Owl.jpg', 'Photo by Ana Ruiz'],
+    ['https://notunsplash.com/@ana', 'Photo by Ana Ruiz'],
+    ['https://unsplash.com.example.org/@ana', 'Photo by Ana Ruiz'],
+    ['https://unsplash.com@example.org/@ana', 'Photo by Ana Ruiz'],
+    ['https://example.org/?ref=unsplash.com', 'Photo by Ana Ruiz']
+  ])('shows the appropriate credit for %s without changing its link', (creditUrl, label) => {
+    renderCover({ cover: { kind: 'wash', id: 'sage' }, credit: 'Ana Ruiz', creditUrl })
 
-    const link = screen.getByTestId('note-cover-credit')
-    expect(link).toHaveTextContent('Photo by George Chernilevsky')
-    expect(link).not.toHaveTextContent('Unsplash')
-    expect(link).toHaveAttribute('href', 'https://commons.wikimedia.org/wiki/File:Owl.jpg')
+    const link = screen.getByRole('link', { name: label })
+    expect(link).toHaveAttribute('href', creditUrl)
   })
 })
 

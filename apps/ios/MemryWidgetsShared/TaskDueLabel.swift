@@ -85,6 +85,12 @@ struct TaskDueLabel: Equatable {
 
 /// Local calendar conversions every task screen shares.
 enum TaskDates {
+    static func calendar(in zone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
     private static func formatter(_ format: String, zone: TimeZone = .current) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)

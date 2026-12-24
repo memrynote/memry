@@ -311,7 +311,7 @@ fn basename(path: &str) -> String {
 /// every stored file, matching desktop's `STORED_PREFIX_RE` (`^[0-9a-z]{6}-`).
 fn stored_prefix(name: &str) -> Option<&str> {
     let prefix = name.get(..7)?;
-    let (id, dash) = prefix.split_at(6);
+    let (id, dash) = prefix.split_at_checked(6)?;
     (dash == "-"
         && id
             .bytes()
@@ -544,7 +544,8 @@ pub fn cached_bytes(conn: &Connection) -> Result<i64, StorageError> {
 /// without a row yet: it is the note's whole content (#5668).
 ///
 /// Leaves out one whose last download failed until its next attempt is due
-/// at `now`, and one with none left ([`super::attachment_download_failures`]).
+/// at `now`, and one with none left, under any owner
+/// ([`crate::sync::attachments::store::download_failures`]).
 pub fn missing_downloads(conn: &Connection, now: i64) -> Result<Vec<String>, StorageError> {
     conn.prepare(
         "SELECT wanted.attachment_id FROM ( \
@@ -554,9 +555,10 @@ pub fn missing_downloads(conn: &Connection, now: i64) -> Result<Vec<String>, Sto
            SELECT attachment_id FROM notes \
            WHERE deleted_at IS NULL AND attachment_id IS NOT NULL AND attachment_id != '' \
          ) wanted LEFT JOIN attachments cached USING (attachment_id) \
-         LEFT JOIN attachment_download_failures failure USING (attachment_id) \
          WHERE cached.local_path IS NULL \
-           AND (failure.attachment_id IS NULL OR failure.next_attempt_at <= ?1) \
+           AND NOT EXISTS (SELECT 1 FROM attachment_download_failures failure \
+             WHERE failure.attachment_id = wanted.attachment_id \
+               AND (failure.next_attempt_at IS NULL OR failure.next_attempt_at > ?1)) \
          ORDER BY cached.remote_size IS NULL, cached.remote_size ASC, wanted.attachment_id ASC",
     )
     .map_err(failed)?

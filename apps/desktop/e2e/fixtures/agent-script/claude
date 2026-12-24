@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// A scripted Claude Code CLI for the agent review and trust specs. A turn calls, in order, the
+// vault tools the JSON file `MEMRY_E2E_AGENT_SCRIPT` names
+// (`{ "label", "calls": [{ "tool", "args" }] }`), through the MCP config the app passes, and
+// reports each outcome as assistant text: `<label> <tool>: ok` or `<label> <tool>: <error>`.
+// A run without `--mcp-config` (the title run) answers a fixed title. Only dynamic imports, so
+// it runs whatever module type its folder has.
+
+if (process.argv.includes('--version')) {
+  process.stdout.write('2.1.138 (Claude Code)\n')
+  process.exit(0)
+}
+
+function emit(text) {
+  process.stdout.write(
+    `${JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text } })}\n`
+  )
+}
+
+function readMcpConfig(fs) {
+  const index = process.argv.indexOf('--mcp-config')
+  const server = JSON.parse(fs.readFileSync(process.argv[index + 1], 'utf8')).mcpServers.memry
+  const url = new URL(server.url)
+  if (!['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname)) {
+    throw new Error('the agent script only connects to a local memrynote server')
+  }
+  return { url, headers: server.headers ?? {} }
+}
+
+/** The JSON-RPC answer to request `id` in a JSON or event-stream body. */
+function rpcAnswer(text, id) {
+  const events = text
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('data: '))
+    .map((line) => JSON.parse(line.slice('data: '.length)))
+  if (events.length === 0) events.push(JSON.parse(text))
+  return events.find((event) => event.id === id)
+}
+
+async function callTool(server, id, tool, args) {
+  const response = await fetch(server.url, {
+    method: 'POST',
+    headers: {
+      ...server.headers,
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: tool, arguments: args }
+    })
+  })
+  if (!response.ok) return `HTTP ${response.status}`
+  const answer = rpcAnswer(await response.text(), id)
+  if (answer?.error) return `RPC ${JSON.stringify(answer.error)}`
+  if (answer?.result?.isError) {
+    return answer.result.content?.map((part) => part.text).join(' ') || 'tool error'
+  }
+  return 'ok'
+}
+
+async function main() {
+  const fs = await import('node:fs')
+  process.stdin.resume()
+  if (!process.argv.includes('--mcp-config')) {
+    emit('Agent script')
+    return
+  }
+  const server = readMcpConfig(fs)
+  const { label, calls } = JSON.parse(fs.readFileSync(process.env.MEMRY_E2E_AGENT_SCRIPT, 'utf8'))
+  emit(`Running ${label}.`)
+  let id = 1
+  for (const { tool, args } of calls) {
+    emit(`\n${label} ${tool}: ${await callTool(server, id++, tool, args)}`)
+  }
+}
+
+main()
+  .then(() => {
+    process.stdout.write(`${JSON.stringify({ type: 'message_stop' })}\n`)
+    process.exit(0)
+  })
+  .catch((error) => {
+    process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`)
+    process.exit(1)
+  })

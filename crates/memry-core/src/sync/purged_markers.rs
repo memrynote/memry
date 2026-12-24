@@ -29,6 +29,12 @@ use crate::sync::pull::PullLoop;
 /// The one record type with no required clock (chapter 00 §0.7).
 const CLOCK_EXEMPT_ITEM_TYPE: &str = "settings";
 
+/// Marker signers' keys a caller looked up ahead, by device id: the desktop
+/// driver's directory with one refetch ([`crate::sync::hardening::purged::SignerKeys`],
+/// Electron's `resolveDeviceKey`). A signer it does not name falls back to
+/// [`PullLoop::signing_key`].
+pub(crate) type SignerKeyMap = HashMap<String, Option<Vec<u8>>>;
+
 /// What the markers for the `stale` rows decide.
 #[derive(Default)]
 pub(crate) struct Verdicts {
@@ -46,7 +52,13 @@ enum Verdict {
 /// Sorts the markers among `entries` for the `stale` rows they name. An entry
 /// neither attested nor unattested is counted and logged; the reconcile logs
 /// the unattested ones it keeps a row against.
-pub(crate) fn sort(entries: &[Json], stale: &[HeldRow], pull: &PullLoop, out: &mut Verdicts) {
+pub(crate) fn sort(
+    entries: &[Json],
+    stale: &[HeldRow],
+    pull: &PullLoop,
+    keys: &SignerKeyMap,
+    out: &mut Verdicts,
+) {
     let cursors: HashMap<(&str, &str), i64> = stale
         .iter()
         .filter_map(|row| {
@@ -58,7 +70,7 @@ pub(crate) fn sort(entries: &[Json], stale: &[HeldRow], pull: &PullLoop, out: &m
         .collect();
     let mut refused = 0usize;
     for entry in entries {
-        match admit(entry, &cursors, pull) {
+        match admit(entry, &cursors, pull, keys) {
             Some(Verdict::Attested(pending)) => out.attested.push(pending),
             Some(Verdict::Unattested(item_type, item_id, marker)) => {
                 out.unattested.push((item_type, item_id, marker));
@@ -84,15 +96,20 @@ pub(crate) fn attested(
     pull: &PullLoop,
 ) -> Option<Pending> {
     let cursors = HashMap::from([((item_type, item_id), held_cursor)]);
-    entries
-        .iter()
-        .find_map(|entry| match admit(entry, &cursors, pull)? {
+    entries.iter().find_map(
+        |entry| match admit(entry, &cursors, pull, &SignerKeyMap::new())? {
             Verdict::Attested(pending) => Some(pending),
             Verdict::Unattested(..) => None,
-        })
+        },
+    )
 }
 
-fn admit(entry: &Json, cursors: &HashMap<(&str, &str), i64>, pull: &PullLoop) -> Option<Verdict> {
+fn admit(
+    entry: &Json,
+    cursors: &HashMap<(&str, &str), i64>,
+    pull: &PullLoop,
+    keys: &SignerKeyMap,
+) -> Option<Verdict> {
     let text = |key: &str| {
         entry
             .get(key)
@@ -137,7 +154,10 @@ fn admit(entry: &Json, cursors: &HashMap<(&str, &str), i64>, pull: &PullLoop) ->
         return Some(unattested(None));
     };
     let verified = text("signerDeviceId")
-        .and_then(|signer| pull.signing_key(signer))
+        .and_then(|signer| {
+            pull.signing_key(signer)
+                .or_else(|| keys.get(signer).cloned().flatten())
+        })
         .zip(text("deleteAttestation"))
         .is_some_and(|(key, attestation)| {
             let claim = DeleteClaim {

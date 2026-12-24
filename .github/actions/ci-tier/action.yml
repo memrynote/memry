@@ -1,0 +1,180 @@
+name: CI tier
+description: >-
+  Every PR uses the fast tier unless labeled `full-ci` or its file list cannot be read.
+  The Windows and Apple Silicon legs depend on the diff; missing patches or sources fail
+  open. On the fast tier, Linux and Windows e2e need an e2e-only diff; Apple Silicon e2e
+  stays on when `tauri_macos` is `tests` (#7001).
+
+  The main schedule tests HEAD unless that SHA already passed a full run. A main push
+  runs the full scheduled matrix when due, and warms caches when inputs change or a key
+  is missing. Intel is covered by Nightly proptest and Desktop dispatches.
+inputs:
+  token:
+    description: Token that can read the pull request's files
+    required: true
+  source:
+    description: >-
+      Checkout holding the PR's Rust sources (crates/ and apps/desktop/src-tauri/), whose
+      `#[cfg(<os>)] mod` declarations the OS legs read. Empty: the OS legs fail open (`tests`).
+    default: ''
+  post-merge:
+    description: >-
+      'true' makes a push to main run no test leg (`post_merge=covered`), only the
+      cache-warm legs when its range changes a cache-key input (`warm`), unless no full-matrix run
+      started in the last 6 hours: then the push runs the full matrix (`post_merge=true`, #7739).
+      A scheduled run of main runs the full matrix unless a scheduled or promoted push run
+      already passed that SHA (post-merge.sh). A full-matrix run records itself as the artifact
+      `full-matrix-<workflow file>`. Needs `actions: read`.
+    default: 'false'
+  push-paths:
+    description: Git globs for an ordinary push, one per line. A promoted push bypasses this filter.
+    default: ''
+  warm-keys:
+    description: >-
+      Cache key prefixes, one per line. With post-merge, a push to main sets `warm` when
+      main holds no entry for one of them, or the lookup fails (post-merge.sh). Needs
+      `actions: read`.
+    default: ''
+outputs:
+  marker:
+    description: Artifact name for the workflow's full post-merge run
+    value: ${{ steps.tier.outputs.marker }}
+  push_paths:
+    description: Whether a push matches this workflow's paths or is due the full matrix
+    value: ${{ steps.tier.outputs.push_paths }}
+  full:
+    description: The full matrix runs (push, dispatch, schedule, `full-ci` label, or an unreadable file list)
+    value: ${{ steps.tier.outputs.full }}
+  tauri:
+    description: The diff can change Tauri app behavior, so the Tauri build and E2E run
+    value: ${{ steps.tier.outputs.tauri }}
+  swift:
+    description: The diff can change the UniFFI surface or the iOS app, so the Swift bindings check runs
+    value: ${{ steps.tier.outputs.swift }}
+  intel:
+    description: Intel macOS legs run (false on PRs and on a main push or schedule)
+    value: ${{ steps.tier.outputs.intel }}
+  macos:
+    description: Apple Silicon macOS jobs run (false on a `covered` run only)
+    value: ${{ steps.tier.outputs.macos }}
+  rust_windows:
+    description: Windows x64 Rust legs a fast-tier PR adds (none, checks, tests)
+    value: ${{ steps.tier.outputs.rust_windows }}
+  rust_macos:
+    description: Apple Silicon Rust legs a fast-tier PR adds (none, checks, tests)
+    value: ${{ steps.tier.outputs.rust_macos }}
+  tauri_windows:
+    description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug, and e2e for an e2e-only diff)
+    value: ${{ steps.tier.outputs.tauri_windows }}
+  tauri_macos:
+    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
+    value: ${{ steps.tier.outputs.tauri_macos }}
+  rust_linux_arm64:
+    description: The Linux arm64 memry-ml-worker leg runs (full tier, the schedule included, or a fast-tier PR that touches the worker, its native inputs, the vectors and tessdata its tests read, or their CI)
+    value: ${{ steps.tier.outputs.rust_linux_arm64 }}
+  rust_models:
+    description: The memry-ml / memry-ml-worker model and smoke legs run on Linux and Windows (every full run; never on the fast tier)
+    value: ${{ steps.tier.outputs.rust_models }}
+  rust_budget:
+    description: The Linux `budget` Rust leg runs (every full run, and a fast-tier PR whose diff touches the calendar range read it times, its Cargo inputs or this CI)
+    value: ${{ steps.tier.outputs.rust_budget }}
+  e2e_only:
+    description: >-
+      True on a tiered PR (without full-ci) when every changed file is under
+      apps/desktop/e2e/ (skips the debug and renderer jobs). A
+      fast-tier PR runs its e2e legs only when it is true.
+    value: ${{ steps.tier.outputs.e2e_only }}
+  e2e_models:
+    description: >-
+      The Desktop e2e model leg runs (the specs that need the embedding and Whisper models): on a
+      fast-tier PR whose e2e-only diff can change search, embeddings or voice, on the scheduled
+      post-merge run, and on every other full run
+    value: ${{ steps.tier.outputs.e2e_models }}
+  post_merge:
+    description: >-
+      `covered` for a push to main (no test leg runs), for a first-attempt scheduled run on a
+      SHA a scheduled or promoted push run already passed, and for a scheduled run of any other ref;
+      `true` for another scheduled run of main and for a push to it that finds no
+      full-matrix run started in the last 6 hours (the full matrix, with retries and the quarantine
+      filter); `false` otherwise
+    value: ${{ steps.tier.outputs.post_merge }}
+  warm:
+    description: >-
+      A push to main whose range changes a cache-key input, or could not be listed, or that
+      finds an entry of `warm-keys` missing: Rust CI runs its cache-warm legs. False everywhere else
+    value: ${{ steps.tier.outputs.warm }}
+runs:
+  using: composite
+  steps:
+    - id: tier
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        EVENT: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        PUSH_PATHS: ${{ inputs.push-paths }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        PUSH_AFTER: ${{ github.sha }}
+        SOURCE_ROOT: ${{ inputs.source }}
+        POST_MERGE: ${{ inputs.post-merge }}
+        WARM_KEYS: ${{ inputs.warm-keys }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        # The full-matrix marker of the calling workflow (post-merge.sh), e.g. full-matrix-rust-ci.yml.
+        workflow_file=${WORKFLOW_REF%%@*}
+        export MARKER="full-matrix-${workflow_file##*/}"
+
+        # PR files select fast-tier legs. Main pushes compare the range since the last green
+        # push for cache keys and writer eligibility; an unreadable range warms the caches.
+        kind=none
+        if [ "$EVENT" = "pull_request" ]; then kind=pr; fi
+        if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
+
+        # Post-merge (#5035, #7681): where the cache-key range of a push starts, and whether a scheduled
+        # run already passed this SHA, whether a warm-keys entry is missing, and whether a push is due
+        # the full matrix (post-merge.sh). A script that fails runs every leg and warms the caches.
+        if ! post=$(SHA="$PUSH_AFTER" bash "$GITHUB_ACTION_PATH/post-merge.sh"); then
+          echo "::warning::the post-merge lookup failed; running every leg"
+          post=$'cache_missing=true\nfull_due=true'
+        fi
+        saved=$(sed -n 's/^from=//p' <<<"$post")
+        if [ "$kind" = range ] && [ -n "$saved" ]; then from="$saved"; fi
+        schedule_tested=$(sed -n 's/^schedule_tested=//p' <<<"$post")
+        cache_missing=$(sed -n 's/^cache_missing=//p' <<<"$post")
+        full_due=$(sed -n 's/^full_due=//p' <<<"$post")
+
+        files=""
+        listed=false
+        patches="$RUNNER_TEMP/ci-tier-pr-files.jsonl"
+        rm -f "$patches"
+        if [ "$kind" = pr ]; then
+          if gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | {filename, previous_filename, patch, changes}' > "$patches" \
+            && files=$(jq -r '.filename' "$patches"); then listed=true; else rm -f "$patches"; fi
+        elif [ "$kind" = range ]; then
+          if [[ ! "$from" =~ ^0*$ ]] && git fetch --no-tags --depth=1 --filter=blob:none origin "$from" "$to" \
+            && files=$(git diff --name-only --no-renames "$from" "$to"); then listed=true; fi
+        fi
+        if [ "$kind" != none ] && [ "$listed" != true ]; then
+          echo "::warning::could not list the changed files; running the path-gated jobs"
+        fi
+
+        # Both writer eligibility and cache keys must cover the range since the last success.
+        # Without a known baseline, do not let a no-op advance it past unfinished work.
+        if [ "$EVENT" = push ] && [ -n "$PUSH_PATHS" ]; then
+          if [ "$kind" = range ] && [ -z "$saved" ]; then
+            cache_missing=true
+          elif [ "$full_due" != true ]; then
+            PUSH_BEFORE="${saved:-$PUSH_BEFORE}" bash "$GITHUB_ACTION_PATH/push-paths.sh" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+        printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" FULL_DUE="$full_due" \
+          bash "$GITHUB_ACTION_PATH/tier.sh" >> "$GITHUB_OUTPUT"
+        mkdir -p "$RUNNER_TEMP/full-matrix"
+        echo "$EVENT run $RUN_ID attempt $RUN_ATTEMPT of $PUSH_AFTER" > "$RUNNER_TEMP/full-matrix/run.txt"
+        echo "marker=$MARKER" >> "$GITHUB_OUTPUT"

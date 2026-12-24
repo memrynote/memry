@@ -9,7 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { trackRendererLog } from '@/lib/telemetry-diagnostics'
+import { linkingService } from '@/services/linking-service'
 import type { LinkingRequestEvent } from '@memry/contracts/ipc-events'
 import { Monitor, Smartphone, Loader2 } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
@@ -39,54 +40,52 @@ export function LinkingApprovalDialog({
   const { t } = useT('settings')
   const [isApproving, setIsApproving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [verificationCode, setVerificationCode] = useState<string | null>(null)
-  const [sasLoading, setSasLoading] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [sas, setSas] = useState<{
+    sessionId: string
+    attempt: number
+    code: string | null
+  } | null>(null)
+  const sessionId = event?.sessionId
 
   useEffect(() => {
-    if (!event?.sessionId || !open) return undefined
+    if (!sessionId || !open) return undefined
     let cancelled = false
-    // Defer the loading flag so the rule sees an asynchronous setter call —
-    // avoids no-adjust-state-on-prop-change while still flipping the spinner
-    // before the promise resolves.
-    queueMicrotask(() => {
+    const finish = (code: string | null) => {
       if (cancelled) return
-      setSasLoading(true)
-    })
-    window.api.syncLinking
-      .getLinkingSas({ sessionId: event.sessionId })
-      .then((result) => {
-        if (cancelled) return
-        if (result.verificationCode) {
-          setVerificationCode(result.verificationCode)
-        }
-      })
-      .catch((err: unknown) => {
-        // Dialog falls back to the "unavailable" copy; ship the failure so
-        // linking dead-ends are visible in Error Tracking.
-        trackRendererError('linking_sas_fetch_failed', err)
-      })
-      .finally(() => {
-        if (!cancelled) setSasLoading(false)
-      })
+      if (!code) trackRendererLog('warn', 'linking_sas_fetch_failed', 'device-linking')
+      setSas({ sessionId, attempt, code })
+    }
+    void linkingService.getLinkingSas({ sessionId }).then(
+      ({ verificationCode }) => finish(verificationCode || null),
+      () => finish(null)
+    )
     return () => {
       cancelled = true
     }
-  }, [event?.sessionId, open])
+  }, [attempt, sessionId, open])
 
-  // Derive the verification code so we don't have to reset state in an effect.
-  const effectiveVerificationCode = event?.sessionId && open ? verificationCode : null
+  const currentSas =
+    sas && open && sas.sessionId === sessionId && sas.attempt === attempt ? sas : null
+  const sasLoading = !!(open && sessionId && !currentSas)
+  const effectiveVerificationCode = currentSas?.code ?? null
+
+  const reject = () => {
+    if (event) void linkingService.cancelLinkingQr(event.sessionId)
+    onReject()
+  }
 
   const PlatformIcon = event?.newDevicePlatform
     ? (PLATFORM_ICONS[event.newDevicePlatform] ?? Monitor)
     : Monitor
 
   const handleApprove = useCallback(() => {
-    if (!event) return
+    if (!event || !effectiveVerificationCode) return
 
     setIsApproving(true)
     setError(null)
 
-    window.api.syncLinking
+    linkingService
       .approveLinking({ sessionId: event.sessionId })
       .then((result) => {
         if (!result.success) {
@@ -99,10 +98,10 @@ export function LinkingApprovalDialog({
         setError(extractErrorMessage(err, t('linkingApproval.failedToApprove')))
       })
       .finally(() => setIsApproving(false))
-  }, [event, onApprove, t])
+  }, [effectiveVerificationCode, event, onApprove, t])
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onReject()}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && reject()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display text-xl tracking-tight">
@@ -145,7 +144,14 @@ export function LinkingApprovalDialog({
               {formatSasCode(effectiveVerificationCode)}
             </p>
           ) : (
-            <p className="text-sm text-muted-foreground">{t('linkingApproval.unavailable')}</p>
+            <>
+              <p className="text-sm text-muted-foreground">{t('linkingApproval.unavailable')}</p>
+              {sessionId && (
+                <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
+                  {t('qrLinking.tryAgain')}
+                </Button>
+              )}
+            </>
           )}
           <p className="text-xs text-muted-foreground">{t('linkingApproval.confirmCode')}</p>
         </div>
@@ -157,10 +163,13 @@ export function LinkingApprovalDialog({
         )}
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={onReject} disabled={isApproving}>
+          <Button variant="outline" onClick={reject} disabled={isApproving}>
             {t('linkingApproval.reject')}
           </Button>
-          <Button onClick={handleApprove} disabled={isApproving || sasLoading}>
+          <Button
+            onClick={handleApprove}
+            disabled={isApproving || sasLoading || !effectiveVerificationCode}
+          >
             {isApproving ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />

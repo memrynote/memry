@@ -89,32 +89,22 @@
     "color": "Колір",
     "default-color": "Колір за замовчуванням",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Видалити подію?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Не вдалося перенести завдання",
       "could-not-remove-due-date": "Не вдалося прибрати термін",
       "could-not-open-note": "Не вдалося відкрити нотатку"
-    },
-    "change-due": "Термін {due}. Змінити дату або час",
-    "change-series-time": "Термін {due}. Змінити час усіх повторів",
-    "series-time-hint": "Це пізніший повтор. Його час діє для всіх повторів завдання."
+    }
   },
   "eventNotes": {
     "heading": "Нотатки",
@@ -415,6 +402,37 @@
       "other": "Повторюється"
     }
   },
+  "series": {
+    "repeat": "Повтор",
+    "customRule": "Задано в іншому застосунку. Виберіть новий повтор, щоб замінити його.",
+    "scope": {
+      "editTitle": "Редагувати подію, що повторюється",
+      "moveTitle": "Перемістити подію, що повторюється",
+      "deleteTitle": "Видалити подію, що повторюється",
+      "editDescription": "Застосувати зміни до",
+      "deleteDescription": "Видалити",
+      "this": "Ця подія",
+      "following": "Ця й наступні події",
+      "all": "Усі події",
+      "thisUnavailable": {
+        "repeatChanged": "Новий повтор застосовується до цієї й наступних подій або до всіх подій.",
+        "provider": "Ця подія в календарі Google або CalDAV, який не може змінити одну подію серії окремо. Застосуйте зміну до цієї й наступних подій або до всіх подій."
+      }
+    },
+    "errors": {
+      "saveFailed": "Не вдалося зберегти подію, що повторюється. Спробуйте ще раз.",
+      "deleteFailed": "Не вдалося видалити подію, що повторюється. Спробуйте ще раз."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Змінити термін і час: {when}",
+    "changeTime": "Змінити час: {when}",
+    "timeOnlyHint": "Час застосовується до кожного повтору цього завдання.",
+    "undo": "Перенести завдання, що повторюється",
+    "errors": {
+      "couldNotSchedule": "Не вдалося перенести завдання, що повторюється. Спробуйте ще раз."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Редагувати подію, що повторюється",
-    "delete-title": "Видалити подію, що повторюється",
-    "description": "Виберіть, до яких повторів цієї події застосувати зміну.",
-    "this": "Ця подія",
-    "following": "Ця та наступні події",
-    "all": "Усі події",
-    "confirm": "OK",
-    "move-failed": "Не вдалося перемістити подію, що повторюється. Її не змінено.",
-    "this-unavailable": "{provider} поки не може зберегти зміну лише для одного повтору."
   }
 }

@@ -1,0 +1,550 @@
+{
+  "name": "bookmarks",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] bookmarks list|get|get-by-item|list-by-type|add|toggle|remove|delete|has|reorder|bulk-create|bulk-delete\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] bookmarks list|get|get-by-item|list-by-type|add|toggle|remove|delete|has|reorder|bulk-create|bulk-delete\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "add",
+        "note",
+        "n1"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "add",
+        "  note ",
+        " n2 "
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "add",
+        "note",
+        "n1"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "add",
+        "note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark item id is required\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "add",
+        "  ",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark item type is required\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "add"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark item type\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "add",
+        "folder",
+        "Projects/Work"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":2,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"bmk_note_n1\",\n    \"itemType\": \"note\",\n    \"itemId\": \"n1\",\n    \"position\": 0,\n    \"createdAt\": \"<iso>\"\n  },\n  {\n    \"id\": \"bmk_note_n2\",\n    \"itemType\": \"note\",\n    \"itemId\": \"n2\",\n    \"position\": 1,\n    \"createdAt\": \"<iso>\"\n  },\n  {\n    \"id\": \"bmk_folder_Projects/Work\",\n    \"itemType\": \"folder\",\n    \"itemId\": \"Projects/Work\",\n    \"position\": 2,\n    \"createdAt\": \"<iso>\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list",
+        "--type",
+        "note"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list",
+        "--type",
+        ""
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list-by-type",
+        "folder"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "list-by-type"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark item type\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "get",
+        "bmk_note_n1"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "get-by-item",
+        "note",
+        "n2"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "get-by-item",
+        "note"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "get-by-item"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark item type\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "has",
+        "note",
+        "n1"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "has",
+        "tag",
+        "Ideas"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "has"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark item type\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "toggle",
+        "tag",
+        "Ideas"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":true,\"bookmark\":{\"id\":\"bmk_tag_Ideas\",\"itemType\":\"tag\",\"itemId\":\"Ideas\",\"position\":3,\"createdAt\":\"<iso>\"}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "has",
+        "tag",
+        "Ideas"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "toggle",
+        "tag",
+        "Ideas"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":false,\"bookmark\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "toggle",
+        "tag"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark item id is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "reorder",
+        "bmk_folder_Projects/Work",
+        "bmk_note_n2",
+        "bmk_note_n1",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_n2\",\"itemType\":\"note\",\"itemId\":\"n2\",\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_n1\",\"itemType\":\"note\",\"itemId\":\"n1\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "remove",
+        "note",
+        "n2"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "has",
+        "note",
+        "n2"
+      ],
+      "exit": 0,
+      "stdout": "{\"bookmarked\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "remove",
+        "note",
+        "gone"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "remove"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark item type\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "delete",
+        "bmk_note_n1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a bookmark\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "delete",
+        "bmk_note_n1",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "bulk-create",
+        "[{\"itemType\":\"note\",\"itemId\":\"a\"},{\"itemType\":\" task \",\"itemId\":\"b\"},{\"itemType\":\"note\",\"itemId\":\"a\"}]"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_note_a\",\"itemType\":\"note\",\"itemId\":\"a\",\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_task_b\",\"itemType\":\"task\",\"itemId\":\"b\",\"position\":2,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_a\",\"itemType\":\"note\",\"itemId\":\"a\",\"position\":1,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark items must be a JSON array\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "{\"itemType\":\"note\"}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark items must be a JSON array\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "3"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark items must be a JSON array\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "[1]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark bulk item must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "[{\"itemType\":\"note\"}]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark bulk item requires itemType and itemId\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create",
+        "[{\"itemType\":\"note\",\"itemId\":\" \"}]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Bookmark item id is required\n"
+    },
+    {
+      "argv": [
+        "bookmarks",
+        "bulk-create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing bookmark items\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_note_a\",\"itemType\":\"note\",\"itemId\":\"a\",\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_task_b\",\"itemType\":\"task\",\"itemId\":\"b\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "bulk-delete",
+        "bmk_note_a",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "bulk-delete"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"bmk_folder_Projects/Work\",\"itemType\":\"folder\",\"itemId\":\"Projects/Work\",\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"bmk_task_b\",\"itemType\":\"task\",\"itemId\":\"b\",\"position\":2,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    }
+  ]
+}

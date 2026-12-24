@@ -4,8 +4,10 @@ import { RefreshCw } from '@/lib/icons'
 import { useStorageUsage } from '@/hooks/use-storage-usage'
 import { useAccountVaults } from '@/hooks/use-account-vaults'
 import { useVault } from '@/hooks/use-vault'
+import { vaultService } from '@/services/vault-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { formatBytes } from '@/lib/format'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import {
   SettingsHeader,
   SettingsGroup,
@@ -17,7 +19,7 @@ import { LargeNotesWarning } from '@/components/settings/large-notes-warning'
 import { DownloadVaultDialog } from '@/components/download-vault-dialog'
 import { VaultActivitySettings } from '@/components/settings/vault-activity'
 import type { SettingsFocusTarget } from '@/contexts/settings-modal-context'
-import type { AccountVaultInfo } from '../../../../preload/index.d'
+import type { AccountVaultInfo } from '@memry/contracts/vault-api'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,7 +48,7 @@ interface VaultSettingsProps {
 export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProps) {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
-  const { data, loading, refresh } = useStorageUsage()
+  const { data, loading, error: storageError, refresh } = useStorageUsage()
   const { accountVaults, refresh: refreshAccountVaults } = useAccountVaults()
   const { switchVault } = useVault()
   const [vaultPath, setVaultPath] = useState<string | null>(null)
@@ -60,7 +62,7 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
-    window.api.vault
+    vaultService
       .getStatus()
       .then((status) => {
         if (status?.path) setVaultPath(status.path)
@@ -72,8 +74,8 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
   // Without it the section can only compare paths, and a vault that is open but
   // absent from the account looks indistinguishable from a synced one.
   useEffect(() => {
-    window.api.vault
-      .getAll?.()
+    vaultService
+      .getAll()
       .then((result) => {
         const current = result?.vaults?.find((v) => v.path === result.currentVault)
         setCurrentVaultUuid(current?.vaultUuid ?? null)
@@ -94,14 +96,14 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
 
   const handleReveal = useCallback(async () => {
     if (!vaultPath) return
-    await window.api.vault.reveal()
+    await vaultService.reveal()
   }, [vaultPath])
 
   const handleConfirmDelete = useCallback(async () => {
     if (!vaultToDelete) return
     setDeleting(true)
     try {
-      await window.api.vault.deleteFromAccount(vaultToDelete.uuid)
+      await vaultService.deleteFromAccount(vaultToDelete.uuid)
       setVaultToDelete(null)
       await refreshAccountVaults()
     } catch (err) {
@@ -138,6 +140,7 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
     ? (accountVaults.find((vault) => vault.localPath !== null) ?? accountVaults[0])
     : null
   const suggestedLocalPath = suggestedVault?.localPath ?? null
+  const sharedIds = sharedNameVaultIds(accountVaults)
 
   return (
     <div className="flex flex-col text-xs/4">
@@ -170,14 +173,18 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
           <div className="flex flex-col gap-2.5 py-3" data-testid="vault-storage">
             <div className="flex items-center justify-between gap-4">
               <span className="text-[13px]/4 text-foreground">{t('vault.storage.title')}</span>
-              {data && !loading && (
+              {/* Also without data: a failed fetch (offline, server error) leaves `data` null,
+                  and this button is the only way to retry it. */}
+              {!loading && (
                 <span className="flex items-center gap-2">
-                  <span className="text-xs/4 text-muted-foreground tabular-nums">
-                    {t('vault.storage.used', {
-                      used: formatBytes(data.used),
-                      limit: formatBytes(data.limit)
-                    })}
-                  </span>
+                  {data && (
+                    <span className="text-xs/4 text-muted-foreground tabular-nums">
+                      {t('vault.storage.used', {
+                        used: formatBytes(data.used),
+                        limit: formatBytes(data.limit)
+                      })}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
@@ -238,6 +245,10 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
                   ))}
                 </div>
               </>
+            ) : storageError ? (
+              <p role="alert" className="text-xs/4 text-destructive">
+                {storageError}
+              </p>
             ) : (
               <p className="text-xs/4 text-muted-foreground">{t('vault.signInStorage')}</p>
             )}
@@ -294,7 +305,13 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
             const isActive = currentVaultUuid
               ? vault.vaultUuid === currentVaultUuid
               : !!vault.localPath && vault.localPath === vaultPath
-            const name = vault.name ?? vault.vaultUuid
+            const shortId = sharedIds.get(vault.vaultUuid)
+            const name =
+              vault.name === null
+                ? vault.vaultUuid
+                : shortId
+                  ? `${vault.name} · ${shortId}`
+                  : vault.name
             return (
               <SettingRow
                 key={vault.vaultUuid}
@@ -328,6 +345,7 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
 
       <DownloadVaultDialog
         vault={vaultToDownload}
+        shortId={vaultToDownload ? sharedIds.get(vaultToDownload.vaultUuid) : undefined}
         onClose={() => {
           setVaultToDownload(null)
           void refreshAccountVaults()

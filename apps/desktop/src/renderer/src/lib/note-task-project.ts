@@ -11,6 +11,7 @@
  */
 
 import { tasksService } from '@/services/tasks-service'
+import { settingsService } from '@/services/settings-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('NoteTaskProject')
@@ -118,7 +119,7 @@ export async function loadNoteTaskProjectContext(
     })(),
     (async () => {
       try {
-        const settings = await window.api.settings.getTaskSettings()
+        const settings = await settingsService.getTaskSettings()
         return settings.defaultProjectId
       } catch (error) {
         log.warn('Failed to read the default task project', error)

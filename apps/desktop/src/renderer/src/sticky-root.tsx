@@ -1,12 +1,14 @@
 import { ThemeProvider } from 'next-themes'
 import { StickyCapture } from './components/sticky/sticky-capture'
 import { useAppearanceSync } from './hooks/use-theme-sync'
+import { useNativeEditMenu } from './lib/native-edit-menu'
 import { getStartupTheme, THEME_STORAGE_KEY } from './lib/startup-theme'
 
 const startupTheme = getStartupTheme()
 
 function StickyWindow(): React.JSX.Element {
   useAppearanceSync()
+  useNativeEditMenu()
   return <StickyCapture />
 }
 

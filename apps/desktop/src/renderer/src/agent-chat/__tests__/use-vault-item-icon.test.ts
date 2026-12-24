@@ -7,13 +7,13 @@ import {
   lookupVaultItemIcon
 } from '../messages/use-vault-item-icon'
 
-const get = vi.fn(async (id: string) => ({ emoji: `icon-${id}` }))
+const get = vi.hoisted(() => vi.fn())
+vi.mock('@/services/notes-service', () => ({ notesService: { get } }))
 
 beforeEach(() => {
   clearVaultItemIconCache()
   get.mockClear()
   get.mockImplementation(async (id: string) => ({ emoji: `icon-${id}` }))
-  ;(window as unknown as { api: unknown }).api = { notes: { get } }
 })
 
 afterEach(() => {

@@ -11,19 +11,30 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
+use crate::api::calendar_notification_schedule::{
+    self, CalendarAlertWindow, UpcomingCalendarAlert,
+};
 use crate::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarEventRecord, CalendarExternalEventRecord,
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
-    UpcomingCalendarAlert,
 };
+use crate::api::calendar_series::SeriesZoneTables;
 use crate::api::errors::{AuthError, StorageError};
-use crate::crypto::keys;
-use crate::domain::calendar_items::alerts;
-use crate::domain::calendar_items::projection::{self, RangeInput};
+use crate::domain::calendar_items::device_sources::{
+    self, AccountState, DeviceEvent, DeviceSource,
+};
+use crate::domain::calendar_items::event_search::{self, EventSearchHit};
+use crate::domain::calendar_items::event_series::ZoneBook;
+use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
+use crate::domain::calendar_items::providers;
 use crate::domain::calendar_items::reads;
+use crate::domain::calendar_items::rows;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
+use crate::domain::calendar_items::series_delete;
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::domain::calendar_items::zone::FixedZone;
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// Desktop's `MAX_SEARCH_RESULTS`.
@@ -41,23 +52,19 @@ impl VaultCalendar {
     /// The device id comes from the keychain's signing key, as `Tasks` and
     /// `Inbox` derive it, so every write surface ticks the same clock entry.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     pub(crate) fn write<T, F>(&self, f: F) -> Result<T, StorageError>
@@ -82,19 +89,199 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         start_at: request.start_at,
         end_at: request.end_at,
         include_unselected_sources: request.include_unselected_sources,
+        include_completed_tasks: false,
         include_external: true,
         external_providers: None,
         enabled_property_names: request.enabled_property_names,
         show_notes_by_created: request.show_notes_by_created,
         local_timezone: zone.identifier.clone(),
-        include_task_occurrences: request.include_task_occurrences,
+        include_task_occurrences: false,
         now_ms: now_ms(),
+        event_zones: None,
+    }
+}
+
+impl VaultCalendar {
+    fn read_range(
+        &self,
+        request: CalendarRangeRequest,
+        zone: CalendarZone,
+        include_task_occurrences: bool,
+    ) -> Result<Vec<CalendarItem>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            let mut input = range_input(request, &zone);
+            input.include_task_occurrences = include_task_occurrences;
+            Ok(projection::range(conn, &zone, &input)?
+                .into_iter()
+                .map(CalendarItem::from)
+                .collect())
+        })
     }
 }
 
 fn invalid(what: &str) -> StorageError {
     StorageError::Invalid {
         what: what.to_owned(),
+    }
+}
+
+/// Desktop's calendar handlers, in the shapes they answer with. Not on the FFI surface.
+impl VaultCalendar {
+    /// `GET_RANGE` with every input desktop's handler takes (completed tasks, the external
+    /// provider filter), in the projection's own shape (`task` included).
+    pub fn project(
+        &self,
+        input: RangeInput,
+        zone: CalendarZone,
+    ) -> Result<Vec<ProjectionItem>, StorageError> {
+        self.db
+            .read_blocking(move |conn| projection::range(conn, &zone, &input))
+    }
+
+    /// `SEARCH_EVENTS`: events whose title contains `query`, nearest to `now` (an ISO
+    /// instant) first, at most `limit` ([`event_search::search`]).
+    pub fn search_titles(
+        &self,
+        query: String,
+        limit: usize,
+        now: String,
+        include_external: bool,
+    ) -> Result<Vec<EventSearchHit>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            event_search::search(conn, &query, limit, &now, include_external)
+        })
+    }
+
+    /// `LIST_EVENTS`: every event by start, archived ones only when asked ([`reads::events`]).
+    pub fn events(&self, include_archived: bool) -> Result<Vec<reads::ListedEvent>, StorageError> {
+        self.db
+            .read_blocking(move |conn| reads::events(conn, include_archived))
+    }
+
+    /// `readDefaultWriteTarget`: the provider and remote calendar tasks, reminders, snoozes and
+    /// untargeted events go to ([`providers::default_target`]).
+    pub fn default_target(&self) -> Result<Option<(String, String)>, StorageError> {
+        self.db.read_blocking(providers::default_target)
+    }
+
+    /// `UPDATE_EVENT`, with the fields whose clocks ticked (desktop's `itemCount`).
+    pub fn update_event_fields(
+        &self,
+        id: String,
+        changes: CalendarEventChanges,
+    ) -> Result<(CalendarEventRecord, Vec<String>), StorageError> {
+        self.write(move |conn, device, now| {
+            let patch = EventPatch {
+                title: changes.title,
+                description: changes.description.into_patch(),
+                location: changes.location.into_patch(),
+                start_at: changes.start_at,
+                end_at: changes.end_at.into_patch(),
+                timezone: changes.timezone,
+                is_all_day: changes.is_all_day,
+                target_calendar_id: changes.target_calendar_id.into_patch(),
+                color: changes.color.into_patch(),
+                reminders: changes
+                    .reminders_json
+                    .into_patch()
+                    .map(calendar_notification_schedule::parse_reminders)
+                    .transpose()?,
+                ..EventPatch::default()
+            };
+            let changed = write::update_event(conn, &id, &patch, device, now)?;
+            let record = reads::event(conn, &id)?
+                .ok_or_else(|| invalid("the event could not be read back"))?;
+            Ok((record, changed))
+        })
+    }
+
+    /// Every imported event, archived ones and this device's subscribed-calendar mirrors
+    /// included ([`rows::external_events`]).
+    pub fn external_event_rows(&self) -> Result<Vec<rows::ExternalEventRow>, StorageError> {
+        self.db.read_blocking(rows::external_events)
+    }
+
+    /// Every binding, archived ones included ([`rows::bindings`]).
+    pub fn binding_rows(&self) -> Result<Vec<rows::BindingRow>, StorageError> {
+        self.db.read_blocking(rows::bindings)
+    }
+
+    /// One source by id, a removed one included ([`reads::source`]).
+    pub fn source(&self, id: String) -> Result<Option<CalendarSourceRecord>, StorageError> {
+        self.db.read_blocking(move |conn| reads::source(conn, &id))
+    }
+
+    /// The device-local sources of `provider` ([`device_sources`]): macOS Calendar's rows,
+    /// never synced.
+    pub fn device_sources(&self, provider: String) -> Result<Vec<DeviceSource>, StorageError> {
+        self.db
+            .read_blocking(move |conn| device_sources::list(conn, &provider))
+    }
+
+    /// Writes one device-local source whole; nothing is enqueued.
+    pub fn device_source_upsert(&self, source: DeviceSource) -> Result<(), StorageError> {
+        self.write(move |conn, _, _| device_sources::upsert(conn, &source))
+    }
+
+    /// Deletes device-local sources with their events; returns how many went.
+    pub fn device_source_remove(&self, ids: Vec<String>) -> Result<usize, StorageError> {
+        self.write(move |conn, _, _| device_sources::remove(conn, &ids))
+    }
+
+    /// One device calendar's read outcome, `Ok(at)` or `Err(code)`; whether the row exists.
+    pub fn device_source_record_read(
+        &self,
+        id: String,
+        outcome: Result<String, String>,
+    ) -> Result<bool, StorageError> {
+        self.write(move |conn, _, now| {
+            device_sources::record_read(conn, &id, outcome.as_deref().map_err(String::as_str), now)
+        })
+    }
+
+    /// A device account's permission and read state ([`device_sources::record_account_state`]).
+    pub fn device_source_record_account_state(
+        &self,
+        id: String,
+        state: AccountState,
+    ) -> Result<Option<(DeviceSource, bool)>, StorageError> {
+        self.write(move |conn, _, now| device_sources::record_account_state(conn, &id, state, now))
+    }
+
+    /// A device calendar's mirror made equal to `events` from `window_start` on; `None` when
+    /// `source_id` is not a device source.
+    pub fn device_events_apply(
+        &self,
+        source_id: String,
+        events: Vec<DeviceEvent>,
+        window_start: String,
+    ) -> Result<Option<usize>, StorageError> {
+        self.write(move |conn, _, now| {
+            device_sources::apply_events(conn, &source_id, &events, &window_start, now)
+        })
+    }
+
+    /// Drops the mirrored events of device sources; returns how many went.
+    pub fn device_events_purge(&self, source_ids: Vec<String>) -> Result<usize, StorageError> {
+        self.write(move |conn, _, _| device_sources::purge_events(conn, &source_ids))
+    }
+
+    /// Marks a calendar event alert dismissed so it will not repeat.
+    pub fn dismiss_event_alert(&self, alert_key: String) -> Result<(), StorageError> {
+        self.write(move |conn, _, now| {
+            crate::domain::calendar_items::alerts::dismiss_alert(conn, &alert_key, now)
+        })
+    }
+
+    /// Snoozes a calendar event alert until `snooze_until_ms`.
+    pub fn snooze_event_alert(
+        &self,
+        alert_key: String,
+        snooze_until_ms: i64,
+    ) -> Result<(), StorageError> {
+        self.write(move |conn, _, _| {
+            crate::domain::calendar_items::alerts::snooze_alert(conn, &alert_key, snooze_until_ms)
+        })
     }
 }
 
@@ -106,13 +293,16 @@ impl VaultCalendar {
         request: CalendarRangeRequest,
         zone: CalendarZone,
     ) -> Result<Vec<CalendarItem>, StorageError> {
-        self.db.call_blocking(move |conn| {
-            let input = range_input(request, &zone);
-            Ok(projection::range(conn, &zone, &input)?
-                .into_iter()
-                .map(CalendarItem::from)
-                .collect())
-        })
+        self.read_range(request, zone, false)
+    }
+
+    /// Calendar display windows include read-only previews of later task due dates.
+    pub fn range_with_task_occurrences(
+        &self,
+        request: CalendarRangeRequest,
+        zone: CalendarZone,
+    ) -> Result<Vec<CalendarItem>, StorageError> {
+        self.read_range(request, zone, true)
     }
 
     /// `CalendarSearch`: the range (unselected sources included) filtered by
@@ -124,11 +314,9 @@ impl VaultCalendar {
         zone: CalendarZone,
         now_ms: i64,
     ) -> Result<Vec<CalendarItem>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             let mut input = range_input(request, &zone);
             input.include_unselected_sources = true;
-            // Desktop search reads no previews: a daily series would crowd it.
-            input.include_task_occurrences = false;
             Ok(
                 projection::search(conn, &zone, &input, &query, now_ms, MAX_SEARCH_RESULTS)?
                     .into_iter()
@@ -140,12 +328,12 @@ impl VaultCalendar {
 
     /// `LIST_SOURCES`: live accounts and calendars, accounts first.
     pub fn sources(&self) -> Result<Vec<CalendarSourceRecord>, StorageError> {
-        self.db.call_blocking(|conn| reads::sources(conn))
+        self.db.read_blocking(reads::sources)
     }
 
     /// `GET_EVENT`, with its live binding.
     pub fn event(&self, id: String) -> Result<Option<CalendarEventRecord>, StorageError> {
-        self.db.call_blocking(move |conn| reads::event(conn, &id))
+        self.db.read_blocking(move |conn| reads::event(conn, &id))
     }
 
     /// `GET_EXTERNAL_EVENT` (read-only card details).
@@ -154,7 +342,7 @@ impl VaultCalendar {
         id: String,
     ) -> Result<Option<CalendarExternalEventRecord>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::external_event(conn, &id))
+            .read_blocking(move |conn| reads::external_event(conn, &id))
     }
 
     /// Projects linking this event.
@@ -163,7 +351,38 @@ impl VaultCalendar {
         event_id: String,
     ) -> Result<Vec<CalendarLinkedProject>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::linked_projects(conn, &event_id))
+            .read_blocking(move |conn| reads::linked_projects(conn, &event_id))
+    }
+
+    /// The time zones of live series, for the shell to resolve.
+    pub fn series_timezones(&self) -> Result<Vec<String>, StorageError> {
+        self.db.read_blocking(series_delete::series_timezones)
+    }
+
+    /// Device-local scheduling preview. This read does not mark an alert fired.
+    pub fn upcoming_alerts(
+        &self,
+        now_ms: i64,
+        horizon_ms: i64,
+        zones: SeriesZoneTables,
+    ) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            calendar_notification_schedule::schedule(conn, now_ms, horizon_ms, &zones, false)
+                .map(|window| window.alerts)
+        })
+    }
+
+    /// Current alarms for unended events, including alarms that already fired.
+    /// The shell decides whether an elapsed alarm has a pending snooze or repeat.
+    pub fn active_alerts(
+        &self,
+        now_ms: i64,
+        horizon_ms: i64,
+        zones: SeriesZoneTables,
+    ) -> Result<CalendarAlertWindow, StorageError> {
+        self.db.read_blocking(move |conn| {
+            calendar_notification_schedule::schedule(conn, now_ms, horizon_ms, &zones, true)
+        })
     }
 
     /// `CREATE_EVENT`. Returns the new event.
@@ -184,7 +403,11 @@ impl VaultCalendar {
                     is_all_day: draft.is_all_day,
                     target_calendar_id: draft.target_calendar_id,
                     color: draft.color,
-                    reminders_json: draft.reminders_json,
+                    recurrence_rule: None,
+                    reminders: draft
+                        .reminders_json
+                        .map(|raw| calendar_notification_schedule::parse_reminders(Some(raw)))
+                        .transpose()?,
                 },
                 device,
                 now,
@@ -200,27 +423,22 @@ impl VaultCalendar {
         id: String,
         changes: CalendarEventChanges,
     ) -> Result<CalendarEventRecord, StorageError> {
-        self.write(move |conn, device, now| {
-            let patch = EventPatch {
-                title: changes.title,
-                description: changes.description.into_patch(),
-                location: changes.location.into_patch(),
-                start_at: changes.start_at,
-                end_at: changes.end_at.into_patch(),
-                timezone: changes.timezone,
-                is_all_day: changes.is_all_day,
-                target_calendar_id: changes.target_calendar_id.into_patch(),
-                color: changes.color.into_patch(),
-                reminders_json: changes.reminders_json.into_patch(),
-            };
-            write::update_event(conn, &id, &patch, device, now)?;
-            reads::event(conn, &id)?.ok_or_else(|| invalid("the event could not be read back"))
-        })
+        self.update_event_fields(id, changes)
+            .map(|(record, _)| record)
     }
 
     /// `DELETE_EVENT`.
     pub fn delete_event(&self, id: String) -> Result<(), StorageError> {
-        self.write(move |conn, device, now| write::delete_event(conn, &id, device, now))
+        // The FFI shell reads no zones: wall clocks in UTC name the same instants back.
+        let named = std::collections::HashMap::new();
+        self.write(move |conn, device, now| {
+            let book = ZoneBook {
+                named: &named,
+                device: &FixedZone(0),
+                device_name: "UTC",
+            };
+            series_delete::delete_event(conn, &book, &id, device, now)
+        })
     }
 
     /// `PROMOTE_EXTERNAL_EVENT`: the id of the editable memrynote copy.
@@ -266,7 +484,7 @@ impl VaultCalendar {
         if !path.starts_with("calendar.") {
             return Err(invalid("only calendar settings are read here"));
         }
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             Ok(crate::domain::settings::read(conn, &path)?.map(|value| value.to_string()))
         })
     }
@@ -281,17 +499,5 @@ impl VaultCalendar {
         self.write(move |conn, device, now| {
             crate::domain::settings::set(conn, &path, value, device, now).map(|_| ())
         })
-    }
-
-    /// Upcoming popup alerts for native (and, when enabled, external) calendar
-    /// events over `(now_ms, now_ms + horizon_ms]`.
-    pub fn upcoming_alerts(
-        &self,
-        now_ms: i64,
-        horizon_ms: i64,
-        zone: CalendarZone,
-    ) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
-        self.db
-            .call_blocking(move |conn| alerts::upcoming_alerts(conn, now_ms, horizon_ms, &zone))
     }
 }

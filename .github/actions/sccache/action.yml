@@ -1,0 +1,52 @@
+name: sccache
+description: >-
+  Compiles the job's Rust crates, and the C the cc crate builds, through sccache, with its cache in
+  the GitHub Actions cache. That cache is capped at 10 GB per repo (least recently used goes first)
+  and Swatinem/rust-cache entries already hold most of it, so only jobs that save no cargo cache use
+  this: desktop-ci.yml's Linux x64 legs. Runs on refs/heads/main (the default branch,
+  whose entries every pull request can read) write when `write` is true; every other run only reads,
+  since its entries are scoped to its own ref and would only evict the default branch's. Off, and the job compiles as before, when sccache does not
+  install or its server does not start. No release workflow uses it, so a cache entry never reaches a
+  shipped binary. Run it after Swatinem/rust-cache, which hashes RUSTC_WRAPPER into its key: set
+  afterwards, the key is the same with sccache on or off.
+inputs:
+  write:
+    description: >-
+      'false' only reads, on main too. The jobs whose objects few pull requests read pass
+      it, so their writes do not evict the entries every pull request restores (#7682).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      id: install
+      continue-on-error: true
+      uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      with:
+        tool: sccache
+
+    # The cache service's URL and token reach only JavaScript actions, so this one starts the server
+    # with them; later steps get only RUSTC_WRAPPER. The server never idles out, and a client that
+    # cannot reach it compiles locally (SCCACHE_IGNORE_SERVER_IO_ERROR). sccache caches no incremental
+    # crate. SCCACHE_GHA_VERSION prefixes every entry: bump it to stop reading the old ones, which
+    # then age out of the cache.
+    - name: Start sccache
+      if: steps.install.outcome == 'success'
+      continue-on-error: true
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        SCCACHE_GHA_VERSION: memry-sccache-1
+        SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && inputs.write == 'true' && 'READ_WRITE' || 'READ_ONLY' }}
+        SCCACHE_IDLE_TIMEOUT: '0'
+      with:
+        script: |
+          const { spawnSync } = require('node:child_process')
+          const sccache = (arg) => spawnSync('sccache', [arg], { stdio: 'inherit' }).status === 0
+          if (sccache('--start-server') && sccache('--show-stats')) {
+            core.exportVariable('RUSTC_WRAPPER', 'sccache')
+            core.exportVariable('SCCACHE_IGNORE_SERVER_IO_ERROR', '1')
+            core.exportVariable('CARGO_INCREMENTAL', '0')
+          } else {
+            core.warning('sccache did not start; this job compiles without it')
+            sccache('--stop-server')
+          }

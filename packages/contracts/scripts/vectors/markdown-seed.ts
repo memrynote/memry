@@ -111,7 +111,7 @@ function refuseUnreproduced(name: string, markdown: string): void {
     // or alignment marker, a table marker and a link-card line are.
     [
       'handled HTML, colour span or marker line',
-      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| colors:\{| align:| table-colors:\{| table-align:\{| table-layout:\{| link-card:\{)/i
+      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| link-card:\{| colors:\{| table-(?:layout|colors|align):\{[^\r\n]*\} -->| align:(?:center|right|justify) -->)/i
     ],
     ['wiki embed', /!\[\[/],
     // `blocks/columns.ts` `readColumnRegion`: an MCM start line, or a
@@ -214,7 +214,7 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
       fragmentName: 'prosemirror',
       authoredBy:
         "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeWikiLinks, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
-      provenAgainst: 'apps/desktop/src/main/sync/markdown-seed-vectors.test.ts',
+      provenAgainst: 'electron-final:src/main/sync/markdown-seed-vectors.test.ts',
       blockIds: 'removed from every blockContainer line: BlockNote mints them at random',
       caseCount: cases.length
     }),

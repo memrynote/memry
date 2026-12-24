@@ -40,6 +40,8 @@ use yrs::updates::decoder::Decode as _;
 use yrs::{ReadTxn as _, Transact as _, Update};
 
 use crate::api::errors::{ApiError, StorageError};
+use crate::domain::note_files;
+use crate::protocol::account::MAX_UPDATE_BYTES;
 use crate::protocol::envelope::EnvelopeError;
 use crate::protocol::http::{
     ApiRequest, Auth, HttpClient, RetryPolicy, SYNC_TYPES_HEADER, VAULT_ID_HEADER,
@@ -50,7 +52,7 @@ use crate::sync::{body_debt, note_body_feed};
 
 use super::epoch::{self, Epoch};
 use super::errors::CrdtError;
-use super::registry::Document;
+use super::registry::{Document, OFFSET_KIND};
 use super::update_log::{self, Namespace};
 use store::{PushedSnapshot, store_pushed_snapshot};
 
@@ -86,6 +88,10 @@ pub enum Refusal {
     Purged,
     /// Condition 3: the encoded state is empty.
     EmptyState,
+    /// The sealed snapshot is over the server's 5 MiB cap on one decoded
+    /// envelope (chapter 07 §7.3). Decided from the sealed bytes, before any
+    /// request, so a note this large costs no upload on any retry.
+    TooLarge,
     /// A purge moved the epoch since the document loaded, so it holds the
     /// purged body (#5356). Reload it under a fresh [`Epoch`] and retry.
     PurgedSinceLoad,
@@ -98,12 +104,17 @@ impl Refusal {
             Self::LocalOnly => "the document is local-only",
             Self::Purged => "the document was purged",
             Self::EmptyState => "the encoded state is empty",
+            Self::TooLarge => "the document is too large to sync: its snapshot is over 5 MiB",
             Self::PurgedSinceLoad => "the document was purged since it loaded",
         }
     }
 }
 
-/// The two facts §7.13.2 needs that a `yrs` document cannot answer for itself.
+/// The two facts §7.13.2 needs that a `yrs` document cannot answer for itself
+/// and the pusher cannot read: whether the pull ended clean, and whether the
+/// document was purged. The third, local-only, is read by the pusher from
+/// `note_files` ([`crate::domain::note_files::is_local_only`]) so no caller can
+/// forget it or get it wrong.
 ///
 /// `has_missing_updates` covers the third — a document holding an update whose
 /// antecedent never arrived — and [`SnapshotGate::check`] reads it directly,
@@ -116,8 +127,6 @@ pub struct SnapshotGate {
     /// document whose session ended holding debt.
     pub pull_completed_clean: bool,
     /// §7.13.2 condition 2.
-    pub local_only: bool,
-    /// §7.13.2 condition 2.
     pub purged: bool,
 }
 
@@ -127,12 +136,11 @@ impl SnapshotGate {
     pub fn clean() -> Self {
         Self {
             pull_completed_clean: true,
-            local_only: false,
             purged: false,
         }
     }
 
-    /// §7.13.2, all three conditions. `Ok(None)` means the push may proceed.
+    /// §7.13.2's conditions the gate holds (the pusher checks local-only). `Ok(None)` means the push may proceed.
     ///
     /// The encoded state is returned alongside rather than recomputed by the
     /// caller: condition 3 is about the very bytes that get pushed, and
@@ -141,9 +149,6 @@ impl SnapshotGate {
     pub fn check(&self, document: &Document) -> Result<Result<Vec<u8>, Refusal>, CrdtError> {
         if !self.pull_completed_clean || document.has_missing_updates()? {
             return Ok(Err(Refusal::UnmergedRemoteState));
-        }
-        if self.local_only {
-            return Ok(Err(Refusal::LocalOnly));
         }
         if self.purged {
             return Ok(Err(Refusal::Purged));
@@ -224,6 +229,8 @@ pub struct SnapshotPusher {
     /// server older than #1857 has only the single-note route.
     pub(super) batch_unsupported: AtomicBool,
     pub(super) http: Arc<HttpClient>,
+    /// The retry policy of the snapshot upload: §7.10's by default.
+    retry: RetryPolicy,
     db: Db,
     sealer: Arc<dyn SnapshotSealer>,
     declaration: Declaration,
@@ -240,11 +247,23 @@ impl SnapshotPusher {
         Self {
             batch_unsupported: AtomicBool::new(false),
             http,
+            retry: RetryPolicy::polled(),
             db,
             sealer,
             declaration,
             vault_id: None,
         }
+    }
+
+    /// One attempt per upload, no inner retries: a caller with its own retry
+    /// ladder would otherwise multiply a full upload by the policy's four.
+    pub fn with_single_attempt(mut self) -> Self {
+        self.retry = RetryPolicy {
+            max_retries: 0,
+            retry_on_5xx: false,
+            ..RetryPolicy::polled()
+        };
+        self
     }
 
     pub fn with_vault(mut self, vault_id: &str) -> Self {
@@ -284,8 +303,8 @@ impl SnapshotPusher {
         let request = self
             .request("POST", "/sync/crdt/snapshot")
             // §7.10: every CRDT request is `maxRetries: 3`, `baseDelayMs:
-            // 2000`, `retryOn429: false`.
-            .retry(RetryPolicy::polled())
+            // 2000`, `retryOn429: false`, unless the caller set its own.
+            .retry(self.retry)
             .json(&prepared.payload);
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
@@ -318,7 +337,7 @@ impl SnapshotPusher {
         // The claim is read before the log check and the encode (#2299): the
         // log only grows, so the state then holds every body at or below it.
         let owed_id = document.id().to_owned();
-        let (owed, covers_through, base_revision, now_at) = self
+        let (owed, covers_through, base_revision, local_only, now_at) = self
             .db
             .call(move |conn| {
                 let base = update_log::snapshot(conn, Namespace::Server, &owed_id)
@@ -328,10 +347,15 @@ impl SnapshotPusher {
                     body_debt::is_owed(conn, &owed_id)?,
                     note_body_feed::covers_through(conn, &owed_id)?,
                     base,
+                    note_files::is_local_only(conn, &owed_id)?,
                     epoch::capture(conn, &owed_id).map_err(crdt_to_storage)?,
                 ))
             })
             .await?;
+        // §7.13.2 condition 2, from the one place the flag lives.
+        if local_only {
+            return Ok(Err(Refusal::LocalOnly));
+        }
         // #5356: purged since `document` loaded, so it holds the purged body.
         if now_at != opened_at {
             return Ok(Err(Refusal::PurgedSinceLoad));
@@ -360,6 +384,9 @@ impl SnapshotPusher {
         };
         let doc_id = document.id().to_owned();
         let packed = self.sealer.seal_snapshot(&doc_id, &state)?;
+        if packed.len() > MAX_UPDATE_BYTES {
+            return Ok(Err(Refusal::TooLarge));
+        }
 
         // §7.3's field name, §7.4's request shape: the payload base64 of the
         // same packed envelope an update travels in (§7.11). The batch route
@@ -459,7 +486,10 @@ fn holds_every_logged_update(
         return Ok(true);
     }
     let resident = document.read(|txn| txn.snapshot())?;
-    let replayed = yrs::Doc::new();
+    let replayed = yrs::Doc::with_options(yrs::Options {
+        offset_kind: OFFSET_KIND,
+        ..yrs::Options::default()
+    });
     {
         let mut txn = replayed.transact_mut();
         for blob in std::iter::once(document.encode_state()?.as_slice()).chain(plan.blobs()) {
@@ -510,41 +540,4 @@ fn failed(error: rusqlite::Error) -> StorageError {
 mod store;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_watermark_never_walks_forward_once_a_snapshot_exists() {
-        // §7.6: the server reuses the existing sequence number, so the two
-        // agree and nothing moves.
-        assert_eq!(stable_watermark(Some(12), Some(12)), 12);
-        // A server that answered higher is not believed: believing it would
-        // hide updates 13..=30 from `load_plan` forever.
-        assert_eq!(stable_watermark(Some(12), Some(30)), 12);
-        // The first snapshot for a document takes whatever the server gave it.
-        assert_eq!(stable_watermark(None, Some(7)), 7);
-        // A server that answered nothing, on a fresh document, keeps every
-        // update pullable.
-        assert_eq!(stable_watermark(None, None), 0);
-        assert_eq!(stable_watermark(Some(4), None), 4);
-    }
-
-    #[test]
-    fn every_refusal_carries_its_own_reason() {
-        let reasons: Vec<&str> = [
-            Refusal::UnmergedRemoteState,
-            Refusal::LocalOnly,
-            Refusal::Purged,
-            Refusal::EmptyState,
-            Refusal::PurgedSinceLoad,
-        ]
-        .iter()
-        .map(Refusal::reason)
-        .collect();
-        // Each refusal clears its own way; a shared message names the wrong one.
-        let mut unique = reasons.clone();
-        unique.sort_unstable();
-        unique.dedup();
-        assert_eq!(unique.len(), reasons.len());
-    }
-}
+mod tests;

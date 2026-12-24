@@ -5,8 +5,6 @@
 //! (snoozed), `stats.ts` (stale, today, week, streak, age buckets, average),
 //! `reminder-panel.ts` (Upcoming / Past).
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::inbox::{self, panel, stats};
 use memry_core::storage::repositories::instants;
 use memry_core::storage::repositories::sync_items::InboundRecord;
@@ -20,15 +18,12 @@ const NOW: i64 = 1_790_251_200_000;
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-inbox-queries-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-inbox-queries-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -157,6 +152,32 @@ fn archived_snoozed_history_and_recent_folders() {
         Ok(())
     })
     .expect("views");
+}
+
+#[test]
+fn the_archive_page_is_bounded_and_counted_with_desktops_untrimmed_search() {
+    let db = open("archive-page");
+    db.call_blocking(|conn| {
+        for (n, title) in ["Walrus one", "Walrus two", "Narwhal"].iter().enumerate() {
+            put(conn, &format!("arch-{n}"), {
+                let mut v = row("note", title, NOW - DAY);
+                v["archivedAt"] = json!(iso(NOW - HOUR * (n as i64 + 1)));
+                v
+            });
+        }
+        let page = inbox::archived_matching(conn, None, 1, 1)?;
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].id, "arch-1");
+        assert_eq!(inbox::archived_count(conn, None)?, 3);
+        assert_eq!(inbox::archived_count(conn, Some("Walrus"))?, 2);
+        // `'%' + search + '%'`: spaces are matched, not trimmed away.
+        assert_eq!(inbox::archived_count(conn, Some(" "))?, 2);
+        assert_eq!(inbox::archived_count(conn, Some("Narwhal "))?, 0);
+        assert!(inbox::archived_matching(conn, Some("Narwhal "), 50, 0)?.is_empty());
+        assert_eq!(inbox::archived(conn, Some("Narwhal "), 50, 0)?.len(), 1);
+        Ok(())
+    })
+    .expect("archive page");
 }
 
 #[test]

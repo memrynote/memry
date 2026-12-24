@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Kasa klasörünü seçin",
-      "button": "Kasayı seç"
+      "title": "Kasa klasörünü seçin"
     },
     "exportPdf": {
       "title": "PDF olarak dışa aktar",
@@ -17,6 +16,7 @@
       "filterAll": "Tüm dosyalar"
     },
     "exportCancelled": "Dışa aktarma iptal edildi",
+    "exportVaultChanged": "Kaydetme yerini seçerken başka bir kasa açıldı. Notu yeniden dışa aktarın.",
     "dataDbRecovery": {
       "title": "Kasa veritabanını onar",
       "message": "Memry'nin bu kasaya ait veritabanı hasar görmüş.",
@@ -57,16 +57,14 @@
       "default": "Hatırlatıcı",
       "due": "Son tarih: {date}",
       "testTitle": "Test hatırlatıcısı",
-      "testBody": "Memry hatırlatıcı bildirimleriniz böyle görünecek."
+      "testBody": "Bu bir testtir — hatırlatıcı bildirimleriniz böyle görünecek."
     },
     "calendarAlert": {
       "startingNow": "Şimdi başlıyor",
-      "started": "Devam ediyor",
       "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
       "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
       "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
-      "allDayToday": "Bugün tüm gün",
-      "allDayUpcoming": "Tüm gün süren etkinlik"
+      "allDay": "Tüm gün süren etkinlik"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "memrynote bu konumdan çalışırken güncellemeler yüklenemez. memrynote'u Uygulamalar klasörünüze taşıyın ve yeniden açın."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Güncelleme yükleniyor…",
+      "subtitleOpenAgain": "Birazdan MemryNote'u yeniden açın."
+    },
+    "webview2Missing": {
+      "title": "MemryNote başlatılamıyor",
+      "body": "MemryNote'un penceresini gösterebilmesi için Microsoft Edge WebView2 Runtime gerekiyor ve bu bilgisayarda yüklü değil. Yükleyiciyi Microsoft'tan indirin ({url}), çalıştırın, ardından MemryNote'u yeniden açın.\n\nİndirme sayfası şimdi açılsın mı?",
+      "bodyInstallFailed": "MemryNote'un penceresini gösterebilmesi için Microsoft Edge WebView2 Runtime gerekiyor ve yüklenemedi. Yükleyiciyi Microsoft'tan indirin ({url}), çalıştırın, ardından MemryNote'u yeniden açın.\n\nİndirme sayfası şimdi açılsın mı?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote, penceresini göstermek için gereken Microsoft Edge WebView2 Runtime'ı yüklüyor. Bu işlem iki dakika kadar sürebilir."
+    },
     "failed": {
       "title": "MemryNote başlatmayı tamamlayamadı",
       "body": "Bu, diskte çok az boş alan kaldığında veya eski ekran kartı sürücülerinde olabilir. Biraz disk alanı açmayı deneyin, ardından MemryNote'u yeniden açın. Sorun devam ederse yeniden kurmak genellikle çözer."
+    },
+    "crashed": {
+      "title": "MemryNote çalışmayı durdurdu",
+      "body": "Sayfa sürekli durduğu için MemryNote sayfayı yeniden yüklemeyi bıraktı. Çıkmak için bu pencereyi kapatın, ardından MemryNote'u yeniden açın. Sorun devam ederse yeniden yüklemek genellikle çözer.",
+      "details": "Sayfa işlemi bir dakika içinde {count} kez sonlandı ({reason})."
+    },
+    "logFolder": "Günlükler: {path}",
+    "reloaded": "MemryNote bir çökmenin ardından yeniden yüklendi. Son düzenlemeler kaybolmuş olabilir."
+  },
+  "migration": {
+    "running": {
+      "title": "Verileriniz taşınıyor",
+      "note": "Bu yalnızca bir kez olur. Bitene kadar MemryNote'u açık tutun."
+    },
+    "phase": {
+      "preparing": "Hazırlanıyor…",
+      "secrets": "Gizli bilgileriniz taşınıyor…",
+      "vault": "Kasa {current}/{total} taşınıyor…",
+      "checking": "Verileriniz kontrol ediliyor…"
+    },
+    "failed": {
+      "title": "Verileriniz taşınmadı",
+      "note": "Hiçbir şey kaybolmadı. Önceki MemryNote uygulaması ve verileri değişmedi.",
+      "check": "Başarısız kontrol: {check}",
+      "electronRunning": "Önceki MemryNote uygulaması hâlâ açık. Kapatın, sonra yeniden deneyin.",
+      "diskSpace": "Verilerinizi taşımak için yeterli boş disk alanı yok. Biraz yer açın, sonra yeniden deneyin.",
+      "electronSchema": "Önceki MemryNote uygulaması bir kasayı güncellemeyi bitirmedi. O uygulamayı güncelleyin, kasayı onda bir kez açın, uygulamayı kapatın, sonra yeniden deneyin.",
+      "sharedStore": "Bazı kasalar aynı eşitleme geçmişini paylaştığı için taşınamıyor. Onlar için önceki MemryNote uygulamasını kullanmaya devam edin.",
+      "vaultUnreachable": "Bir kasa şu anda okunamıyor. Sürücüsünün bağlı olduğunu kontrol edin, sonra yeniden deneyin.",
+      "secrets": "Kayıtlı bazı oturum açma bilgileri okunamadı. Yeniden deneyin. Bu sürerse anahtar zincirinizin kilidinin açık olduğunu kontrol edin.",
+      "secretsSignInAgain": "Kayıtlı bazı oturum açma bilgileri okunamadı. Yeniden deneyin ve anahtar zincirinizin kilidinin açık olduğunu kontrol edin. Ya da \"Yeniden oturum aç\" seçeneğini seçin: notlarınız ve ayarlarınız şimdi taşınır, eşitleme için MemryNote açıldıktan sonra oturum açarsınız. Okunamayan sağlayıcı anahtarlarını yeniden girin.",
+      "verification": "Taşınan verilerinizin bir kontrolü geçmedi, bu yüzden MemryNote her şeyi olduğu gibi bıraktı.",
+      "io": "Verileriniz taşınırken bir dosya okunamadı veya yazılamadı. Diskte boş alan olduğunu ve kasa klasörlerinize yazılabildiğini kontrol edin, sonra yeniden deneyin.",
+      "sourceChanged": "Önceki MemryNote uygulaması taşıma sırasında verilerini değiştirdi. Kapatın, sonra yeniden deneyin.",
+      "coreFileExists": "Bir kasada bu MemryNote sürümüne ait veriler zaten var, bu yüzden değiştirilmedi. Önceki uygulamayı kullanmaya devam edin ve Ayrıntıları göster'deki raporu desteğe gönderin.",
+      "malformedRow": "Önceki uygulamanın verilerinin bir kısmı taşınamayan bir biçimde. Önceki uygulamayı kullanmaya devam edin ve Ayrıntıları göster'deki raporu desteğe gönderin.",
+      "deleteWithoutDevice": "Bir kasadaki silme işlemi henüz eşitlenmedi. Önceki MemryNote uygulamasını açın, giriş yapın, silmenin yapıldığı kasayı açın, eşitlemeyi bitirmesini bekleyin, kapatın, sonra yeniden deneyin.",
+      "unreadableJournalDay": "Bir günlük günü dosyası okunamıyor, bu yüzden metni henüz eşitlenmedi: {file}. Dosyanın başındaki --- satırları arasındaki özellikler bloğunu düzeltin veya kaldırın. Dosya kasanın dışındaki bir dosyaya bağlantıysa ya da açılamayacak kadar büyükse, onu kasanın içinde düz bir dosyayla değiştirin. Sonra önceki MemryNote uygulamasını çevrimiçiyken açın, eşitlemeyi bitirmesini bekleyin, kapatın, sonra yeniden deneyin.",
+      "unreadableJournalDayAny": "Bir günlük günü dosyası okunamıyor, bu yüzden metni henüz eşitlenmedi. Dosyanın başındaki --- satırları arasındaki özellikler bloğunu düzeltin veya kaldırın. Dosya kasanın dışındaki bir dosyaya bağlantıysa ya da açılamayacak kadar büyükse, onu kasanın içinde düz bir dosyayla değiştirin. Sonra önceki MemryNote uygulamasını çevrimiçiyken açın, eşitlemeyi bitirmesini bekleyin, kapatın, sonra yeniden deneyin.",
+      "undrainedJournalDay": "Bir günlük gününde henüz eşitlenmemiş değişiklikler var: {file}. Önceki MemryNote uygulamasını çevrimiçiyken açın, eşitlemeyi bitirmesini bekleyin, kapatın, sonra yeniden deneyin.",
+      "undrainedJournalDayAny": "Bir günlük gününde henüz eşitlenmemiş değişiklikler var. Önceki MemryNote uygulamasını çevrimiçiyken açın, eşitlemeyi bitirmesini bekleyin, kapatın, sonra yeniden deneyin.",
+      "andMore": "{files} {count, plural, one {ve # tane daha} other {ve # tane daha}}",
+      "deviceKeyMismatch": "Önceki uygulamanın cihaz anahtarı bu cihazın eşitleme kaydıyla eşleşmiyor, bu yüzden oturumunuz taşınmadı. Önceki uygulamayı kullanmaya devam edin ve Ayrıntıları göster'deki raporu desteğe gönderin.",
+      "keyVerifierMismatch": "Önceki uygulamanın şifreleme anahtarı hesabınızla eşleşmiyor, bu yüzden oturumunuz taşınmadı. Önceki uygulamayı kullanmaya devam edin ve Ayrıntıları göster'deki raporu desteğe gönderin.",
+      "targetOccupied": "Bu MemryNote sürümünde zaten oturum açık, bu yüzden önceki uygulamanın oturumu bunun üzerine taşınmadı. Önceki uygulamayı kullanmaya devam edin ve Ayrıntıları göster'deki raporu desteğe gönderin."
+    },
+    "done": {
+      "title": "Verileriniz hazır",
+      "body": "MemryNote açılıyor…"
+    },
+    "retry": "Yeniden dene",
+    "signInAgain": "Yeniden oturum aç",
+    "showDetails": "Ayrıntıları göster",
+    "reportMissing": "Henüz rapor yok.",
+    "completed": {
+      "title": "Verileriniz bu sürüme taşındı",
+      "body": "Notlarınız, ayarlarınız ve oturumunuz artık MemryNote'un bu sürümünde. Önceki uygulamanın verileri {path} konumunda olduğu gibi duruyor."
+    },
+    "completedKept": {
+      "body": "Notlarınız, ayarlarınız ve oturumunuz artık MemryNote'un bu sürümünde. Önceki uygulamanın verileri {path} konumunda olduğu gibi duruyor.\n\n{count, plural, one {Bu kasa, MemryNote onu zaten açtığı için daha önce taşınan kopyayı koruyor:} other {Bu kasalar, MemryNote onları zaten açtığı için daha önce taşınan kopyayı koruyor:}}\n{vaults}\n\nBundan sonra önceki MemryNote uygulamasında yapılan değişiklikler taşınmadı. Hâlâ orada duruyorlar: bunları MemryNote'ta yeniden yapın."
+    },
+    "completedPartial": {
+      "omitted": "Şu kategorilerdeki bazı veriler içe aktarılmadı:\n{categories}",
+      "held": "Bazı tuvaller içe aktarıldı ancak eşitlenemeyecek kadar büyük.",
+      "metadata": "Meta veriler",
+      "calendar": "Takvim",
+      "navigation": "Gezinme",
+      "settings": "Ayarlar"
+    },
+    "notice": {
+      "title": "Önceki uygulamada yapılan değişiklikler",
+      "body": "Bir kasa, bu sürüme taşındıktan sonra önceki MemryNote uygulamasında değişti. Bu değişiklikler burada yok: önceki uygulamanın {path} konumundaki verilerinde duruyor. Eşitlenmiş değişiklikler eşitleme ile gelir."
     }
   }
 }

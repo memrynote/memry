@@ -89,32 +89,22 @@
     "color": "Цвет",
     "default-color": "Цвет по умолчанию",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Удалить событие?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Не удалось перенести задачу",
       "could-not-remove-due-date": "Не удалось убрать срок",
       "could-not-open-note": "Не удалось открыть заметку"
-    },
-    "change-due": "Срок {due}. Изменить дату или время",
-    "change-series-time": "Срок {due}. Изменить время всех повторов",
-    "series-time-hint": "Это более поздний повтор. Его время действует для всех повторов задачи."
+    }
   },
   "eventNotes": {
     "heading": "Заметки",
@@ -415,6 +402,37 @@
       "other": "Повторяется"
     }
   },
+  "series": {
+    "repeat": "Повтор",
+    "customRule": "Задано в другом приложении. Выберите новый повтор, чтобы заменить его.",
+    "scope": {
+      "editTitle": "Изменить повторяющееся событие",
+      "moveTitle": "Переместить повторяющееся событие",
+      "deleteTitle": "Удалить повторяющееся событие",
+      "editDescription": "Применить изменения к",
+      "deleteDescription": "Удалить",
+      "this": "Это событие",
+      "following": "Это и последующие события",
+      "all": "Все события",
+      "thisUnavailable": {
+        "repeatChanged": "Новый повтор применяется к этому и последующим событиям или ко всем событиям.",
+        "provider": "Это событие находится в календаре Google или CalDAV, который не может изменить одно событие серии отдельно. Примените изменение к этому и последующим событиям или ко всем событиям."
+      }
+    },
+    "errors": {
+      "saveFailed": "Не удалось сохранить повторяющееся событие. Попробуйте ещё раз.",
+      "deleteFailed": "Не удалось удалить повторяющееся событие. Попробуйте ещё раз."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Изменить срок и время: {when}",
+    "changeTime": "Изменить время: {when}",
+    "timeOnlyHint": "Время применяется к каждому повтору этой задачи.",
+    "undo": "Перенести повторяющуюся задачу",
+    "errors": {
+      "couldNotSchedule": "Не удалось перенести повторяющуюся задачу. Попробуйте ещё раз."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Изменить повторяющееся событие",
-    "delete-title": "Удалить повторяющееся событие",
-    "description": "Выберите, к каким повторам этого события применить изменение.",
-    "this": "Это событие",
-    "following": "Это и последующие события",
-    "all": "Все события",
-    "confirm": "ОК",
-    "move-failed": "Не удалось переместить повторяющееся событие. Оно не изменено.",
-    "this-unavailable": "{provider} пока не может сохранить изменение только для одного повтора."
   }
 }

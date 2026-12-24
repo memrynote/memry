@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { evaluate, ruleName, serializeBaseline } from './lint-ratchet.mjs'
 
@@ -107,4 +112,30 @@ await test('serializeBaseline', async (t) => {
     assert.ok(text.indexOf('"a.ts"') < text.indexOf('"b.ts"'))
     assert.ok(text.includes('{"a":2,"z":1}'))
   })
+})
+
+// `pnpm lint` started through a symlinked checkout used to exit 0 without running oxlint, because
+// `process.argv[1]` was compared with the realpathed module path. A copy of the script with an
+// unreadable baseline fails before oxlint starts, so the run is cheap and its error proves main ran.
+await test('runs when started through a symlinked path', async (t) => {
+  const scripts = dirname(fileURLToPath(import.meta.url))
+  const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const real = join(dir, 'real')
+  mkdirSync(join(real, 'scripts', 'release'), { recursive: true })
+  copyFileSync(join(scripts, 'lint-ratchet.mjs'), join(real, 'scripts', 'lint-ratchet.mjs'))
+  copyFileSync(
+    join(scripts, 'release', 'is-main.mjs'),
+    join(real, 'scripts', 'release', 'is-main.mjs')
+  )
+  writeFileSync(join(real, 'scripts', 'lint-baseline.json'), '{')
+  const link = join(dir, 'link')
+  symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
+
+  const child = spawnSync(process.execPath, [join(link, 'scripts', 'lint-ratchet.mjs')], {
+    encoding: 'utf8',
+    timeout: 60_000
+  })
+  assert.equal(child.status, 1, child.stderr)
+  assert.match(child.stderr, /JSON/)
 })

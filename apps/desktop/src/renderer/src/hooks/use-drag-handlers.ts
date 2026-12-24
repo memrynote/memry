@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEndEvent, DragStartEvent, DragOverEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 
@@ -14,6 +13,7 @@ import {
 } from '@/components/calendar/drop-time'
 import type { Task, Priority } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
+import { queueTaskReorder } from '@/services/tasks-service'
 import { getI18n } from 'react-i18next'
 
 // ============================================================================
@@ -39,6 +39,7 @@ interface UndoAction {
   previousTimes?: Map<string, string | null>
   previousOrder?: string[]
   previousOrderUpdates?: Record<string, string[] | null>
+  syncsPosition?: boolean
   previousTaskState?: Map<string, Partial<Task>>
   sectionId?: string
   deletedTasks?: Task[]
@@ -63,42 +64,35 @@ interface UseDragHandlersReturn {
   droppedPriorities: Map<string, Priority>
 }
 
+// Moves the dragged ids as one block, kept in their section order, next to the over task.
 const buildReorderedTaskIds = (
   sectionTaskIds: string[] | undefined,
-  activeId: string,
+  activeIds: string[],
+  grabbedId: string,
   overId: string,
   overTaskEdge: DragState['overTaskEdge'] = null
 ): string[] => {
+  const draggedIds = Array.from(new Set(activeIds))
   if (!sectionTaskIds || sectionTaskIds.length === 0) {
-    return [activeId, overId]
+    return [...draggedIds.filter((id) => id !== overId), overId]
   }
 
   const currentOrder = Array.from(new Set(sectionTaskIds))
-  const oldIndex = currentOrder.indexOf(activeId)
-  const newIndex = currentOrder.indexOf(overId)
-
-  if (newIndex === -1) {
+  const overIndex = currentOrder.indexOf(overId)
+  if (overIndex === -1 || draggedIds.includes(overId)) {
     return currentOrder
   }
 
-  if (oldIndex === -1) {
-    const nextOrder = [...currentOrder]
-    nextOrder.splice(overTaskEdge === 'after' ? newIndex + 1 : newIndex, 0, activeId)
-    return nextOrder
-  }
-
-  if (overTaskEdge !== 'after') {
-    return arrayMove(currentOrder, oldIndex, newIndex)
-  }
-
-  const withoutActive = currentOrder.filter((id) => id !== activeId)
-  const overIndexAfterRemoval = withoutActive.indexOf(overId)
-  if (overIndexAfterRemoval === -1) {
-    return currentOrder
-  }
-
-  const nextOrder = [...withoutActive]
-  nextOrder.splice(overIndexAfterRemoval + 1, 0, activeId)
+  const block = [
+    ...currentOrder.filter((id) => draggedIds.includes(id)),
+    ...draggedIds.filter((id) => !currentOrder.includes(id))
+  ]
+  // Without an 'after' edge, moving the grabbed task down lands after the over task,
+  // as dnd-kit's arrayMove does.
+  const grabbedIndex = currentOrder.indexOf(grabbedId)
+  const placeAfter = overTaskEdge === 'after' || (grabbedIndex !== -1 && grabbedIndex < overIndex)
+  const nextOrder = currentOrder.filter((id) => !draggedIds.includes(id))
+  nextOrder.splice(nextOrder.indexOf(overId) + (placeAfter ? 1 : 0), 0, ...block)
   return nextOrder
 }
 
@@ -147,6 +141,17 @@ const buildCrossSectionOrderUpdates = ({
   }
 }
 
+// Only a drag in the task list writes the synced order (`tasks.position`). A Kanban column
+// and a project's status group keep their order on this device only (Kaan, 6 Dec, #3538):
+// writing 0..n for one column would rewrite the position of every task left in it.
+const syncsTaskPosition = (
+  dragState: DragState,
+  columnId: string | null | undefined,
+  projects: Project[]
+): boolean =>
+  dragState.sourceType === 'list' &&
+  (!columnId || resolveColumnDrop(columnId, projects)?.type !== 'projectStatus')
+
 // ============================================================================
 // HOOK
 // ============================================================================
@@ -171,6 +176,23 @@ export const useDragHandlers = ({
       if (priorityTimerRef.current) clearTimeout(priorityTimerRef.current)
     },
     []
+  )
+
+  // Keeps each section's order on this device, and writes it as the synced position when the
+  // drag came from the task list.
+  const reorder = useCallback(
+    (updates: Record<string, string[] | null>, syncsPosition: boolean) => {
+      onReorder?.(updates)
+      if (!syncsPosition) return
+      for (const taskIds of Object.values(updates)) {
+        if (!taskIds) continue
+        queueTaskReorder(
+          taskIds,
+          taskIds.map((_, index) => index)
+        )
+      }
+    },
+    [onReorder]
   )
 
   // Record an action for undo
@@ -253,7 +275,10 @@ export const useDragHandlers = ({
 
       case 'reorder':
         if (lastAction.sectionId && lastAction.previousOrder) {
-          onReorder?.({ [lastAction.sectionId]: lastAction.previousOrder })
+          reorder(
+            { [lastAction.sectionId]: lastAction.previousOrder },
+            lastAction.syncsPosition ?? false
+          )
         }
         break
 
@@ -264,7 +289,7 @@ export const useDragHandlers = ({
           })
         }
         if (lastAction.previousOrderUpdates) {
-          onReorder?.(lastAction.previousOrderUpdates)
+          reorder(lastAction.previousOrderUpdates, lastAction.syncsPosition ?? false)
         }
         break
 
@@ -279,12 +304,11 @@ export const useDragHandlers = ({
 
     setUndoStack((prev) => prev.slice(0, -1))
     toast.success(getI18n().getFixedT(null, 'common')('phaseI.toasts.undone'))
-  }, [undoStack, tasks, projects, onUpdateTask, onReorder])
+  }, [undoStack, tasks, projects, onUpdateTask, reorder])
 
   // Handle dropping on a section (reschedule)
   const handleSectionDrop = useCallback(
     (taskIds: string[], targetDate: Date | null, sectionLabel: string) => {
-      if (taskIds.length === 0) return
       // Store previous dates for undo
       const previousDates = new Map<string, Date | null>()
       taskIds.forEach((id) => {
@@ -437,12 +461,7 @@ export const useDragHandlers = ({
 
   // Handle dropping on a date cell (calendar)
   const handleDateDrop = useCallback(
-    (
-      taskIds: string[],
-      targetDate: Date,
-      options: DateDropOptions = {},
-      keptDateTaskId: string | null = null
-    ) => {
+    (taskIds: string[], targetDate: Date, options: DateDropOptions = {}) => {
       const changesTime = 'dueTime' in options
 
       // Store previous dates (and times, when the drop changes them) for undo
@@ -464,8 +483,7 @@ export const useDragHandlers = ({
           options.durationIfUntimed
         )
 
-        const day = id === keptDateTaskId && task?.dueDate ? task.dueDate : targetDate
-        let newDueDate = startOfDay(day)
+        let newDueDate = startOfDay(targetDate)
         if (nextDueTime) {
           const [hours, minutes] = nextDueTime.split(':').map(Number)
           newDueDate = new Date(newDueDate)
@@ -561,9 +579,8 @@ export const useDragHandlers = ({
       overTask,
       overTaskEdge,
       sectionDropPosition,
-      keptDateTaskId
+      syncsPosition
     }: {
-      keptDateTaskId: string | null
       taskIds: string[]
       sourceSectionId: string
       sourceSectionTaskIds?: string[]
@@ -574,6 +591,7 @@ export const useDragHandlers = ({
       overTask?: Task
       overTaskEdge: DragState['overTaskEdge']
       sectionDropPosition: DragState['sectionDropPosition']
+      syncsPosition: boolean
     }): boolean => {
       const previousTaskState = new Map<string, Partial<Task>>()
       let message: { single: string; multiple: string } | null = null
@@ -601,7 +619,6 @@ export const useDragHandlers = ({
         }
 
         if (resolvedColumnDrop?.type === 'dueDate') {
-          if (id === keptDateTaskId) return
           previousTaskState.set(id, { dueDate: task.dueDate })
           onUpdateTask(id, { dueDate: resolvedColumnDrop.dueDate })
           message = {
@@ -699,7 +716,7 @@ export const useDragHandlers = ({
           return
         }
 
-        if (overTask?.dueDate && id !== keptDateTaskId) {
+        if (overTask?.dueDate) {
           previousTaskState.set(id, { dueDate: task.dueDate })
           onUpdateTask(id, { dueDate: overTask.dueDate })
           const label = formatDateShort(overTask.dueDate)
@@ -730,7 +747,7 @@ export const useDragHandlers = ({
         [targetSectionId]: getOrder?.(targetSectionId) ?? null
       }
 
-      onReorder?.(nextOrderUpdates)
+      reorder(nextOrderUpdates, syncsPosition)
 
       if (droppedPriority) {
         const newDropped = new Map<string, Priority>()
@@ -748,7 +765,8 @@ export const useDragHandlers = ({
             type: 'cross-section-move',
             taskIds,
             previousTaskState,
-            previousOrderUpdates
+            previousOrderUpdates,
+            syncsPosition
           },
           resolvedMessage.single
         )
@@ -758,7 +776,7 @@ export const useDragHandlers = ({
 
       return true
     },
-    [tasks, projects, onUpdateTask, onReorder, getOrder, recordAction, t]
+    [tasks, projects, onUpdateTask, reorder, getOrder, recordAction, t]
   )
 
   // Handle dropping on trash (delete)
@@ -844,12 +862,6 @@ export const useDragHandlers = ({
         : eventOverData
       const overType = overData?.type
       const taskIds = dragState.activeIds
-      // A repeating task dragged by a future occurrence carries the series'
-      // time, never its date (#7731). Only that task: others selected with it
-      // reschedule as usual.
-      const keptDateTaskId =
-        event.active.data.current?.keepsDueDate === true ? dragState.activeId : null
-      const rescheduled = taskIds.filter((id) => id !== keptDateTaskId)
       const dropTaskEdge =
         overType === 'task'
           ? shouldPreferRowHoverTarget
@@ -869,35 +881,40 @@ export const useDragHandlers = ({
           const sourceSectionTaskIds =
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
             (event.active.data.current?.sectionTaskIds as string[] | undefined) ?? taskIds
+          // A selection that spans groups keeps the column drop below (priority, status, project).
+          const isSameGroupDrop = (groupId: string | undefined): boolean =>
+            !!groupId &&
+            groupId === sourceSectionId &&
+            (taskIds.length === 1 || taskIds.every((id) => overSectionTaskIds?.includes(id)))
 
-          if (
-            overSectionId &&
-            sourceSectionId &&
-            overSectionId === sourceSectionId &&
-            taskIds.length === 1
-          ) {
-            onReorder?.({
-              [overSectionId]: buildReorderedTaskIds(
-                overSectionTaskIds,
-                taskIds[0],
-                overId,
-                dropTaskEdge
-              )
-            })
-          } else if (
-            overColumnId &&
-            sourceSectionId &&
-            overColumnId === sourceSectionId &&
-            taskIds.length === 1
-          ) {
-            onReorder?.({
-              [overColumnId]: buildReorderedTaskIds(
-                overSectionTaskIds,
-                taskIds[0],
-                overId,
-                dropTaskEdge
-              )
-            })
+          const syncsPosition = syncsTaskPosition(dragState, overColumnId, projects)
+
+          if (overSectionId && isSameGroupDrop(overSectionId)) {
+            reorder(
+              {
+                [overSectionId]: buildReorderedTaskIds(
+                  overSectionTaskIds,
+                  taskIds,
+                  dragState.activeId ?? taskIds[0],
+                  overId,
+                  dropTaskEdge
+                )
+              },
+              syncsPosition
+            )
+          } else if (overColumnId && isSameGroupDrop(overColumnId)) {
+            reorder(
+              {
+                [overColumnId]: buildReorderedTaskIds(
+                  overSectionTaskIds,
+                  taskIds,
+                  dragState.activeId ?? taskIds[0],
+                  overId,
+                  dropTaskEdge
+                )
+              },
+              syncsPosition
+            )
           } else if (
             sourceSectionId &&
             overSectionId &&
@@ -915,7 +932,7 @@ export const useDragHandlers = ({
               overTask: overData?.task as Task | undefined,
               overTaskEdge: dropTaskEdge,
               sectionDropPosition: dragState.sectionDropPosition,
-              keptDateTaskId
+              syncsPosition
             })
           ) {
             break
@@ -927,7 +944,7 @@ export const useDragHandlers = ({
                   handlePriorityDrop(taskIds, result.priority)
                   break
                 case 'dueDate':
-                  handleSectionDrop(rescheduled, result.dueDate, result.bucketLabel)
+                  handleSectionDrop(taskIds, result.dueDate, result.bucketLabel)
                   break
                 case 'project':
                   handleProjectDrop(taskIds, result.projectId)
@@ -944,7 +961,7 @@ export const useDragHandlers = ({
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
             const overTask = overData?.task as Task | undefined
             if (overTask?.dueDate) {
-              handleSectionDrop(rescheduled, overTask.dueDate, overSectionId)
+              handleSectionDrop(taskIds, overTask.dueDate, overSectionId)
             }
           }
           break
@@ -955,7 +972,7 @@ export const useDragHandlers = ({
           const targetDate = overData?.date as Date | null
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
           const sectionLabel = overData?.label as string
-          handleSectionDrop(rescheduled, targetDate, sectionLabel)
+          handleSectionDrop(taskIds, targetDate, sectionLabel)
           break
         }
 
@@ -986,7 +1003,7 @@ export const useDragHandlers = ({
               overColumnId: targetColumnId,
               overTaskEdge: dragState.overTaskEdge,
               sectionDropPosition: dragState.sectionDropPosition,
-              keptDateTaskId
+              syncsPosition: syncsTaskPosition(dragState, targetColumnId, projects)
             })
           ) {
             break
@@ -1002,7 +1019,7 @@ export const useDragHandlers = ({
               handlePriorityDrop(taskIds, result.priority)
               break
             case 'dueDate':
-              handleSectionDrop(rescheduled, result.dueDate, result.bucketLabel)
+              handleSectionDrop(taskIds, result.dueDate, result.bucketLabel)
               break
             case 'project':
               handleProjectDrop(taskIds, result.projectId)
@@ -1023,16 +1040,16 @@ export const useDragHandlers = ({
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
           const weekdayLabel = overData?.label as string
           if (weekdayDate) {
-            handleSectionDrop(rescheduled, weekdayDate, weekdayLabel)
+            handleSectionDrop(taskIds, weekdayDate, weekdayLabel)
           }
           break
         }
 
         case 'date': {
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
-          const droppedOn = overData?.date as Date
-          if (droppedOn) {
-            handleDateDrop(taskIds, droppedOn, resolveDropOptions(overData, event), keptDateTaskId)
+          const targetDate = overData?.date as Date
+          if (targetDate) {
+            handleDateDrop(taskIds, targetDate, resolveDropOptions(overData, event))
           }
           break
         }
@@ -1059,7 +1076,7 @@ export const useDragHandlers = ({
     },
     [
       projects,
-      onReorder,
+      reorder,
       handleSectionDrop,
       handleColumnDrop,
       handlePriorityDrop,

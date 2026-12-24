@@ -25,6 +25,7 @@
     "./color-themes": "./src/color-themes.ts",
     "./commands": "./src/commands/index.ts",
     "./crypto": "./src/crypto.ts",
+    "./crypto-provider": "./src/crypto-provider.ts",
     "./custom-icons-api": "./src/custom-icons-api.ts",
     "./home-page-api": "./src/home-page-api.ts",
     "./delete-attestation": "./src/delete-attestation.ts",
@@ -52,6 +53,7 @@
     "./journal-api": "./src/journal-api.ts",
     "./linking-api": "./src/linking-api.ts",
     "./locale-api": "./src/locale-api.ts",
+    "./ocr-language-data": "./src/ocr-language-data.ts",
     "./ocr-languages-api": "./src/ocr-languages-api.ts",
     "./onboarding-api": "./src/onboarding-api.ts",
     "./note-fold": "./src/note-fold.ts",
@@ -122,6 +124,7 @@
     "./test-vectors/calendar-ical.json": "./test-vectors/calendar-ical.json",
     "./test-vectors/calendar-write.json": "./test-vectors/calendar-write.json",
     "./test-vectors/embedding-input.json": "./test-vectors/embedding-input.json",
+    "./test-vectors/embedding-input-electron.json": "./test-vectors/embedding-input-electron.json",
     "./test-vectors/journal.json": "./test-vectors/journal.json",
     "./test-vectors/markdown-seed.json": "./test-vectors/markdown-seed.json",
     "./test-vectors/markdown-roundtrip/cases.json": "./test-vectors/markdown-roundtrip/cases.json",
@@ -132,8 +135,7 @@
     "test": "vitest run",
     "typecheck": "node ../../scripts/typecheck.mjs",
     "vectors:generate": "tsx scripts/gen-crypto-vectors.ts && tsx scripts/gen-protocol-vectors.ts",
-    "vectors:check": "tsx scripts/gen-protocol-vectors.ts --check",
-    "vectors:digest": "tsx scripts/print-chapter-digest.ts"
+    "vectors:check": "tsx scripts/gen-protocol-vectors.ts --check"
   },
   "devDependencies": {
     "@memry/editor-schema": "workspace:*",

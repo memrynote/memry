@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -39,7 +40,7 @@ interface WritingRailTabsProps {
   onClose: () => void
 }
 
-function WritingRailTabs({
+export function WritingRailTabs({
   mode,
   alternativeCount,
   overflowCount,
@@ -52,11 +53,32 @@ function WritingRailTabs({
     { mode: 'overflow', label: t('writingTools.chrome.overflow'), count: overflowCount }
   ]
   const closeLabel = t('writingTools.chrome.close')
+  // ARIA tabs pattern: arrows move between tabs and select them, Home and End jump to the ends.
+  // Arrows follow the screen, so in RTL the next tab sits to the left.
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const tabButtons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    const from = tabButtons.findIndex((button) => button === event.target)
+    if (from === -1) return
+    const forward =
+      getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+    const backward = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft'
+    let to: number
+    if (event.key === forward) to = (from + 1) % tabs.length
+    else if (event.key === backward) to = (from - 1 + tabs.length) % tabs.length
+    else if (event.key === 'Home') to = 0
+    else if (event.key === 'End') to = tabs.length - 1
+    else return
+    event.preventDefault()
+    tabButtons[to].focus()
+    onSelect(tabs[to].mode)
+  }
   return (
     <div className="flex w-[308px] items-center gap-1">
+      {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- tablist container is not focusable by design; roving tabindex lives on the tabs */}
       <div
         role="tablist"
         aria-label={t('writingTools.chrome.menu')}
+        onKeyDown={handleKeyDown}
         data-testid="writing-rail-tabs"
         className="flex min-w-0 flex-1 items-center gap-0.5 rounded-lg bg-surface p-0.5"
       >
@@ -68,6 +90,7 @@ function WritingRailTabs({
               type="button"
               role="tab"
               aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(tab.mode)}
               className={cn(
                 'flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',

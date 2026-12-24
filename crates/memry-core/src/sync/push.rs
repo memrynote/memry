@@ -10,15 +10,14 @@
 //! reintroduces §6.5.1's case-3c divergence *deterministically, not as a
 //! race*.
 //!
-//! **A 5xx halves the batch; it never resends the same one** (§5.6).
-//! [`RetryPolicy::push`] already encodes `retryOn5xx: false`, because
+//! **A 5xx halves a batch that can still split; it never resends it** (§5.6).
+//! [`RetryPolicy::push`] encodes `retryOn5xx: false` for such a batch, because
 //! Cloudflare terminates an oversized `/sync/push` at the edge with an empty
 //! 503 before any handler runs: there is no per-item verdict and an identical
-//! resend fails identically. Retrying a push is also how a duplicate lands.
-//! `PUSH_BATCH_SIZE` 100 halves down to `MIN_PUSH_BATCH_SIZE` 1, and
-//! **the reduced size is held as a ceiling** — it is never raised again by
-//! this coordinator, because the condition that produced it is a property of
-//! the vault's row sizes rather than of one batch.
+//! resend fails identically. A batch of `MIN_PUSH_BATCH_SIZE` has no smaller
+//! shape, so only it rides the backoff ladder. `PUSH_BATCH_SIZE` 100 halves
+//! down to `MIN_PUSH_BATCH_SIZE` 1, and **the reduced size is held as a
+//! ceiling** until clean full-size pushes raise it back ([`ceiling`]).
 //!
 //! **CRDT rows go first, grouped by document, then record rows**, so a body
 //! edit can never land after its own note's delete (§A.2). The ordering is
@@ -31,32 +30,56 @@
 //! branches.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value as Json, json};
 
 use crate::api::errors::{ApiError, StorageError};
+use crate::crypto::agent_envelope::AtRestKey;
+use crate::crypto::agent_payload::{HELD_REASON, open_payload};
+use crate::domain::notes::failed;
+use crate::domain::property_admin;
 use crate::protocol::envelope::{EnvelopeError, SyncOperation};
 use crate::protocol::http::{
-    ApiRequest, Auth, DEFAULT_BASE_DELAY_MS, HttpClient, RetryPolicy, SYNC_TYPES_HEADER,
-    VAULT_ID_HEADER,
+    ApiRequest, Auth, HttpClient, RetryPolicy, SYNC_TYPES_HEADER, VAULT_ID_HEADER,
 };
 use crate::protocol::types::Declaration;
 use crate::storage::Db;
+use crate::storage::nested_tx;
+use crate::storage::repositories::projectors::agent::is_sealed_pending;
 use crate::storage::repositories::sync_items::{self, SyncItemRow};
 
-use super::engine::PushWave;
+mod answer;
+mod ceiling;
+mod crdt;
+mod delete_wins;
+mod flush;
+mod gate;
+mod offline;
+mod pre_push_hook;
+mod republish;
+mod settle;
+mod tombstone_intent;
+mod wave;
+
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
-
-mod settle;
+use super::{crypto_batch::off_runtime, hardening::manifest};
+use answer::{is_5xx, rejection_reason, retry_at, string_set};
+use ceiling::BatchCeiling;
+use crdt::BatchEnd;
+pub use crdt::{SnapshotFallback, SnapshotFallbackOutcome};
+use delete_wins::take_the_delete;
+pub use flush::{
+    CrdtFlushPacing, MAX_FLUSH_PAYLOAD_BYTES, MAX_MERGED_UPDATE_BYTES, MAX_ROWS_PER_FLUSH,
+};
+pub use pre_push_hook::{HoldDecision, MAX_HOLD_DEFERRALS, PrePushHook};
 
 /// Chapter 05 §5.6, `apps/desktop/src/main/sync/engine/sync-context.ts:126-132`.
 pub const PUSH_BATCH_SIZE: usize = 100;
 pub const MIN_PUSH_BATCH_SIZE: usize = 1;
 pub const MAX_PUSH_ITERATIONS: u32 = 50;
+/// `apps/desktop/src/main/sync/engine/sync-context.ts:305`.
+pub const PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES: u32 = 3;
 
 /// §5.7: a replay is rejected per item and does not fail the batch. The
 /// server already holds a row no component of ours exceeds, so the queued row
@@ -114,9 +137,13 @@ pub struct PushReport {
     pub rejected: usize,
     /// Rows that will never succeed and were acked locally (§A.2).
     pub retired: usize,
+    /// Rows left queued because they cannot be built yet: a sealed agent row
+    /// that does not open, or a delete whose row is gone and was not pulled.
+    pub held: usize,
     pub crdt_updates: usize,
     /// The batch ceiling in force after the wave. Below
-    /// [`PUSH_BATCH_SIZE`] iff a 5xx halved it.
+    /// [`PUSH_BATCH_SIZE`] iff a 5xx halved it and clean pushes have not
+    /// raised it back yet.
     pub batch_ceiling: usize,
     /// The wave stopped because the ladder reached [`MIN_PUSH_BATCH_SIZE`]
     /// and a single item still drew a 5xx.
@@ -126,6 +153,17 @@ pub struct PushReport {
     pub deleted_locally: usize,
 }
 
+/// What [`PushCoordinator::build`] made of one queued row.
+enum Built {
+    /// Read and opened, sealed with the rest of the batch.
+    Ready(Box<PendingRecord>),
+    Retired(String),
+    Held(String),
+    /// A kept delete whose row was not tombstoned pulled its id and is now:
+    /// the next iteration builds it ([`tombstone_intent`]).
+    Refetched,
+}
+
 /// The push half of a pass. One per vault.
 pub struct PushCoordinator {
     http: Arc<HttpClient>,
@@ -133,15 +171,28 @@ pub struct PushCoordinator {
     sealer: Arc<dyn PushSealer>,
     declaration: Declaration,
     vault_id: Option<String>,
+    snapshot_fallback: Option<Arc<dyn SnapshotFallback>>,
+    /// Paces `/sync/crdt/updates` and asks for snapshots after it (`push/crdt.rs`).
+    crdt_pacing: Option<crdt::Pacing>,
+    /// Merges and paces each document's flush ([`flush`]).
+    crdt_flush: Option<Arc<dyn CrdtFlushPacing>>,
+    /// Opens the sealed keys of an agent record before it is sealed for the
+    /// wire (chapter 04 §4.17).
+    at_rest: AtRestKey,
     /// This device's clock id, which a kept-text inbox copy is minted under
     /// when a delete applies here (§5.8, #3029).
     clock_device: String,
     /// The pull a `SYNC_DELETE_WINS` answer is checked through
     /// ([`super::delete_wins::apply_delete_wins`]).
     pull: Option<Arc<PullLoop>>,
-    /// §5.6's ceiling. Lowered by a 5xx and **never raised**.
-    ceiling: AtomicUsize,
-    halvings: AtomicUsize,
+    /// A `SYNC_DELETE_WINS` answer with no pull to check it through is
+    /// deferred, not acked ([`Self::deferring_unchecked_delete_wins`]).
+    defer_unchecked: bool,
+    /// §5.6's ceiling, lowered by a 5xx and raised by clean pushes.
+    ceiling: BatchCeiling,
+    pre_push: pre_push_hook::PrePushHooks,
+    /// Told each item parked or retired as too large ([`Self::with_observers`]).
+    observers: Option<Arc<super::driver::Observers>>,
 }
 
 impl PushCoordinator {
@@ -158,10 +209,16 @@ impl PushCoordinator {
             sealer,
             declaration,
             vault_id: None,
+            snapshot_fallback: None,
+            crdt_pacing: None,
+            crdt_flush: None,
+            at_rest: AtRestKey::default(),
             clock_device: clock_device.to_owned(),
             pull: None,
-            ceiling: AtomicUsize::new(PUSH_BATCH_SIZE),
-            halvings: AtomicUsize::new(0),
+            defer_unchecked: false,
+            ceiling: BatchCeiling::default(),
+            pre_push: Default::default(),
+            observers: None,
         }
     }
 
@@ -171,43 +228,90 @@ impl PushCoordinator {
         self
     }
 
+    /// The vault key agent records are opened under. Without one a sealed
+    /// agent row waits in the outbox instead of retiring.
+    pub fn with_at_rest_key(mut self, key: AtRestKey) -> Self {
+        self.at_rest = key;
+        self
+    }
+
+    /// Where an update too large for the incremental route goes (chapter 07
+    /// §7.4.2). Without one such rows are deferred, never retired.
+    pub fn with_snapshot_fallback(mut self, fallback: Arc<dyn SnapshotFallback>) -> Self {
+        self.snapshot_fallback = Some(fallback);
+        self
+    }
+
     /// Pulls the id of a `SYNC_DELETE_WINS` answer with its markers, so a
     /// signed delete or an attested marker can apply. Without it a
-    /// delete-wins item is deferred and nothing is deleted.
+    /// delete-wins item is acked, as before #5406, and only
+    /// `take_the_delete`'s two cases delete.
     pub fn with_pull(mut self, pull: Arc<PullLoop>) -> Self {
         self.pull = Some(pull);
         self
     }
 
+    /// For a caller that cannot check a `SYNC_DELETE_WINS` answer (the CLI
+    /// without the device directory, #5445): with no pull, such an item is
+    /// deferred with its upsert queued and nothing is deleted (§5.8).
+    pub fn deferring_unchecked_delete_wins(mut self) -> Self {
+        self.defer_unchecked = true;
+        self
+    }
+
     /// The batch size the next wave will claim. Starts at
-    /// [`PUSH_BATCH_SIZE`] and only ever falls.
+    /// [`PUSH_BATCH_SIZE`].
     pub fn batch_ceiling(&self) -> usize {
-        self.ceiling.load(Ordering::Relaxed)
+        self.ceiling.size()
     }
 
     /// Drains the queue: at most [`MAX_PUSH_ITERATIONS`] batches, CRDT first.
     pub async fn drain_wave(&self) -> Result<PushReport, PushError> {
+        self.wave(false).await
+    }
+
+    /// The wave; with `bodies`, its CRDT batches alone ([`Self::drain_bodies`]).
+    async fn wave(&self, bodies: bool) -> Result<PushReport, PushError> {
+        self.db
+            .call(|conn| outbox::drop_orphaned_body_updates(conn))
+            .await?;
         let mut report = PushReport::default();
+        // Documents whose batch was deferred in this wave: one try per wave.
+        let mut deferred_docs: Vec<String> = Vec::new();
+        // Record rows a pre-push hook deferred in this wave: one try per wave.
+        let mut waiting = pre_push_hook::WaveDeferrals::default();
         for _ in 0..MAX_PUSH_ITERATIONS {
-            let ceiling = self.batch_ceiling();
-            let now = now_ms();
-            let Some(batch) = self
-                .db
-                .call(move |conn| outbox::next_batch(conn, now, ceiling))
-                .await?
-            else {
+            let rows = waiting.rows.clone();
+            let Some(batch) = self.claim_batch(&deferred_docs, rows).await? else {
                 break;
             };
+            // CRDT batches come first: a record batch means none is left.
+            if bodies && matches!(batch, Batch::Records { .. }) {
+                break;
+            }
             report.iterations += 1;
             match batch {
-                Batch::Crdt { doc_id, rows, .. } => {
-                    self.push_crdt(&doc_id, rows, &mut report).await?
+                Batch::Crdt {
+                    item_type,
+                    doc_id,
+                    rows,
+                } => {
+                    if self
+                        .push_crdt(&item_type, &doc_id, rows, bodies, &mut report)
+                        .await?
+                        == BatchEnd::Deferred
+                    {
+                        deferred_docs.push(doc_id);
+                    }
                 }
-                Batch::Records { items } => self.push_records(items, &mut report).await?,
+                Batch::Records { items } => {
+                    let items = self.pre_push.admit(items, &mut waiting).await;
+                    self.push_records(items, &mut report).await?
+                }
             }
         }
         report.batch_ceiling = self.batch_ceiling();
-        report.halvings = self.halvings.load(Ordering::Relaxed) as u32;
+        report.halvings = self.ceiling.halvings();
         Ok(report)
     }
 
@@ -217,8 +321,7 @@ impl PushCoordinator {
         items: Vec<Collapsed>,
         report: &mut PushReport,
     ) -> Result<(), PushError> {
-        let mut sealed: Vec<Json> = Vec::with_capacity(items.len());
-        let mut sent: Vec<Collapsed> = Vec::with_capacity(items.len());
+        let mut ready: Vec<(Collapsed, PendingRecord)> = Vec::with_capacity(items.len());
         for item in items {
             if self.held_for_unknown_signer(&item).await? {
                 continue;
@@ -236,20 +339,44 @@ impl PushCoordinator {
                 }
             }
             match self.build(&item).await? {
-                Ok(json) => {
-                    sealed.push(json);
-                    sent.push(item);
+                Built::Ready(pending) => ready.push((item, *pending)),
+                // A sealed agent row that does not open waits: no key is
+                // installed, or a sealed key fails under the installed one
+                // (another key, an unknown envelope version, altered bytes).
+                // Retiring it would lose it, and sending it would spread the
+                // envelope text as the value.
+                Built::Held(reason) => {
+                    let ids = item.ids();
+                    let at = retry_at(now_ms(), item.row.attempt_count);
+                    report.held += ids.len();
+                    self.db
+                        .call(move |conn| outbox::defer(conn, &ids, &reason, Some(at)))
+                        .await?;
                 }
                 // §A.2: two rows retire forever rather than retrying — a row
                 // whose payload cannot be parsed, and a row rejected as too
                 // large. Both are acked locally with a recorded reason,
                 // because a retry reproduces the same failure for ever.
-                Err(reason) => {
-                    let ids = item.ids();
-                    report.retired += ids.len();
-                    self.db
-                        .call(move |conn| outbox::retire(conn, &ids, &reason))
-                        .await?;
+                Built::Retired(reason) => self.retire(&item, reason, report).await?,
+                Built::Refetched => {}
+            }
+        }
+        let ready = self.republish_bodies(ready, report).await?;
+        let mut sealed: Vec<Json> = Vec::with_capacity(ready.len());
+        let mut sent: Vec<Collapsed> = Vec::with_capacity(ready.len());
+        for (item, outcome) in self.seal_batch(ready).await? {
+            match outcome {
+                Ok(json) => {
+                    sealed.push(json);
+                    sent.push(item);
+                }
+                Err(error) => {
+                    let too_large = matches!(error, EnvelopeError::ItemTooLarge { .. });
+                    self.retire(&item, error.to_string(), report).await?;
+                    if too_large {
+                        self.tell_too_large(&item.row.item_type, &item.row.item_id)
+                            .await;
+                    }
                 }
             }
         }
@@ -257,20 +384,28 @@ impl PushCoordinator {
             return Ok(());
         }
 
+        // §5.6: a batch that can split answers a 5xx by halving; one that
+        // cannot has no smaller shape, so only it is resent with backoff.
+        let splittable = sealed.len() > MIN_PUSH_BATCH_SIZE;
         let request = self
             .request("POST", "/sync/push")
-            .retry(RetryPolicy::push())
+            .retry(RetryPolicy::push(splittable))
             .json(&json!({ "items": sealed }));
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
-            Err(error) if is_retryable_5xx(&error) => return self.halve(error),
+            Err(error) if splittable && is_5xx(&error) => {
+                self.ceiling.halve(sealed.len());
+                return Ok(());
+            }
             Err(error) => return Err(error.into()),
         };
+        self.ceiling.answered(sent.len());
 
         let accepted = string_set(&body, "accepted");
         let now = now_ms();
         let mut acked: Vec<i64> = Vec::new();
         let mut deferred: Vec<(Vec<i64>, String, i64)> = Vec::new();
+        let mut deleted_there: Vec<(String, String)> = Vec::new();
         let mut lost: Vec<Collapsed> = Vec::new();
         // Answers name no type: of two sent items under one id (a tag named
         // `inbox`, the `inbox` settings row), neither deletes on delete-wins.
@@ -289,7 +424,21 @@ impl PushCoordinator {
             // §5.7 and §5.8: a replay and a delete-wins are the server saying
             // it already holds a row this one cannot improve on. Keeping the
             // row queued would retry it every pass for ever.
-            if reason == REASON_DELETE_WINS && !shared {
+            // A delete-wins for an id two sent items share deletes neither.
+            // Otherwise [`take_the_delete`]'s two cases delete here, and any
+            // other is checked through the by-id pull when one is wired
+            // ([`Self::with_pull`]).
+            let delete_wins = reason == REASON_DELETE_WINS && !shared;
+            let (item_type, op) = (item.row.item_type.as_str(), item.row.op.as_str());
+            let take_it = delete_wins
+                && ((item_type == property_admin::ITEM_TYPE && op == outbox::OP_UPSERT)
+                    || (op == outbox::OP_CREATE
+                        && manifest::REUPLOADED.contains(&item_type)
+                        && !manifest::PROBED.contains(&item_type)));
+            if take_it {
+                acked.extend(item.ids());
+                deleted_there.push((item.row.item_type.clone(), key));
+            } else if delete_wins && (self.pull.is_some() || self.defer_unchecked) {
                 lost.push(item);
             } else if reason == REASON_REPLAY_DETECTED || reason == REASON_DELETE_WINS {
                 acked.extend(item.ids());
@@ -303,118 +452,97 @@ impl PushCoordinator {
         report.rejected += deferred.len();
         self.db
             .call(move |conn| {
-                outbox::ack(conn, &acked)?;
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                outbox::ack(&tx, &acked)?;
                 for (ids, reason, at) in &deferred {
-                    outbox::defer(conn, ids, reason, Some(*at))?;
+                    outbox::defer(&tx, ids, reason, Some(*at))?;
                 }
-                Ok(())
+                // #5849: a local delete is stamped inside the hold that writes it.
+                let now = now_ms();
+                for (item_type, item_id) in &deleted_there {
+                    take_the_delete(&tx, item_type, item_id, now)?;
+                }
+                tx.commit().map_err(failed)
             })
             .await?;
         self.settle_delete_wins(lost, report).await
     }
 
-    /// Reads the live row and seals it, or names why the row retires.
-    async fn build(&self, item: &Collapsed) -> Result<Result<Json, String>, PushError> {
+    /// Reads the live row and seals it, or names why the row retires or waits.
+    async fn build(&self, item: &Collapsed) -> Result<Built, PushError> {
         let item_type = item.row.item_type.clone();
         let item_id = item.row.item_id.clone();
-        let row = self
+        let device = self.clock_device.clone();
+        let loaded = self
             .db
-            .call(move |conn| sync_items::load(conn, &item_type, &item_id))
+            .call(move |conn| {
+                offline::rebind(conn, &item_type, &item_id, &device, now_ms())?;
+                let row = sync_items::load(conn, &item_type, &item_id)?;
+                Ok((row, is_sealed_pending(conn, &item_type, &item_id)?))
+            })
             .await?;
-        let Some(row) = row else {
-            // §6.5.2 P2 has no answer for a queued key whose row is gone:
-            // there is nothing live to rebuild from, and inventing a payload
-            // is the freeze the rule forbids.
-            return Ok(Err("no live sync_items row at send time".to_owned()));
+        let (Some(row), sealed_pending) = loaded else {
+            return self.without_row(&item.row).await;
         };
+        if let Some(built) = self.gate(&item.row, &row).await? {
+            return Ok(built);
+        }
         let operation = match operation_of(&item.row) {
             Some(operation) => operation,
-            None => return Ok(Err(format!("unknown outbox op `{}`", item.row.op))),
+            None => {
+                return Ok(Built::Retired(format!(
+                    "unknown outbox op `{}`",
+                    item.row.op
+                )));
+            }
         };
-        let pending = PendingRecord { operation, row };
-        if let Some(reason) = settle::undeletes(&pending) {
-            return Ok(Err(reason));
-        }
-        Ok(self.sealer.seal_record(&pending).map_err(|e| e.to_string()))
-    }
-
-    /// One `POST /sync/crdt/updates` for one document (§7.2).
-    async fn push_crdt(
-        &self,
-        doc_id: &str,
-        rows: Vec<OutboxRow>,
-        report: &mut PushReport,
-    ) -> Result<(), PushError> {
-        let mut updates: Vec<String> = Vec::with_capacity(rows.len());
-        let mut sent: Vec<i64> = Vec::with_capacity(rows.len());
-        for row in rows {
-            let Some(update) = row.payload.as_deref() else {
-                // A CRDT row with no bytes is the one row that cannot be
-                // rebuilt from anywhere: the update is the change.
-                self.retire_one(row.id, "crdt outbox row carries no update bytes")
-                    .await?;
-                report.retired += 1;
-                continue;
-            };
-            match self.sealer.seal_crdt_update(doc_id, update) {
-                Ok(packed) => {
-                    updates.push(BASE64.encode(packed));
-                    sent.push(row.id);
-                }
-                Err(error) => {
-                    self.retire_one(row.id, &error.to_string()).await?;
-                    report.retired += 1;
-                }
+        let mut row = row;
+        if let Some(payload) = &row.payload {
+            match open_payload(&row.item_type, payload, sealed_pending, &self.at_rest) {
+                Ok(Some(opened)) => row.payload = Some(opened),
+                Ok(None) => {}
+                Err(error) => return Ok(Built::Held(format!("{HELD_REASON}: {error}"))),
             }
         }
-        if updates.is_empty() {
-            return Ok(());
+        let pending = PendingRecord { operation, row };
+        if let Some(reason) = settle::undeletes(&pending) {
+            return Ok(Built::Retired(reason));
         }
-
-        let request = self
-            .request("POST", "/sync/crdt/updates")
-            // §7.10: every CRDT request is `maxRetries: 3`,
-            // `baseDelayMs: 2000`, `retryOn429: false`.
-            .retry(RetryPolicy::polled())
-            .json(&json!({ "noteId": doc_id, "updates": updates }));
-        let body: Json = self.http.send_json(request).await?;
-
-        // §7.4: the server assigns the sequence numbers and answers
-        // `{ sequences }`, one per update, in order. A row is acked against
-        // the sequence assigned to that specific update, which is what lets
-        // many rows for one document ride one wave; a short answer acks only
-        // the prefix it covers.
-        let assigned = body
-            .get("sequences")
-            .and_then(Json::as_array)
-            .map(Vec::len)
-            .unwrap_or(0);
-        sent.truncate(assigned);
-        report.accepted += sent.len();
-        report.crdt_updates += sent.len();
-        self.db.call(move |conn| outbox::ack(conn, &sent)).await?;
-        Ok(())
+        Ok(Built::Ready(Box::new(pending)))
     }
 
-    async fn retire_one(&self, id: i64, reason: &str) -> Result<(), PushError> {
-        let reason = reason.to_owned();
+    /// Seals a batch on `spawn_blocking`: encryption and signing over a page
+    /// are CPU work that must not hold a runtime worker (#3534).
+    async fn seal_batch(
+        &self,
+        ready: Vec<(Collapsed, PendingRecord)>,
+    ) -> Result<Vec<(Collapsed, Result<Json, EnvelopeError>)>, PushError> {
+        let sealer = Arc::clone(&self.sealer);
+        let sealed = off_runtime("sealing a push batch", move || {
+            ready
+                .into_iter()
+                .map(|(item, pending)| {
+                    let sealed = sealer.seal_record(&pending);
+                    (item, sealed)
+                })
+                .collect()
+        })
+        .await?;
+        Ok(sealed)
+    }
+
+    /// §A.2: acks a row that can never send, with its reason.
+    async fn retire(
+        &self,
+        item: &Collapsed,
+        reason: String,
+        report: &mut PushReport,
+    ) -> Result<(), PushError> {
+        let ids = item.ids();
+        report.retired += ids.len();
         self.db
-            .call(move |conn| outbox::retire(conn, &[id], &reason))
+            .call(move |conn| outbox::retire(conn, &ids, &reason))
             .await?;
-        Ok(())
-    }
-
-    /// §5.6's ladder: halve, hold the reduced size as a ceiling, and try
-    /// again next iteration. At [`MIN_PUSH_BATCH_SIZE`] there is nothing left
-    /// to halve, so the wave fails and §C.3 sends the pass to `Failed`.
-    fn halve(&self, error: ApiError) -> Result<(), PushError> {
-        let current = self.batch_ceiling();
-        if current <= MIN_PUSH_BATCH_SIZE {
-            return Err(error.into());
-        }
-        self.ceiling
-            .store((current / 2).max(MIN_PUSH_BATCH_SIZE), Ordering::Relaxed);
-        self.halvings.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 
@@ -431,98 +559,15 @@ impl PushCoordinator {
     }
 }
 
-#[async_trait::async_trait]
-impl PushWave for PushCoordinator {
-    async fn pending(&self) -> Result<usize, ApiError> {
-        let now = now_ms();
-        self.db
-            .call(move |conn| outbox::pending(conn, now))
-            .await
-            .map_err(local_failure)
-    }
-
-    async fn drain(&self) -> Result<(), ApiError> {
-        match self.drain_wave().await {
-            Ok(_) => Ok(()),
-            Err(PushError::Api { source }) => Err(source),
-            Err(PushError::Storage { source }) => Err(local_failure(source)),
-        }
-    }
-}
-
-/// A local failure crossing the [`PushWave`] boundary, whose other arms are
-/// all server answers.
-///
-/// It reports [`ApiError::Storage`] and no longer dresses a disk failure as a
-/// transport one. The state it reaches is unchanged — the engine's
-/// `is_offline` matches only [`TransportError::Offline`], so this was already
-/// landing in `Failed` rather than `Offline` — but a reader can now tell "the
-/// server is unreachable" from "this device cannot read its own database".
-/// [`PushError`] remains the undamaged type and is what a non-engine caller
-/// should use.
-fn local_failure(error: StorageError) -> ApiError {
-    ApiError::Storage {
-        what: error.to_string(),
-    }
-}
-
-/// The outbox has one upsert op; chapter 04 §4.9 makes `update` the neutral
-/// spelling, since a reader that sees no `operation` at all reads `update`.
+/// `upsert` is `update` on the wire, chapter 04 §4.9's neutral spelling, since a reader that sees
+/// no `operation` at all reads `update`. `create` is a record a user created (#4025).
 fn operation_of(row: &OutboxRow) -> Option<SyncOperation> {
     match row.op.as_str() {
+        outbox::OP_CREATE => Some(SyncOperation::Create),
         outbox::OP_UPSERT => Some(SyncOperation::Update),
         outbox::OP_DELETE => Some(SyncOperation::Delete),
         _ => None,
     }
-}
-
-/// Chapter 00 §0.5's `INTERNAL_ERROR` row: 500, 502 and 503 are the only
-/// statuses the table calls retryable, and they are the ones §5.6's ladder
-/// answers. A `501` is a deployment gap (§0.6.1) and halving cannot help it.
-fn is_retryable_5xx(error: &ApiError) -> bool {
-    matches!(error, ApiError::Status { status, .. } if matches!(status, 500 | 502 | 503))
-}
-
-fn string_set(body: &Json, key: &str) -> Vec<String> {
-    body.get(key)
-        .and_then(Json::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(Json::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// §5.11.1: `rejected` is `[{ id, reason }]`, per item, so a partially
-/// accepted batch is normal and a client must read it rather than infer
-/// success from the status code.
-fn rejection_reason(body: &Json, id: &str) -> String {
-    body.get("rejected")
-        .and_then(Json::as_array)
-        .and_then(|rows| {
-            rows.iter()
-                .find(|row| row.get("id").and_then(Json::as_str) == Some(id))
-        })
-        .and_then(|row| row.get("reason"))
-        .and_then(Json::as_str)
-        .unwrap_or("rejected without a reason")
-        .to_owned()
-}
-
-/// Chapter 00 §0.6.1's ladder: `baseDelayMs * 2 ^ attempt`, zero-based, **no
-/// jitter** — the client population is one device per account, so the
-/// thundering-herd problem jitter solves does not arise and a deterministic
-/// ladder is testable against a paused clock.
-///
-/// A rejected row must also leave the current wave: deferring it to *now*
-/// makes it claimable again on the next iteration and burns the whole
-/// 50-iteration budget re-sending an item the server has already refused.
-fn retry_at(now_ms: i64, attempt_count: i64) -> i64 {
-    let attempt = attempt_count.clamp(0, 16) as u32;
-    now_ms + (DEFAULT_BASE_DELAY_MS as i64).saturating_mul(1i64 << attempt)
 }
 
 fn now_ms() -> i64 {
@@ -533,65 +578,4 @@ fn now_ms() -> i64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::sync::outbox::RecordOp;
-
-    #[test]
-    fn only_the_three_internal_error_statuses_halve() {
-        let status = |status| ApiError::Status {
-            status,
-            code: None,
-            message: String::new(),
-        };
-        for retryable in [500, 502, 503] {
-            assert!(is_retryable_5xx(&status(retryable)));
-        }
-        // §0.6.1: a 501 is a deployment gap, not a transient fault.
-        for other in [400, 402, 404, 429, 501, 504] {
-            assert!(!is_retryable_5xx(&status(other)));
-        }
-    }
-
-    #[test]
-    fn the_retry_ladder_is_base_times_two_to_the_attempt_with_no_jitter() {
-        assert_eq!(retry_at(0, 0), DEFAULT_BASE_DELAY_MS as i64);
-        assert_eq!(retry_at(0, 1), 2 * DEFAULT_BASE_DELAY_MS as i64);
-        assert_eq!(retry_at(0, 2), 4 * DEFAULT_BASE_DELAY_MS as i64);
-        assert!(retry_at(100, 40) > 100, "the shift is clamped, not wrapped");
-    }
-
-    #[test]
-    fn an_upsert_is_an_update_on_the_wire() {
-        let row = |op: RecordOp| OutboxRow {
-            id: 1,
-            item_type: "task".to_owned(),
-            item_id: "t1".to_owned(),
-            op: op.as_str().to_owned(),
-            payload: None,
-            enqueued_at: 0,
-            attempt_count: 0,
-            last_error: None,
-            next_attempt_at: None,
-        };
-        assert_eq!(
-            operation_of(&row(RecordOp::Upsert)),
-            Some(SyncOperation::Update)
-        );
-        assert_eq!(
-            operation_of(&row(RecordOp::Delete)),
-            Some(SyncOperation::Delete)
-        );
-    }
-
-    #[test]
-    fn a_rejection_reason_is_read_per_item() {
-        let body = json!({
-            "accepted": ["a"],
-            "rejected": [{"id": "b", "reason": REASON_REPLAY_DETECTED}],
-        });
-        assert_eq!(string_set(&body, "accepted"), vec!["a".to_owned()]);
-        assert_eq!(rejection_reason(&body, "b"), REASON_REPLAY_DETECTED);
-        assert_eq!(rejection_reason(&body, "c"), "rejected without a reason");
-    }
-}
+mod tests;

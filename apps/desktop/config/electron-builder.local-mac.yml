@@ -1,6 +1,0 @@
-extends: config/electron-builder.yml
-mac:
-  forceCodeSigning: true
-extraResources:
-  - from: app-config
-    to: app-config

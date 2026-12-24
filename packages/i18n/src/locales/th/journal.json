@@ -196,8 +196,7 @@
     "fileNotFound": "ไม่พบไฟล์: {target}",
     "openLinkedItemFailed": "เปิดรายการที่ลิงก์ไม่สำเร็จ",
     "errorPrefix": "ข้อผิดพลาด:",
-    "deleteFailed": "ลบหน้าบันทึกประจำวันไม่สำเร็จ",
-    "bookmarkFailed": "อัปเดตบุ๊กมาร์กไม่สำเร็จ"
+    "deleteFailed": "ลบหน้าบันทึกประจำวันไม่สำเร็จ"
   },
   "export": {
     "noteTitle": "บันทึกประจำวัน - {day} {month} {year}"

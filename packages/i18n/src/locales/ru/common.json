@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Ещё # напоминание} few {Ещё # напоминания} many {Ещё # напоминаний} other {Ещё # напоминания}}",
     "moreRemindersDueHint": "Подробности — на панели напоминаний",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Поисковый индекс восстановлен",
-    "searchIndexRepairedHint": "Часть поискового индекса была повреждена, поэтому индекс перестроен. Ваши заметки не затронуты."
+    "searchIndexRepairedHint": "Часть поискового индекса была повреждена, поэтому индекс перестроен. Ваши заметки не затронуты.",
+    "folderMoveUndone": "Прерванное перемещение папки отменено",
+    "folderMoveUndoneHint": "Заметки вернулись в папку, из которой их перемещали.",
+    "folderMoveShown": "Заметки из прерванного перемещения папки снова видны",
+    "folderMoveConflictCopies": "Заметки, чьё имя за это время оказалось занято, оканчиваются на «{suffix}».",
+    "folderMoveIncomplete": "Часть заметок лежит в папках, названия которых оканчиваются на «{suffix}».",
+    "folderMoveNothingDeleted": "Ничего не удалено.",
+    "drop": {
+      "tooLarge": "Один из перетащенных файлов больше 2 ГБ.",
+      "tooMany": "Слишком много файлов ожидают импорта. Перетащите меньше файлов и повторите попытку.",
+      "notAFile": "Сюда нельзя перетаскивать папки. Перетащите файлы из них.",
+      "unreadable": "Не удалось прочитать перетащенные файлы. Попробуйте перетащить их снова."
+    }
   },
   "dateRelative": {
     "today": "Сегодня",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {Просрочено на # день} few {Просрочено на # дня} many {Просрочено на # дней} other {Просрочено на # дня}}",
     "daysLate": "{count, plural, one {# дн. просрочки} few {# дн. просрочки} many {# дн. просрочки} other {# дн. просрочки}}",
     "inDays": "{count, plural, one {через # день} few {через # дня} many {через # дней} other {через # дня}}",
-    "inWeeks": "{count, plural, one {через # неделю} few {через # недели} many {через # недель} other {через # недели}}"
+    "inWeeks": "{count, plural, one {через # неделю} few {через # недели} many {через # недель} other {через # недели}}",
+    "now": "сейчас",
+    "minutesShort": "{count} мин",
+    "hoursShort": "{count} ч",
+    "daysShort": "{count} д"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Каждый день} one {Каждый # день} few {Каждые # дня} many {Каждые # дней} other {Каждые # дня}}",
@@ -432,7 +438,8 @@
         "label": "Веб-поиск"
       },
       "models": {
-        "default": "По умолчанию",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Модель",
         "search": "Поиск моделей…",
         "useCustom": "Использовать «{query}»",
@@ -536,7 +543,8 @@
       "resolveWindow": "Не удалось определить исходное окно агента",
       "detectCli": "Не удалось обнаружить бэкенды агента",
       "loadDisclosure": "Не удалось загрузить состояние раскрытия",
-      "turnFailed": "Ответ прервался с ошибкой. Ваше сообщение сохранено, его можно отправить снова."
+      "turnFailed": "Ответ прервался с ошибкой. Ваше сообщение сохранено, его можно отправить снова.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Скопировать",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Расскажите, что работает, что сломалось и чего вам не хватает в MemryNote. Мы читаем каждое сообщение.",
       "feedbackPlaceholder": "Ваш отзыв…",
       "feedbackEmailLabel": "Email (необязательно)",
-      "feedbackEmailHint": "Мы отвечаем на каждое сообщение. Укажите email, чтобы получить ответ.",
+      "feedbackReplyExplanation": "Мы отвечаем на каждое сообщение. Укажите email, чтобы получить ответ.",
       "feedbackPrivacyTitle": "Что отправляется",
       "feedbackPrivacyMessage": "Ваше сообщение — ровно так, как вы его написали",
       "feedbackPrivacyEmailOptional": "Ваш email — только если вы его укажете, и только чтобы мы могли ответить",
@@ -781,7 +789,8 @@
       "searchIcons": "Поиск значков…",
       "all": "Все",
       "clearIcon": "Убрать значок",
-      "noIconsFoundFor": "Нет значков по запросу \""
+      "noIconsFoundFor": "Нет значков по запросу \"",
+      "selectNamedIcon": "Выбрать значок {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Сочетания клавиш",
@@ -832,7 +841,8 @@
       "unknownTabType": "Неизвестный тип вкладки: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "несохранённые изменения"
+      "unsavedChanges": "несохранённые изменения",
+      "closeTab": "Закрыть вкладку {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Новая вкладка",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Используйте папку с Markdown-файлами, которые у вас уже есть.",
         "openFromSync": "Открыть из Memrynote Sync",
         "openFromSyncDesc": "Войдите и скачайте хранилище из своего аккаунта.",
+        "moveVaultNow": "Перенести это хранилище сейчас",
         "back": "Назад",
         "createTitle": "Создать новое хранилище",
         "createSubtitle": "Хранилище — это папка с Markdown-файлами. Её можно переместить позже.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Хранилищ пока нет",
       "openVault": "Открыть хранилище",
+      "createVault": "Создать хранилище",
+      "openFolderAsVault": "Открыть папку как хранилище",
       "settings": "Настройки",
       "remove": "Убрать «",
       "removeVaultTitle": "Убрать «{name}» из списка?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Перейти к другой области",
         "moveTabToPane": "Переместить вкладку в другую область",
-        "maximizePane": "Развернуть текущую область"
+        "maximizePane": "Развернуть текущую область",
+        "resetPaneSizes": "Сбросить размеры панелей"
       },
       "inbox": {
         "nextItem": "Следующий элемент",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Сбросить значок",
     "iconButton": "Изменить значок хранилища «{name}»",
     "leaveSandbox": "Назад в «{name}»",
-    "iconFailed": "Не удалось изменить значок хранилища"
+    "iconFailed": "Не удалось изменить значок хранилища",
+    "iconPickerFailed": "Не удалось загрузить выбор значков"
   },
   "sidebarHelp": {
     "label": "Справка и отзывы",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Не удалось открыть оплату. Проверьте подключение и повторите попытку.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ваше пространство готово",
       "body": "Последний взгляд перед запуском MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 октября"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Файл в карантине отсутствует. Соответствующая запись о восстановлении не найдена.",
+    "configUnreadable": "Memry не может прочитать настройки этого хранилища",
+    "configUnreadableHint": "Пока файл .memry/config.json не исправлен, Memry не может превращать файлы в заметки и отслеживать их перемещения. Исправьте файл, затем перезапустите Memry. Ваши заметки в безопасности.",
+    "watchLimit": "Изменения из других приложений появляются с задержкой",
+    "watchLimitHint": "Linux разрешает слишком мало отслеживаний файлов для этого хранилища, поэтому Memry видит внешние изменения только при повторном сканировании. Выполните эту команду, затем перезапустите Memry:",
+    "copyCommand": "Скопировать команду",
+    "commandCopied": "Команда скопирована. Вставьте её в терминал.",
+    "copyFailed": "Не удалось скопировать команду. Введите её вручную из уведомления.",
+    "undecidedFiles": "Некоторые файлы не стали заметками",
+    "undecidedFilesHint": "Заметка или запись журнала с тем же именем содержит другой текст или ещё не синхронизирована с этим устройством. Memry оставляет эти файлы без изменений и проверит их снова при следующем открытии этого хранилища.",
+    "keptRemovals": "Memry сохранил заметки, файлы которых были удалены",
+    "keptRemovalsHint": "Эти файлы были удалены вне Memry, но в их заметках был текст, который так и не попал в файлы. Memry сохранил заметки, чтобы не удалять этот текст на других ваших устройствах.",
+    "moreUnlisted": "Остальные здесь не показаны.",
+    "keptReview": "Просмотреть",
+    "keptReviewTitle": "Заметки, сохранённые после удаления их файлов",
+    "keptReviewHint": "Восстановите файл заметки из текста, который сохранил Memry, или удалите заметку на всех своих устройствах.",
+    "keptRestore": "Восстановить файл",
+    "keptDelete": "Удалить заметку",
+    "keptDeleteConfirm": "Удалить эту заметку на всех ваших устройствах? Её текст попадёт в корзину.",
+    "keptRestored": "Файл восстановлен",
+    "keptDeleted": "Заметка удалена",
+    "keptActionFailed": "Что-то пошло не так. Заметка по-прежнему сохранена.",
+    "journalDaysHeld": "Записи дневника ждут в перемещённой папке",
+    "journalDaysHeldHint": "Папку дневника переместили или переименовали вне Memry, и настройка папки дневника пока не может за ней последовать. До тех пор Memry не создаёт записи дневника и не меняет настройки дневника, а эти папки нельзя переместить или удалить. Сложите все записи дневника в одну папку или верните папку на место. Ваши записи в безопасности.",
+    "journalChangeWaits": "Изменение настроек дневника не завершилось",
+    "journalChangeWaitsSettingsHint": "Memry закрылся, перемещая записи дневника для изменения настроек, и не может вернуть их, пока не сможет прочитать .memry/config.json. Исправьте файл, затем перезапустите Memry. Ваши записи в безопасности.",
+    "journalChangeWaitsTakenHint": "Memry закрылся, перемещая записи дневника для изменения настроек. На месте, куда должна вернуться запись, находится другой файл или папка. Уберите его, затем перезапустите Memry. Ваши записи в безопасности.",
+    "journalChangeWaitsHint": "Memry закрылся, перемещая записи дневника для изменения настроек, и не смог вернуть их. Он попробует снова при следующем открытии этого хранилища. До тех пор папки дневника нельзя переместить или удалить. Ваши записи в безопасности.",
+    "journalChangeWaitsRefusedHint": "Memry не удалось завершить перемещение записей дневника для изменения настроек и вернуть их все. Он попробует снова при следующем открытии этого хранилища. До тех пор папки дневника нельзя переместить или удалить. Ваши записи в безопасности.",
+    "movesWait": "Некоторые заметки пока нельзя переместить",
+    "movesWaitHint": "Memry закрылся, перемещая или переименовывая эти заметки, и не смог закончить. До тех пор их нельзя переместить или переименовать. Memry попробует снова при следующем открытии этого хранилища.",
+    "journalDaysRenamed": "У некоторых записей дневника в названии больше нет даты",
+    "journalDaysRenamedHint": "Эти записи дневника переименовали вне Memry, пока их папка ждала настройки папки дневника, поэтому их названия больше не даты. Они остаются записями дневника, пока вы не вернёте им названия. Если превратить запись в заметку, она будет удалена из дневника на всех ваших устройствах, а её текст сохранится как заметка. Её теги не сохраняются.",
+    "turnIntoNotes": "Превратить в заметки",
+    "electronNotImported": "Ваших заметок из предыдущего приложения MemryNote здесь пока нет",
+    "electronNotImportedHint": "Эта папка содержит данные из предыдущего приложения MemryNote, которые Memry не перенёс, поэтому её файлы пока не заметки. Импортируйте её заново, чтобы вернуть заметки. Ваши файлы останутся без изменений.",
+    "electronReimport": "Импортировать заново из этой папки",
+    "electronReimported": "Заметки заново импортированы из этой папки"
+  },
   "iosBeta": {
     "badge": "Новинка · TestFlight",
     "title": "Memry для iPhone в бета-версии",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Присоединиться к бете",
     "entrySent": "Приглашение отправлено на {email}",
     "sendAgain": "Отправить ещё раз"
+  },
+  "externalLink": {
+    "title": "Не удалось открыть браузер.",
+    "body": "Скопируйте ссылку и откройте её в браузере на этом компьютере. Не закрывайте memrynote, пока не закончите.",
+    "label": "Ссылка",
+    "copy": "Скопировать ссылку",
+    "copied": "Ссылка скопирована.",
+    "copyFailed": "Не удалось скопировать ссылку. Выделите её в поле выше и скопируйте."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

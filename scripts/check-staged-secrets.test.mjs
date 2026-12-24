@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 
 import { scanTextForSecrets } from './check-staged-secrets.mjs'
@@ -71,7 +76,7 @@ describe('check-staged-secrets keyword word boundaries', () => {
     ].join('\n')
 
     assert.deepEqual(
-      scanTextForSecrets('apps/desktop/src/main/database/fts.ts', ddl).map((f) => f.rule),
+      scanTextForSecrets('crates/memry-core/src/storage/fts.ts', ddl).map((f) => f.rule),
       []
     )
   })
@@ -141,6 +146,23 @@ describe('check-staged-secrets Rust declarations', () => {
     assert.deepEqual(rustRules('    password: &[u8],'), [])
     assert.deepEqual(rustRules('    password: Option<&[u8]>,'), [])
     assert.deepEqual(rustRules('    secret_key: &mut Vec<u8>,'), [])
+  })
+
+  it('ignores a secret-named Rust field whose type carries a lifetime', () => {
+    assert.deepEqual(rustRules("    pub token: &'a str,"), [])
+    assert.deepEqual(rustRules("    pub signing_secret_key: &'a [u8],"), [])
+    assert.deepEqual(rustRules("    token: &'static str,"), [])
+    assert.deepEqual(rustRules("    secret: Cow<'a, str>,"), [])
+    assert.deepEqual(rustRules("    token: &'a mut Vec<u8>,"), [])
+  })
+
+  it('still flags a quoted literal that looks like a lifetime', () => {
+    assert.deepEqual(rustRules(`    token: "&'a hunter2secretvalue",`), [
+      'high-risk-secret-assignment'
+    ])
+    assert.deepEqual(rustRules("    token: &'a hunter2secretvalue',"), [
+      'high-risk-secret-assignment'
+    ])
   })
 
   it('ignores a Rust path expression whose head carries a secret keyword', () => {
@@ -273,5 +295,20 @@ describe('check-staged-secrets keychain descriptor objects', () => {
     assert.deepEqual(tsRules("  ACCESS_TOKEN: { entry: { value: 'hunter2secretvalue' } },"), [
       'high-risk-secret-assignment'
     ])
+  })
+})
+
+describe('check-staged-secrets file names', () => {
+  it('reads a staged file whose name is not ASCII', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'staged-secrets-'))
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: repo })
+      writeFileSync(join(repo, 'Kürk Mantolu Madonna.md'), 'a note\n')
+      execFileSync('git', ['add', '.'], { cwd: repo })
+      const script = fileURLToPath(new URL('./check-staged-secrets.mjs', import.meta.url))
+      execFileSync(process.execPath, [script], { cwd: repo, stdio: 'pipe' })
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })

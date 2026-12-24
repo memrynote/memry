@@ -7,7 +7,11 @@ import { FileRow } from './file-row'
 import { EventRow } from './event-row'
 import type { Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
-import type { ProjectLinkedEvent, ProjectLinkedFile, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type {
+  ProjectLinkedEvent,
+  ProjectLinkedFile,
+  ProjectLinkedNote
+} from '@memry/contracts/tasks-api'
 
 // TaskTagsBadge resolves tag definitions through react-query; the rows here
 // render outside a QueryClientProvider.
@@ -65,7 +69,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={onOpen}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -84,7 +87,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={onOpen}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -102,7 +104,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={noop}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -120,7 +121,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={noop}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -183,6 +183,23 @@ describe('NoteRow', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /set icon for/i }))
     expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('renders the note icon badge with its saved iconColor', () => {
+    const { container } = render(
+      <ul>
+        <NoteRow
+          note={{ ...note, emoji: '🚀', iconColor: 'teal' }}
+          onOpen={noop}
+          onIconChange={noop}
+          onColorChange={noop}
+        />
+      </ul>
+    )
+
+    const badge = container.querySelector('[data-icon-badge]')
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveAttribute('data-icon-color', 'teal')
   })
 })
 

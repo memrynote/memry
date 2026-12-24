@@ -21,6 +21,7 @@ import SwiftUI
 struct VaultListView: View {
     let model: VaultSelectionViewModel
     var reconnect: (() -> Void)? = nil
+    @Environment(\.encryptionGate) private var encryptionGate
 
     /// T156's hand-off, and the only edge out of this screen.
     ///
@@ -52,6 +53,10 @@ struct VaultListView: View {
     /// the phone is still correct, it is simply not the whole story.
     private func opened(_ vault: Vault, _ summary: VaultSummary) -> some View {
         VStack(spacing: 0) {
+            if let gate = encryptionGate, let gateState = gate.state, gateState.isPending {
+                EncryptionGateNotice(state: gateState) { gate.requestGate() }
+                    .transition(.opacity)
+            }
             if let removed = model.removedVault {
                 RemovedVaultNotice(export: removed, dismiss: model.dismissRemovedVaultNotice)
                     .padding(.horizontal, Tokens.Space.screenInline)
@@ -80,7 +85,8 @@ struct VaultListView: View {
             }
         }
         .calmAnimation(.normal, value: model.registryNotice == nil)
-        .task { await model.watchRegistryTriggers() }
+        .calmAnimation(.normal, value: encryptionGate?.state)
+        .task(id: ObjectIdentifier(model)) { await model.watchRegistryTriggers() }
         .sheet(item: Binding(get: { model.localPrompt }, set: { model.localPrompt = $0 })) { prompt in
             LocalVaultPromptSheet(prompt: prompt, model: model)
         }
@@ -209,7 +215,7 @@ struct VaultListView: View {
         // the centre on the first frame (#6680).
         .overlay { workingNotice }
         .calmAnimation(.normal, value: model.phase)
-        .task { await model.load() }
+        .task(id: ObjectIdentifier(model)) { await model.load() }
     }
 
     @ViewBuilder

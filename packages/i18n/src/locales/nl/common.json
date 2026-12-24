@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Nog # herinnering} other {Nog # herinneringen}}",
     "moreRemindersDueHint": "Bekijk het herinneringenpaneel voor details",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Zoekindex hersteld",
-    "searchIndexRepairedHint": "Een deel van de zoekindex was beschadigd, dus Memry heeft die opnieuw opgebouwd. Je notities zijn niet gewijzigd."
+    "searchIndexRepairedHint": "Een deel van de zoekindex was beschadigd, dus Memry heeft die opnieuw opgebouwd. Je notities zijn niet gewijzigd.",
+    "folderMoveUndone": "Een onderbroken mapverplaatsing is ongedaan gemaakt",
+    "folderMoveUndoneHint": "De notities staan weer in de map waaruit ze werden verplaatst.",
+    "folderMoveShown": "Notities van een onderbroken mapverplaatsing zijn weer zichtbaar",
+    "folderMoveConflictCopies": "Notities waarvan de naam intussen bezet was, eindigen op “{suffix}”.",
+    "folderMoveIncomplete": "Sommige notities staan in mappen die eindigen op “{suffix}”.",
+    "folderMoveNothingDeleted": "Er is niets verwijderd.",
+    "drop": {
+      "tooLarge": "Een neergezet bestand is groter dan 2 GB.",
+      "tooMany": "Er wachten te veel bestanden op import. Zet minder bestanden neer en probeer het opnieuw.",
+      "notAFile": "Mappen kunnen hier niet worden neergezet. Zet in plaats daarvan de bestanden erin neer.",
+      "unreadable": "De neergezette bestanden konden niet worden gelezen. Probeer ze opnieuw neer te zetten."
+    }
   },
   "dateRelative": {
     "today": "Vandaag",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# dag te laat} other {# dagen te laat}}",
     "daysLate": "{count, plural, one {#d te laat} other {#d te laat}}",
     "inDays": "{count, plural, one {over # dag} other {over # dagen}}",
-    "inWeeks": "{count, plural, one {over # week} other {over # weken}}"
+    "inWeeks": "{count, plural, one {over # week} other {over # weken}}",
+    "now": "nu",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} u",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Elke dag} other {Elke # dagen}}",
@@ -432,7 +438,8 @@
         "label": "Zoeken op het web"
       },
       "models": {
-        "default": "Standaard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Modellen zoeken…",
         "useCustom": "“{query}” gebruiken",
@@ -536,7 +543,8 @@
       "resolveWindow": "Kan het bronvenster van de agent niet bepalen",
       "detectCli": "Kan agent-backends niet detecteren",
       "loadDisclosure": "Kan je toestemming niet laden",
-      "turnFailed": "Het antwoord stopte met een fout. Je bericht blijft bewaard, dus je kunt het opnieuw verzenden."
+      "turnFailed": "Het antwoord stopte met een fout. Je bericht blijft bewaard, dus je kunt het opnieuw verzenden.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiëren",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Vertel ons wat goed werkt, wat niet werkt of wat je graag in MemryNote zou zien. We lezen elk bericht.",
       "feedbackPlaceholder": "Je feedback…",
       "feedbackEmailLabel": "E-mailadres (optioneel)",
-      "feedbackEmailHint": "We beantwoorden elk bericht. Voeg je e-mailadres toe om een antwoord te krijgen.",
+      "feedbackReplyExplanation": "We beantwoorden elk bericht. Voeg je e-mailadres toe om een antwoord te krijgen.",
       "feedbackPrivacyTitle": "Wat er wordt verstuurd",
       "feedbackPrivacyMessage": "Je bericht, precies zoals je het hebt geschreven",
       "feedbackPrivacyEmailOptional": "Je e-mailadres – alleen als je het invult, en alleen zodat we kunnen antwoorden",
@@ -781,7 +789,8 @@
       "searchIcons": "Pictogrammen zoeken…",
       "all": "Alle",
       "clearIcon": "Pictogram wissen",
-      "noIconsFoundFor": "Geen pictogrammen gevonden voor \""
+      "noIconsFoundFor": "Geen pictogrammen gevonden voor \"",
+      "selectNamedIcon": "Pictogram {icon} selecteren"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Sneltoetsen",
@@ -832,7 +841,8 @@
       "unknownTabType": "Onbekend tabbladtype: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "niet-opgeslagen wijzigingen"
+      "unsavedChanges": "niet-opgeslagen wijzigingen",
+      "closeTab": "Tabblad {title} sluiten"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nieuw tabblad",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Gebruik een map met Markdown-bestanden die je al hebt.",
         "openFromSync": "Openen vanuit Memrynote Sync",
         "openFromSyncDesc": "Log in en download een kluis uit je account.",
+        "moveVaultNow": "Deze kluis nu overzetten",
         "back": "Terug",
         "createTitle": "Nieuwe kluis maken",
         "createSubtitle": "Een kluis is een map met Markdown-bestanden. Je kunt die later verplaatsen.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Nog geen kluizen",
       "openVault": "Kluis openen",
+      "createVault": "Kluis maken",
+      "openFolderAsVault": "Map openen als kluis",
       "settings": "Instellingen",
       "remove": "Verwijder “",
       "removeVaultTitle": "“{name}” uit de lijst verwijderen?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Een ander deelvenster activeren",
         "moveTabToPane": "Tabblad naar deelvenster verplaatsen",
-        "maximizePane": "Huidig deelvenster maximaliseren"
+        "maximizePane": "Huidig deelvenster maximaliseren",
+        "resetPaneSizes": "Paneelgroottes herstellen"
       },
       "inbox": {
         "nextItem": "Volgend item",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Pictogram herstellen",
     "iconButton": "Pictogram van {name} wijzigen",
     "leaveSandbox": "Terug naar {name}",
-    "iconFailed": "Kan het kluispictogram niet wijzigen"
+    "iconFailed": "Kan het kluispictogram niet wijzigen",
+    "iconPickerFailed": "Kan de pictogramkiezer niet laden"
   },
   "sidebarHelp": {
     "label": "Help en feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Afrekenen kon niet worden geopend. Controleer je verbinding en probeer het opnieuw.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Je ruimte is klaar",
       "body": "Een laatste blik voordat MemryNote opent.",
@@ -1663,6 +1686,46 @@
       "date": "13 oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Het quarantainebestand ontbreekt en er is geen bijbehorende herstelregistratie.",
+    "configUnreadable": "Memry kan de instellingen van deze kluis niet lezen",
+    "configUnreadableHint": "Zolang .memry/config.json niet is hersteld, kan Memry geen notities van bestanden maken of verplaatsingen volgen. Herstel het bestand en start Memry daarna opnieuw. Je notities zijn veilig.",
+    "watchLimit": "Wijzigingen uit andere apps komen later binnen",
+    "watchLimitHint": "Linux staat te weinig bestandsbewakingen toe voor deze kluis, dus Memry ziet wijzigingen van buitenaf alleen bij een nieuwe scan. Voer deze opdracht uit en start Memry daarna opnieuw:",
+    "copyCommand": "Opdracht kopiëren",
+    "commandCopied": "Opdracht gekopieerd. Plak hem in een terminal.",
+    "copyFailed": "Kan de opdracht niet kopiëren. Typ hem over uit de melding.",
+    "undecidedFiles": "Sommige bestanden zijn geen notities geworden",
+    "undecidedFilesHint": "Een notitie of dagboekpagina met dezelfde naam heeft andere tekst, of is nog niet met dit apparaat gesynchroniseerd. Memry laat deze bestanden ongewijzigd en controleert ze opnieuw wanneer deze kluis de volgende keer wordt geopend.",
+    "keptRemovals": "Memry heeft notities bewaard waarvan de bestanden zijn verwijderd",
+    "keptRemovalsHint": "Deze bestanden zijn buiten Memry verwijderd, maar hun notities bevatten tekst die nooit in de bestanden is beland. Memry heeft de notities bewaard in plaats van die tekst op je andere apparaten te wissen.",
+    "moreUnlisted": "Andere staan hier niet vermeld.",
+    "keptReview": "Bekijken",
+    "keptReviewTitle": "Notities bewaard nadat hun bestanden zijn verwijderd",
+    "keptReviewHint": "Herstel het bestand van een notitie uit de tekst die Memry heeft bewaard, of verwijder de notitie op al je apparaten.",
+    "keptRestore": "Bestand herstellen",
+    "keptDelete": "Notitie verwijderen",
+    "keptDeleteConfirm": "Deze notitie op al je apparaten verwijderen? De tekst gaat naar de prullenbak.",
+    "keptRestored": "Bestand hersteld",
+    "keptDeleted": "Notitie verwijderd",
+    "keptActionFailed": "Er ging iets mis. De notitie is nog bewaard.",
+    "journalDaysHeld": "Journaalitems wachten in een verplaatste map",
+    "journalDaysHeldHint": "De journaalmap is buiten Memry verplaatst of hernoemd, en de instelling voor de journaalmap kan die nog niet volgen. Tot dan maakt Memry geen journaalitems en wijzigt het geen journaalinstellingen, en kunnen deze mappen niet worden verplaatst of verwijderd. Zet alle journaalitems in één map, of zet de map terug. Je items zijn veilig.",
+    "journalChangeWaits": "Een wijziging van de journaalinstellingen is niet voltooid",
+    "journalChangeWaitsSettingsHint": "Memry sloot af terwijl het journaalitems verplaatste voor een instellingswijziging, en kan ze pas terugzetten als het .memry/config.json kan lezen. Herstel het bestand en start Memry opnieuw. Je items zijn veilig.",
+    "journalChangeWaitsTakenHint": "Memry sloot af terwijl het journaalitems verplaatste voor een instellingswijziging. Er staat een ander bestand of een andere map waar een item terug moet. Haal het weg en start Memry opnieuw. Je items zijn veilig.",
+    "journalChangeWaitsHint": "Memry sloot af terwijl het journaalitems verplaatste voor een instellingswijziging, en kon ze niet terugzetten. Het probeert het opnieuw wanneer deze kluis de volgende keer wordt geopend. Tot dan kunnen de journaalmappen niet worden verplaatst of verwijderd. Je items zijn veilig.",
+    "journalChangeWaitsRefusedHint": "Memry kon het verplaatsen van journaalitems voor een instellingswijziging niet afronden, en kon ze niet allemaal terugzetten. Het probeert het opnieuw wanneer deze kluis de volgende keer wordt geopend. Tot dan kunnen de journaalmappen niet worden verplaatst of verwijderd. Je items zijn veilig.",
+    "movesWait": "Sommige notities kunnen nog niet worden verplaatst",
+    "movesWaitHint": "Memry sloot af terwijl het deze notities verplaatste of hernoemde, en kon dat niet afronden. Tot dat gebeurt, kunnen ze niet worden verplaatst of hernoemd. Memry probeert het opnieuw wanneer deze kluis de volgende keer wordt geopend.",
+    "journalDaysRenamed": "Sommige journaalitems hebben geen datum meer als naam",
+    "journalDaysRenamedHint": "Deze journaalitems zijn buiten Memry hernoemd terwijl hun map wachtte op de instelling van de journaalmap, dus hun namen zijn geen datums meer. Ze blijven journaalitems tot je hun naam terugzet. Als je er een omzet in een notitie, verdwijnt het journaalitem op al je apparaten en blijft de tekst bewaard als notitie. De tags worden niet bewaard.",
+    "turnIntoNotes": "Omzetten in notities",
+    "electronNotImported": "Je notities uit de vorige MemryNote-app zijn hier nog niet",
+    "electronNotImportedHint": "Deze map bevat gegevens uit de vorige MemryNote-app die Memry niet heeft overgezet, dus de bestanden erin zijn nog geen notities. Importeer de map opnieuw om je notities terug te halen. Je bestanden blijven zoals ze zijn.",
+    "electronReimport": "Opnieuw importeren uit deze map",
+    "electronReimported": "Notities opnieuw geïmporteerd uit deze map"
+  },
   "iosBeta": {
     "badge": "Nieuw · TestFlight",
     "title": "Memry voor iPhone is in bèta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Doe mee met de bèta",
     "entrySent": "Uitnodiging verstuurd naar {email}",
     "sendAgain": "Opnieuw versturen"
+  },
+  "externalLink": {
+    "title": "Kan je browser niet openen.",
+    "body": "Kopieer de link en open hem in een browser op deze computer. Houd memrynote open tot je klaar bent.",
+    "label": "Link",
+    "copy": "Link kopiëren",
+    "copied": "Link gekopieerd.",
+    "copyFailed": "Kan de link niet kopiëren. Selecteer en kopieer hem uit het veld hierboven."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

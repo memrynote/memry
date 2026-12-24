@@ -1,6 +1,7 @@
 import { ThemeProvider } from 'next-themes'
 import { QuickCapture } from './components/quick-capture'
 import { AISettingsProvider } from './contexts/ai-settings-context'
+import { useNativeEditMenu } from './lib/native-edit-menu'
 import { getStartupTheme, THEME_STORAGE_KEY } from './lib/startup-theme'
 
 const startupTheme = getStartupTheme()
@@ -11,6 +12,7 @@ const startupTheme = getStartupTheme()
  * never evaluates QuickCapture.
  */
 export function QuickCaptureRoot(): React.JSX.Element {
+  useNativeEditMenu()
   return (
     <ThemeProvider
       attribute="class"

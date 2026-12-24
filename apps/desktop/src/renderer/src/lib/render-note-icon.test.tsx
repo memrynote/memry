@@ -139,7 +139,7 @@ describe('NoteIconDisplay badge mode', () => {
       <NoteIconDisplay value="icon:StarIcon" badge iconColor={null} />
     )
 
-    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    const badge = container.querySelector<HTMLElement>('[data-icon-badge]')
     const expected = serializeStyle(null)
     expect(badge).not.toBeNull()
     expect(badge?.getAttribute('data-icon-color')).toBe('default')
@@ -151,7 +151,7 @@ describe('NoteIconDisplay badge mode', () => {
 
   it('applies named color styles for library icons, emojis, and custom icons', () => {
     const emojiView = render(<NoteIconDisplay value="🔥" badge iconColor="orange" />)
-    const emojiBadge = emojiView.container.querySelector('[data-icon-badge]') as HTMLElement | null
+    const emojiBadge = emojiView.container.querySelector<HTMLElement>('[data-icon-badge]')
     expect(emojiBadge?.getAttribute('data-icon-color')).toBe('orange')
     expect(emojiBadge?.style.backgroundColor).toBe(serializeStyle('orange').backgroundColor)
     expect(emojiBadge?.textContent).toBe('🔥')
@@ -159,9 +159,7 @@ describe('NoteIconDisplay badge mode', () => {
     expect(emojiBadge?.querySelector('span')?.className).toContain('text-[0.85em]')
 
     const customView = render(<NoteIconDisplay value="custom:known" badge iconColor="teal" />)
-    const customBadge = customView.container.querySelector(
-      '[data-icon-badge]'
-    ) as HTMLElement | null
+    const customBadge = customView.container.querySelector<HTMLElement>('[data-icon-badge]')
     expect(customBadge?.getAttribute('data-icon-color')).toBe('teal')
     expect(customBadge?.style.backgroundColor).toBe(serializeStyle('teal').backgroundColor)
     const img = customView.container.querySelector('img')
@@ -172,7 +170,7 @@ describe('NoteIconDisplay badge mode', () => {
   it('normalizes unknown color ids back to default gray', () => {
     const { container } = render(<NoteIconDisplay value="📚" badge iconColor="not-a-real-color" />)
 
-    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    const badge = container.querySelector<HTMLElement>('[data-icon-badge]')
     expect(badge?.getAttribute('data-icon-color')).toBe('default')
     expect(badge?.style.backgroundColor).toBe(serializeStyle('default').backgroundColor)
   })

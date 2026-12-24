@@ -15,9 +15,14 @@ protocol WidgetSnapshotFile: Codable, Sendable {
     static var fileName: String { get }
     /// The only `schema` this build reads.
     static var supportedSchema: Int { get }
+    static var byteLimit: Int? { get }
     var schema: Int { get }
     var vaultId: String { get }
     var writtenAt: Date { get set }
+}
+
+extension WidgetSnapshotFile {
+    static var byteLimit: Int? { nil }
 }
 
 /// What reading one snapshot file found.
@@ -67,11 +72,33 @@ final class WidgetSnapshotStore: Sendable {
     func read<File: WidgetSnapshotFile>(_ type: File.Type) -> SnapshotRead<File> {
         guard let url = folder?.appendingPathComponent(File.fileName),
               FileManager.default.fileExists(atPath: url.path) else { return .missing }
-        guard let data = try? Data(contentsOf: url) else { return .unreadable }
+        guard let data = try? Self.readBytes(url, limit: File.byteLimit) else { return .unreadable }
         return Self.decode(data)
     }
 
+    /// WidgetKit's edit sheets read consent after the catalog, so a newly
+    /// published meta file takes effect even while the catalog is still old.
+    func readCatalog<File: WidgetSnapshotFile>(
+        _ type: File.Type, module: WidgetModule? = nil, requiresContent: Bool = false
+    ) -> (file: File?, showContent: Bool) {
+        let file = read(type).value
+        guard let meta = read(WidgetMeta.self).value, file?.vaultId == meta.vaultId,
+              module.map(meta.features.isOn) != false,
+              !requiresContent || meta.showContent else { return (nil, false) }
+        return (file, meta.showContent)
+    }
+
+    private static func readBytes(_ url: URL, limit: Int?) throws -> Data {
+        guard let limit else { return try Data(contentsOf: url) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw WidgetSnapshotError.tooLarge }
+        return data
+    }
+
     static func decode<File: WidgetSnapshotFile>(_ data: Data) -> SnapshotRead<File> {
+        if let limit = File.byteLimit, data.count > limit { return .unreadable }
         guard let header = try? decoder.decode(Header.self, from: data) else { return .unreadable }
         guard header.schema == File.supportedSchema else { return .incompatible }
         guard let file = try? decoder.decode(File.self, from: data) else { return .unreadable }
@@ -94,7 +121,7 @@ final class WidgetSnapshotStore: Sendable {
         return try state.withLock { current in
             if let generation, generation != current { return false }
             let url = folder.appendingPathComponent(File.fileName)
-            if let existing = try? Data(contentsOf: url),
+            if let existing = try? Self.readBytes(url, limit: File.byteLimit),
                let header = try? Self.decoder.decode(Header.self, from: existing),
                let writtenAt = header.writtenAt,
                value.writtenAt.timeIntervalSince(writtenAt) < Self.refresh {
@@ -102,8 +129,10 @@ final class WidgetSnapshotStore: Sendable {
                 same.writtenAt = writtenAt
                 if try Self.encoder.encode(same) == existing { return false }
             }
+            let bytes = try Self.encoder.encode(value)
+            if let limit = File.byteLimit, bytes.count > limit { throw WidgetSnapshotError.tooLarge }
             try Self.prepare(folder)
-            try Self.encoder.encode(value).write(to: url, options: Self.writeOptions)
+            try bytes.write(to: url, options: Self.writeOptions)
             return true
         }
     }
@@ -182,4 +211,5 @@ final class WidgetSnapshotStore: Sendable {
 enum WidgetSnapshotError: Error {
     /// No app group container: the entitlement is missing.
     case noContainer
+    case tooLarge
 }

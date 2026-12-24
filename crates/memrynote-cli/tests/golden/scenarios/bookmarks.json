@@ -1,0 +1,186 @@
+{
+  "name": "bookmarks",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "bookmarks", "list"]
+    },
+    {
+      "argv": ["bookmarks"]
+    },
+    {
+      "argv": ["bookmarks", "frob"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "add", "note", "n1"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "add", "  note ", " n2 "]
+    },
+    {
+      "argv": ["--json", "bookmarks", "add", "note", "n1"]
+    },
+    {
+      "argv": ["bookmarks", "add", "note"]
+    },
+    {
+      "argv": ["bookmarks", "add", "  ", "x"]
+    },
+    {
+      "argv": ["bookmarks", "add"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "add", "folder", "Projects/Work"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list"]
+    },
+    {
+      "argv": ["bookmarks", "list"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list", "--type", "note"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list", "--type", ""]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list-by-type", "folder"]
+    },
+    {
+      "argv": ["bookmarks", "list-by-type"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "get", "bmk_note_n1"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "get", "missing"]
+    },
+    {
+      "argv": ["bookmarks", "get", "missing"]
+    },
+    {
+      "argv": ["bookmarks", "get"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "get-by-item", "note", "n2"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "get-by-item", "note"]
+    },
+    {
+      "argv": ["bookmarks", "get-by-item"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "has", "note", "n1"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "has", "tag", "Ideas"]
+    },
+    {
+      "argv": ["bookmarks", "has"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "toggle", "tag", "Ideas"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "has", "tag", "Ideas"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "toggle", "tag", "Ideas"]
+    },
+    {
+      "argv": ["bookmarks", "toggle", "tag"]
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "reorder",
+        "bmk_folder_Projects/Work",
+        "bmk_note_n2",
+        "bmk_note_n1",
+        "missing"
+      ]
+    },
+    {
+      "argv": ["--json", "bookmarks", "remove", "note", "n2"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "has", "note", "n2"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "remove", "note", "gone"]
+    },
+    {
+      "argv": ["bookmarks", "remove"]
+    },
+    {
+      "argv": ["bookmarks", "delete", "bmk_note_n1"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "delete", "bmk_note_n1", "--yes"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["bookmarks", "delete", "--yes"]
+    },
+    {
+      "argv": [
+        "--json",
+        "bookmarks",
+        "bulk-create",
+        "[{\"itemType\":\"note\",\"itemId\":\"a\"},{\"itemType\":\" task \",\"itemId\":\"b\"},{\"itemType\":\"note\",\"itemId\":\"a\"}]"
+      ]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "nope"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "{\"itemType\":\"note\"}"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "3"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "[1]"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "[{\"itemType\":\"note\"}]"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create", "[{\"itemType\":\"note\",\"itemId\":\" \"}]"]
+    },
+    {
+      "argv": ["bookmarks", "bulk-create"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "bulk-delete", "bmk_note_a", "missing"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "bulk-delete"]
+    },
+    {
+      "argv": ["--json", "bookmarks", "list"]
+    }
+  ]
+}

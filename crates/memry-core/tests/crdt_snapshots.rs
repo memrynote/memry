@@ -12,11 +12,11 @@
 //! | the local prune follows the store      | §7.7 (the client's half)    |
 //! | a pushed snapshot stores a NULL revision | §7.13.4, until #2187      |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -41,18 +41,15 @@ use yrs::{
 };
 use yrs::{XmlFragment as _, XmlOut};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 const NOTE: &str = "abc123def456";
 const VAULT_KEY: [u8; 32] = [5u8; 32];
 
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-snapshots-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-snapshots-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -343,18 +340,33 @@ async fn every_condition_of_the_gate_refuses_before_the_endpoint_is_called() {
         SnapshotOutcome::Refused(Refusal::UnmergedRemoteState)
     );
 
-    // Condition 2, both halves.
-    let local_only = SnapshotGate {
-        local_only: true,
-        ..SnapshotGate::clean()
-    };
+    // Condition 2, both halves. Local-only is not the caller's to say: the
+    // pusher reads it from `note_files`.
+    db.call_blocking(|conn| {
+        conn.execute(
+            "INSERT INTO note_files (note_id, path, local_only, indexed_at)
+             VALUES (?1, 'a.md', 1, 1)",
+            [NOTE],
+        )
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })
+    })
+    .expect("a local-only note");
     assert_eq!(
         pusher
-            .push(&document, opened_at, local_only)
+            .push(&document, opened_at, SnapshotGate::clean())
             .await
             .expect("local"),
         SnapshotOutcome::Refused(Refusal::LocalOnly)
     );
+    db.call_blocking(|conn| {
+        conn.execute("DELETE FROM note_files", [])
+            .map_err(|error| StorageError::Failed {
+                what: error.to_string(),
+            })
+    })
+    .expect("syncing again");
     let purged = SnapshotGate {
         purged: true,
         ..SnapshotGate::clean()

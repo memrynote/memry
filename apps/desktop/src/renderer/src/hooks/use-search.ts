@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { toast } from 'sonner'
+import { useT } from '@memry/i18n/renderer'
 import type {
   SearchResponse,
   SearchResultGroup,
@@ -7,6 +9,9 @@ import type {
   DateRange
 } from '@memry/contracts/search-api'
 import { searchService } from '@/services/search-service'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('Hook:Search')
 
 const DEBOUNCE_MS = 150
 const MAX_QUERY_LENGTH = 500
@@ -45,6 +50,7 @@ interface UseSearchReturn {
 const INITIAL_FILTERS: UseSearchFilters = { types: [], tags: [], dateRange: null }
 
 export function useSearch(): UseSearchReturn {
+  const { t } = useT('common')
   const [state, setState] = useState<UseSearchState>({
     query: '',
     results: [],
@@ -67,15 +73,18 @@ export function useSearch(): UseSearchReturn {
     searchService
       .getReasons()
       .then(setReasons)
-      .catch(() => {})
+      .catch((err: unknown) => log.error('Failed to load search reasons', err))
   }, [])
 
   const clearReasons = useCallback(() => {
     searchService
       .clearReasons()
       .then(() => setReasons([]))
-      .catch(() => {})
-  }, [])
+      .catch((err: unknown) => {
+        log.error('Failed to clear search reasons', err)
+        toast.error(t('toast.actionFailed'))
+      })
+  }, [t])
 
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current)

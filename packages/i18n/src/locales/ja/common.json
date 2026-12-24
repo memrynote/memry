@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, other {ほかにもリマインダーが # 件あります}}",
     "moreRemindersDueHint": "詳細はリマインダーパネルを確認してください",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "検索インデックスを修復しました",
-    "searchIndexRepairedHint": "検索インデックスの一部が破損していたため、Memry が再構築しました。ノートは変更されていません。"
+    "searchIndexRepairedHint": "検索インデックスの一部が破損していたため、Memry が再構築しました。ノートは変更されていません。",
+    "folderMoveUndone": "中断されたフォルダの移動を元に戻しました",
+    "folderMoveUndoneHint": "ノートは移動元のフォルダに戻りました。",
+    "folderMoveShown": "中断されたフォルダの移動で隠れていたノートを再び表示しました",
+    "folderMoveConflictCopies": "その間に名前が使われたノートは、名前の末尾が「{suffix}」になっています。",
+    "folderMoveIncomplete": "一部のノートは、名前が「{suffix}」で終わるフォルダにあります。",
+    "folderMoveNothingDeleted": "削除されたものはありません。",
+    "drop": {
+      "tooLarge": "ドロップしたファイルが 2 GB を超えています。",
+      "tooMany": "インポート待ちのファイルが多すぎます。ファイルを減らしてもう一度お試しください。",
+      "notAFile": "ここにフォルダはドロップできません。フォルダ内のファイルをドロップしてください。",
+      "unreadable": "ドロップしたファイルを読み取れませんでした。もう一度ドロップしてください。"
+    }
   },
   "dateRelative": {
     "today": "今日",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, other {# 日超過}}",
     "daysLate": "{count, plural, other {# 日遅れ}}",
     "inDays": "{count, plural, other {# 日後}}",
-    "inWeeks": "{count, plural, other {# 週間後}}"
+    "inWeeks": "{count, plural, other {# 週間後}}",
+    "now": "たった今",
+    "minutesShort": "{count}分",
+    "hoursShort": "{count}時間",
+    "daysShort": "{count}日"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {毎日} other {# 日ごと}}",
@@ -432,7 +438,8 @@
         "label": "Web 検索"
       },
       "models": {
-        "default": "デフォルト",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "モデル",
         "search": "モデルを検索…",
         "useCustom": "「{query}」を使用",
@@ -536,7 +543,8 @@
       "resolveWindow": "エージェントの送信元ウィンドウを特定できませんでした",
       "detectCli": "エージェントのバックエンドを検出できませんでした",
       "loadDisclosure": "同意の状態を読み込めませんでした",
-      "turnFailed": "エラーで返信が止まりました。メッセージは残っているので、もう一度送信できます。"
+      "turnFailed": "エラーで返信が止まりました。メッセージは残っているので、もう一度送信できます。",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "コピー",
@@ -729,7 +737,7 @@
       "feedbackDescription": "うまくいっていること、不具合、MemryNote にこうしてほしいことを教えてください。すべてのメッセージに目を通しています。",
       "feedbackPlaceholder": "フィードバック…",
       "feedbackEmailLabel": "メールアドレス（任意）",
-      "feedbackEmailHint": "すべてのメッセージに返信しています。返信をご希望の場合はメールアドレスを追加してください。",
+      "feedbackReplyExplanation": "すべてのメッセージに返信しています。返信をご希望の場合はメールアドレスを追加してください。",
       "feedbackPrivacyTitle": "送信される内容",
       "feedbackPrivacyMessage": "メッセージ本文（入力したそのまま）",
       "feedbackPrivacyEmailOptional": "メールアドレス — 入力した場合のみ、返信のためだけに使います",
@@ -781,7 +789,8 @@
       "searchIcons": "アイコンを検索…",
       "all": "すべて",
       "clearIcon": "アイコンをクリア",
-      "noIconsFoundFor": "アイコンが見つかりません：\""
+      "noIconsFoundFor": "アイコンが見つかりません：\"",
+      "selectNamedIcon": "{icon} アイコンを選択"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "キーボードショートカット",
@@ -832,7 +841,8 @@
       "unknownTabType": "不明なタブの種類: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未保存の変更"
+      "unsavedChanges": "未保存の変更",
+      "closeTab": "{title} タブを閉じる"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新しいタブ",
@@ -924,6 +934,7 @@
         "openFolderDesc": "すでにある Markdown ファイルのフォルダーを使用します。",
         "openFromSync": "Memrynote Sync から開く",
         "openFromSyncDesc": "サインインして、アカウントから保管庫をダウンロードします。",
+        "moveVaultNow": "この保管庫を今すぐ移行",
         "back": "戻る",
         "createTitle": "新しい保管庫を作成",
         "createSubtitle": "保管庫は Markdown ファイルが入ったフォルダーです。後から移動できます。",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "まだ保管庫はありません",
       "openVault": "保管庫を開く",
+      "createVault": "保管庫を作成",
+      "openFolderAsVault": "フォルダーを保管庫として開く",
       "settings": "設定",
       "remove": "削除：「",
       "removeVaultTitle": "「{name}」を一覧から削除しますか？",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "別のペインにフォーカス",
         "moveTabToPane": "タブをペインへ移動",
-        "maximizePane": "現在のペインを最大化"
+        "maximizePane": "現在のペインを最大化",
+        "resetPaneSizes": "ペインのサイズをリセット"
       },
       "inbox": {
         "nextItem": "次の項目",
@@ -1271,7 +1285,8 @@
     "resetIcon": "アイコンをリセット",
     "iconButton": "{name} のアイコンを変更",
     "leaveSandbox": "{name} に戻る",
-    "iconFailed": "保管庫のアイコンを変更できませんでした"
+    "iconFailed": "保管庫のアイコンを変更できませんでした",
+    "iconPickerFailed": "アイコンピッカーを読み込めませんでした"
   },
   "sidebarHelp": {
     "label": "ヘルプとフィードバック",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "チェックアウトを開けませんでした。接続を確認して、もう一度お試しください。",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "準備ができました",
       "body": "MemryNote を開く前に、最後の確認です。",
@@ -1663,6 +1686,46 @@
       "date": "10月13日"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "隔離ファイルが見つからず、対応する復旧記録もありません。",
+    "configUnreadable": "Memry がこの保管庫の設定を読み込めません",
+    "configUnreadableHint": ".memry/config.json が修正されるまで、Memry はファイルをノートにしたり、移動を追跡したりできません。ファイルを修正してから、Memry を再起動してください。ノートは安全です。",
+    "watchLimit": "他のアプリでの変更の反映が遅れます",
+    "watchLimitHint": "Linux がこの保管庫に許可しているファイル監視の数が少なすぎるため、Memry は再スキャン時にしか外部の変更を検出できません。次のコマンドを実行してから、Memry を再起動してください:",
+    "copyCommand": "コマンドをコピー",
+    "commandCopied": "コマンドをコピーしました。ターミナルに貼り付けてください。",
+    "copyFailed": "コマンドをコピーできませんでした。通知を見て入力してください。",
+    "undecidedFiles": "一部のファイルがノートになりませんでした",
+    "undecidedFilesHint": "同じ名前のノートまたはジャーナルの項目に別のテキストがあるか、このデバイスにまだ同期されていません。Memry はこれらのファイルを変更せず、次にこの保管庫を開いたときに再確認します。",
+    "keptRemovals": "ファイルが削除されたノートを Memry が保持しました",
+    "keptRemovalsHint": "これらのファイルは Memry の外で削除されましたが、そのノートにはファイルに保存されなかったテキストがありました。Memry は他のデバイスからそのテキストを消さないよう、ノートを保持しました。",
+    "moreUnlisted": "ここに表示されていないものもあります。",
+    "keptReview": "確認",
+    "keptReviewTitle": "ファイル削除後も保持されたノート",
+    "keptReviewHint": "Memry が保持したテキストからノートのファイルを復元するか、すべてのデバイスでノートを削除します。",
+    "keptRestore": "ファイルを復元",
+    "keptDelete": "ノートを削除",
+    "keptDeleteConfirm": "すべてのデバイスでこのノートを削除しますか？テキストはゴミ箱に移動します。",
+    "keptRestored": "ファイルを復元しました",
+    "keptDeleted": "ノートを削除しました",
+    "keptActionFailed": "問題が発生しました。ノートは保持されたままです。",
+    "journalDaysHeld": "ジャーナルの項目が移動したフォルダで待機しています",
+    "journalDaysHeldHint": "ジャーナルフォルダが Memry の外で移動または名前変更され、ジャーナルフォルダの設定がまだそれに追従できません。追従できるまで、Memry はジャーナルの項目を作成せず、ジャーナルの設定も変更しません。また、これらのフォルダは移動も削除もできません。すべてのジャーナルの項目を 1 つのフォルダにまとめるか、フォルダを元の場所に戻してください。項目は安全です。",
+    "journalChangeWaits": "ジャーナル設定の変更が完了しませんでした",
+    "journalChangeWaitsSettingsHint": "Memry は設定の変更のためにジャーナルの項目を移動している途中で終了し、.memry/config.json を読めるようになるまで項目を元に戻せません。ファイルを修正してから、Memry を再起動してください。項目は安全です。",
+    "journalChangeWaitsTakenHint": "Memry は設定の変更のためにジャーナルの項目を移動している途中で終了しました。項目を戻すべき場所に別のファイルまたはフォルダがあります。それを移動してから、Memry を再起動してください。項目は安全です。",
+    "journalChangeWaitsHint": "Memry は設定の変更のためにジャーナルの項目を移動している途中で終了し、項目を元に戻せませんでした。次にこの保管庫を開いたときに再試行します。それまでジャーナルフォルダは移動も削除もできません。項目は安全です。",
+    "journalChangeWaitsRefusedHint": "Memry は設定の変更のためのジャーナルの項目の移動を完了できず、すべてを元に戻すこともできませんでした。次にこの保管庫を開いたときに再試行します。それまでジャーナルフォルダは移動も削除もできません。項目は安全です。",
+    "movesWait": "一部のノートはまだ移動できません",
+    "movesWaitHint": "Memry はこれらのノートの移動または名前変更の途中で終了し、完了できませんでした。完了するまで、これらのノートは移動も名前変更もできません。次にこの保管庫を開いたときに再試行します。",
+    "journalDaysRenamed": "一部のジャーナルの項目の名前が日付ではなくなりました",
+    "journalDaysRenamedHint": "これらのジャーナルの項目は、フォルダがジャーナルフォルダの設定を待っている間に Memry の外で名前が変更されたため、名前が日付ではなくなりました。名前を元に戻すまで、ジャーナルの項目のままです。ノートに変換すると、そのジャーナルの項目はすべてのデバイスから削除され、本文はノートとして残ります。タグは保持されません。",
+    "turnIntoNotes": "ノートに変換",
+    "electronNotImported": "以前の MemryNote アプリのノートがまだここにありません",
+    "electronNotImportedHint": "このフォルダには、Memry が移行していない以前の MemryNote アプリのデータが含まれているため、ファイルはまだノートになっていません。再インポートするとノートが戻ります。ファイルはそのまま残ります。",
+    "electronReimport": "このフォルダから再インポート",
+    "electronReimported": "このフォルダからノートを再インポートしました"
+  },
   "iosBeta": {
     "badge": "新着 · TestFlight",
     "title": "iPhone 版 Memry はベータ版です",
@@ -1686,5 +1749,19 @@
     "entryJoin": "ベータに参加",
     "entrySent": "{email} に招待を送信しました",
     "sendAgain": "もう一度送信"
+  },
+  "externalLink": {
+    "title": "ブラウザーを開けませんでした。",
+    "body": "リンクをコピーして、このコンピューターのブラウザーで開いてください。完了するまで memrynote を開いたままにしてください。",
+    "label": "リンク",
+    "copy": "リンクをコピー",
+    "copied": "リンクをコピーしました。",
+    "copyFailed": "リンクをコピーできませんでした。上のフィールドで選択してコピーしてください。"
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

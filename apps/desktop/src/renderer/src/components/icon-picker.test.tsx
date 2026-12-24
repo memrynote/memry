@@ -58,9 +58,9 @@ describe('IconPicker', () => {
       screen.getByPlaceholderText('phaseF.componentsIconPicker.searchIcons'),
       'folder'
     )
-    expect(screen.getByRole('button', { name: 'Select Folder icon' })).toBeInTheDocument()
+    expect(screen.getByTitle('Folder')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Select Folder icon' }))
+    await user.click(screen.getByTitle('Folder'))
     expect(onSelect).toHaveBeenCalledWith('Folder')
     expect(onClose).toHaveBeenCalledTimes(1)
 

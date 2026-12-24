@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Vault root",
-      "noNote": "No note"
+      "noNote": "No note",
+      "thisWeek": "This Week",
+      "later": "Later",
+      "noDueDate": "No Due Date",
+      "noProject": "No Project",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "uncategorized": "Uncategorized"
     },
     "dueDate": {
       "any": "Any due date",
@@ -291,7 +298,8 @@
         "title": "Nothing scheduled",
         "subtitle": "Drag tasks here to reschedule"
       }
-    }
+    },
+    "columnRegion": "{title} column, {count, plural, one {# task} other {# tasks}}"
   },
   "toasts": {
     "projectUpdated": "Project updated",
@@ -452,7 +460,10 @@
       "removeDate": "Remove date",
       "clearTime": "Clear time",
       "addTime": "Add time",
-      "time": "Time"
+      "time": "Time",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "nextWeek": "Next week"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Delete \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "more task",
       "task": "task"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Drop here"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "priority: "
@@ -638,10 +646,6 @@
       "search": "Search...",
       "selected": "selected"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filter by priority",
-      "priority": "Priority"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Quick filters:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Example: \"Buy milk !tomorrow !!high #personal\""
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Quick options:"
+      "quickOptions": "Quick options:",
+      "insertOption": "Insert {option}: {description}",
+      "dueToday": "Due today",
+      "dueTomorrow": "Due tomorrow",
+      "highPriority": "High priority",
+      "lowPriority": "Low priority",
+      "setProject": "Set project"
     },
     "componentsTasksRepeatIndicator": {
       "of": "of ",
-      "completed": "completed"
+      "completed": "completed",
+      "ariaLabel": "Repeating: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Select repeat frequency",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "No upcoming tasks",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Tasks due in the next 7 days will appear here. Plan your week by adding some tasks.",
       "addTask2": "Add task"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Task: {title}",
+      "ariaLabelCompleted": "Task: {title}, completed",
+      "selectTask": "Select {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Add task to {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Write an overview for this project…",
       "createError": "Could not create the overview note",
       "clearError": "Could not clear the overview note",
-      "loadError": "Could not load the overview note",
-      "saveError": "Could not save the overview note"
+      "loadError": "Could not load the overview note"
     }
   },
   "itemProjects": {

@@ -1,0 +1,183 @@
+# Nightly proof of the Rust markdown converter beyond the committed vectors
+# (#3522 stage 7): cargo-fuzz looks for panics and perf holds the budget.
+# Historical differential fuzzing against the Electron oracle lives on tag
+# `electron-final` (see `crates/memry-core/fuzz/README.md`).
+#
+#   perf          the enforced perf budget test of #3522/#3600 on macOS, Linux
+#                 and Windows (plus report-only pathological shapes)
+#   fuzz          cargo-fuzz, 10 minutes per target; a crash is uploaded
+#   report        opens or comments on the `markdown-fuzz` issue when
+#                 fuzz or perf fails
+name: Markdown fuzz
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markdown-fuzz-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CI: true
+  HUSKY: 0
+
+jobs:
+  fuzz:
+    name: cargo-fuzz (${{ matrix.target }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    # rust-cache probes rustc at the checkout root, where the pin beats rustup default.
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-10-25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [convert_roundtrip, replace_body, frontmatter_split]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust (nightly, fuzz only)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Seed the corpus from the committed vectors
+        run: node scripts/markdown-fuzz-seeds.mjs
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      - name: Check the cache probe uses nightly
+        run: |
+          rustc -vV | grep '^release: .*nightly'
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/memry-core/fuzz
+          key: ubuntu-22.04
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
+
+      # No AddressSanitizer: memry-core is also a cdylib, and its ASan build
+      # does not link (rust-lld: relocation R_X86_64_PC32 against
+      # __asan_option_detect_stack_use_after_return). The markdown code has no
+      # unsafe; libFuzzer still catches panics, OOMs and timeouts.
+      - name: Fuzz, 10 minutes
+        working-directory: crates/memry-core
+        run: |
+          cargo fuzz run --sanitizer none ${{ matrix.target }} -- -max_total_time=600 -len_control=10 2>&1 | tee fuzz.log
+          echo "### cargo-fuzz ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^Done ' fuzz.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes-${{ matrix.target }}
+          path: crates/memry-core/fuzz/artifacts/
+          if-no-files-found: ignore
+
+  perf:
+    name: Perf budget (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            factor: '2'
+          - os: ubuntu-22.04
+            factor: '3'
+          - os: windows-2022
+            factor: '3'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+          key: ${{ matrix.os }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      - name: Perf budget, release build
+        working-directory: crates
+        env:
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: ${{ matrix.factor }}
+        run: cargo test -p memry-core --features markdown --release --test markdown_perf markdown_perf_budget -- --ignored --nocapture
+
+      - name: Pathological shapes report, release build
+        working-directory: crates
+        run: cargo test -p memry-core --features markdown --release --test markdown_perf markdown_perf_pathological_shapes -- --ignored --nocapture
+
+  report:
+    name: Report failure
+    needs: [fuzz, perf]
+    if: ${{ always() && (needs.fuzz.result == 'failure' || needs.perf.result == 'failure') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Write access to issues only; no checkout, so nothing from the repo runs with it.
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      REF: ${{ github.ref_name }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure") | "- [\(.name)](\(.html_url))"')
+          artifacts=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | \"- [\(.name)]($RUN_URL/artifacts/\(.id))\"")
+          {
+            echo "The nightly markdown fuzz run failed on \`$REF\`."
+            echo
+            echo "- Run: $RUN_URL"
+            echo
+            echo "Failed jobs:"
+            echo "${failed:-none listed; see the run}"
+            echo
+            echo "Mismatch and crash artifacts:"
+            echo "${artifacts:-none uploaded}"
+            echo
+            echo "A crash replays with \`cargo +nightly-2026-10-25 fuzz run --sanitizer none <target> <artifact>\` in crates/memry-core (see crates/memry-core/fuzz/README.md)."
+          } > body.md
+          gh label create markdown-fuzz --description "Nightly markdown fuzz failure" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label markdown-fuzz --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --label markdown-fuzz --title "Nightly markdown fuzz failure" --body-file body.md
+          fi

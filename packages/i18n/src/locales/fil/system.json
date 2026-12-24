@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Pumili ng folder ng vault",
-      "button": "Piliin ang vault"
+      "title": "Pumili ng folder ng vault"
     },
     "exportPdf": {
       "title": "I-export bilang PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Lahat ng file"
     },
     "exportCancelled": "Kinansela ang pag-export",
+    "exportVaultChanged": "May ibang vault na nabuksan habang pinipili mo kung saan ise-save. I-export muli ang note.",
     "dataDbRecovery": {
       "title": "Ayusin ang database ng vault",
       "message": "Sira ang database ng Memry para sa vault na ito.",
@@ -57,16 +57,14 @@
       "default": "Paalala",
       "due": "Takda: {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Hindi ma-install ang mga update habang tumatakbo ang memrynote mula sa lokasyong ito. Ilipat ang memrynote sa Applications folder mo at buksan ito ulit."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Ini-install ang update…",
+      "subtitleOpenAgain": "Buksan muli ang MemryNote pagkalipas ng ilang sandali."
+    },
+    "webview2Missing": {
+      "title": "Hindi makapagsimula ang MemryNote",
+      "body": "Kailangan ng MemryNote ang Microsoft Edge WebView2 Runtime para maipakita ang window nito, at wala ito sa computer na ito. I-download ang installer mula sa Microsoft ({url}), patakbuhin ito, pagkatapos ay buksan muli ang MemryNote.\n\nBuksan na ba ang download page?",
+      "bodyInstallFailed": "Kailangan ng MemryNote ang Microsoft Edge WebView2 Runtime para maipakita ang window nito, at hindi ito na-install. I-download ang installer mula sa Microsoft ({url}), patakbuhin ito, pagkatapos ay buksan muli ang MemryNote.\n\nBuksan na ba ang download page?"
+    },
+    "webview2Installing": {
+      "body": "Ini-install ng MemryNote ang Microsoft Edge WebView2 Runtime na kailangan nito para maipakita ang window nito. Maaari itong tumagal nang hanggang dalawang minuto."
+    },
     "failed": {
       "title": "Hindi natapos ng MemryNote ang pagsisimula",
       "body": "Nangyayari ito kapag halos wala nang libreng espasyo sa disk, o sa mas lumang graphics driver. Subukang magbakante ng espasyo sa disk, pagkatapos ay buksang muli ang MemryNote. Kung magpatuloy ito, kadalasang naaayos ito ng muling pag-install."
+    },
+    "crashed": {
+      "title": "Huminto sa paggana ang MemryNote",
+      "body": "Paulit-ulit na huminto ang page, kaya hindi na ito nire-reload ng MemryNote. Isara ang window na ito para lumabas, pagkatapos ay buksan muli ang MemryNote. Kung patuloy itong nangyayari, kadalasang naaayos ito ng muling pag-install.",
+      "details": "Natapos ang proseso ng page nang {count} beses sa loob ng isang minuto ({reason})."
+    },
+    "logFolder": "Mga log: {path}",
+    "reloaded": "Nag-reload ang MemryNote pagkatapos ng crash. Maaaring nawala ang mga kamakailang pagbabago."
+  },
+  "migration": {
+    "running": {
+      "title": "Inililipat ang iyong data",
+      "note": "Isang beses lang ito mangyayari. Panatilihing bukas ang MemryNote hanggang matapos."
+    },
+    "phase": {
+      "preparing": "Naghahanda…",
+      "secrets": "Inililipat ang iyong mga sikreto…",
+      "vault": "Inililipat ang vault {current} sa {total}…",
+      "checking": "Sinusuri ang iyong data…"
+    },
+    "failed": {
+      "title": "Hindi nailipat ang iyong data",
+      "note": "Walang nawala. Hindi nagbago ang dating MemryNote app at ang data nito.",
+      "check": "Pagsusuring hindi pumasa: {check}",
+      "electronRunning": "Bukas pa ang dating MemryNote app. Isara ito, pagkatapos ay subukang muli.",
+      "diskSpace": "Kulang ang libreng espasyo sa disk para mailipat ang iyong data. Magbakante ng espasyo, pagkatapos ay subukang muli.",
+      "electronSchema": "Hindi pa tapos ang dating MemryNote app sa pag-update ng isang vault. I-update ang app na iyon, buksan doon ang vault nang isang beses, isara ito, pagkatapos ay subukang muli.",
+      "sharedStore": "May mga vault na iisa ang history ng sync, kaya hindi sila mailipat. Patuloy na gamitin ang dating MemryNote app para sa mga ito.",
+      "vaultUnreachable": "Hindi mabasa ang isang vault ngayon. Tiyaking nakakonekta ang drive nito, pagkatapos ay subukang muli.",
+      "secrets": "Hindi nabasa ang ilang naka-save na detalye sa pag-sign in. Subukang muli. Kung patuloy itong mangyari, tiyaking naka-unlock ang iyong keychain.",
+      "secretsSignInAgain": "Hindi nabasa ang ilang naka-save na detalye sa pag-sign in. Subukang muli, at tiyaking naka-unlock ang iyong keychain. O piliin ang Mag-sign in muli: maililipat na ngayon ang iyong mga tala at setting, at magsa-sign in ka para sa sync kapag nagbukas na ang MemryNote. Ilagay muli ang anumang provider key na hindi nabasa.",
+      "verification": "Hindi pumasa ang isang pagsusuri sa nailipat na data, kaya iniwan ng MemryNote ang lahat gaya ng dati.",
+      "io": "Hindi nabasa o naisulat ang isang file habang inililipat ang iyong data. Tiyaking may bakanteng espasyo ang disk at puwedeng sulatan ang mga folder ng iyong mga vault, pagkatapos ay subukang muli.",
+      "sourceChanged": "Binago ng dating MemryNote app ang data nito habang naglilipat. Isara ito, pagkatapos ay subukang muli.",
+      "coreFileExists": "May data na mula sa bersyong ito ng MemryNote ang isang vault, kaya hindi ito pinalitan. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
+      "malformedRow": "May bahagi ng data ng dating app na nasa anyong hindi mailipat. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
+      "deleteWithoutDevice": "Hindi pa naka-sync ang isang pagbura sa isang vault. Buksan ang dating MemryNote app, mag-sign in, buksan ang vault kung saan ginawa ang pagbura, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "unreadableJournalDay": "Hindi mabasa ang isang file ng araw sa journal, kaya hindi pa naka-sync ang teksto nito: {file}. Ayusin o alisin ang properties block sa pagitan ng mga linyang --- sa itaas ng file na iyon. Kung link ito sa isang file sa labas ng vault o masyadong malaki para buksan, palitan ito ng karaniwang file sa loob ng vault. Pagkatapos, buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "unreadableJournalDayAny": "Hindi mabasa ang isang file ng araw sa journal, kaya hindi pa naka-sync ang teksto nito. Ayusin o alisin ang properties block sa pagitan ng mga linyang --- sa itaas ng file na iyon. Kung link ito sa isang file sa labas ng vault o masyadong malaki para buksan, palitan ito ng karaniwang file sa loob ng vault. Pagkatapos, buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "undrainedJournalDay": "May mga pagbabago ang isang araw sa journal na hindi pa naka-sync: {file}. Buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "undrainedJournalDayAny": "May mga pagbabago ang isang araw sa journal na hindi pa naka-sync. Buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "andMore": "{files}, {count, plural, one {at # pa} other {at # pa}}",
+      "deviceKeyMismatch": "Hindi tugma ang device key ng dating app sa sync registration ng device na ito, kaya hindi nailipat ang iyong sign-in. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
+      "keyVerifierMismatch": "Hindi tugma ang encryption key ng dating app sa iyong account, kaya hindi nailipat ang iyong sign-in. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
+      "targetOccupied": "Naka-sign in na ang bersyong ito ng MemryNote, kaya hindi inilipat sa ibabaw nito ang sign-in ng dating app. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye."
+    },
+    "done": {
+      "title": "Handa na ang iyong data",
+      "body": "Binubuksan ang MemryNote…"
+    },
+    "retry": "Subukang muli",
+    "signInAgain": "Mag-sign in muli",
+    "showDetails": "Ipakita ang mga detalye",
+    "reportMissing": "Wala pang ulat.",
+    "completed": {
+      "title": "Nasa bersyong ito na ang iyong data",
+      "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}."
+    },
+    "completedKept": {
+      "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}.\n\n{count, plural, one {Pinapanatili ng vault na ito ang kopyang nailipat dati, dahil nabuksan na ito ng MemryNote:} other {Pinapanatili ng mga vault na ito ang kopyang nailipat dati, dahil nabuksan na ang mga ito ng MemryNote:}}\n{vaults}\n\nHindi nailipat ang mga pagbabagong ginawa pagkatapos noon sa dating MemryNote app. Nandoon pa rin ang mga ito: gawin ulit ang mga ito sa MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Hindi na-import ang ilang data sa mga kategoryang ito:\n{categories}",
+      "held": "Na-import ang ilang canvas, pero masyadong malaki ang mga ito para i-sync.",
+      "metadata": "Metadata",
+      "calendar": "Kalendaryo",
+      "navigation": "Nabigasyon",
+      "settings": "Mga setting"
+    },
+    "notice": {
+      "title": "Mga pagbabago sa dating app",
+      "body": "May vault na nagbago sa dating MemryNote app matapos itong mailipat sa bersyong ito. Wala rito ang mga pagbabagong iyon: nananatili sila sa data ng dating app sa {path}. Darating sa pamamagitan ng sync ang mga pagbabagong na-sync."
     }
   }
 }

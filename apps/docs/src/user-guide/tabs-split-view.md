@@ -18,7 +18,7 @@ Tabs share the width of the bar evenly. Widen the window and they grow, up to a 
 
 On Windows there is no separate system title bar: the minimize, maximize, and close buttons sit at the end of Memry's own top row, which follow your theme's colors. Drag any empty part of that row to move the window, and double-click it to maximize. Linux keeps its system title bar.
 
-There is no limit on how many tabs you can have open: use the tab context menu (**Close others**, **Close to the right**) when the bar gets long.
+There is no limit on how many tabs you can have open: use the tab context menu (**Close Others**, **Close to the Right**) when the bar gets long.
 
 If a tab's content cannot render, its error state keeps the tab bar available and offers **Close**.
 Closing the broken tab removes it from the saved session. If it was the only tab, Memry opens Home.
@@ -29,13 +29,18 @@ The one thing that closes a tab without being asked is deleting what it shows. D
 
 Right-click any tab:
 
-- Close
-- Close others
-- Close to the right
-- Pin / unpin
-- Duplicate
-- Move to new window (where supported)
-- Copy link to this tab
+- **Close**
+- **Close Others** — unavailable when the tab is alone in its pane
+- **Close to the Right** — unavailable on the last tab
+- **Close All**
+- **Pin Tab** / **Unpin Tab**
+- **Duplicate Tab**
+- **Split Right** — moves the tab into a new pane on the right
+- **Split Down** — moves the tab into a new pane below
+- **Copy Path** — copies the tab's in-app path (for example `/notes/…`), not the file's location on disk
+- **Reveal in Sidebar**
+
+There is no command to move a tab into a new window.
 
 ## Pinning
 
@@ -127,7 +132,8 @@ When dragging a tab, the workspace highlights drop zones:
 - Center — same pane
 - Left / right — split horizontally
 - Top / bottom — split vertically
-- Beyond the edge — new window
+
+Dragging a tab outside the window does not open it in a new window.
 
 Drop in a zone to create or move into a pane.
 

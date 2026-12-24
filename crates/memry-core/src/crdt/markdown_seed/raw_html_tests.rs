@@ -1,6 +1,8 @@
 //! Tests of [`super`]: the hidden ranges, the mask and its restore.
 
-use super::super::html_tag::BOUND;
+use memry_test_kit::assert_steps_at_most;
+
+use super::super::html_tag::{BOUND, chars_read};
 use super::super::nesting::MAX_NESTING;
 use super::*;
 
@@ -230,36 +232,25 @@ fn a_tag_is_read_whole_only_within_the_bound_in_utf16_units() {
     assert_eq!(hidden(&emoji((BOUND - 8) / 2 + 1)), ["<"]);
 }
 
-/// 4x the line may take at most 8x the time: a linear scan takes about 4x, a
-/// quadratic one about 16x. Each size keeps its best of 7 runs, and the sizes
-/// alternate, so a loaded runner slows both alike where a wall-clock bound
-/// flakes (`tests/markdown_seed_limits.rs` `scales_linearly`).
+/// A line of unfinished constructs is read in one pass: the line loop, the
+/// read of a construct and the searches for a closer or a code span's end take
+/// each character a few times (2.6 to 6.3 for these lines), so the reads stay
+/// within 8 per character. A search that starts over at each `<` reads the
+/// rest of the line per `<`, about `n * n / 2` for `n` characters, and fails
+/// the bound by orders of magnitude.
 #[test]
 fn a_long_line_of_unfinished_constructs_is_read_in_linear_time() {
-    let timed = |markdown: &str| {
-        let started = std::time::Instant::now();
-        std::hint::black_box(scan(markdown, true));
-        started.elapsed()
-    };
-    for (unit, n) in [
-        ("<a ", 50_000),
-        ("<x a=\"", 25_000),
-        ("<?", 50_000),
-        ("<![CDATA[", 25_000),
-        ("`<x ", 25_000),
+    for (unit, count) in [
+        ("<a ", 5_000),
+        ("<x a=\"", 2_500),
+        ("<?", 5_000),
+        ("<![CDATA[", 2_500),
+        ("`<x ", 2_500),
     ] {
-        let (short, long) = (unit.repeat(n), unit.repeat(4 * n));
-        let (mut small, mut large) = (std::time::Duration::MAX, std::time::Duration::MAX);
-        for _ in 0..7 {
-            small = small.min(timed(&short));
-            large = large.min(timed(&long));
-        }
-        let ratio = large.as_secs_f64() / small.as_secs_f64();
-        eprintln!("{unit:?}: n={n} in {small:?}, 4n in {large:?}, {ratio:.1}x");
-        assert!(
-            ratio <= 8.0,
-            "{unit:?}: 4x the line took {ratio:.1}x the time ({small:?} -> {large:?})"
-        );
+        let line = unit.repeat(count);
+        let n = line.chars().count();
+        let what = format!("{unit:?} x {count}");
+        assert_steps_at_most(&what, chars_read, 8 * n + 16, || drop(scan(&line, true)));
     }
 }
 

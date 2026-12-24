@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { DndContext } from '@dnd-kit/core'
@@ -159,26 +160,9 @@ function NewTabMenuHarness() {
 
 describe('Calendar workspace navigation', () => {
   beforeEach(() => {
-    const api = window.api as {
-      onSettingsChanged?: ReturnType<typeof vi.fn>
-      onCalendarChanged?: ReturnType<typeof vi.fn>
-      calendar?: {
-        getRange?: ReturnType<typeof vi.fn>
-        listSources?: ReturnType<typeof vi.fn>
-      }
-    }
-
     localStorage.clear()
-    api.onSettingsChanged ??= vi.fn()
-    api.onCalendarChanged ??= vi.fn()
-    api.calendar ??= {}
-    api.calendar.getRange ??= vi.fn()
-    api.calendar.listSources ??= vi.fn()
-
-    api.onSettingsChanged.mockReturnValue(() => {})
-    api.onCalendarChanged.mockReturnValue(() => {})
-    api.calendar.getRange.mockResolvedValue({ items: [] })
-    api.calendar.listSources.mockResolvedValue({ sources: [] })
+    vi.mocked(commands.calendarGetRange).mockResolvedValue({ items: [] })
+    vi.mocked(commands.calendarListSources).mockResolvedValue({ sources: [] })
   })
 
   it('opens Calendar from the sidebar as a singleton across split groups', async () => {

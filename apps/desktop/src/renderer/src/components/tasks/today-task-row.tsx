@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
-import { formatTime, differenceInDays, startOfDay } from '@/lib/task-utils'
+import { getActiveLocale } from '@/lib/active-locale'
+import { formatTime, differenceInCalendarDays, startOfDay } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import {
   TaskCheckbox,
@@ -50,7 +51,7 @@ export const TodayTaskRow = ({
   const getTimeDisplay = (): string | null => {
     if (isOverdue && task.dueDate) {
       // Show original due date for overdue tasks
-      return task.dueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      return task.dueDate.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
     }
 
     if (task.dueTime) {
@@ -66,7 +67,7 @@ export const TodayTaskRow = ({
   const daysOverdue =
     isOverdue && task.dueDate
       ? // oxlint-disable-next-line react/purity -- 'now' must stay current across midnight; a mount-time snapshot would go stale
-        differenceInDays(startOfDay(new Date()), startOfDay(task.dueDate))
+        differenceInCalendarDays(startOfDay(new Date()), startOfDay(task.dueDate))
       : 0
 
   const handleRowClick = (): void => {

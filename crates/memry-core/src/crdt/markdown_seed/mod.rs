@@ -27,39 +27,32 @@
 //! images and videos (a line of its own, or lifted out of a paragraph or
 //! heading, or inline in a table cell), YouTube, bookmark, whiteboard and file
 //! marker lines, callouts, `$$` math blocks, quotes with a blank `>` line
-//! between paragraphs, Memry's `<details data-memry-toggle>` toggles, and
+//! between paragraphs, Memry's `<details data-memry-toggle>` toggles, block
+//! colour and alignment markers, table layout and cell style sidecars, and
 //! inline bold, italic, strike, code and links, and Obsidian `%% … %%`
 //! comments as `htmlComment` nodes ([`comments`], [`comment_nodes`]), and so
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
-//! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
-//! `<!-- align:… -->`) is that block's props ([`sidecars`]), a table's cell
-//! colour, cell alignment and column width markers are its cells'
-//! ([`table_sidecars`]), a colour marker above a toggle is the toggle's
-//! ([`toggles`]), and a marker line inside a code fence is read as a marker,
-//! as desktop reads it. A link-card marker (`<!-- link-card:{…} -->`) before a
-//! paragraph that is one `[[link]]` makes that link a `wikiLink` node, and a
-//! link-card line anywhere else is an `htmlComment` node ([`link_cards`]).
-//! Any other `[[link]]` becomes a `wikiLink` node by desktop's rules
-//! (§12.1.1.4, [`wiki_links`]). Tags and `{{…}}` tokens stay plain text, which
-//! is what desktop's converter does with them too, and so does a `<details>` block
+//! A link-card marker promotes a sole wiki link to a styled node.
+//! Eligible `[[links]]` become `wikiLink` nodes ([`wiki_links`]).
+//! Tags and `{{…}}` tokens stay plain text, which is what
+//! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
 //! keeps them ([`raw_html`]).
 //!
 //! **Fallback**: a construct outside that set (a tag the editor handles, such as
-//! `<b>` or `<a>`, other `<!--` comments, a marker line whose value this port
-//! cannot decide, an image in a list or a quote, a video beside text, a token
-//! whose node this port cannot decide, a task block or plain-checkbox marker, a
-//! quote or callout holding a list or a nested quote, a callout of a
-//! user-defined type or with a body this port cannot serialize back) keeps its
-//! block's source lines as literal text, one paragraph per non-blank line, and
-//! is reported in [`SeedPlan::fallbacks`]. A construct that changes how desktop
-//! reads the whole text (CriticMarkup, a link reference definition, column
-//! regions, a colour marker above a toggle the seed does not read, a `%%`
-//! comment holding a link-card marker line) sends every line there. A fallback
-//! drops no text; the document then differs from desktop's in those blocks only.
+//! `<b>` or `<a>`, `<!--` comments, an image in a list or a quote, a video beside
+//! text, a token whose node this port cannot decide, a task block or
+//! plain-checkbox marker, a quote or callout holding a
+//! list or a nested quote, a callout of a user-defined type or with a body
+//! this port cannot serialize back) keeps its block's source lines as literal
+//! text, one paragraph per non-blank line, and is reported in
+//! [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
+//! whole text (CriticMarkup, a link reference definition, column regions, a
+//! toggle with an unreadable colour marker) sends every line there. A fallback drops no text; the
+//! document then differs from desktop's in those blocks only.
 //!
 //! **A table keeps every cell, as desktop's does.** A `|` inside a code span
 //! splits no cell, and a body row wider than the header row widens the table,
@@ -81,10 +74,10 @@ mod comments;
 mod emphasis_edges;
 mod empty_blocks;
 mod escapes;
-mod handled;
+pub(crate) mod handled;
 mod hard_breaks;
 mod html_nesting;
-mod html_tag;
+pub(crate) mod html_tag;
 mod inline;
 mod items;
 mod lift;
@@ -98,27 +91,27 @@ mod mentions;
 mod nesting;
 mod prepare;
 mod props;
-mod raw_html;
+pub(crate) mod raw_html;
 mod roundtrip;
 mod run_writer;
 mod runs;
 mod shapes;
-mod sidecars;
+mod style;
 mod table;
-mod table_sidecars;
-mod toggles;
+mod table_style;
+pub(crate) mod toggles;
 mod tokens;
 pub(crate) mod web_url;
-mod wiki_links;
+pub(crate) mod wiki_links;
 mod write;
 
 use yrs::{ReadTxn as _, XmlFragment as _};
 
 use nesting::{MAX_NESTING, TOO_DEEP};
+use style::SeedStyle;
 
 pub use link_cards::{LinkSize, WikiLink};
 pub(crate) use links::destination as link_destination;
-pub use sidecars::SeedStyle;
 
 use crate::crdt::errors::CrdtError;
 use crate::crdt::inline_tokens::InlineToken;
@@ -131,8 +124,9 @@ pub struct SeedBlock {
     /// Inline content. A code block holds one unmarked text with its newlines.
     pub content: Vec<SeedInline>,
     pub children: Vec<SeedBlock>,
-    /// What the marker lines above the block set.
-    pub style: SeedStyle,
+    style: SeedStyle,
+    /// Unsupported source lines must not have their wiki targets or aliases trimmed.
+    literal: bool,
 }
 
 /// The block types a seed builds.
@@ -204,6 +198,7 @@ pub enum SeedKind {
     /// markdown's header row is not blank.
     Table {
         rows: Vec<SeedRow>,
+        column_widths: Vec<Option<serde_json::Number>>,
     },
 }
 
@@ -233,11 +228,7 @@ pub struct SeedRow {
 pub struct SeedCell {
     pub header: bool,
     pub content: Vec<SeedInline>,
-    /// The colours and alignment the table marker lines set on the cell.
-    pub style: SeedStyle,
-    /// The column width (`colwidth`) a `table-layout` marker set; unset keeps
-    /// the editor's own.
-    pub width: Option<serde_json::Number>,
+    style: SeedStyle,
 }
 
 /// One piece of inline content.
@@ -266,8 +257,7 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
-    /// A `wikiLink` node: a link-card marker line's ([`link_cards`]) or a
-    /// promoted `[[link]]` ([`wiki_links`]).
+    /// A wiki link, with display settings when a card marker supplied them.
     WikiLink(WikiLink),
 }
 
@@ -306,6 +296,7 @@ impl SeedBlock {
             content,
             children: Vec::new(),
             style: SeedStyle::default(),
+            literal: false,
         }
     }
 
@@ -314,13 +305,15 @@ impl SeedBlock {
     }
 
     fn literal(line: &str) -> Self {
-        Self::new(
+        let mut block = Self::new(
             SeedKind::Paragraph,
             vec![SeedInline::Text {
                 text: line.to_owned(),
                 marks: SeedMarks::default(),
             }],
-        )
+        );
+        block.literal = true;
+        block
     }
 }
 
@@ -415,6 +408,7 @@ fn parse_masked(
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
                     style,
+                    literal: false,
                 });
             }
             toggles::Segment::Gap(count) => {

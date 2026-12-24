@@ -12,8 +12,6 @@
 //! | a pin is a number on the wire and reads back from desktop | `setProjectLinkPinned`       |
 //! | a rename and a delete rewrite linked notes' names         | `propagateProjectRename`     |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::projects::{self, LinkItemType, NewProject, ProjectEdit, TaskDisposition};
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_core::storage::{Db, open_data};
@@ -24,15 +22,12 @@ const NOW: i64 = 1_760_000_000_000;
 const NOW_ISO: &str = "2025-10-09T08:53:20.000Z";
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-domain-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-domain-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -138,7 +133,8 @@ fn an_event_and_a_file_link_through_the_links_array_only() {
                 &json!(NOW_ISO)
             )
         );
-        assert_eq!(payload["clock"], json!({"device-a": 4}));
+        // Create, two links; the repeated link writes nothing (RCA-STATUSNOOP).
+        assert_eq!(payload["clock"], json!({"device-a": 3}));
         assert!(payload["fieldClocks"].get("links").is_none());
         assert_eq!(outbox_count(conn, "proj-l"), 1, "collapsed per item");
         assert_eq!(outbox_count(conn, "file-1"), 0, "no note write for a file");

@@ -30,6 +30,7 @@
 //! | Pass     | Calls                              | Unelevated ceiling | Time   |
 //! | -------- | ---------------------------------- | ------------------ | ------ |
 //! | refs     | 20 at `limit=500`                  | 60/min             | ~20 s  |
+//! | deleted  | `ceil(d / 100)` for `d` deleted ids | 120/min            | d/200 s |
 //! | metadata | 100 at 100 ids each                | 120/min            | ~50 s  |
 //! | bodies   | [`RECENT_BODY_LIMIT`] documents    | 600/min            | ~50 s  |
 //!
@@ -39,7 +40,8 @@
 //! separate checkpoint to fall out of step with:
 //!
 //! - the refs pass advances the one record cursor **after** the page's ref
-//!   rows are recorded, in the same transaction (chapter 05 §5.11);
+//!   rows are recorded and its `deleted` ids queued, in the same
+//!   transaction (chapter 05 §5.11); a pulled id leaves the queue;
 //! - the metadata pass's work list is literally
 //!   `payload_state = 'metadata-only'` — the partial index data-model §A.2
 //!   calls "the query the windowed first sync drives" — so an applied row
@@ -59,32 +61,37 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 
 use crate::api::errors::StorageError;
-use crate::seams::diagnostics::{CoreDiagnostic, DiagnosticPhase};
+use crate::protocol::http::SYNC_TYPES_HEADER;
+use crate::seams::diagnostics::DiagnosticPhase;
 use crate::storage::{Db, nested_tx};
 
 use super::body_pull::{BodyPull, BodyPullError, BodyPullReport};
 use super::bootstrap::BootstrapClient;
 use super::diagnostics::RunDiagnostics;
 use super::feed_restart;
-use super::first_sync_store::{pending_metadata_ids, read_meta, record_ref, write_meta};
+use super::first_sync_store::{
+    metadata_left_behind, pending_metadata_ids, read_meta, record_ref, write_meta,
+};
 use super::note_body_feed;
 use super::pack_bootstrap::{BodyPackReport, PackBootstrap, RecordPackReport};
 
 mod body_pass;
+mod deleted_ids;
+mod open_session;
 mod progress;
 mod reconcile;
+mod record_packs;
 mod refs;
+mod window;
 
 pub(crate) use progress::read_body_counts;
 
+use open_session::OpenSession;
 use refs::read_refs_page;
 
 use super::pull::{PULL_PAGE_LIMIT, PullError, PullLoop};
 use super::store::{self, RECORD_CURSOR_SCOPE};
-pub use body_pass::{
-    BODY_CONCURRENCY_ELEVATED, BODY_CONCURRENCY_STEADY, MAX_RATE_LIMIT_PAUSE_S,
-    MAX_RATE_LIMIT_PAUSES,
-};
+pub use body_pass::{BODY_CONCURRENCY_ELEVATED, BODY_CONCURRENCY_STEADY};
 
 /// `meta` keys, data-model §A.2's reserved list.
 pub const META_FIRST_SYNC_COMPLETED: &str = "first_sync.completed";
@@ -117,6 +124,31 @@ pub const RECENT_WINDOW_MS: i64 = 30 * 24 * 60 * 60 * 1_000;
 /// next (#5233); a note opened first loads on demand (FR-028).
 pub const RECENT_BODY_LIMIT: usize = 500;
 
+/// How much of the vault the bodies pass pulls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FirstSyncLimits {
+    /// How far back "recent" reaches, in milliseconds; `None` reaches every
+    /// live document, whatever its age.
+    pub recent_window_ms: Option<i64>,
+    /// The ceiling on bodies pulled; `None` pulls every one in the window.
+    pub recent_body_limit: Option<usize>,
+}
+
+impl FirstSyncLimits {
+    /// The phone's window: [`RECENT_WINDOW_MS`] and [`RECENT_BODY_LIMIT`].
+    pub const RECENT: Self = Self {
+        recent_window_ms: Some(RECENT_WINDOW_MS),
+        recent_body_limit: Some(RECENT_BODY_LIMIT),
+    };
+
+    /// Every note and journal body, Electron's first sync (#3534): a desktop
+    /// holds the whole vault on disk, so it has no "load on demand".
+    pub const ALL: Self = Self {
+        recent_window_ms: None,
+        recent_body_limit: None,
+    };
+}
+
 /// How many ids one metadata call asks for. Chapter 05 §5.10: `POST
 /// /sync/pull` takes at most 100.
 pub const METADATA_CHUNK: usize = 100;
@@ -135,9 +167,11 @@ pub enum FirstSyncPhase {
 ///
 /// `total` is never below `completed`, so a shell can render a fraction
 /// without guarding against one above 1. It is `None` while the vault's total
-/// is not yet known (records before the feed's end). Every count is read from
-/// this device's tables, which a bootstrap session does not affect, so the
-/// numbers survive Q10.2's mid-run fallback unchanged.
+/// is not yet known (records before the feed's end). §10.11: every count is
+/// read from this device's tables, never a server cursor (a per-user sequence
+/// over every vault and edit, `apps/sync-server/migrations/0001_baseline.sql:189-192`).
+/// A bootstrap session does not affect them, so the numbers survive Q10.2's
+/// mid-run fallback unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FirstSyncProgress {
     pub phase: FirstSyncPhase,
@@ -149,6 +183,11 @@ pub struct FirstSyncProgress {
 /// worth an await and a sink that blocked would stall the pass reporting it.
 pub trait ProgressSink: Send + Sync {
     fn progress(&self, progress: FirstSyncProgress);
+
+    /// The pack bootstrap starts (`None`) and ends (`Some(report)`). A no-op
+    /// by default: [`FirstSyncPhase`] and the FFI's `SyncPhase` have no packs
+    /// pass, and only the desktop driver reports one (Electron's `packs`).
+    fn packs(&self, _report: Option<&BodyPackReport>) {}
 }
 
 /// A sink that drops everything, for a caller that does not want progress.
@@ -223,6 +262,7 @@ pub struct FirstSync {
     bootstrap: Option<Arc<BootstrapClient>>,
     packs: Option<Arc<PackBootstrap>>,
     progress: Arc<dyn ProgressSink>,
+    limits: FirstSyncLimits,
     diagnostics: Arc<RunDiagnostics>,
 }
 
@@ -235,8 +275,15 @@ impl FirstSync {
             bootstrap: None,
             packs: None,
             progress: Arc::new(SilentProgress),
+            limits: FirstSyncLimits::RECENT,
             diagnostics: RunDiagnostics::silent(),
         }
+    }
+
+    /// The bodies pass's window and cap; [`FirstSyncLimits::RECENT`] unless set.
+    pub fn with_limits(mut self, limits: FirstSyncLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// §10.6: a client SHOULD open a session, and every failure is silent.
@@ -284,23 +331,27 @@ impl FirstSync {
 
         // §10.5: this cannot fail in any way a caller must handle.
         if let Some(bootstrap) = &self.bootstrap {
-            report.elevated = bootstrap.open(now_ms / 1_000).await.elevated();
+            let opened = bootstrap.open(now_ms / 1_000).await;
+            report.elevated = opened.elevated();
+            // §10.5: the reason is a log line, never shown and never retried.
+            if let Some(reason) = opened.fallback_reason {
+                eprintln!("memry-core: first sync runs unelevated: {reason}");
+            }
         }
 
-        // Close on every exit after the open, so a failed run frees its slot;
-        // the guard closes a run dropped mid-flight. A close failure is logged
-        // by the client and never fails the run.
-        let _close = self.bootstrap.as_ref().map(BootstrapClient::close_on_drop);
+        // Close on every exit after the open, so a failed or cancelled run
+        // frees its slot (#5281). A close failure is logged by the client and
+        // never fails the run.
+        let session = OpenSession(self.bootstrap.clone());
         let passes = self.passes(now_ms, &mut report).await;
-        if let Some(bootstrap) = &self.bootstrap {
-            bootstrap.close().await;
-        }
+        session.close().await;
         passes?;
         self.progress.progress(FirstSyncProgress {
             phase: FirstSyncPhase::Done,
             completed: 1,
             total: Some(1),
         });
+        super::unopened::report(&self.db, &self.diagnostics, &report.bodies);
         Ok(report)
     }
 
@@ -310,7 +361,18 @@ impl FirstSync {
         report: &mut FirstSyncReport,
     ) -> Result<(), FirstSyncError> {
         report.window_start = self.window_start(now_ms).await?;
-        self.pull.claim_fresh_feed().await?;
+
+        // The refs pass reads the feed from the start under this declaration,
+        // which is the cursor-skip repair too. Recording both here keeps the
+        // first pass after it on the stored cursor; a resumed first sync whose
+        // cursor predates the markers starts over once.
+        let declaration = self.pull.declaration().header_value();
+        self.db
+            .call(move |conn| {
+                feed_restart::restart_on_new_declaration(conn, &declaration, now_ms)?;
+                feed_restart::begin_cursor_skip_repair(conn, now_ms).map(drop)
+            })
+            .await?;
 
         // Records first (#5232): packs, then the feed from where they end,
         // then the manifest decides, so the note list fills before any body.
@@ -333,6 +395,17 @@ impl FirstSync {
         }
         self.diagnostics
             .phase(DiagnosticPhase::Metadata, self.metadata_pass(report))
+            .await?;
+        // A chunk that was not a pull envelope, or an id the server did not serve,
+        // leaves its rows `metadata-only`. A row held corrupt or refused does too,
+        // and a re-read does not fix it.
+        self.db
+            .call(|conn| {
+                if !metadata_left_behind(conn)? {
+                    return Ok(());
+                }
+                feed_restart::reopen_cursor_skip_repair(conn)
+            })
             .await?;
         // After the reconcile, so a document whose record is a tombstone or
         // absent takes no packed body (§8.10).
@@ -358,71 +431,7 @@ impl FirstSync {
                 txn.commit().map_err(sqlite_failed)
             })
             .await?;
-        self.report_unopened(report).await;
         Ok(())
-    }
-
-    /// Records from `record` packs, once, on a device that holds no record
-    /// cursor yet. Answers whether any record pack is held, which makes the
-    /// manifest reconcile due.
-    ///
-    /// The record cursor moves to the packs' tail start (§8.10) in the
-    /// transaction that ends the phase, so a run killed before it repeats the
-    /// phase (finished packs are not downloaded again) and one killed after it
-    /// tails the feed from there.
-    async fn record_packs_pass(
-        &self,
-        report: &mut FirstSyncReport,
-    ) -> Result<bool, FirstSyncError> {
-        if let Some(text) = self
-            .db
-            .call(|conn| read_meta(conn, META_FIRST_SYNC_RECORD_PACKS))
-            .await?
-        {
-            return Ok(text == "1");
-        }
-        let fresh = self
-            .db
-            .call(|conn| store::read_cursor(conn, RECORD_CURSOR_SCOPE))
-            .await?
-            .is_none();
-        let (used, tail_start) = match &self.packs {
-            Some(packs) if fresh => {
-                // A fresh device holds no record yet, so the documents the
-                // packs applied are the documents it holds.
-                let progress = Arc::clone(&self.progress);
-                let on_progress = move |documents: u64| {
-                    progress.progress(FirstSyncProgress {
-                        phase: FirstSyncPhase::Records,
-                        completed: documents,
-                        total: None,
-                    });
-                };
-                let records = packs
-                    .run_records(&self.pull, now_ms() / 1_000, &on_progress)
-                    .await?;
-                let ended = (records.used, records.tail_start);
-                report.record_packs = records;
-                ended
-            }
-            _ => (false, 0),
-        };
-        self.db
-            .call(move |conn| {
-                let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-                if tail_start > 0 {
-                    let cursor = tail_start.to_string();
-                    store::write_cursor(&txn, RECORD_CURSOR_SCOPE, Some(&cursor), now_ms())?;
-                }
-                write_meta(
-                    &txn,
-                    META_FIRST_SYNC_RECORD_PACKS,
-                    if used { "1" } else { "0" },
-                )?;
-                txn.commit().map_err(sqlite_failed)
-            })
-            .await?;
-        Ok(used)
     }
 
     /// Pass one: `GET /sync/changes` to the end.
@@ -446,7 +455,18 @@ impl FirstSync {
                 path.push_str("&cursor=");
                 path.push_str(cursor);
             }
-            let request = self.elevate(self.pull.request("GET", &path)).await;
+            // Without `purged_tombstones`, as Electron's run from cursor 0: the
+            // page lists no marker. A marker's id can still reach the pull of
+            // `deleted` ids below, which applies an attested one (§5.12.3).
+            let declared = self
+                .pull
+                .declaration()
+                .header_value_without_purged_tombstones();
+            let request = self
+                .pull
+                .request("GET", &path)
+                .header(SYNC_TYPES_HEADER, &declared);
+            let request = self.elevate(request).await;
             let body: Json = self
                 .http_send(request)
                 .await
@@ -457,31 +477,23 @@ impl FirstSync {
             let recorded = page.refs.len();
             let tombstones = page.deleted.len();
 
-            // §5.12.1 (#5340): an id in `deleted` is not a delete. It only names
-            // an id to pull, and only the verified typed delete or attested
-            // marker the pull returns deletes, before the cursor moves past it.
-            // A bare id deletes and records nothing, as in Electron
-            // (`changes-page.ts:38`). A chunk that was not a pull envelope
-            // reopens the feed re-read, so its deletes are not skipped for good.
-            // Before a pending reconcile no pull is needed: it pulls a pack-held
-            // row the manifest does not list, pass two a metadata-only row.
-            let missed = if page.deleted.is_empty() || defer_deletes {
-                false
-            } else {
-                let pulled = self.pull.fetch_ids(&page.deleted).await?;
-                if pulled.uncovered > 0 || pulled.dropped_pages > 0 {
-                    eprintln!(
-                        "memry-core: first sync: page at cursor {cursor:?}: {} deleted id(s) had no verified delete, ignored; {} pull(s) got no envelope, the feed re-read retries them",
-                        pulled.uncovered, pulled.dropped_pages
-                    );
-                    let event = CoreDiagnostic::refs_deletes(&pulled, cursor.as_deref());
-                    self.diagnostics.emit(event);
-                }
-                pulled.dropped_pages > 0
-            };
-
             // Durable **before** the cursor advances, in one transaction, so
             // a kill here resumes at this page rather than past it.
+            // §5.12.1 (#5340): an id in `deleted` is not a delete. It only
+            // names an id to pull, and only the verified typed delete or
+            // attested marker the pull returns deletes, before the cursor
+            // moves past it. Full chunks are pulled first, and the rest is
+            // queued with the cursor move (`deleted_ids`). Before a pending
+            // reconcile no pull is needed: it pulls a pack-held row the
+            // manifest does not list, pass two a metadata-only row.
+            let deleted = if defer_deletes {
+                Vec::new()
+            } else {
+                page.deleted
+            };
+            let (deleted, missed) = self
+                .pull_deleted(deleted, !page.has_more, cursor.as_deref())
+                .await?;
             let stored = next.clone();
             let refs = page.refs;
             self.db
@@ -494,7 +506,22 @@ impl FirstSync {
                             &reference.item_id,
                             reference.modified_at,
                         )?;
+                        // A body this device seeded with no clock and no pull
+                        // ever signed (the Inbox, `projects::ensure_inbox`; a
+                        // tag mint, `tag_mint::define_used`) is not the
+                        // server's: pass two fetches the server's over it (a
+                        // local record with no clock takes the remote
+                        // wholesale, §6.3.1) rather than the seed being clocked
+                        // and pushed over the user's own (#3538).
+                        txn.execute(
+                            "UPDATE sync_items SET payload_state = 'metadata-only'
+                              WHERE item_type = ?1 AND item_id = ?2 AND clock IS NULL
+                                AND signer_device_id IS NULL AND payload IS NOT NULL",
+                            rusqlite::params![reference.item_type, reference.item_id],
+                        )
+                        .map_err(sqlite_failed)?;
                     }
+                    deleted_ids::keep(&txn, &deleted)?;
                     if missed {
                         feed_restart::reopen_cursor_skip_repair(&txn)?;
                     }
@@ -533,23 +560,6 @@ impl FirstSync {
         Ok(())
     }
 
-    /// The window boundary, chosen once and remembered.
-    async fn window_start(&self, now_ms: i64) -> Result<i64, FirstSyncError> {
-        if let Some(stored) = self
-            .db
-            .call(|conn| read_meta(conn, META_FIRST_SYNC_WINDOW_START))
-            .await?
-            .and_then(|text| text.parse::<i64>().ok())
-        {
-            return Ok(stored);
-        }
-        let chosen = now_ms - RECENT_WINDOW_MS;
-        self.db
-            .call(move |conn| write_meta(conn, META_FIRST_SYNC_WINDOW_START, &chosen.to_string()))
-            .await?;
-        Ok(chosen)
-    }
-
     /// §10.11 rule 1 and 2, applied at the one place a request is built: renew
     /// at the lead, and on any failure drop the header and keep going.
     async fn elevate(
@@ -586,15 +596,4 @@ fn now_ms() -> i64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_window_is_thirty_days_and_the_body_cap_fits_sc_007() {
-        assert_eq!(RECENT_WINDOW_MS, 2_592_000_000);
-        // §10.6.1: 600 `crdt_pull` per minute unelevated, so the cap has to
-        // stay under a minute of body pulling on its own or SC-007's two
-        // minutes are gone before the refs and metadata passes are counted.
-        assert_eq!(RECENT_BODY_LIMIT.min(600), RECENT_BODY_LIMIT);
-    }
-}
+mod tests;

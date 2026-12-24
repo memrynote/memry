@@ -42,9 +42,7 @@ const state = vi.hoisted(() => ({
   homeFlag: true
 }))
 
-const createBoard = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ id: 'b1', name: 'Home', position: 0, widgets: [] })
-)
+const seedBoard = vi.hoisted(() => vi.fn().mockResolvedValue('b1'))
 
 vi.mock('@/hooks/use-home-boards', () => ({
   useHomeBoards: () => ({
@@ -53,12 +51,18 @@ vi.mock('@/hooks/use-home-boards', () => ({
     activeBoardId: state.boards[0]?.id ?? null,
     setActiveBoardId: vi.fn(),
     isLoading: state.isLoading,
-    createBoard,
+    isSuccess: !state.isLoading,
+    createBoard: vi.fn(),
+    seedBoard,
     renameBoard: vi.fn(),
     deleteBoard: vi.fn(),
     reorderBoards: vi.fn(),
     updateWidgets: vi.fn().mockResolvedValue(undefined)
   })
+}))
+
+vi.mock('@/services/home-pages-service', () => ({
+  homePagesService: { list: async () => state.boards }
 }))
 
 // The gate has its own test; here it is a dial.
@@ -81,13 +85,13 @@ beforeEach(() => {
   state.isLoading = false
   state.seedAllowed = true
   state.homeFlag = true
-  createBoard.mockClear()
+  seedBoard.mockClear()
 })
 
 describe('HomePage seed', () => {
   it('seeds a default board when none exist', async () => {
     render(<HomePage />)
-    await waitFor(() => expect(createBoard).toHaveBeenCalledWith('Home'))
+    await waitFor(() => expect(seedBoard).toHaveBeenCalledWith('Home', expect.any(Array)))
   })
 
   // Boards sync now: seeding before the first pull lands permanently adds a
@@ -97,18 +101,18 @@ describe('HomePage seed', () => {
     render(<HomePage />)
 
     await screen.findByTestId('home-board-loading')
-    expect(createBoard).not.toHaveBeenCalled()
+    expect(seedBoard).not.toHaveBeenCalled()
   })
 
   it('seeds once the gate opens', async () => {
     state.seedAllowed = false
     const { rerender } = render(<HomePage />)
-    expect(createBoard).not.toHaveBeenCalled()
+    expect(seedBoard).not.toHaveBeenCalled()
 
     state.seedAllowed = true
     rerender(<HomePage />)
 
-    await waitFor(() => expect(createBoard).toHaveBeenCalledWith('Home'))
+    await waitFor(() => expect(seedBoard).toHaveBeenCalledWith('Home', expect.any(Array)))
   })
 
   it('never seeds when a board arrives from a remote pull first', async () => {
@@ -121,7 +125,7 @@ describe('HomePage seed', () => {
     rerender(<HomePage />)
 
     await waitFor(() => expect(screen.queryByTestId('home-board-loading')).toBeNull())
-    expect(createBoard).not.toHaveBeenCalled()
+    expect(seedBoard).not.toHaveBeenCalled()
   })
 
   // The seed effect runs before the `!flags.home` early return, so without
@@ -131,6 +135,6 @@ describe('HomePage seed', () => {
     render(<HomePage />)
 
     await screen.findByTestId('home-disabled')
-    expect(createBoard).not.toHaveBeenCalled()
+    expect(seedBoard).not.toHaveBeenCalled()
   })
 })

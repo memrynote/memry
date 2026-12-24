@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "memrynote",
+  "bundle": {
+    "category": "Utility",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/memrynote.desktop.hbs"
+      }
+    }
+  }
+}

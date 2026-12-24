@@ -128,6 +128,8 @@ struct NotePageContent<EmptyBody: View>: View {
         }
         session.convertTypedChecklist = taskBridge.convertTyped
         session.convertChecklist = taskBridge.convert
+        session.applyTaskCommand = taskBridge.applyTaskCommand
+        session.replayTaskCommand = taskBridge.replayTaskCommand
         if let journalStore {
             session.appendToJournalDay = { snapshot, targetDate in
                 try await journalStore.appendBlockSnapshot(snapshot, toDate: targetDate)

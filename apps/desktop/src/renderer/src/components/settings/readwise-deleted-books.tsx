@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { SETTINGS_GROUP_LABEL } from '@/components/settings/settings-primitives'
 import { getActiveLocale } from '@/lib/active-locale'
 import { extractErrorMessage, unwrapIpcResult as unwrap } from '@/lib/ipc-error'
+import { readwiseService } from '@/services/readwise-service'
 
 const keyOf = (book: ReadwiseDeletedBook): string =>
   String(book.readwiseBookId ?? book.readerDocumentId)
@@ -48,11 +49,16 @@ export function ReadwiseDeletedBooks({
 
   useEffect(() => {
     if (!pullsHere) return
-    void window.api.import.readwise
+    void readwiseService
       .listDeleted()
       .then((raw) => {
         if (mounted.current)
-          setBooks(unwrap(raw, t('import.dialog.readwise.deleted.loadFailed')).books)
+          setBooks(
+            unwrap<{ books: ReadwiseDeletedBook[] }>(
+              raw,
+              t('import.dialog.readwise.deleted.loadFailed')
+            ).books
+          )
       })
       .catch((err: unknown) => {
         if (mounted.current) {
@@ -68,7 +74,7 @@ export function ReadwiseDeletedBooks({
       setError(null)
       try {
         unwrap(
-          await window.api.import.readwise.restoreBook(
+          await readwiseService.restoreBook(
             book.readwiseBookId !== null
               ? { readwiseBookId: book.readwiseBookId }
               : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the other branch of this ternary handles a missing readerDocumentId, so it is set here

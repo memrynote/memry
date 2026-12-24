@@ -24,12 +24,10 @@
 //! | a settings edit over a deleted payload-less row pushes merged | #5433            |
 //! | a captive portal's answers never release a settings hold      | #5247            |
 
-mod http_fakes;
+use crate::http_fakes;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -55,8 +53,6 @@ const THIS_DEVICE_SEED: [u8; 32] = [11u8; 32];
 const NEW_DEVICE_SEED: [u8; 32] = [13u8; 32];
 const NEW_DEVICE: &str = "server-device-2";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 type Scripted = Result<HttpResponse, TransportError>;
 
 fn failed(error: rusqlite::Error) -> StorageError {
@@ -78,13 +74,7 @@ fn vault(label: &str, transport: Arc<FakeTransport>) -> (Vault, Db, Arc<AuthSess
     store
         .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
         .expect("plant the signing key");
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-unknown-signer-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dir = crate::support::scratch_dir(&format!("unknown-signer-{label}")).keep();
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let side = memry_core::storage::open_data(&dir.join("data.db")).expect("a second handle");
     let session = Arc::new(
@@ -101,6 +91,7 @@ fn vault(label: &str, transport: Arc<FakeTransport>) -> (Vault, Db, Arc<AuthSess
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -277,11 +268,7 @@ async fn an_edit_is_held_while_its_unverified_delete_waits() {
     let summary = sync.sync_now().await.expect("the second pass");
 
     assert!(deleted(&side, "filter", "editor"));
-    assert_eq!(
-        summary.pending, 0,
-        "the delete settles the edit: {summary:?}"
-    );
-    never_pushed_over_the_delete(&transport, "editor");
+    pushed_only_the_delete(&transport, "editor", summary.pending);
 }
 
 #[tokio::test]
@@ -377,6 +364,13 @@ fn never_pushed_over_the_delete(transport: &FakeTransport, id: &str) {
     }
 }
 
+/// Every pushed record of `id` carries the delete: nothing went over it, and
+/// nothing is left queued to go over it later (`pending` of the last pass).
+fn pushed_only_the_delete(transport: &FakeTransport, id: &str, pending: u32) {
+    assert_eq!(pending, 0, "the edit is retired, not deferred");
+    never_pushed_over_the_delete(transport, id);
+}
+
 fn re_pulled(item_type: &str, id: &str) -> Scripted {
     response(
         200,
@@ -418,11 +412,11 @@ async fn a_local_edit_after_the_refusal_neither_ends_the_wait_nor_wins() {
     transport.push(devices(true));
     transport.push(re_pulled("filter", id));
     transport.push(empty_changes());
-    sync.sync_now().await.expect("the second pass");
+    let summary = sync.sync_now().await.expect("the second pass");
 
     assert_eq!(urls(&transport)[first + 1], "/sync/pull");
     assert!(deleted(&side, "filter", id));
-    never_pushed_over_the_delete(&transport, id);
+    pushed_only_the_delete(&transport, id, summary.pending);
 }
 
 /// A #5426 install recorded the wait as `sync.unknown_signer_retries:{id}`
@@ -549,8 +543,8 @@ async fn re_pulls_without_an_answer_keep_the_record_waiting() {
         || response(200, "not json"),
         || {
             response(
-                504,
-                r#"{"error":{"code":"GATEWAY_TIMEOUT","message":"down"}}"#,
+                501,
+                r#"{"error":{"code":"NOT_IMPLEMENTED","message":"down"}}"#,
             )
         },
     ];
@@ -764,11 +758,7 @@ async fn an_edit_queued_over_a_verified_delete_never_undeletes_it() {
     let summary = vault.sync(session).sync_now().await.expect("the pass");
 
     assert!(deleted(&side, "filter", "editor"));
-    assert_eq!(
-        summary.pending, 0,
-        "the delete settles the edit: {summary:?}"
-    );
-    never_pushed_over_the_delete(&transport, "editor");
+    pushed_only_the_delete(&transport, "editor", summary.pending);
 }
 
 /// Second line: a queued upsert whose row is deleted retires unsent, however
@@ -791,8 +781,7 @@ async fn a_queued_edit_of_a_deleted_row_is_never_sent() {
 
     let summary = vault.sync(session).sync_now().await.expect("the pass");
 
-    assert_eq!(summary.pending, 0, "retired, not retried: {summary:?}");
-    never_pushed_over_the_delete(&transport, "editor");
+    pushed_only_the_delete(&transport, "editor", summary.pending);
 }
 
 /// §5.8's client rule: a live row whose clock happens after the delete's is a
@@ -965,13 +954,14 @@ async fn settings_re_pulls_answered_without_items_keep_the_seeded_edit_held() {
 
 /// VERIFY-5447 r3 #4: a server error says nothing about the server copy, so
 /// it counts toward no bound. Passes up to [`MAX_FAILURES`] of it
-/// keep the one-key edit held (504 is not retried within a pass).
+/// keep the one-key edit held (a 501 is not retried within a pass,
+/// chapter 00 §0.6.1).
 #[tokio::test]
 async fn settings_re_pulls_failing_with_a_server_error_keep_the_seeded_edit_held() {
     held_passes("settings-refetch-5xx", 52, true, || {
         response(
-            504,
-            r#"{"error":{"code":"GATEWAY_TIMEOUT","message":"down"}}"#,
+            501,
+            r#"{"error":{"code":"NOT_IMPLEMENTED","message":"down"}}"#,
         )
     })
     .await;

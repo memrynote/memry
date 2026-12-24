@@ -1,0 +1,125 @@
+{
+  "name": "search-query",
+  "steps": [
+    {
+      "argv": ["--json", "tasks", "create", "stats review"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"stats review\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "tasks", "create", "true north"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"true north\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "tasks", "create", "tags cleanup"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"tags cleanup\",\"description\":null,\"priority\":0,\"position\":2,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "--query", "stats"],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"stats review\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "stats"],
+      "exit": 0,
+      "stdout": "{\"totalNotes\":0,\"totalJournals\":0,\"totalTasks\":3,\"totalInboxItems\":0,\"totalIndexed\":3,\"lastIndexedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "stats", "--query", "review"],
+      "exit": 0,
+      "stdout": "{\"totalNotes\":0,\"totalJournals\":0,\"totalTasks\":3,\"totalInboxItems\":0,\"totalIndexed\":3,\"lastIndexedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "review"],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"stats review\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "--query", "review"],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"stats review\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "--query", "stats", "--type", "note"],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "--stdin-json", "search"],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id2>\",\"title\":\"true north\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "--stdin-json", "search", "--limit", "1"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Put --query right after search, before the other flags\n"
+    },
+    {
+      "argv": ["--json", "--stdin-json", "search"],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id3>\",\"title\":\"tags cleanup\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "tags"],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "search", "--query", "   "],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["search", "--query", "stats", "review"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass the search text as --query or as words, not both\n"
+    },
+    {
+      "argv": ["search", "review", "--query", "stats"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass the search text as --query or as words, not both\n"
+    },
+    {
+      "argv": ["--stdin-json", "search", "review"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass the search text as --query or as words, not both\n"
+    },
+    {
+      "argv": ["search", "--query"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--query needs a value\n"
+    },
+    {
+      "argv": ["search", "--query", "--type", "task"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--query needs a value\n"
+    },
+    {
+      "argv": ["search", "--type", "task", "--query", "stats"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Put --query right after search, before the other flags\n"
+    }
+  ]
+}

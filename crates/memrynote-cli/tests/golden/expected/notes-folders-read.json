@@ -1,0 +1,117 @@
+{
+  "name": "notes-folders-read",
+  "steps": [
+    {
+      "argv": [
+        "folders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"path\": \"beta\"\n  },\n  {\n    \"path\": \"projects\"\n  },\n  {\n    \"path\": \"projects/sub\"\n  },\n  {\n    \"path\": \"projects/sub/deeper\"\n  },\n  {\n    \"path\": \"zeta\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"path\":\"beta\"},{\"path\":\"projects\"},{\"path\":\"projects/sub\"},{\"path\":\"projects/sub/deeper\"},{\"path\":\"zeta\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "exists"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "exists",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"exists\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "exists",
+        "projects/a.md"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "local-only-count"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"count\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "local-only-count"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename\n"
+    },
+    {
+      "argv": [
+        "folders"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template\n"
+    },
+    {
+      "argv": [
+        "folders",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template\n"
+    }
+  ]
+}

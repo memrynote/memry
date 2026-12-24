@@ -30,7 +30,7 @@ Templates apply to any entry that doesn't exist yet, including past and future d
 
 ## Stats Footer
 
-Toggle the footer that displays word count, character count, and entry counts at the bottom of the writing column.
+**Show Stats Footer** adds a footer at the bottom of the writing column with the entry's word count, character count, reading time, and last-modified date. Off by default.
 
 ## Past Years
 

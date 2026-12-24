@@ -4,7 +4,7 @@ import WidgetKit
 @testable import Memry
 
 // #4923. The pages `WidgetRenderTests` draws the Tasks widgets from: a long
-// Today with an overdue row, a subtask, times and every priority, and the
+// Today with overdue rows, a subtask, times and every priority, and the
 // states around it. Dates are fixed, so each render is the same every day.
 
 enum TasksWidgetRenderPages {
@@ -23,7 +23,7 @@ enum TasksWidgetRenderPages {
 
     private static let rows: [Seed] = [
         Seed("Send the quarterly report to finance", 3, "2026-01-12", nil),
-        Seed("Renew passport", 2, today, nil),
+        Seed("Renew passport", 2, "2026-01-13", nil),
         Seed("Call the plumber about the leak", 4, today, "09:30"),
         Seed("Review the design draft", 2, today, nil),
         Seed("Water the plants", 1, today, nil),
@@ -37,7 +37,7 @@ enum TasksWidgetRenderPages {
     ]
 
     static func page(
-        _ key: TaskListKey = .today, open: Int = 12, done: Int = 3, showContent: Bool = true
+        _ key: TaskListKey = .today, open: Int = 12, overdue: Int = 2, done: Int = 3, showContent: Bool = true
     ) -> TasksPage {
         var tasks: [String: TasksSnapshot.Row] = [:]
         for (index, row) in rows.prefix(open).enumerated() {
@@ -49,8 +49,7 @@ enum TasksWidgetRenderPages {
                 path: index == 6 && showContent ? ["Home", "Plan the trip"] : nil
             )
         }
-        // Every seed due before today sits under Overdue, never under Today.
-        let late = key == .tomorrow ? 0 : rows.prefix(open).filter { ($0.due ?? today) < today }.count
+        let late = key == .tomorrow ? 0 : min(overdue, open)
         let list = TasksSnapshot.List(
             rows: (0 ..< min(open, rows.count)).map { "t\($0)" },
             overdue: late,
@@ -109,9 +108,10 @@ enum TasksWidgetRenderPages {
     /// #4924. A project's list (its hub's rows, no headers), with three done
     /// rows; `isGone` once it is archived.
     static func project(
-        showCompleted: Bool = false, showContent: Bool = true, isGone: Bool = false, filter: Bool = false
+        showCompleted: Bool = false, showContent: Bool = true, isGone: Bool = false, filter: Bool = false,
+        open: Int? = nil
     ) -> TasksEntry {
-        let base = page(.all, open: 5, showContent: showContent)
+        let base = page(.all, open: open ?? (showCompleted ? 1 : 5), overdue: 0, showContent: showContent)
         var tasks = base.tasks
         let doneTitles = ["Draft the brief", "Send the invoice", "Book the venue"]
         for (index, title) in doneTitles.enumerated() {

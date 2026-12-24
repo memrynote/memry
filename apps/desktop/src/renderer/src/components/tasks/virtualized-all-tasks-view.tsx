@@ -176,7 +176,6 @@ const VirtualItemRenderer = memo(
             isCompleted={isCompleted}
             isSelected={selectedTaskId === item.task.id}
             showProjectBadge={showProjectBadge}
-            onToggleComplete={onToggleComplete}
             onUpdateTask={onUpdateTask}
             onClick={onTaskClick}
             onNoteClick={onNoteClick}

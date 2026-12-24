@@ -31,9 +31,9 @@ export function useCalendarRange(
   input: GetCalendarRangeInput,
   options: {
     /**
-     * Keep showing the previous range while the next one loads. The timeline
-     * slides its range as it scrolls; without this its events would blink out
-     * on every slide.
+     * Keep showing the previous range while the next one loads. The week view
+     * and the timeline slide their range as they scroll; without this their
+     * events would blink out on every slide.
      */
     keepPrevious?: boolean
   } = {}

@@ -1,26 +1,6 @@
-/**
- * Display-layer translation for importer warnings/errors.
- *
- * `@memry/importers` is process-agnostic and cannot reach the i18n runtime, so
- * it emits a stable `code` plus the English text. This module is the single
- * place that maps a code to a `settings` namespace key; an absent or unknown
- * code falls back to the raw English `message` so nothing ever renders blank.
- *
- * @module renderer/lib/import-message
- */
-
 import { getI18n } from 'react-i18next'
 import type { ImportPreviewMessage } from '@memry/contracts/import-channels'
-import type { ImportMessageCode, ImportStatusCode } from '@memry/importers/messages'
-
-/**
- * Importer message code → key in the `settings` namespace.
- *
- * Typed against `ImportMessageCode` (type-only import, erased at build time) so
- * a code added in `@memry/importers` without a key here fails typecheck instead
- * of silently rendering English forever.
- */
-const IMPORT_MESSAGE_KEYS: Record<ImportMessageCode, string> = {
+const IMPORT_KEYS: Record<string, string | undefined> = {
   readFileFailed: 'import.messages.readFileFailed',
 
   'appleNotes.lockedNote': 'import.messages.appleNotes.lockedNote',
@@ -59,17 +39,8 @@ const IMPORT_MESSAGE_KEYS: Record<ImportMessageCode, string> = {
   'readwise.unchanged': 'import.messages.readwise.unchanged',
   'readwise.sourceDeleted': 'import.messages.readwise.sourceDeleted',
   'readwise.noteDeleted': 'import.messages.readwise.noteDeleted',
-  'readwise.busy': 'import.messages.readwise.busy'
-}
+  'readwise.busy': 'import.messages.readwise.busy',
 
-/**
- * Importer progress-line code → key in the `settings` namespace.
- *
- * Kept as its own exhaustive map (typed against `ImportStatusCode`) so a status
- * added in `@memry/importers` without a key here fails typecheck instead of
- * leaving one English line in an otherwise translated dialog.
- */
-const IMPORT_STATUS_KEYS: Record<ImportStatusCode, string> = {
   'status.scanningFiles': 'import.status.scanningFiles',
   'status.scanningExport': 'import.status.scanningExport',
   'status.importingItem': 'import.status.importingItem',
@@ -96,11 +67,7 @@ export function formatImportMessage(message: ImportPreviewMessage): string {
 
   // `code` crosses IPC as a plain string, so a code this build does not know
   // about must resolve to `undefined` rather than throw.
-  const keys: Record<string, string | undefined> = {
-    ...IMPORT_MESSAGE_KEYS,
-    ...IMPORT_STATUS_KEYS
-  }
-  const key = message.code ? keys[message.code] : undefined
+  const key = message.code ? IMPORT_KEYS[message.code] : undefined
   if (!key) return message.message
 
   const translated = getI18n().getFixedT(null, 'settings')(key, message.params ?? {})

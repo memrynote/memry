@@ -234,7 +234,7 @@ describe('classifyMarkdownContent', () => {
   // bound, which is the pairing working as intended.
   const oneBlockShapes: Array<[name: string, markdown: string]> = [
     [
-      // packages/importers/src/roam joins every bullet with a single newline,
+      // Roam/Bear outline exports join every bullet with a single newline,
       // so an exported page carries no blank line at all.
       'whole-page outline export (roam/bear)',
       Array.from({ length: 6000 }, (_, i) => `  - bullet ${i} with a little text`).join('\n')

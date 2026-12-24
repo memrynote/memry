@@ -14,6 +14,12 @@ import {
   outdentTaskBlock,
   type TaskParents
 } from './task-block-marquee-indent'
+import { isTabKey } from '@/lib/keyboard-event-key'
+import {
+  collectMarqueeHits,
+  findMarqueeScroller,
+  marqueeEdgeScrollStep
+} from './block-marquee-geometry'
 
 const log = createLogger('Hook:Marquee')
 
@@ -25,9 +31,6 @@ const log = createLogger('Hook:Marquee')
  */
 const DRAG_THRESHOLD_PX = 5
 const ACTIVE_ATTR = 'data-marquee-active'
-/** Holding the pointer this close to the scroller's top or bottom edge scrolls the note. */
-const AUTO_SCROLL_EDGE_PX = 48
-const AUTO_SCROLL_MAX_SPEED_PX = 12
 
 export interface MarqueeRect {
   left: number
@@ -69,118 +72,6 @@ interface UseBlockMarqueeSelectionReturn {
 interface OriginPoint {
   clientX: number
   clientY: number
-}
-
-function rectsIntersect(
-  a: DOMRect,
-  b: { left: number; top: number; right: number; bottom: number }
-): boolean {
-  return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom)
-}
-
-interface MeasuredBlock {
-  element: HTMLElement
-  rect: DOMRect
-}
-
-// Find the blocks a marquee box covers without measuring the whole note.
-//
-// Blocks live in normal block flow: siblings stack top-to-bottom in document
-// order and a nested block is laid out inside its parent's box. So across the
-// document-order list `rect.top` is non-decreasing, and any block that precedes
-// another without being its ancestor finishes before that one starts. Those two
-// facts are enough to skip everything above and below the marquee, which is why
-// a drag on a 500-block note costs the same as a drag on a 5-block one.
-//
-// Nothing here is cached. `blocks` is re-queried and every rect is re-read on
-// the frame it is used, so scrolling mid-drag, a resize, a sidebar toggle, an
-// image settling to its final height, a zoom change or a block appearing can
-// never feed a stale rect into the selection — the only way a wrong rect gets
-// in is if the browser hands us one.
-//
-// TRIPWIRE, read this before changing how blocks are laid out. Both facts above
-// hold only while every `.bn-block` is in normal block flow. What was checked to
-// establish that: `@blocknote/xl-multi-column` is not a dependency, there is no
-// column block in `editor-schema.ts`, and no rule in `base.css` floats a
-// `.bn-block`, positions one absolutely, or puts siblings side by side.
-//
-// Introducing ANY non-normal-flow block layout — multi-column blocks,
-// side-by-side callouts, floats, absolute positioning — breaks those facts, and
-// this function then returns a WRONG selection rather than a slow one. That
-// selection feeds bulk delete/move, so the failure is data loss, not a glitch.
-// The tests cannot catch it: they build normal-flow DOM and compare against an
-// exhaustive scan of that same DOM, so they stay green while the assumption is
-// false. Revisit this function — pruning has to become per-column — as part of
-// any such change, not after a bug report.
-function collectMarqueeHits(
-  container: HTMLElement,
-  blocks: ArrayLike<HTMLElement>,
-  box: { left: number; top: number; right: number; bottom: number }
-): MeasuredBlock[] {
-  // Binary search for the first block that starts below the marquee's bottom
-  // edge. Every later block starts at least as low, so none of them intersect.
-  let lo = 0
-  let hi = blocks.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (blocks[mid].getBoundingClientRect().top > box.bottom) hi = mid
-    else lo = mid + 1
-  }
-
-  const hits: MeasuredBlock[] = []
-  let stopIndex = -1
-  for (let i = lo - 1; i >= 0; i -= 1) {
-    const element = blocks[i]
-    const rect = element.getBoundingClientRect()
-    if (rect.bottom < box.top) {
-      // This block ends above the marquee. Every earlier block is either one of
-      // its ancestors or finishes before it starts, so the ancestors are the
-      // only boxes left that can still reach down into the marquee.
-      stopIndex = i
-      break
-    }
-    if (rectsIntersect(rect, box)) hits.push({ element, rect })
-  }
-  hits.reverse()
-
-  if (stopIndex === -1) return hits
-
-  const ancestors: MeasuredBlock[] = []
-  let node = blocks[stopIndex].parentElement
-  while (node && node !== container) {
-    if (node.matches('.bn-block[data-id]')) {
-      const rect = node.getBoundingClientRect()
-      if (rectsIntersect(rect, box)) ancestors.push({ element: node, rect })
-    }
-    node = node.parentElement
-  }
-  // Walked innermost-first; document order wants the outermost ancestor first,
-  // and every ancestor precedes every block the backwards scan collected.
-  ancestors.reverse()
-  return [...ancestors, ...hits]
-}
-
-function findScrollContainer(from: HTMLElement): HTMLElement | null {
-  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
-    const { overflowY } = getComputedStyle(el)
-    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) {
-      return el
-    }
-  }
-  return null
-}
-
-// Pixels to scroll this frame: negative near the top edge, positive near the
-// bottom, faster the closer the pointer is, and at full speed past the edge.
-function edgeScrollSpeed(scroller: HTMLElement, clientY: number): number {
-  const rect = scroller.getBoundingClientRect()
-  const top = Math.max(rect.top, 0)
-  const bottom = Math.min(rect.bottom, window.innerHeight)
-  const speedAt = (distance: number): number =>
-    Math.round(AUTO_SCROLL_MAX_SPEED_PX * Math.min(1, 1 - distance / AUTO_SCROLL_EDGE_PX))
-  if (clientY < top + AUTO_SCROLL_EDGE_PX) return -speedAt(clientY - top)
-  if (clientY > bottom - AUTO_SCROLL_EDGE_PX) return speedAt(bottom - clientY)
-  return 0
 }
 
 function getOrderedBlockIds(container: HTMLElement, ids: ReadonlySet<string>): string[] {
@@ -287,11 +178,9 @@ export function useBlockMarqueeSelection({
 
   const selectedRef = useRef<Set<string>>(new Set())
   const hasSelectionRef = useRef(false)
-  const teardownDragRef = useRef<(() => void) | null>(null)
+  const cancelDragRef = useRef<(() => void) | null>(null)
 
-  const clearSelection = useCallback((): void => {
-    teardownDragRef.current?.()
-    teardownDragRef.current = null
+  const resetSelection = useCallback((): void => {
     selectedRef.current = new Set()
     setSelectedBlockIds(new Set())
     setHighlightRects([])
@@ -300,6 +189,11 @@ export function useBlockMarqueeSelection({
     hasSelectionRef.current = false
     if (triggerContainerEl) triggerContainerEl.removeAttribute(ACTIVE_ATTR)
   }, [triggerContainerEl])
+
+  const clearSelection = useCallback((): void => {
+    if (cancelDragRef.current) cancelDragRef.current()
+    else resetSelection()
+  }, [resetSelection])
 
   // Re-measure every still-selected block's DOM rect and rebuild the
   // overlay highlight list. Called after nest/unnest because the block's
@@ -456,8 +350,7 @@ export function useBlockMarqueeSelection({
       const blockContainer = blockContainerRef.current
       if (!blockContainer) return
 
-      teardownDragRef.current?.()
-      teardownDragRef.current = null
+      cancelDragRef.current?.()
 
       if (hasSelectionRef.current) {
         selectedRef.current = new Set()
@@ -473,44 +366,22 @@ export function useBlockMarqueeSelection({
       // document listeners below, so declining registers nothing at all.
       if (hasSelectableTextAt(event.target)) return
 
-      // The press point is kept relative to the trigger, which scrolls with the
-      // note, so scrolling mid-drag keeps the first blocks selected and grows
-      // the box like a text highlight. Viewport coords would slide the start of
-      // the box onto whatever blocks scrolled under it.
       const pressBounds = trigger.getBoundingClientRect()
+      // The press belongs to the note; the moving end belongs to the viewport.
       const originOffset = {
         x: event.clientX - pressBounds.left,
         y: event.clientY - pressBounds.top
       }
+      const scroller = findMarqueeScroller(trigger)
       let lastMove: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
       let isMarquee = false
       let rafId: number | null = null
-      let scrollRafId: number | null = null
-      const scroller = findScrollContainer(trigger)
 
       const cancelRaf = (): void => {
         if (rafId !== null) {
           cancelAnimationFrame(rafId)
           rafId = null
         }
-        if (scrollRafId !== null) {
-          cancelAnimationFrame(scrollRafId)
-          scrollRafId = null
-        }
-      }
-
-      // Runs once per frame while the pointer is held near an edge and stops on
-      // its own when the pointer leaves the edge or the note can scroll no
-      // further. The scroll event it causes re-runs the hit test (`onScroll`).
-      const autoScroll = (): void => {
-        scrollRafId = null
-        if (!scroller) return
-        const speed = edgeScrollSpeed(scroller, lastMove.clientY)
-        if (speed === 0) return
-        const before = scroller.scrollTop
-        scroller.scrollTop = before + speed
-        if (scroller.scrollTop === before) return
-        scrollRafId = requestAnimationFrame(autoScroll)
       }
 
       const promote = (): void => {
@@ -532,13 +403,10 @@ export function useBlockMarqueeSelection({
         }
       }
 
-      const tick = (): void => {
-        rafId = null
+      const measure = (): void => {
         const triggerBounds = trigger.getBoundingClientRect()
-        const origin: OriginPoint = {
-          clientX: triggerBounds.left + originOffset.x,
-          clientY: triggerBounds.top + originOffset.y
-        }
+        const originX = triggerBounds.left + originOffset.x
+        const originY = triggerBounds.top + originOffset.y
         const clampedX = Math.max(
           triggerBounds.left,
           Math.min(lastMove.clientX, triggerBounds.right)
@@ -548,10 +416,10 @@ export function useBlockMarqueeSelection({
           Math.min(lastMove.clientY, triggerBounds.bottom)
         )
 
-        const left = Math.min(origin.clientX, clampedX)
-        const right = Math.max(origin.clientX, clampedX)
-        const top = Math.min(origin.clientY, clampedY)
-        const bottom = Math.max(origin.clientY, clampedY)
+        const left = Math.min(originX, clampedX)
+        const right = Math.max(originX, clampedX)
+        const top = Math.min(originY, clampedY)
+        const bottom = Math.max(originY, clampedY)
 
         const blockEls = blockContainer.querySelectorAll<HTMLElement>('.bn-block[data-id]')
         const next = new Set<string>()
@@ -581,6 +449,29 @@ export function useBlockMarqueeSelection({
         })
       }
 
+      function scheduleFrame(): void {
+        if (rafId === null) rafId = requestAnimationFrame(tick)
+      }
+
+      function tick(): void {
+        rafId = null
+        let scrolled = false
+        if (scroller) {
+          const step = marqueeEdgeScrollStep(scroller, lastMove.clientY)
+          if (step !== 0) {
+            const before = scroller.scrollTop
+            scroller.scrollTop = before + step
+            scrolled = scroller.scrollTop !== before
+          }
+        }
+        measure()
+        if (scrolled) scheduleFrame()
+      }
+
+      const onScroll = (): void => {
+        if (isMarquee) scheduleFrame()
+      }
+
       const onMove = (moveEvent: globalThis.MouseEvent): void => {
         lastMove = { clientX: moveEvent.clientX, clientY: moveEvent.clientY }
 
@@ -603,18 +494,7 @@ export function useBlockMarqueeSelection({
         }
 
         moveEvent.preventDefault()
-        if (rafId === null) {
-          rafId = requestAnimationFrame(tick)
-        }
-        if (scrollRafId === null) {
-          scrollRafId = requestAnimationFrame(autoScroll)
-        }
-      }
-
-      // A wheel scroll moves the blocks under a still pointer without firing
-      // mousemove, so re-run the hit test on every scroll during the drag.
-      const onScroll = (): void => {
-        if (isMarquee && rafId === null) rafId = requestAnimationFrame(tick)
+        scheduleFrame()
       }
 
       const finalize = (): void => {
@@ -644,31 +524,47 @@ export function useBlockMarqueeSelection({
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
         document.removeEventListener('scroll', onScroll, true)
+        window.removeEventListener('blur', cancel)
+        window.removeEventListener('keydown', onEscape, true)
         cancelRaf()
-        teardownDragRef.current = null
+        cancelDragRef.current = null
+      }
+
+      function cancel(): void {
+        teardown()
+        resetSelection()
+      }
+
+      function onEscape(keyEvent: KeyboardEvent): void {
+        if (!isMarquee || keyEvent.key !== 'Escape') return
+        keyEvent.preventDefault()
+        keyEvent.stopPropagation()
+        cancel()
       }
 
       function onUp(): void {
         teardown()
         if (isMarquee) {
+          // Flush a move or scroll that hasn't reached its frame yet, without auto-scrolling.
+          measure()
           finalize()
         }
       }
 
-      teardownDragRef.current = teardown
+      cancelDragRef.current = cancel
       document.addEventListener('mousemove', onMove)
       document.addEventListener('mouseup', onUp)
       document.addEventListener('scroll', onScroll, true)
+      window.addEventListener('blur', cancel)
+      window.addEventListener('keydown', onEscape, true)
     }
 
     trigger.addEventListener('mousedown', onMouseDown, true)
     return () => {
       trigger.removeEventListener('mousedown', onMouseDown, true)
-      teardownDragRef.current?.()
-      teardownDragRef.current = null
-      trigger.removeAttribute(ACTIVE_ATTR)
+      cancelDragRef.current?.()
     }
-  }, [enabled, triggerContainerEl, editor, blockContainerRef])
+  }, [enabled, triggerContainerEl, editor, blockContainerRef, resetSelection])
 
   const getTopLevelSelectedIds = useCallback((): string[] => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
@@ -709,8 +605,7 @@ export function useBlockMarqueeSelection({
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const doc = Array.isArray(editor?.document) ? (editor.document as BlockNode[]) : []
     if (doc.length === 0) return
-    teardownDragRef.current?.()
-    teardownDragRef.current = null
+    cancelDragRef.current?.()
     selectedRef.current = new Set(doc.map((block) => block.id))
     hasSelectionRef.current = true
     setMarqueeRect(null)
@@ -781,7 +676,7 @@ export function useBlockMarqueeSelection({
       // selection is preserved across the operation so repeated Tab
       // "walks" the group deeper/shallower. Capture-phase + preventDefault
       // beats both PM's own Tab handler and the browser's focus cycling.
-      if (event.key === 'Tab') {
+      if (isTabKey(event)) {
         if (selectedRef.current.size === 0) return
         event.preventDefault()
         event.stopPropagation()

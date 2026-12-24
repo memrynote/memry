@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Raiz do cofre",
-      "noNote": "Sem nota"
+      "noNote": "Sem nota",
+      "thisWeek": "Esta semana",
+      "later": "Mais tarde",
+      "noDueDate": "Sem prazo",
+      "noProject": "Nenhum projeto",
+      "yesterday": "Ontem",
+      "earlier": "Anteriores",
+      "uncategorized": "Sem categoria"
     },
     "dueDate": {
       "any": "Qualquer prazo",
@@ -291,7 +298,8 @@
         "title": "Nada agendado",
         "subtitle": "Arraste tarefas para cá para reagendá-las"
       }
-    }
+    },
+    "columnRegion": "Coluna {title}, {count, plural, one {# tarefa} other {# tarefas}}"
   },
   "toasts": {
     "projectUpdated": "Projeto atualizado",
@@ -452,7 +460,10 @@
       "removeDate": "Remover data",
       "clearTime": "Remover horário",
       "addTime": "Adicionar horário",
-      "time": "Hora"
+      "time": "Hora",
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "nextWeek": "Próxima semana"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Excluir \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "tarefa",
       "task": "tarefa"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Solte aqui"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioridade: "
@@ -638,10 +646,6 @@
       "search": "Pesquisar…",
       "selected": "selecionada(s)"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrar por prioridade",
-      "priority": "Prioridade"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtros rápidos:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Exemplo: “Comprar leite !tomorrow !!high #pessoal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Opções rápidas:"
+      "quickOptions": "Opções rápidas:",
+      "insertOption": "Inserir {option}: {description}",
+      "dueToday": "Vence hoje",
+      "dueTomorrow": "Vence amanhã",
+      "highPriority": "Prioridade alta",
+      "lowPriority": "Prioridade baixa",
+      "setProject": "Definir projeto"
     },
     "componentsTasksRepeatIndicator": {
       "of": "de ",
-      "completed": "concluídas"
+      "completed": "concluídas",
+      "ariaLabel": "Recorrente: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Selecionar frequência de repetição",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Sem próximas tarefas",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "As tarefas com prazo nos próximos 7 dias aparecerão aqui. Planeje sua semana adicionando algumas tarefas.",
       "addTask2": "Adicionar tarefa"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Tarefa: {title}",
+      "ariaLabelCompleted": "Tarefa: {title}, concluída",
+      "selectTask": "Selecionar {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Adicionar tarefa a {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Escreva uma visão geral deste projeto…",
       "createError": "Não foi possível criar a nota de visão geral",
       "clearError": "Não foi possível limpar a nota de visão geral",
-      "loadError": "Não foi possível carregar a nota de visão geral",
-      "saveError": "Não foi possível salvar a nota de visão geral"
+      "loadError": "Não foi possível carregar a nota de visão geral"
     }
   },
   "itemProjects": {

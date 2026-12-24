@@ -157,12 +157,12 @@ final class CalendarStore {
 
     func fetch(_ window: CalendarWindow) async {
         let core = core
-        let request = rangeRequest(window, includeTaskOccurrences: true)
+        let request = rangeRequest(window)
         let zone = zone(for: window)
         loading.insert(window)
         defer { loading.remove(window) }
         do {
-            let items = try await executor.run { try core.range(request: request, zone: zone) }
+            let items = try await executor.run { try core.rangeWithTaskOccurrences(request: request, zone: zone) }
             // This iPhone's calendars join here, never through the core (D4).
             let local = CalendarEventKitStore.shared.items(
                 from: CalendarDates.date(window.startAt) ?? clock(),
@@ -244,19 +244,15 @@ final class CalendarStore {
     }
 
     func rangeRequest(
-        _ window: CalendarWindow, includeUnselected: Bool = true, includeTaskOccurrences: Bool = false
+        _ window: CalendarWindow, includeUnselected: Bool = true
     ) -> CalendarRangeRequest {
         Self.rangeRequest(
-            window, state: state, showNotesOnCalendar: showNotesOnCalendar, includeUnselected: includeUnselected,
-            includeTaskOccurrences: includeTaskOccurrences
+            window, state: state, showNotesOnCalendar: showNotesOnCalendar, includeUnselected: includeUnselected
         )
     }
 
-    /// `includeTaskOccurrences` adds read-only previews of repeating tasks'
-    /// later due dates; only the calendar screen's windows ask for them.
     nonisolated static func rangeRequest(
-        _ window: CalendarWindow, state: CalendarViewState, showNotesOnCalendar: Bool, includeUnselected: Bool = true,
-        includeTaskOccurrences: Bool = false
+        _ window: CalendarWindow, state: CalendarViewState, showNotesOnCalendar: Bool, includeUnselected: Bool = true
     ) -> CalendarRangeRequest {
         // Desktop's page asks with `includeUnselectedSources: true` and filters
         // by its own selection (`filterItems`).
@@ -265,8 +261,7 @@ final class CalendarStore {
             endAt: window.endAt,
             includeUnselectedSources: includeUnselected,
             enabledPropertyNames: state.calendarProperties,
-            showNotesByCreated: showNotesOnCalendar,
-            includeTaskOccurrences: includeTaskOccurrences
+            showNotesByCreated: showNotesOnCalendar
         )
     }
 

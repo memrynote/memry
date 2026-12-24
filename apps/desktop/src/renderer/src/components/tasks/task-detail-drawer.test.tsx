@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { i18n as I18nInstance } from 'i18next'
 import type { ReactElement, ReactNode } from 'react'
+import { MotionConfig } from 'motion/react'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TaskDetailDrawer, type TaskDetailDrawerProps } from './task-detail-drawer'
 import type { Task, Priority, RepeatConfig } from '@/data/task-model'
@@ -94,8 +95,8 @@ vi.mock('@/components/tasks/task-description-editor', () => ({
   )
 }))
 
-// TagAutocomplete fetches its own tag data (useAllTags/useTags: react-query +
-// window.api). The drawer only cares that it wires tags/onTagsChange through
+// TagAutocomplete fetches its own tag data (useAllTags/useTags).
+// The drawer only cares that it wires tags/onTagsChange through
 // to the drawer's update handler, so stub it here — its own behavior is
 // covered by tag-autocomplete.test.tsx.
 vi.mock('@/components/filing/tag-autocomplete', () => ({
@@ -222,6 +223,18 @@ describe('TaskDetailDrawer — editable properties', () => {
     expect(drawer.firstElementChild).toHaveStyle({ width: '266px' })
   })
 
+  it('fades in without sliding when the app reduces motion', () => {
+    // #given the app's Reduce motion setting, which reaches components as this MotionConfig
+    renderWithI18n(
+      <MotionConfig reducedMotion="always">
+        <TaskDetailDrawer {...defaultProps} />
+      </MotionConfig>
+    )
+
+    // #then the drawer starts where it ends: no sideways offset to slide in from
+    expect(screen.getByRole('complementary').style.transform).toBe('')
+  })
+
   it('offers Open in Tasks only where the host provides it', () => {
     const { rerender } = renderWithI18n(<TaskDetailDrawer {...defaultProps} />)
     expect(screen.queryByRole('button', { name: 'Open in Tasks' })).not.toBeInTheDocument()
@@ -334,14 +347,14 @@ describe('TaskDetailDrawer — editable properties', () => {
     it('renders InteractiveDueDateBadge with current date', () => {
       renderWithI18n(<TaskDetailDrawer {...defaultProps} />)
 
-      const dueDateBtn = screen.getByRole('button', { name: /due:.*click to change/i })
+      const dueDateBtn = screen.getByRole('button', { name: /^due .*\. change due date$/i })
       expect(dueDateBtn).toBeInTheDocument()
     })
 
     it('renders due date badge even when no due date set', () => {
       renderWithI18n(<TaskDetailDrawer {...defaultProps} task={createTask({ dueDate: null })} />)
 
-      const dueDateBtn = screen.getByRole('button', { name: /due:.*click to change/i })
+      const dueDateBtn = screen.getByRole('button', { name: /^due .*\. change due date$/i })
       expect(dueDateBtn).toBeInTheDocument()
     })
   })

@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import type { GroupByConfig } from '@memry/contracts/folder-view-api'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 
 // ============================================================================
@@ -97,7 +98,9 @@ export function GroupBySelector({
   const filteredProperties = useMemo(() => {
     if (!searchQuery) return groupableProperties
     const query = searchQuery.toLowerCase()
-    return groupableProperties.filter((prop) => prop.name.toLowerCase().includes(query))
+    return groupableProperties.filter((prop) =>
+      getPropertyLabel(prop.name).toLowerCase().includes(query)
+    )
   }, [groupableProperties, searchQuery])
 
   // Get display name for current groupBy property
@@ -108,12 +111,8 @@ export function GroupBySelector({
     const builtIn = builtInColumns.find((col) => col.id === groupBy.property)
     if (builtIn) return builtIn.displayName
 
-    // Check custom properties
-    const custom = availableProperties.find((prop) => prop.name === groupBy.property)
-    if (custom) return capitalizeFirst(custom.name)
-
-    return capitalizeFirst(groupBy.property)
-  }, [groupBy, builtInColumns, availableProperties])
+    return getPropertyLabel(groupBy.property)
+  }, [groupBy, builtInColumns])
 
   // Handle property selection
   const handleSelectProperty = useCallback(
@@ -255,7 +254,7 @@ export function GroupBySelector({
                 {filteredProperties.map((prop) => (
                   <PropertyRow
                     key={prop.name}
-                    name={capitalizeFirst(prop.name)}
+                    name={getPropertyLabel(prop.name)}
                     type={prop.type}
                     usageCount={prop.usageCount}
                     isSelected={groupBy?.property === prop.name}
@@ -406,16 +405,6 @@ function PropertyRow({
       <span className="text-xs text-muted-foreground capitalize">{type}</span>
     </button>
   )
-}
-
-// ============================================================================
-// Utilities
-// ============================================================================
-
-function capitalizeFirst(str: string): string {
-  if (!str) return str
-  const spaced = str.replace(/([A-Z])/g, ' $1').trim()
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 export default GroupBySelector

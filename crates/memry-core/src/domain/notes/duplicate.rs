@@ -35,6 +35,7 @@ use super::{
 const COPIED_KEYS: &[&str] = &[
     "folderPath",
     "emoji",
+    "iconColor",
     "cover",
     "coverImage",
     "tags",

@@ -11,6 +11,7 @@ import {
   DeviceListResponseSchema,
   DeviceRegisterRequestSchema,
   DeviceRegisterResponseSchema,
+  EncryptionKeyStateSchema,
   FirstDeviceSetupRequestSchema,
   OAuthCallbackResponseSchema,
   OAuthCallbackSchema,
@@ -220,6 +221,17 @@ describe('DeviceListResponseSchema', () => {
   })
 })
 
+describe('EncryptionKeyStateSchema', () => {
+  it('accepts unconfigured and configured', () => {
+    expect(EncryptionKeyStateSchema.safeParse('unconfigured').success).toBe(true)
+    expect(EncryptionKeyStateSchema.safeParse('configured').success).toBe(true)
+  })
+
+  it('rejects unknown states', () => {
+    expect(EncryptionKeyStateSchema.safeParse('pending').success).toBe(false)
+  })
+})
+
 describe('FirstDeviceSetupRequestSchema', () => {
   it('accepts valid kdfSalt + keyVerifier', () => {
     const result = FirstDeviceSetupRequestSchema.safeParse({
@@ -227,6 +239,30 @@ describe('FirstDeviceSetupRequestSchema', () => {
       keyVerifier: 'verifier-base64'
     })
     expect(result.success).toBe(true)
+  })
+
+  it('accepts optional confirmed flag', () => {
+    expect(
+      FirstDeviceSetupRequestSchema.parse({
+        kdfSalt: 'salt-base64',
+        keyVerifier: 'verifier-base64',
+        confirmed: true
+      }).confirmed
+    ).toBe(true)
+    expect(
+      FirstDeviceSetupRequestSchema.parse({
+        kdfSalt: 'salt-base64',
+        keyVerifier: 'verifier-base64',
+        confirmed: false
+      }).confirmed
+    ).toBe(false)
+    expect(
+      FirstDeviceSetupRequestSchema.safeParse({
+        kdfSalt: 'salt-base64',
+        keyVerifier: 'verifier-base64',
+        confirmed: 'yes'
+      }).success
+    ).toBe(false)
   })
 
   it('rejects empty kdfSalt', () => {
@@ -337,6 +373,19 @@ describe('VerifyOtpResponseSchema', () => {
     expect(result.success).toBe(true)
   })
 
+  it('accepts optional isPaid and encryptionKeyState', () => {
+    const parsed = VerifyOtpResponseSchema.parse({
+      success: true,
+      setupToken: 'st',
+      isNewUser: false,
+      needsSetup: false,
+      isPaid: true,
+      encryptionKeyState: 'configured'
+    })
+    expect(parsed.isPaid).toBe(true)
+    expect(parsed.encryptionKeyState).toBe('configured')
+  })
+
   it('rejects missing success flag', () => {
     const result = VerifyOtpResponseSchema.safeParse({ accessToken: 'at' })
     expect(result.success).toBe(false)
@@ -384,6 +433,19 @@ describe('OAuthCallbackResponseSchema', () => {
     expect(result.success).toBe(true)
   })
 
+  it('accepts optional isPaid and encryptionKeyState', () => {
+    const parsed = OAuthCallbackResponseSchema.parse({
+      success: true,
+      isNewUser: false,
+      needsSetup: false,
+      isPaid: false,
+      encryptionKeyState: 'unconfigured',
+      setupToken: 'st'
+    })
+    expect(parsed.isPaid).toBe(false)
+    expect(parsed.encryptionKeyState).toBe('unconfigured')
+  })
+
   it('rejects missing success flag', () => {
     const result = OAuthCallbackResponseSchema.safeParse({})
     expect(result.success).toBe(false)
@@ -397,6 +459,15 @@ describe('RecoveryDataResponseSchema', () => {
       keyVerifier: 'verifier'
     })
     expect(result.success).toBe(true)
+  })
+
+  it('accepts optional encryptionKeyState', () => {
+    const parsed = RecoveryDataResponseSchema.parse({
+      kdfSalt: 'salt',
+      keyVerifier: 'verifier',
+      encryptionKeyState: 'configured'
+    })
+    expect(parsed.encryptionKeyState).toBe('configured')
   })
 
   it('rejects missing kdfSalt', () => {

@@ -22,17 +22,16 @@ use std::sync::Arc;
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
-use crate::api::notification_settings::{
-    CalendarNotificationSettings, ReminderNotificationSettings, calendar_notifications_from,
-    reminder_notifications_from, write_calendar_notifications, write_reminder_notifications,
-};
 use crate::api::tasks::Tasks;
 use crate::api::tasks_write::now_ms;
 use crate::domain::settings::{self, SETTINGS_ITEM_TYPE};
 use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use crate::storage::repositories::projectors::settings::SETTINGS_ITEM_ID;
+
+pub(super) mod notifications;
 
 /// Desktop's `reviewReminderTime` default (`INBOX_SETTINGS_DEFAULTS`).
 pub const DEFAULT_REVIEW_TIME: &str = "18:00";
@@ -114,8 +113,16 @@ impl Settings {
         })
     }
 
+    /// [`Self::over`] under `device`, the public half of a device key (#3552).
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
+    }
+
     #[cfg(test)]
-    pub(crate) fn for_test(db: Db, device_id: &str) -> Self {
+    fn for_test(db: Db, device_id: &str) -> Self {
         Self {
             db,
             device_id: device_id.to_owned(),
@@ -190,12 +197,12 @@ impl Settings {
     /// does not model.
     pub fn snapshot(&self) -> Result<String, StorageError> {
         self.db
-            .call_blocking(|conn| Ok(Value::Object(settings::all(conn)?).to_string()))
+            .read_blocking(|conn| Ok(Value::Object(settings::all(conn)?).to_string()))
     }
 
     /// One dotted path as JSON text; `None` when absent, `"null"` when cleared.
     pub fn get(&self, path: String) -> Result<Option<String>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             Ok(settings::read(conn, &path)?.map(|value| value.to_string()))
         })
     }
@@ -232,7 +239,7 @@ impl Settings {
     /// The settings row's `updated_at`, or 0 when there is none. Moves on every
     /// local write and every applied inbound merge.
     pub fn revision(&self) -> Result<i64, StorageError> {
-        self.db.call_blocking(|conn| {
+        self.db.read_blocking(|conn| {
             conn.query_row(
                 "SELECT updated_at FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
                 params![SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID],
@@ -250,7 +257,7 @@ impl Settings {
 
     pub fn journal_templates(&self) -> Result<JournalTemplateSettings, StorageError> {
         self.db
-            .call_blocking(|conn| Ok(journal_from(&settings::all(conn)?)))
+            .read_blocking(|conn| Ok(journal_from(&settings::all(conn)?)))
     }
 
     /// `None` clears to `null`, as desktop's `writeJournalSettings` does.
@@ -294,14 +301,14 @@ impl Settings {
     /// Read-only: iOS never pulls from Readwise or changes its settings (D13).
     pub fn readwise_status(&self) -> Result<ReadwiseStatus, StorageError> {
         self.db
-            .call_blocking(|conn| Ok(readwise_from(&settings::all(conn)?)))
+            .read_blocking(|conn| Ok(readwise_from(&settings::all(conn)?)))
     }
 
     // ---- inbox (ST12) --------------------------------------------------------
 
     pub fn review_reminder(&self) -> Result<ReviewReminderSettings, StorageError> {
         self.db
-            .call_blocking(|conn| Ok(review_from(&settings::all(conn)?)))
+            .read_blocking(|conn| Ok(review_from(&settings::all(conn)?)))
     }
 
     /// Writes both fields (each only if it changed). Refuses a time that is
@@ -332,56 +339,6 @@ impl Settings {
                 now,
             )?;
             Ok(review_from(&settings::all(conn)?))
-        })
-    }
-
-    // ---- reminders & calendar notifications ---------------------------------
-
-    pub fn reminder_notifications(&self) -> Result<ReminderNotificationSettings, StorageError> {
-        self.db
-            .call_blocking(|conn| Ok(reminder_notifications_from(&settings::all(conn)?)))
-    }
-
-    /// Writes `reminders.notificationsEnabled` and `reminders.repeatIntervalMinutes`
-    /// (`None` writes explicit `null` per §13.4).
-    pub fn set_reminder_notifications(
-        &self,
-        notifications_enabled: bool,
-        repeat_interval_minutes: Option<u32>,
-    ) -> Result<ReminderNotificationSettings, StorageError> {
-        let device = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            write_reminder_notifications(
-                conn,
-                notifications_enabled,
-                repeat_interval_minutes,
-                &device,
-                now_ms(),
-            )
-        })
-    }
-
-    pub fn calendar_notifications(&self) -> Result<CalendarNotificationSettings, StorageError> {
-        self.db
-            .call_blocking(|conn| Ok(calendar_notifications_from(&settings::all(conn)?)))
-    }
-
-    /// Writes `calendar.defaultEventReminderMinutes` (`None` writes explicit `null`)
-    /// and `calendar.notifyExternalEvents`.
-    pub fn set_calendar_notifications(
-        &self,
-        default_event_reminder_minutes: Option<u32>,
-        notify_external_events: bool,
-    ) -> Result<CalendarNotificationSettings, StorageError> {
-        let device = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            write_calendar_notifications(
-                conn,
-                default_event_reminder_minutes,
-                notify_external_events,
-                &device,
-                now_ms(),
-            )
         })
     }
 }

@@ -88,6 +88,10 @@ export const TelemetryEventNameSchema = z.enum([
   'reminder_created',
   'reminder_deleted',
   'sync_bootstrap',
+  // First launch of the Tauri build over an Electron install (Step 37, #3554).
+  'migration_started',
+  'migration_completed',
+  'migration_failed',
   'lens_scan_completed',
   'lens_ocr_completed'
 ])
@@ -382,15 +386,22 @@ export const redactSensitive = (input: string): string =>
 const truncate = (value: string, max: number): string =>
   value.length > max ? value.slice(0, max) : value
 
-// Keep only "    at <fn> (<file>:<line>:<col>)" frame lines. This deliberately
-// drops the leading "<ErrorName>: <message>" header (and any other prose) so a
-// free-form message — which on the desktop can embed a note title, filename, or
-// content — never rides along inside the stack. Frames are code locations only.
+// Match both V8/WebView2 (`    at fn (url:1:2)`) and WebKit/JavaScriptCore
+// (`fn@tauri://localhost/assets/index.js:1:2`, `forEach@[native code]`) frame
+// lines so macOS WKWebView and Linux WebKitGTK stacks survive alongside Windows.
+const V8_STACK_FRAME = /^\s*at\s/
+const JSC_STACK_FRAME =
+  /^[A-Za-z0-9_$. <>#/-]*@(?:(?:tauri|https?|file|app|asset|webkit-masked-url):\/\/\S+:\d+(?::\d+)?|\[native code\])$/
+
+export const isStackFrameLine = (line: string): boolean =>
+  V8_STACK_FRAME.test(line) || JSC_STACK_FRAME.test(line)
+
+// Keep only stack frame lines. This deliberately drops the leading
+// "<ErrorName>: <message>" header (and any other prose) so a free-form message
+// — which on the desktop can embed a note title, filename, or content — never
+// rides along inside the stack. Frames are code locations only.
 const keepStackFrameLines = (stack: string): string =>
-  stack
-    .split('\n')
-    .filter((line) => /^\s*at\s/.test(line))
-    .join('\n')
+  stack.split('\n').filter(isStackFrameLine).join('\n')
 
 const SAFE_TOKEN = /^(?!.*@)(?!.*:\/\/)(?!.*[/\\]).{1,64}$/
 
@@ -542,10 +553,10 @@ const constructorName = (value: unknown): string | undefined => {
   return typeof name === 'string' && name ? name : undefined
 }
 
-// The value's own `.stack`, but only when it holds real "    at …" frames.
+// The value's own `.stack`, but only when it holds real V8 or WebKit/JSC frames.
 const ownStackFrames = (value: unknown): string | undefined => {
   const stack = readProp(value, 'stack')
-  return typeof stack === 'string' && /^\s*at\s/m.test(stack) ? stack : undefined
+  return typeof stack === 'string' && stack.split('\n').some(isStackFrameLine) ? stack : undefined
 }
 
 // A value's own `.name`, adopted only when it is already an enum-ish token. A

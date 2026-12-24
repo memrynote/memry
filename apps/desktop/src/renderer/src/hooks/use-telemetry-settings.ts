@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { telemetryService } from '@/services/app-services'
 import { createLogger } from '@/lib/logger'
 
 const logger = createLogger('UseTelemetrySettings')
-
-interface TelemetryApi {
-  getSettings: () => Promise<{ enabled: boolean; autoSendDiagnostics?: boolean }>
-  setEnabled: (enabled: boolean) => Promise<{ success: boolean; error?: string }>
-  setAutoSendDiagnostics?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>
-}
-
-export const getTelemetryApi = (): TelemetryApi | null => {
-  const api = (window as Window & { api?: { telemetry?: TelemetryApi } }).api
-  return api?.telemetry ?? null
-}
 
 export interface UseTelemetrySettingsReturn {
   enabled: boolean
@@ -24,13 +14,11 @@ export interface UseTelemetrySettingsReturn {
   setAutoSendDiagnostics: (enabled: boolean) => Promise<boolean>
 }
 
-/** Reads the auto-send flag at the moment it is needed; absent means on. */
+/** Reads whether automatic diagnostic reports may leave the device; gated on telemetry.enabled. */
 export async function isAutoSendDiagnosticsEnabled(): Promise<boolean> {
-  const api = getTelemetryApi()
-  if (!api) return false
   try {
-    const result = await api.getSettings()
-    return result.autoSendDiagnostics !== false
+    const result = await telemetryService.getSettings()
+    return result.enabled && result.autoSendDiagnostics !== false
   } catch (error) {
     logger.warn('Failed to read auto-send diagnostics setting', error)
     return false
@@ -45,13 +33,8 @@ export function useTelemetrySettings(): UseTelemetrySettingsReturn {
   useEffect(() => {
     let mounted = true
     const load = async (): Promise<void> => {
-      const api = getTelemetryApi()
-      if (!api) {
-        if (mounted) setIsLoading(false)
-        return
-      }
       try {
-        const result = await api.getSettings()
+        const result = await telemetryService.getSettings()
         if (mounted) {
           setEnabledState(result.enabled)
           setAutoSendState(result.autoSendDiagnostics !== false)
@@ -69,10 +52,8 @@ export function useTelemetrySettings(): UseTelemetrySettingsReturn {
   }, [])
 
   const setEnabled = useCallback(async (next: boolean): Promise<boolean> => {
-    const api = getTelemetryApi()
-    if (!api) return false
     try {
-      const result = await api.setEnabled(next)
+      const result = await telemetryService.setEnabled(next)
       if (!result.success) {
         logger.warn('Failed to update telemetry setting', { error: result.error })
         return false
@@ -86,10 +67,8 @@ export function useTelemetrySettings(): UseTelemetrySettingsReturn {
   }, [])
 
   const setAutoSendDiagnostics = useCallback(async (next: boolean): Promise<boolean> => {
-    const api = getTelemetryApi()
-    if (!api?.setAutoSendDiagnostics) return false
     try {
-      const result = await api.setAutoSendDiagnostics(next)
+      const result = await telemetryService.setAutoSendDiagnostics(next)
       if (!result.success) {
         logger.warn('Failed to update auto-send diagnostics setting', { error: result.error })
         return false

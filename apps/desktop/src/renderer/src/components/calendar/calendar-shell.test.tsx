@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CalendarShell } from './calendar-shell'
+import type { CalendarSourceRecord } from '@/services/calendar-service'
 import type { CalendarEventDraft } from './types'
 
 const calendarApi = vi.hoisted(() => ({
@@ -107,7 +108,8 @@ vi.mock('./calendar-week-view', () => ({
             endAt: '2026-05-14T10:00',
             isAllDay: false,
             targetCalendarId: null,
-            projectId: null
+            projectId: null,
+            color: null
           })
         }
       >
@@ -161,7 +163,8 @@ vi.mock('./calendar-event-popover', () => ({
             endAt: '2026-05-14T10:00',
             isAllDay: false,
             targetCalendarId: null,
-            projectId: null
+            projectId: null,
+            color: null
           })
         }
       >
@@ -206,12 +209,35 @@ vi.mock('./calendar-inbox-snooze-popover', () => ({
   )
 }))
 
+const WORK_SOURCE: CalendarSourceRecord = {
+  id: 'source-1',
+  provider: 'google',
+  kind: 'calendar',
+  accountId: 'google-account',
+  remoteId: 'remote-work',
+  title: 'Work Calendar',
+  timezone: 'UTC',
+  color: null,
+  isPrimary: false,
+  isSelected: true,
+  isMemryManaged: false,
+  syncCursor: null,
+  syncStatus: 'ok',
+  lastSyncedAt: null,
+  lastError: null,
+  metadata: null,
+  archivedAt: null,
+  syncedAt: null,
+  createdAt: '2026-05-01T08:00:00.000Z',
+  modifiedAt: '2026-05-01T08:00:00.000Z'
+}
+
 function createProps(overrides: Partial<React.ComponentProps<typeof CalendarShell>> = {}) {
   return {
     view: 'week',
     anchorDate: '2026-05-14',
     items: [],
-    importedSources: [{ id: 'source-1', title: 'Work Calendar' }],
+    importedSources: [WORK_SOURCE],
     isLoading: false,
     showMemryItems: true,
     showImportedCalendars: false,
@@ -224,6 +250,9 @@ function createProps(overrides: Partial<React.ComponentProps<typeof CalendarShel
     onInboxSnoozeUnsnooze: vi.fn(),
     onInboxSnoozeReschedule: vi.fn(),
     onInboxSnoozePopoverDismiss: vi.fn(),
+    notePopoverState: null,
+    onNoteOpen: vi.fn(),
+    onNotePopoverDismiss: vi.fn(),
     isSaving: false,
     onViewChange: vi.fn(),
     onPrevious: vi.fn(),
@@ -266,7 +295,8 @@ describe('CalendarShell', () => {
           endAt: '2026-05-14T10:00',
           isAllDay: false,
           targetCalendarId: null,
-          projectId: null
+          projectId: null,
+          color: null
         },
         anchorRect: { x: 0, y: 0, width: 10, height: 10 }
       },

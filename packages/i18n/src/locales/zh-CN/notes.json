@@ -77,7 +77,12 @@
       "openExternalFailed": "无法打开笔记",
       "moved": "笔记已移动",
       "moveFailed": "无法移动笔记",
-      "deleteFailed": "无法删除笔记"
+      "deleteFailed": "无法删除笔记",
+      "outsideEditReplaced": "你的输入替换了一处外部更改。该更改已保存在版本历史中。",
+      "showVersions": "查看版本",
+      "notSaved": "你对此笔记的更改未保存。更改仍保留在编辑器中，下次编辑时会再次尝试保存。",
+      "notSavedClosed": "编辑器关闭后，你对此笔记的最新更改未能保存。",
+      "readOnlyUnsaved": "在你最新的更改保存之前，此笔记已变为只读。更改仍保留在编辑器中，未保存。"
     },
     "deleteDialogTitle": "{count, plural, other {删除 # 篇笔记}}",
     "itemsCount": "{count, plural, other {# 项}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "正在同步——此笔记的内容可能仍在传输中",
+    "databaseReadOnly": "只读。此设备无法保存更改。",
     "remoteBodyStuck": "等待同步 — 在此笔记的同步内容到达前为只读",
-    "remoteBodyOffline": "离线 — 在此笔记同步前为只读",
     "remoteBodySignedOut": "已退出登录 — 在你登录且此笔记同步前为只读",
-    "remoteBodyVaultLocked": "无法读取此保险库的加密密钥 — 在此笔记同步前为只读",
     "taskRemoval": {
       "title": "{count, plural, other {已从此笔记中移除 # 个任务}}",
       "description": "{count, plural, other {保留在任务中，还是从所有位置删除？}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "表格大小。使用方向键选择行和列，然后按 Enter。",
         "size": "{rows, plural, other {# 行}} × {columns, plural, other {# 列}}"
+      },
+      "reorder": {
+        "rowUp": "向上移动行",
+        "rowDown": "向下移动行",
+        "columnLeft": "向左移动列",
+        "columnRight": "向右移动列"
       },
       "lines": {
         "deleteRows": "{count, plural, other {删除 # 行}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "粘贴的附件已不在复制来源的仓库中，因此未添加其块",
-      "attachmentFailed": "无法将粘贴的附件带入此笔记，因此未添加其块"
+      "attachmentFailed": "无法将粘贴的附件带入此笔记，因此未添加其块",
+      "filesUnreadable": "无法读取复制的文件。请在文件管理器中重新复制。"
     },
     "checkboxTask": {
       "converted": "复选框已转换为任务",
@@ -616,7 +627,8 @@
         "title": "将块移动到笔记",
         "searchPlaceholder": "搜索笔记…",
         "noResults": "没有匹配的笔记",
-        "failed": "无法移动块"
+        "failed": "无法移动块",
+        "targetNotTaken": "此笔记过大，或包含应用无法接收的文本，因此这些块保留在原处。"
       },
       "moveToJournal": {
         "title": "移动到日记的某一天",
@@ -834,6 +846,7 @@
     "expandSection": "展开反向链接部分",
     "showMore": "再显示 {count} 条反向链接",
     "more": "还有 {count} 条",
+    "moreInNote": "此笔记中还有 {count} 个链接",
     "viaProperty": "{property} → {title}",
     "viaPortal": "显示在传送门中"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "选择页面大小",
     "options": "选项",
     "includeMetadata": "包含元数据（标签、日期）",
+    "includeProperties": "包含属性",
+    "includeComments": "包含评论",
     "exporting": "正在导出…",
     "exported": "导出完成！",
     "export": "导出",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "无法创建模板",
-      "saveFailed": "无法保存模板"
+      "saveFailed": "无法保存模板",
+      "duplicateFailed": "无法复制模板",
+      "deleteFailed": "无法删除模板"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用笔记：“{title}”"
+      "usingNoteTitle": "使用笔记：“{title}”",
+      "functionHelp": "公式函数"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "清除分组",
@@ -1280,8 +1298,6 @@
       "moveItems": "移动 {count} 项"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "删除 ",
-      "notes": "篇笔记",
       "open": "打开",
       "openInExternalEditor": "在外部编辑器中打开",
       "revealInSidebar": "在侧边栏中显示",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "调整 HTML 嵌入大小",
       "alignLeft": "左对齐",
       "alignCenter": "居中对齐",
-      "alignRight": "右对齐"
+      "alignRight": "右对齐",
+      "hashProgress": "正在验证... {percent}%",
+      "encryptProgress": "正在加密... {percent}%",
+      "uploadProgress": "正在上传 {percent}%",
+      "downloadProgress": "正在下载 {percent}%",
+      "uploadDone": "已上传",
+      "downloadDone": "已下载",
+      "transferFailed": "失败"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "在任务面板中打开",
       "taskName": "任务名称…",
       "taskDeleted": "任务已删除",
       "loading": "正在加载…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "项目",
-      "priority": "优先级",
-      "dueDate": "截止日期",
-      "cancel": "取消"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "无视频 URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "无法更改书签",
       "failedToRemoveBookmark": "无法移除书签",
       "failedToReorderBookmarks": "无法调整书签顺序",
-      "failedToSave": "保存失败",
-      "failedToRename": "重命名失败",
-      "failedToUpdateEmoji": "无法更新表情符号",
-      "failedToUpdateTags": "无法更新标签",
       "failedToSnoozeReminder": "无法延后提醒",
       "failedToCreateFolder": "无法创建文件夹",
       "failedToLoadProperties": "无法加载属性",
@@ -1724,8 +1737,11 @@
     "unlockNote": "解锁笔记",
     "lockFolder": "锁定文件夹",
     "unlockFolder": "解锁文件夹",
+    "lockingFolder": "正在锁定文件夹…",
+    "unlockingFolder": "正在解锁文件夹…",
     "toggleFailed": "无法更改锁定状态",
     "readOnlyIndicator": "已锁定。对你和智能体均为只读。",
+    "excludedIndicator": "此笔记位于已排除的文件夹中。",
     "externalEditRestored": "“{title}”已锁定，因此其外部编辑已被撤销",
     "externalEditRestoredHint": "编辑后的文本已保存在该笔记的版本历史中。"
   },
@@ -1969,7 +1985,8 @@
         "confirm": "重命名",
         "taken": "此标签已有{name}。",
         "done": "已在 {count, plural, other {# 项}}中将{from}重命名为{to}。",
-        "skipped": "已在 {count, plural, other {# 项}}中将{from}重命名为{to}。{locked, plural, =0 {} other {# 篇已锁定的笔记将在解锁后完成。}}{existing, plural, =0 {} other {# 篇笔记已有{to}，两者都会保留。}}"
+        "skipped": "已在 {count, plural, other {# 项}}中将{from}重命名为{to}。{locked, plural, =0 {} other {# 篇已锁定的笔记将在解锁后完成。}}{existing, plural, =0 {} other {# 篇笔记已有{to}，两者都会保留。}}",
+        "kept": "已在 {count, plural, other {# 项}}中将{from}重命名为{to}。{kept, plural, =0 {} other {# 篇笔记在重命名期间被修改，将保留{from}，直到下次打开仓库。}}{existing, plural, =0 {} other {# 篇笔记已有{to}，两者都会保留。}}"
       },
       "delete": {
         "button": "删除标签",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} 将从所有在标签中包含它的笔记中移除。",
         "statNotes": "笔记保留其文本",
         "statValues": "值保留为属性",
-        "plainText": "正文中提到 #{tag} 的笔记会将其保留为纯文本。",
+        "alsoTasks": "#{tag} 也会从{tasks, plural, other {# 个任务}}中移除。",
+        "bodyTagsStay": "笔记正文中写的 #{tag} 会保留，因此这些笔记仍会显示在该标签下。",
         "confirm": "删除标签",
         "done": "已删除 #{tag}。"
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {另有 # 个块}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "无法移到废纸篓",
+    "description": "“{title}”无法移到废纸篓。要永久删除吗？此操作无法撤销。",
+    "keep": "保留笔记",
+    "deletePermanently": "永久删除",
+    "kept": "笔记已保留。无法将其移到废纸篓。"
+  },
+  "movedRefsKept": {
+    "changing": "已移动“{title}”，但它当时正在更改，因此其指向图片和文件的链接仍指向原文件夹。请在笔记中检查。",
+    "unreadable": "已移动“{title}”，但 Memry 无法编辑其文件，因此其指向图片和文件的链接仍指向原文件夹。请手动更新。",
+    "several": "{count, plural, other {已移动 # 条笔记，但其指向图片和文件的链接仍指向原文件夹。请在各条笔记中检查。}}",
+    "severalUnreadable": "{count, plural, other {已移动 # 条笔记，但其指向图片和文件的链接仍指向原文件夹。Memry 无法编辑其中部分文件。请手动更新。}}"
+  },
+  "folderRecovery": {
+    "title": "无法将文件夹移至废纸篓",
+    "description": "无法将“{folder}”移至废纸篓。改为将整个文件夹移至 {recoveryRoot} 吗？Memry 绝不会自动删除恢复文件夹。",
+    "keep": "保留文件夹",
+    "confirm": "移至恢复文件夹",
+    "kept": "已保留该文件夹。无法将其移至废纸篓。",
+    "moved": "已将“{folder}”移至 {path}",
+    "retained": "“{folder}”已保留在 {path}，但删除未完成。",
+    "displaced": "在 {path} 发现了意外文件。未删除任何内容。",
+    "reveal": "显示位置"
   }
 }

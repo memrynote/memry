@@ -4,7 +4,11 @@
  * the row under it does not open the task.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { I18nextProvider } from 'react-i18next'
+import type { i18n as I18nInstance } from 'i18next'
+import type { ReactNode } from 'react'
+import { createRendererI18n } from '@memry/i18n/renderer'
 import { TaskRow } from './task-row'
 import type { Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
@@ -12,7 +16,6 @@ import type { Task } from '@/data/task-model'
 const { openWikiTarget } = vi.hoisted(() => ({ openWikiTarget: vi.fn() }))
 vi.mock('@/hooks/use-open-wiki-target', () => ({ useOpenWikiTarget: () => openWikiTarget }))
 vi.mock('@/hooks/use-reminders', () => ({ useNextTaskReminders: () => new Map() }))
-vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: (key: string) => key }) }))
 vi.mock('@/hooks/use-general-settings', () => ({
   useGeneralSettings: () => ({ settings: { clockFormat: '24h' } })
 }))
@@ -46,6 +49,15 @@ const task: Task = {
   archivedAt: null
 }
 
+// Real English strings: the row's name is a translated template around the title.
+let i18nEn: I18nInstance
+beforeAll(async () => {
+  i18nEn = await createRendererI18n({ locale: 'en' })
+})
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <I18nextProvider i18n={i18nEn}>{children}</I18nextProvider>
+)
+
 describe('task title note links', () => {
   it('renders each link as a link and opens its note', () => {
     const onClick = vi.fn()
@@ -57,7 +69,8 @@ describe('task title note links', () => {
         isCompleted={false}
         onToggleComplete={vi.fn()}
         onClick={onClick}
-      />
+      />,
+      { wrapper }
     )
 
     const person = screen.getByRole('link', { name: 'Person D' })
@@ -85,7 +98,8 @@ describe('task title note links', () => {
         projects={[project]}
         isCompleted={false}
         onToggleComplete={vi.fn()}
-      />
+      />,
+      { wrapper }
     )
 
     expect(

@@ -37,7 +37,7 @@ const TEST_DIR = dirname(fileURLToPath(import.meta.url))
 const DESKTOP_ROOT = join(TEST_DIR, '../../../../../..')
 const PACKAGE_JSON = join(DESKTOP_ROOT, 'package.json')
 const CURSOR_CSS = join(TEST_DIR, 'mind-map-canvas.css')
-/** What electron-vite bundles: the package's `production` export condition. */
+/** What Vite bundles: the package's `production` export condition. */
 const RUNTIME_BUNDLE_DIR = join(DESKTOP_ROOT, '../../node_modules/@excalidraw/excalidraw/dist/prod')
 const VERIFIED_VERSION = '0.18.1'
 
@@ -46,7 +46,7 @@ function installedVersion(): string | undefined {
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
   }
-  // Bundled into the renderer by electron-vite, so it lives in devDependencies.
+  // Bundled into the renderer by Vite, so it lives in devDependencies.
   return (
     pkg.dependencies?.['@excalidraw/excalidraw'] ?? pkg.devDependencies?.['@excalidraw/excalidraw']
   )

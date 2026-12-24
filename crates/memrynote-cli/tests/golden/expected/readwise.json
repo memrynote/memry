@@ -1,0 +1,332 @@
+{
+  "name": "readwise",
+  "steps": [
+    {
+      "argv": [
+        "readwise"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote readwise <status|list-deleted|set-options|sync-now|restore-book|reimport-book|refresh-book|take-over>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote readwise <status|list-deleted|set-options|sync-now|restore-book|reimport-book|refresh-book|take-over>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"connected\":null,\"options\":{\"rootFolder\":\"Readwise\",\"folderLayout\":\"by-category\",\"categories\":{\"books\":true,\"articles\":true,\"tweets\":true,\"podcasts\":true,\"supplementals\":false},\"cadence\":\"hourly\",\"readerDocuments\":false,\"readerFullText\":false,\"journalHighlights\":false},\"lastSyncAt\":null,\"needsAttention\":false,\"attention\":null,\"hasImported\":false,\"lastRun\":null,\"pullingDevice\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"connected\": null,\n  \"options\": {\n    \"rootFolder\": \"Readwise\",\n    \"folderLayout\": \"by-category\",\n    \"categories\": {\n      \"books\": true,\n      \"articles\": true,\n      \"tweets\": true,\n      \"podcasts\": true,\n      \"supplementals\": false\n    },\n    \"cadence\": \"hourly\",\n    \"readerDocuments\": false,\n    \"readerFullText\": false,\n    \"journalHighlights\": false\n  },\n  \"lastSyncAt\": null,\n  \"needsAttention\": false,\n  \"attention\": null,\n  \"hasImported\": false,\n  \"lastRun\": null,\n  \"pullingDevice\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "list-deleted"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "list-deleted"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Nothing to change. Pass --root-folder, --folder-layout, --cadence, --category <name>=on|off, --reader-documents, --reader-full-text, or --journal\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "bogus=on"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown category bogus. Use books, articles, tweets, podcasts, supplementals\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "=on"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown category . Use books, articles, tweets, podcasts, supplementals\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "books"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--category takes <name>=on|off\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "books=maybe",
+        "--journal",
+        "no"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--category takes on or off\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "books=on",
+        "--reader-documents",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--reader-documents takes on or off\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--reader-full-text",
+        "1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--reader-full-text takes on or off\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--journal",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--journal takes on or off\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--folder-layout",
+        "grid"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"by-category\",\n      \"flat\"\n    ],\n    \"path\": [\n      \"folderLayout\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"by-category\\\"|\\\"flat\\\"\"\n  }\n]\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--cadence",
+        "weekly"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"manual\",\n      \"hourly\",\n      \"daily\"\n    ],\n    \"path\": [\n      \"cadence\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"manual\\\"|\\\"hourly\\\"|\\\"daily\\\"\"\n  }\n]\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--root-folder",
+        "/../x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"rootFolder\"\n    ],\n    \"message\": \"Invalid folder path\"\n  }\n]\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--root-folder",
+        "  //  "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"rootFolder\"\n    ],\n    \"message\": \"Invalid folder path\"\n  }\n]\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--cadence",
+        "weekly",
+        "--folder-layout",
+        "grid",
+        "--root-folder",
+        "a//b"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"rootFolder\"\n    ],\n    \"message\": \"Invalid folder path\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"by-category\",\n      \"flat\"\n    ],\n    \"path\": [\n      \"folderLayout\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"by-category\\\"|\\\"flat\\\"\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"manual\",\n      \"hourly\",\n      \"daily\"\n    ],\n    \"path\": [\n      \"cadence\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"manual\\\"|\\\"hourly\\\"|\\\"daily\\\"\"\n  }\n]\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"connected\":null,\"options\":{\"rootFolder\":\"Readwise\",\"folderLayout\":\"by-category\",\"categories\":{\"books\":true,\"articles\":true,\"tweets\":true,\"podcasts\":true,\"supplementals\":false},\"cadence\":\"hourly\",\"readerDocuments\":false,\"readerFullText\":false,\"journalHighlights\":false},\"lastSyncAt\":null,\"needsAttention\":false,\"attention\":null,\"hasImported\":false,\"lastRun\":null,\"pullingDevice\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "set-options",
+        "--root-folder",
+        "  /Reading/Notes/ ",
+        "--cadence",
+        "daily",
+        "--folder-layout",
+        "flat",
+        "--category",
+        "tweets=off",
+        "--category",
+        "supplementals=on=x",
+        "--category",
+        "tweets=no",
+        "--reader-documents",
+        "on",
+        "--reader-full-text",
+        "yes",
+        "--journal",
+        "true"
+      ],
+      "exit": 0,
+      "stdout": "{\"connected\":null,\"options\":{\"rootFolder\":\"Reading/Notes\",\"folderLayout\":\"flat\",\"categories\":{\"books\":true,\"articles\":true,\"tweets\":false,\"podcasts\":true,\"supplementals\":true},\"cadence\":\"daily\",\"readerDocuments\":true,\"readerFullText\":true,\"journalHighlights\":true},\"lastSyncAt\":null,\"needsAttention\":false,\"attention\":null,\"hasImported\":false,\"lastRun\":null,\"pullingDevice\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"connected\":null,\"options\":{\"rootFolder\":\"Reading/Notes\",\"folderLayout\":\"flat\",\"categories\":{\"books\":true,\"articles\":true,\"tweets\":false,\"podcasts\":true,\"supplementals\":true},\"cadence\":\"daily\",\"readerDocuments\":true,\"readerFullText\":true,\"journalHighlights\":true},\"lastSyncAt\":null,\"needsAttention\":false,\"attention\":null,\"hasImported\":false,\"lastRun\":null,\"pullingDevice\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "tweets=on",
+        "--reader-documents",
+        "--cadence",
+        "manual"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"connected\": null,\n  \"options\": {\n    \"rootFolder\": \"Reading/Notes\",\n    \"folderLayout\": \"flat\",\n    \"categories\": {\n      \"books\": true,\n      \"articles\": true,\n      \"tweets\": true,\n      \"podcasts\": true,\n      \"supplementals\": true\n    },\n    \"cadence\": \"manual\",\n    \"readerDocuments\": true,\n    \"readerFullText\": true,\n    \"journalHighlights\": true\n  },\n  \"lastSyncAt\": null,\n  \"needsAttention\": false,\n  \"attention\": null,\n  \"hasImported\": false,\n  \"lastRun\": null,\n  \"pullingDevice\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--journal",
+        "off",
+        "--reader-full-text",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"connected\": null,\n  \"options\": {\n    \"rootFolder\": \"Reading/Notes\",\n    \"folderLayout\": \"flat\",\n    \"categories\": {\n      \"books\": true,\n      \"articles\": true,\n      \"tweets\": true,\n      \"podcasts\": true,\n      \"supplementals\": true\n    },\n    \"cadence\": \"manual\",\n    \"readerDocuments\": true,\n    \"readerFullText\": false,\n    \"journalHighlights\": false\n  },\n  \"lastSyncAt\": null,\n  \"needsAttention\": false,\n  \"attention\": null,\n  \"hasImported\": false,\n  \"lastRun\": null,\n  \"pullingDevice\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "readwise",
+        "sync-now"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "readwise sync-now runs in the desktop app (Settings > Import > Readwise). It needs the stored token and the app's sync scheduler, which the CLI cannot reach.\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "restore-book",
+        "12"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "readwise restore-book runs in the desktop app (Settings > Import > Readwise). It needs the stored token and the app's sync scheduler, which the CLI cannot reach.\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "reimport-book"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "readwise reimport-book runs in the desktop app (Settings > Import > Readwise). It needs the stored token and the app's sync scheduler, which the CLI cannot reach.\n"
+    },
+    {
+      "argv": [
+        "readwise",
+        "refresh-book"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "readwise refresh-book runs in the desktop app (Settings > Import > Readwise). It needs the stored token and the app's sync scheduler, which the CLI cannot reach.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "take-over"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "readwise take-over runs in the desktop app (Settings > Import > Readwise). It needs the stored token and the app's sync scheduler, which the CLI cannot reach.\n"
+    }
+  ]
+}

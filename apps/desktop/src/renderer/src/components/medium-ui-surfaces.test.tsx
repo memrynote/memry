@@ -268,14 +268,16 @@ describe('medium UI coverage surfaces', () => {
         <table>
           <SummaryRow
             columns={[
-              { id: 'title', label: 'Title', type: 'text', width: 150 },
-              { id: 'wordCount', label: 'Words', type: 'number', width: 100 },
-              { id: 'tags', label: 'Tags', type: 'tags', width: 120 }
+              { id: 'title', displayName: 'Title', width: 150 },
+              { id: 'wordCount', displayName: 'Words', width: 100 },
+              { id: 'tags', displayName: 'Tags', width: 120 }
             ]}
             notes={[
               {
                 id: 'n1',
                 title: 'Alpha',
+                path: 'notes/Alpha.md',
+                emoji: null,
                 folder: 'notes',
                 tags: ['work'],
                 created: '2026-05-01',
@@ -286,6 +288,8 @@ describe('medium UI coverage surfaces', () => {
               {
                 id: 'n2',
                 title: 'Beta',
+                path: 'notes/Beta.md',
+                emoji: null,
                 folder: 'notes',
                 tags: ['work', 'home'],
                 created: '2026-05-02',
@@ -335,6 +339,8 @@ describe('medium UI coverage surfaces', () => {
     const note = {
       id: 'note-1',
       title: 'A note',
+      path: 'notes/A-note.md',
+      emoji: null,
       folder: 'notes',
       tags: [],
       created: '2026-05-01',
@@ -360,7 +366,7 @@ describe('medium UI coverage surfaces', () => {
 
     const menu = screen.getByTestId('context-menu-content')
     await user.click(within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.open'))
-    await user.click(within(menu).getByText('Open in New Tab'))
+    await user.click(within(menu).getByText('tree.actions.openInNewTab'))
     await user.click(
       within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')
     )
@@ -373,7 +379,7 @@ describe('medium UI coverage surfaces', () => {
         name: /phaseF\.componentsFolderViewRowContextMenu\.copyLink/
       })
     )
-    await user.click(within(menu).getByText('Move to Folder...'))
+    await user.click(within(menu).getByText('editor.toolbar.moveToFolder'))
     await user.click(within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.delete2'))
 
     expect(onNoteOpen).toHaveBeenCalledWith('note-1')
@@ -396,10 +402,8 @@ describe('medium UI coverage surfaces', () => {
       </RowContextMenu>
     )
 
-    await user.click(screen.getByText(/Move 3 Notes/))
-    await user.click(
-      screen.getByRole('button', { name: /phaseF\.componentsFolderViewRowContextMenu\.delete3/ })
-    )
+    await user.click(screen.getByText('tree.actions.moveSelectedItems:3'))
+    await user.click(screen.getByRole('button', { name: 'tree.actions.deleteSelectedItems:3' }))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-1', 'note-2', 'note-3'])
     expect(onDelete).toHaveBeenCalledWith(['note-1', 'note-2', 'note-3'])
   })

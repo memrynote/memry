@@ -33,6 +33,33 @@ interface GraphTooltipProps {
   y: number
 }
 
+function GraphTooltipIcon({
+  emoji,
+  nodeType,
+  iconColor
+}: {
+  emoji: string
+  nodeType: string
+  iconColor?: string | null
+}): React.JSX.Element {
+  if (nodeType === 'project') {
+    // A project node carries the project's icon, which can be a legacy
+    // lucide name ("Folder" is the default) that the note renderer would
+    // print as text.
+    return <ProjectIcon icon={emoji} className="size-3.5 text-sm" fallback={null} />
+  }
+  const showBadge = nodeType !== 'tag'
+  return (
+    <NoteIconDisplay
+      value={emoji}
+      badge={showBadge}
+      iconColor={showBadge ? iconColor : undefined}
+      badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+      className={showBadge ? undefined : 'text-sm'}
+    />
+  )
+}
+
 export function GraphTooltip({ nodeId, graph, x, y }: GraphTooltipProps): React.JSX.Element | null {
   const { t } = useT('graph')
 
@@ -58,21 +85,7 @@ export function GraphTooltip({ nodeId, graph, x, y }: GraphTooltipProps): React.
       }}
     >
       <div className="flex items-center gap-1.5 mb-1">
-        {emoji &&
-          (nodeType === 'project' ? (
-            // A project node carries the project's icon, which can be a legacy
-            // lucide name ("Folder" is the default) that the note renderer would
-            // print as text.
-            <ProjectIcon icon={emoji} className="size-3.5 text-sm" fallback={null} />
-          ) : (
-            <NoteIconDisplay
-              value={emoji}
-              badge={nodeType !== 'tag'}
-              iconColor={nodeType !== 'tag' ? iconColor : undefined}
-              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
-              className={nodeType !== 'tag' ? undefined : 'text-sm'}
-            />
-          ))}
+        {emoji && <GraphTooltipIcon emoji={emoji} nodeType={nodeType} iconColor={iconColor} />}
         <span className="text-sm font-medium text-foreground truncate">{label}</span>
       </div>
 

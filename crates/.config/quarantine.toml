@@ -1,0 +1,23 @@
+# Tests the scheduled run of feat/tauri-v2 skips (#5221, #7681). A test that fails every retry on a
+# runner (a dependence on directory order, a port, a clock) turns every scheduled run red, and
+# nextest's retries cannot save it. rust-ci.yml's scheduled Test steps pass
+# `-E "$(node scripts/check-quarantine.mjs --filter)"`, which skips each unexpired entry; the Linux
+# group legs pass `--filter $PACKAGES`, which keeps only the entries of their own packages (nextest
+# refuses a binary_id() that matches no binary of the run). PR runs still run it.
+#
+# Only tests of that main Test step can be quarantined: its `-p` packages (memry-core, memry-desktop, memry-desktop-kernel,
+# memry-media, memry-tauri, memry-test-kit, memry-web, xtask, memrynote-cli). The other nextest steps (live
+# keychain, ML, CLI, harness) take no filter, and the checker refuses their binaries.
+#
+# A quarantined test guards nothing on the schedule, so keep this list short. scripts/check-quarantine.mjs
+# (Rust CI) refuses an entry without all four fields, a malformed one, and an expiry more than 30 days
+# out. An entry past its expiry day (UTC) is no longer skipped, so the test guards the schedule again; Rust
+# CI warns, and flake-alarm.yml's daily job fails on it and on a closed issue. The flake alarm opens an
+# issue labelled `flaky`, with an entry ready to paste, when one test fails every retry in the
+# scheduled runs of two SHAs within 24 hours.
+#
+# [[quarantine]]
+# test = "memry-desktop::integration move_journal::an_open_that_keeps_both_copies_says_so_in_its_status"
+# issue = "https://github.com/memrynote/memry/issues/<n>"
+# owner = "<github login>"
+# expires = "YYYY-MM-DD"

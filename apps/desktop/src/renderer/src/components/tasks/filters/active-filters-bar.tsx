@@ -37,16 +37,19 @@ const RemoveButton = ({
 }: {
   onClick: () => void
   label: string
-}): React.JSX.Element => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-label={`Remove ${label} filter`}
-    className="flex items-center justify-center shrink-0 rounded-[3px] size-4 hover:opacity-70 transition-opacity"
-  >
-    <X size={10} className="text-text-tertiary" />
-  </button>
-)
+}): React.JSX.Element => {
+  const { t } = useT('notes')
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${t('phaseF.componentsFolderViewFilterRow.removeFilter')}: ${label}`}
+      className="flex items-center justify-center shrink-0 rounded-[3px] size-4 hover:opacity-70 transition-opacity"
+    >
+      <X size={10} className="text-text-tertiary" />
+    </button>
+  )
+}
 
 const PillWrapper = ({
   children,
@@ -78,6 +81,7 @@ export const ActiveFiltersBar = ({
   className
 }: ActiveFiltersBarProps): React.JSX.Element | null => {
   const { t: tPhaseF } = useT('tasks')
+  const { t: tInbox } = useT('inbox')
   const pills = useMemo(() => {
     const result: React.ReactNode[] = []
 
@@ -376,11 +380,19 @@ export const ActiveFiltersBar = ({
           <button
             type="button"
             onClick={onSaveFilter}
-            aria-label={isSaved ? 'Saved' : 'Save filter'}
+            aria-label={
+              isSaved
+                ? tInbox('sticky.saved')
+                : tPhaseF('phaseF.componentsTasksFiltersSavedFiltersSection.saveFilter')
+            }
             className="flex items-center gap-1 text-[11px] shrink-0 whitespace-nowrap text-text-secondary leading-3.5 hover:text-foreground transition-colors"
           >
             <Star size={11} className="shrink-0" fill={isSaved ? 'currentColor' : 'none'} />
-            <span>{isSaved ? 'Saved' : 'Save'}</span>
+            <span>
+              {isSaved
+                ? tInbox('sticky.saved')
+                : tPhaseF('phaseF.componentsTasksFiltersSavedFiltersSection.save')}
+            </span>
           </button>
         )}
         <button

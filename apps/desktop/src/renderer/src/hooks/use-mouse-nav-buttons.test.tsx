@@ -1,5 +1,8 @@
+import { events } from '../../../generated/bindings'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { windowApi } from '@/services/window-service'
 
 import { useMouseNavButtons } from './use-mouse-nav-buttons'
 
@@ -15,25 +18,9 @@ vi.mock('@/contexts/tabs', () => ({
   useTabs: () => mockTabs
 }))
 
-type AppNavigationCommand = { direction: 'back' | 'forward' }
-type AppNavigationCallback = (command: AppNavigationCommand) => void
-
-const setAppNavigationMock = (
-  handlerRef: { current: AppNavigationCallback | null },
-  unsubscribe = vi.fn()
-): ReturnType<typeof vi.fn> => {
-  const onAppNavigationCommand = vi.fn((callback: AppNavigationCallback) => {
-    handlerRef.current = callback
-    return unsubscribe
-  })
-
-  ;(
-    window.api as typeof window.api & {
-      onAppNavigationCommand: typeof onAppNavigationCommand
-    }
-  ).onAppNavigationCommand = onAppNavigationCommand
-
-  return onAppNavigationCommand
+function navigate(direction: 'back' | 'forward') {
+  const [notify] = vi.mocked(events.appNavigationRequestedEvent.listen).mock.calls[0]
+  notify({ event: 'app-navigation-requested-event', id: 1, payload: { direction } })
 }
 
 const dispatchMouseButton = (type: string, button: number): MouseEvent => {
@@ -53,17 +40,14 @@ const dispatchBrowserKey = (key: string, target: EventTarget = window): Keyboard
 }
 
 describe('useMouseNavButtons', () => {
-  let appNavigationHandler: { current: AppNavigationCallback | null }
-
   beforeEach(() => {
-    appNavigationHandler = { current: null }
     mockTabs.navBack.mockClear()
     mockTabs.navForward.mockClear()
-    setAppNavigationMock(appNavigationHandler)
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -110,40 +94,73 @@ describe('useMouseNavButtons', () => {
     editor.remove()
   })
 
-  it('subscribes to native app navigation commands through the preload api', () => {
+  it('subscribes to native app navigation commands through the shell event', async () => {
     const unsubscribe = vi.fn()
-    const onAppNavigationCommand = setAppNavigationMock(appNavigationHandler, unsubscribe)
+    vi.mocked(events.appNavigationRequestedEvent.listen).mockResolvedValue(unsubscribe)
 
     const { unmount } = renderHook(() => useMouseNavButtons())
 
-    expect(onAppNavigationCommand).toHaveBeenCalledTimes(1)
+    expect(events.appNavigationRequestedEvent.listen).toHaveBeenCalledTimes(1)
 
     act(() => {
-      appNavigationHandler.current?.({ direction: 'forward' })
+      navigate('forward')
     })
 
     expect(mockTabs.navForward).toHaveBeenCalledWith('group-a')
 
     unmount()
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    // The Tauri listener is released once its registration settles.
+    await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1))
   })
 
-  it('suppresses duplicate native and mouse fallback commands for the same click', () => {
+  it('steps once for a press whose mouseup arrives 120 ms after its mousedown (#7356)', () => {
     vi.useFakeTimers()
     renderHook(() => useMouseNavButtons())
 
-    act(() => {
-      appNavigationHandler.current?.({ direction: 'back' })
-    })
-    dispatchMouseButton('mousedown', 3)
+    const press = (): void => {
+      dispatchMouseButton('mousedown', 3)
+      act(() => {
+        vi.advanceTimersByTime(120)
+      })
+      dispatchMouseButton('mouseup', 3)
+      dispatchMouseButton('auxclick', 3)
+    }
 
+    press()
     expect(mockTabs.navBack).toHaveBeenCalledTimes(1)
 
-    act(() => {
-      vi.advanceTimersByTime(100)
-    })
-    dispatchMouseButton('mousedown', 3)
-
+    press()
     expect(mockTabs.navBack).toHaveBeenCalledTimes(2)
+  })
+
+  describe('on Windows', () => {
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true })
+    })
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'platform')
+    })
+
+    it('hands side buttons and browser keys to the shell event instead of navigating (#7358)', () => {
+      const requestNavigation = vi
+        .spyOn(windowApi, 'requestNavigation')
+        .mockImplementation(() => undefined)
+      renderHook(() => useMouseNavButtons())
+
+      dispatchMouseButton('mousedown', 3)
+      dispatchMouseButton('mouseup', 3)
+      dispatchMouseButton('auxclick', 3)
+      dispatchBrowserKey('BrowserForward')
+
+      expect(requestNavigation.mock.calls).toEqual([['back'], ['forward']])
+      expect(mockTabs.navBack).not.toHaveBeenCalled()
+      expect(mockTabs.navForward).not.toHaveBeenCalled()
+
+      act(() => {
+        navigate('back')
+      })
+      expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
+    })
   })
 })

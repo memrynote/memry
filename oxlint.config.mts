@@ -33,10 +33,14 @@ const TEST_FILES = [
   '**/*.spec.{ts,tsx,js,mjs,cjs}',
   '**/__tests__/**',
   '**/tests/**',
-  '**/test/**'
+  '**/test/**',
+  // The Tauri e2e harness and its ported specs are test code.
+  '**/*.e2e.ts',
+  'apps/desktop/e2e/**'
 ]
 
 const RENDERER = 'apps/desktop/src/renderer/src'
+const forRenderers = (subpath: string): string[] => [`${RENDERER}/${subpath}`]
 
 export default defineConfig({
   plugins: [
@@ -80,8 +84,15 @@ export default defineConfig({
     '**/.output/**',
     // Swift app: the JS under it is generated bundles (editor, article-extract).
     'apps/ios/**',
+    // apps/raycast is its own npm package; its `@raycast/api` types resolve only after `npm ci` in
+    // that folder, and type-aware rules misfire on the unresolved types (#7720). Raycast CI lints it
+    // with this config, after `npm ci`, under OXLINT_RAYCAST=1.
+    ...(process.env.OXLINT_RAYCAST === '1' ? [] : ['apps/raycast/**']),
     // Static assets served verbatim (e.g. the Excalidraw asset-path shim)
     'apps/desktop/src/renderer/public/**',
+    // Written by `pnpm ipc:generate` from the Rust command registry.
+    'apps/desktop/src/generated/**',
+    'apps/desktop/src-tauri/gen/**',
     // The lint rules' own implementation is not product code.
     'tools/oxlint/**',
     // Golden inputs for the i18n scanner and codemod tests: untranslated JSX and unresolved
@@ -336,24 +347,16 @@ export default defineConfig({
       }
     },
     {
-      // The main process has no `window`: every `postMessage` there goes to a worker_threads
-      // `parentPort`/`Worker` or a utility process, which take no target origin. The rule's
-      // security concern (`window.postMessage`) stays enforced everywhere else.
-      files: ['apps/desktop/src/main/**'],
-      rules: disable('unicorn/require-post-message-target-origin')
-    },
-    {
-      // Node build and packaging scripts are CommonJS (electron-builder hooks, bootstrap before
-      // dependencies exist), so `require` is the module system there, not a legacy import.
+      // Node build and packaging scripts may use CommonJS, so `require` is the module system there.
       files: ['**/*.cjs', 'scripts/**/*.js', 'apps/desktop/scripts/**/*.js'],
       rules: disable('typescript/no-require-imports')
     },
     {
-      files: [`${RENDERER}/**/*.tsx`],
+      files: [...forRenderers('**/*.tsx')],
       rules: enableAll('i18n/no-jsx-text-literals', 'i18n/no-string-attribute-literals')
     },
     {
-      files: [`${RENDERER}/**/*.{ts,tsx}`],
+      files: [...forRenderers('**/*.{ts,tsx}')],
       rules: enableAll('i18n/no-toast-string-literal', 'i18n/no-error-fallback-literal')
     },
     {
@@ -361,7 +364,7 @@ export default defineConfig({
       // the dispatcher in `renderer/src/commands/`. Binding a key to behavior here
       // instead skips Settings → Shortcuts rebinds, the help dialog and the palette.
       // Page-local keys (a find bar, a list's arrows) listen on `keydown` themselves.
-      files: [`${RENDERER}/**/*.{ts,tsx}`],
+      files: [...forRenderers('**/*.{ts,tsx}')],
       rules: {
         ...enableAll([
           'no-restricted-imports',
@@ -382,13 +385,29 @@ export default defineConfig({
       // Tests and the owners of the guarded imports are outside the keyboard-shortcut guard.
       files: [
         ...TEST_FILES,
-        `${RENDERER}/commands/resolve-chord.ts`,
-        `${RENDERER}/hooks/index.ts`,
+        ...forRenderers('commands/resolve-chord.ts'),
+        ...forRenderers('hooks/index.ts'),
         // Not commands: ⌘1-9 jumps to the Nth visible sidebar section, and Q focuses the capture bar.
-        `${RENDERER}/components/app-sidebar.tsx`,
-        `${RENDERER}/components/capture-bar/capture-bar.tsx`
+        ...forRenderers('components/app-sidebar.tsx'),
+        ...forRenderers('components/capture-bar/capture-bar.tsx')
       ],
       rules: { 'no-restricted-imports': 'off' }
+    },
+    {
+      // The e2e harness is mocha over WebDriver, not vitest or React. Playwright-shaped fixtures
+      // take `({}, use)`, `use` is a fixture callback, and `execCommand` is the only way to edit
+      // text in a page that a driver cannot type into.
+      files: ['apps/desktop/e2e/**'],
+      rules: disable(
+        'react/rules-of-hooks',
+        'no-empty-pattern',
+        'typescript/no-deprecated',
+        'vitest/valid-title',
+        'vitest/valid-describe-callback',
+        'vitest/no-disabled-tests',
+        'vitest/no-conditional-tests',
+        'vitest/expect-expect'
+      )
     },
     {
       // The i18n rules never applied to tests.
@@ -401,64 +420,18 @@ export default defineConfig({
       )
     },
     {
-      // Guard against a fourth regression of #935/#1000: hand-rolled window fan-out loops.
-      // See tools/oxlint/memry/index.mjs for the rationale and its limits.
-      files: ['apps/desktop/src/main/**/*.ts'],
-      rules: enableAll('memry/no-window-fanout')
+      // App code never navigates the window: see tools/oxlint/memry/index.mjs (#3647).
+      files: ['apps/desktop/src/renderer/src/**/*.{ts,tsx}'],
+      rules: enableAll('memry/no-location-navigation')
     },
     {
-      files: ['apps/desktop/src/main/lib/window-broadcast.ts'],
-      rules: disable('memry/no-window-fanout')
+      // App code opens links through `openLink`: see tools/oxlint/memry/index.mjs (#3675).
+      files: ['apps/desktop/src/renderer/src/**/*.{ts,tsx}'],
+      rules: enableAll('memry/no-window-open')
     },
     {
-      files: ['apps/desktop/src/main/ipc/sync-handlers.ts'],
-      // TODO(phase-2): drop this override once sync-handlers.ts is split
-      rules: disable('max-lines')
-    },
-    {
-      files: ['apps/desktop/src/main/vault/notes.ts'],
-      // TODO(phase-3): drop this override once vault/notes.ts is split
-      rules: disable('max-lines')
-    },
-    {
-      files: [
-        'apps/desktop/src/main/ipc/notes-handlers.ts',
-        'apps/desktop/src/main/ipc/settings-handlers.ts',
-        'apps/desktop/src/main/ipc/calendar-handlers.ts'
-      ],
-      // TODO(phase-2): drop these overrides once IPC handler files are split (Phase 2 registerCommand rollout)
-      rules: disable('max-lines')
-    },
-    {
-      files: [
-        'apps/desktop/src/main/index.ts',
-        'apps/desktop/src/main/database/queries/tasks.ts',
-        'apps/desktop/src/main/inbox/filing.ts',
-        'apps/desktop/src/main/inbox/suggestions.ts',
-        'apps/desktop/src/main/sync/attachments.ts',
-        // Sat at exactly 800 countable lines, so the local-only body guard (#1511)
-        // could not land without either this or a speculative split of the CRDT
-        // provider — the wrong refactor to attach to a privacy fix.
-        'apps/desktop/src/main/sync/crdt-provider.ts',
-        'apps/desktop/src/main/sync/engine/crdt-sync-coordinator.ts',
-        // Crossed 800 with the math block (#1871), and epic #1869 adds three more
-        // block types to the same per-type dispatch. The split this file wants is
-        // parse and serialize into their own modules beside their renderer twins,
-        // which is a refactor of its own and not one to attach to a block type.
-        'apps/desktop/src/main/sync/blocknote-converter.ts',
-        'apps/desktop/src/main/vault/watcher.ts',
-        // Sat at 798, 800 and 800 countable lines on main, so the read-only lock
-        // checks (#2606) could not land without this: one assert in each note and
-        // folder writer (notes-crud, 814), the lock check at vault open (index,
-        // 810) and the vault_lock record service (runtime, 805). The checks must
-        // sit in the writers themselves; splitting these files is a refactor of
-        // its own and not one to attach to a lock feature.
-        'apps/desktop/src/main/sync/runtime.ts',
-        'apps/desktop/src/main/vault/index.ts',
-        'apps/desktop/src/main/vault/notes-crud.ts'
-      ],
-      // TODO(phase-tbd): drop these overrides once large main-process modules are split
-      rules: disable('max-lines')
+      files: ['apps/desktop/**'],
+      rules: enableAll('memry/no-window-api')
     },
     {
       files: [
@@ -470,12 +443,8 @@ export default defineConfig({
       rules: disable('max-lines')
     },
     {
-      files: [
-        'apps/desktop/scripts/seed-data/{notes,tasks}.ts',
-        'packages/contracts/scripts/vectors/calendar.ts',
-        'packages/editor-schema/src/conformance.ts'
-      ],
-      // Seed content and conformance-vector tables: fixtures, not logic.
+      files: ['packages/editor-schema/src/conformance.ts'],
+      // Conformance-vector tables: fixtures, not logic.
       rules: disable('max-lines')
     },
     {
@@ -489,25 +458,20 @@ export default defineConfig({
       rules: disable('max-lines')
     },
     {
-      files: ['scripts/release.mjs', 'apps/desktop/scripts/agent-api-capture.mjs'],
-      // TODO(phase-tbd): drop this override once the release and agent-API capture scripts are split
-      // into modules. Single-file maintainer tooling, outside the shipped app.
+      files: ['scripts/release.mjs'],
+      // TODO(phase-tbd): drop this override once the release script is split into modules.
+      // Single-file maintainer tooling, outside the shipped app.
       rules: disable('max-lines')
     },
     {
-      files: ['apps/desktop/src/preload/index.ts', 'apps/desktop/src/preload/index.d.ts'],
-      // TODO(phase-tbd): preload is generated from contracts; drop overrides once chunked output lands
-      rules: disable('max-lines', 'typescript/no-redundant-type-constituents')
-    },
-    {
       files: [
-        `${RENDERER}/components/calendar/use-week-infinite-scroll.ts`,
-        `${RENDERER}/components/note/note-title/HugeIconGrid.tsx`,
-        `${RENDERER}/components/tasks/project/virtualized-project-task-list.tsx`,
-        `${RENDERER}/components/tasks/virtualized-all-tasks-view.tsx`,
-        `${RENDERER}/components/virtualized-notes-tree.tsx`,
-        `${RENDERER}/components/folder-view/folder-table-view.tsx`,
-        `${RENDERER}/components/folder-view/grouped-table.tsx`
+        ...forRenderers('components/calendar/use-week-infinite-scroll.ts'),
+        ...forRenderers('components/note/note-title/HugeIconGrid.tsx'),
+        ...forRenderers('components/tasks/project/virtualized-project-task-list.tsx'),
+        ...forRenderers('components/tasks/virtualized-all-tasks-view.tsx'),
+        ...forRenderers('components/virtualized-notes-tree.tsx'),
+        ...forRenderers('components/folder-view/folder-table-view.tsx'),
+        ...forRenderers('components/folder-view/grouped-table.tsx')
       ],
       // TanStack Virtual/Table are the app virtualization and table layers; React
       // Compiler cannot optimize these call sites, but the usage is intentional
@@ -516,17 +480,17 @@ export default defineConfig({
     },
     {
       files: [
-        `${RENDERER}/components/diagnostics/report-incident-dialog.tsx`,
-        `${RENDERER}/components/tasks/projects/add-event-to-project-dialog.tsx`,
-        `${RENDERER}/components/tasks/projects/add-file-to-project-dialog.tsx`,
-        `${RENDERER}/components/tasks/projects/add-note-to-project-dialog.tsx`,
-        `${RENDERER}/components/tasks/projects/project-overview-note.tsx`,
-        `${RENDERER}/components/note/info-section/editors/use-relation-search.ts`,
-        `${RENDERER}/pages/canvas/canvas-add-card-dialog.tsx`,
-        `${RENDERER}/pages/canvas/use-canvas-add-search.ts`,
-        `${RENDERER}/pages/canvas/use-canvas-entities.ts`,
-        `${RENDERER}/pages/project-home.tsx`,
-        `${RENDERER}/sync/use-yjs-collaboration.ts`
+        ...forRenderers('components/diagnostics/report-incident-dialog.tsx'),
+        ...forRenderers('components/tasks/projects/add-event-to-project-dialog.tsx'),
+        ...forRenderers('components/tasks/projects/add-file-to-project-dialog.tsx'),
+        ...forRenderers('components/tasks/projects/add-note-to-project-dialog.tsx'),
+        ...forRenderers('components/tasks/projects/project-overview-note.tsx'),
+        ...forRenderers('components/note/info-section/editors/use-relation-search.ts'),
+        ...forRenderers('pages/canvas/canvas-add-card-dialog.tsx'),
+        ...forRenderers('pages/canvas/use-canvas-add-search.ts'),
+        ...forRenderers('pages/canvas/use-canvas-entities.ts'),
+        ...forRenderers('pages/project-home.tsx'),
+        ...forRenderers('sync/use-yjs-collaboration.ts')
       ],
       // Fetch-on-open dialogs and CRDT/IPC sync hooks set state inside effects to
       // synchronize with external systems (IPC fetches, the Y.Doc registry) and to
@@ -541,7 +505,7 @@ export default defineConfig({
       )
     },
     {
-      files: [`${RENDERER}/components/calendar/event-project-field.tsx`],
+      files: [...forRenderers('components/calendar/event-project-field.tsx')],
       // The mount-time load and the `onProjectUpdated` reload both call a
       // `load()` callback that moves the `pendingLoads` / `isWriting` guards
       // closing a stale-state race on `project_links` writes (see the file's
@@ -557,24 +521,24 @@ export default defineConfig({
     },
     {
       files: [
-        `${RENDERER}/pages/tasks.tsx`,
-        `${RENDERER}/pages/note.tsx`,
-        `${RENDERER}/pages/journal.tsx`,
-        `${RENDERER}/pages/folder-view.tsx`,
-        `${RENDERER}/pages/calendar.tsx`,
-        `${RENDERER}/pages/inbox/inbox-list-view.tsx`,
-        `${RENDERER}/components/folder-view/grouped-table.tsx`,
-        `${RENDERER}/components/folder-view/folder-table-view.tsx`,
-        `${RENDERER}/components/folder-view/property-cell.tsx`,
-        `${RENDERER}/components/kibo-ui/tree/index.tsx`,
-        `${RENDERER}/components/virtualized-notes-tree.tsx`,
-        `${RENDERER}/components/note/content-area/ContentArea.tsx`,
-        `${RENDERER}/contexts/tabs/context.tsx`,
-        `${RENDERER}/hooks/use-drag-handlers.ts`,
-        `${RENDERER}/hooks/use-folder-view.ts`,
-        `${RENDERER}/hooks/use-note-tree-actions.ts`,
-        `${RENDERER}/hooks/use-subtask-management.ts`,
-        `${RENDERER}/lib/expression-evaluator.ts`
+        ...forRenderers('pages/tasks.tsx'),
+        ...forRenderers('pages/note.tsx'),
+        ...forRenderers('pages/journal.tsx'),
+        ...forRenderers('pages/folder-view.tsx'),
+        ...forRenderers('pages/calendar.tsx'),
+        ...forRenderers('pages/inbox/inbox-list-view.tsx'),
+        ...forRenderers('components/folder-view/grouped-table.tsx'),
+        ...forRenderers('components/folder-view/folder-table-view.tsx'),
+        ...forRenderers('components/folder-view/property-cell.tsx'),
+        ...forRenderers('components/kibo-ui/tree/index.tsx'),
+        ...forRenderers('components/virtualized-notes-tree.tsx'),
+        ...forRenderers('components/note/content-area/ContentArea.tsx'),
+        ...forRenderers('contexts/tabs/context.tsx'),
+        ...forRenderers('hooks/use-drag-handlers.ts'),
+        ...forRenderers('hooks/use-folder-view.ts'),
+        ...forRenderers('hooks/use-note-tree-actions.ts'),
+        ...forRenderers('hooks/use-subtask-management.ts'),
+        ...forRenderers('lib/expression-evaluator.ts')
       ],
       // TODO(phase-5): drop these overrides once renderer files are split during UI polish
       rules: disable('max-lines')

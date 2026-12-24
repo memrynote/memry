@@ -13,23 +13,18 @@
 //! The payload is stored verbatim either way, so nothing the sender said is
 //! lost by the substitution.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
 use memry_core::storage::{Db, open_data};
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_760_000_000_000;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-nulls-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-nulls-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -223,9 +218,9 @@ fn a_tag_definition_with_every_widened_field_null_still_projects() {
             )
             .expect("the tag row");
         assert_eq!(sort_order, 0, "the column default");
-        // §13.7.7: a `colorAuthored` this reader cannot resolve is "cannot
-        // tell", and the receiver honours the colour.
-        assert_eq!(color_authored, 1);
+        // §13.7.7: a legacy/null `colorAuthored` honours the colour on apply
+        // without claiming authorship, matching the column default (`0`).
+        assert_eq!(color_authored, 0);
         Ok(())
     })
     .expect("read back");

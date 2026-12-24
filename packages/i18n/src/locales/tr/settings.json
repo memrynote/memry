@@ -96,9 +96,9 @@
       "languageRegion": "Dil ve bölge",
       "privacy": "Gizlilik",
       "startupWindows": "Başlangıç ve pencereler",
-      "notifications": "Bildirimler",
       "newNotes": "Yeni notlar",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Bildirimler"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Tepsiye küçültme ayarı güncellenemedi"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Masaüstü bildirimleri",
+        "description": "Hatırlatıcıların ve takvim uyarılarının zamanı geldiğinde sistem bildirimleri göster."
+      },
+      "repeat": {
+        "label": "Bildirimleri yinele",
+        "description": "Öğeyi kapatana, erteleyene veya ilgilenene kadar yeniden bildir.",
+        "options": {
+          "off": "Kapalı",
+          "minutes": "Her {minutes} dakikada bir",
+          "hour": "Her saat başı"
+        }
+      },
+      "test": {
+        "label": "Test bildirimi",
+        "description": "Sistem izinlerini kontrol etmek için örnek bir hatırlatıcı bildirimi gönder.",
+        "button": "Test gönder",
+        "sent": "Test bildirimi gönderildi",
+        "sentHint": "Görmediyseniz sistem bildirim ayarlarınızı kontrol edin.",
+        "unsupported": "Bu sistemde masaüstü bildirimleri desteklenmiyor."
+      },
+      "error": "Bildirim ayarları güncellenemedi"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Seçili klasörün içinde oluştur"
@@ -253,34 +277,6 @@
         "left": "Sol kenar",
         "right": "Sağ kenar"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Hatırlatıcı bildirimleri",
-        "description": "Hatırlatıcılar ve takvim uyarılarının zamanı geldiğinde masaüstü bildirimleri göster."
-      },
-      "repeat": {
-        "label": "Kaçırılan hatırlatıcıları yinele",
-        "description": "Hatırlatıcıyı kapatana veya erteleyene kadar bildirim göndermeye devam et.",
-        "options": {
-          "5": "Her 5 dakikada bir",
-          "10": "Her 10 dakikada bir",
-          "15": "Her 15 dakikada bir",
-          "30": "Her 30 dakikada bir",
-          "60": "Her 1 saatte bir",
-          "off": "Kapalı"
-        }
-      },
-      "test": {
-        "label": "Test bildirimi",
-        "description": "Sistem teslimatını doğrulamak için bir test bildirimi gönderin.",
-        "button": "Test gönder",
-        "sent": "Test bildirimi gönderildi.",
-        "sentHint": "Hiçbir şey görünmezse sistem ayarlarınızda MemryNote bildirimlerine izin verin.",
-        "unsupported": "Bu cihaz masaüstü bildirimlerini gösteremiyor."
-      },
-      "error": "Bildirim ayarları güncellenemedi",
-      "loadError": "Bildirim ayarları yüklenemedi"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Her notu, oluşturulduğu gün takvimde tüm gün süren bir öğe olarak gösterir",
       "error": "Notları takvimde gösterme ayarı güncellenemedi"
     },
-    "notifications": {
-      "group": "Bildirimler",
-      "defaultReminder": {
-        "label": "Varsayılan etkinlik hatırlatıcısı",
-        "description": "Yeni takvim etkinliklerine otomatik olarak uygulanır.",
-        "error": "Varsayılan etkinlik hatırlatıcısı güncellenemedi",
-        "options": {
-          "0": "Etkinlik zamanında",
-          "5": "5 dakika önce",
-          "10": "10 dakika önce",
-          "15": "15 dakika önce",
-          "30": "30 dakika önce",
-          "60": "1 saat önce",
-          "1440": "1 gün önce",
-          "none": "Yok"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "Harici takvim hatırlatıcıları",
-        "description": "Google Calendar, CalDAV ve Apple Takvim'den eşitlenen etkinlikler için bildirim gönder.",
-        "error": "Harici takvim hatırlatıcıları güncellenemedi"
-      }
+    "defaultEventReminder": {
+      "label": "Varsayılan etkinlik hatırlatıcısı",
+      "description": "Yeni takvim etkinlikleri için önceden seçilen uyarı.",
+      "error": "Varsayılan etkinlik hatırlatıcısı güncellenemedi"
+    },
+    "notifyExternalEvents": {
+      "label": "Harici takvim uyarıları",
+      "description": "Harici takvimlerden eşitlenen etkinlikler için Memry bildirimleri göster.",
+      "error": "Harici takvim uyarıları güncellenemedi"
     },
     "options": {
       "openJournal": "Günlüğü aç",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Düzen",
+        "notifications": "Bildirimler",
         "connected": "Bağlı takvimler"
       },
       "addCalendar": "Takvim ekle",
@@ -1019,6 +1003,8 @@
         "offline": "Çevrimdışı",
         "connecting": "Bağlanıyor…",
         "localOnly": "Yalnızca yerel",
+        "setupRequired": "Kurulum gerekli",
+        "unlockRequired": "Kilit açma gerekli",
         "pushed": "{count, plural, one {# gönderildi} other {# gönderildi}}",
         "pulled": "{count, plural, one {# alındı} other {# alındı}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Seçilenleri indir"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "{plan} etkin",
+      "titleDefault": "Kurtarma anahtarınızı ayarlayın",
+      "description": "Notlarınızı uçtan uca şifrelemek için 24 kelimelik bir kurtarma anahtarı oluşturun. Memry anahtarınızı asla görmez ve sıfırlayamaz.",
+      "detail": "Bunu güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz kasanızı yeni bir cihazda açmak için bunu kullanırsınız.",
+      "create": "Kurtarma anahtarı oluştur",
+      "creating": "Kurtarma anahtarı hazırlanıyor…",
+      "notNow": "Şimdi değil",
+      "beginFailed": "Kurtarma anahtarınız hazırlanamadı. Yeniden deneyin."
+    },
+    "confirm": {
+      "saving": "Kurulum tamamlanıyor…",
+      "failed": "Kurtarma anahtarı kurulumu tamamlanamadı. Kelimeleriniz değişmedi — yeniden deneyin.",
+      "retry": "Yeniden dene"
+    },
+    "done": {
+      "title": "Şifreli eşitleme hazır",
+      "description": "Notlarınız artık cihazlarınız arasında uçtan uca şifreli olarak eşitleniyor.",
+      "done": "Tamam",
+      "linkAnotherDevice": "Başka bir cihaz bağla (QR)"
+    },
+    "unlock": {
+      "title": "Şifreli eşitlemenin kilidini aç",
+      "description": "Bu hesabın zaten bir kurtarma anahtarı var. Bu cihazda eşitlemeyi açmak için başka bir cihaz bağlayın veya 24 kelimelik kurtarma ifadenizi girin.",
+      "conflictNotice": "Başka bir cihaz bu hesap için kurtarma anahtarını zaten oluşturdu. Bu cihazın kilidini mevcut anahtarınızla açın veya QR ile bağlayın.",
+      "notNow": "Şimdi değil",
+      "qrOption": "QR koduyla bağla",
+      "qrOptionDescription": "Kilidi açık başka bir cihazdan anahtarları aktarın",
+      "recoveryOption": "Kurtarma ifadesini gir",
+      "recoveryOptionDescription": "24 kelimelik kurtarma ifadenizi girin",
+      "failed": "Şifreli eşitlemenin kilidi açılamadı. Kurtarma ifadenizi kontrol edip yeniden deneyin."
+    },
+    "card": {
+      "setupTitle": "Şifreli eşitleme kurulumunu tamamlayın",
+      "setupDescription": "Planınız etkin, ancak 24 kelimelik kurtarma anahtarınızı oluşturana kadar eşitleme duraklatıldı.",
+      "setupAction": "Kurtarma anahtarı ayarla",
+      "unlockTitle": "Bu cihazda şifreli eşitlemenin kilidini açın",
+      "unlockDescription": "Bu hesabın zaten bir kurtarma anahtarı var. Burada eşitlemeye başlamak için başka bir cihaz bağlayın veya 24 kelimelik ifadenizi girin.",
+      "unlockAction": "Eşitlemenin kilidini aç"
+    },
+    "popover": {
+      "setupDescription": "Planınız etkin. Uçtan uca şifreli eşitlemeyi başlatmak için 24 kelimelik kurtarma anahtarınızı oluşturun.",
+      "setupAction": "Kurtarma anahtarı ayarla",
+      "unlockDescription": "Bu hesabın zaten bir kurtarma anahtarı var. Eşitlemeye başlamak için bu cihazın kilidini açın.",
+      "unlockAction": "Eşitlemenin kilidini aç"
+    }
+  },
   "devices": {
     "loading": "Cihazlar yükleniyor…",
     "loadingAria": "Cihazlar yükleniyor",
     "none": "Henüz bağlı cihaz yok",
     "linkNew": "Yeni cihaz bağla",
-    "linkNeedsPlan": {
-      "title": "Bağlamak için Eşitleme planı gerekir",
-      "description": "Bağlı bir cihaz notlarınızı yalnızca eşitleme açıkken görür. Plan olmadan orada kurtarma ifadenizle oturum açın; cihaz kendi kasasını korur."
-    },
     "thisDevice": "Bu cihaz",
     "lastSeen": "Son görülme: {time} önce",
     "notSyncedYet": "{time} önce oturum açıldı, henüz eşitlenmedi",
@@ -1370,11 +1400,8 @@
       "failed": "Son çalıştırma başarısız oldu ·",
       "retry": "Yeniden dene",
       "retryError": "Özetleme yeniden denenemedi",
-      "agentLabel": "Özetleri yazan ajan",
-      "agentAuto": "Otomatik",
-      "agentError": "Özet ajanı değiştirilemedi",
       "noAgent": "Ajan bulunamadı ·",
-      "openAgents": "Ajanları aç"
+      "openProviders": "Sağlayıcıları aç"
     },
     "imageSearch": {
       "label": "Görselleri içeriğine göre ara",
@@ -1383,6 +1410,8 @@
       "disabled": "Görsel arama kapatıldı"
     },
     "unknownError": "Bilinmeyen hata",
+    "showApiKey": "API anahtarını göster",
+    "hideApiKey": "API anahtarını gizle",
     "voice": {
       "providerDescription": "Sesli notlar için konuşmayı metne dönüştürme sağlayıcısı",
       "memoNameModeDescription": "Sesli notların yazıya döküldükten sonra nasıl adlandırılacağı",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "İndirilmedi"
       },
       "cacheHint": "Uygulamayla birlikte gelmez · Ayarlar bölümünden indirilir · Bu cihazda önbelleğe alınır",
+      "redownloadNotice": "Bu sürüm yeni bir ses motoru kullanıyor, bu yüzden Whisper Small yeniden indirilmeli (yaklaşık 490 MB).",
       "preparing": "Whisper Small hazırlanıyor…",
       "download": "Whisper Small modelini indir",
       "apiKey": "OpenAI API anahtarı",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Yeniden yazma ve özetleme için dil modeli",
       "selectModel": "Bir model seçin",
       "apiKey": "API anahtarı",
-      "apiKeyDescription": "Yerel olarak depolanır, yalnızca sağlayıcıya gönderilir",
+      "apiKeyKeychainDescription": "İşletim sistemi anahtarlığınızda saklanır, yalnızca sağlayıcıya gönderilir",
       "apiKeyPlaceholder": "{provider} API anahtarını girin",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "Yerel sunucu adresi",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API anahtarı (isteğe bağlı)",
       "customModelPlaceholder": "Model kimliği",
       "connection": "Bağlantı",
-      "activePort": "{port} bağlantı noktasında etkin",
       "notConnected": "Bağlı değil",
       "test": "Test et",
       "connected": "Bağlandı! Sunucu {port} bağlantı noktasında çalışıyor",
+      "connectedProvider": "{provider} sağlayıcısına bağlandı",
       "connectFailed": "Bağlanılamadı",
       "testFailed": "Bağlantı testi başarısız oldu",
-      "updateFailed": "Ayar güncellenemedi"
+      "updateFailed": "Ayar güncellenemedi",
+      "useLocalModel": "Yerel modeli kullan",
+      "useLocalModelApplied": "Satır içi düzenleme artık yerel model sunucunuzu kullanıyor",
+      "useLocalModelApiKeyHint": "Yerel uç nokta kopyalandı — sunucu gerektiriyorsa API anahtarını buraya ekleyin"
     },
     "tabs": {
-      "models": "Modeller",
-      "agents": "Ajanlar",
+      "providers": "Sağlayıcılar",
+      "onDevice": "Cihaz içi",
       "connect": "Bağlan"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Etiketi sil",
       "deleteDescription": "“{name}” etiketi {count, plural, one {# öğeden} other {# öğeden}} kaldırılsın mı? Bu işlem geri alınamaz.",
+      "deleteTasks": "#{tag} etiketli görevler de bu etiketi kaybeder.",
       "mergeTitle": "Etiketi birleştir",
-      "mergeDescription": "“{source}” etiketli tüm öğeler hedef etiketle yeniden etiketlenecek. Kaynak etiket silinecek.",
+      "mergeRetags": "“{source}” etiketli notlar, günler ve görevler bunun yerine hedef etiketi alır.",
+      "mergeBodyTagsStay": "Not metnine yazılan #{source} kalır, bu yüzden o notlar onu korur.",
       "targetPlaceholder": "Hedef etiketi seçin…",
       "colorTitle": "“{name}” için rengi değiştir"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "#{oldName} yeniden adlandırılıyor: {done} / {total} not",
       "renamedBodySkipped": "“{newName}” satır içi etiket olarak yazılamıyor, bu yüzden not metnindeki #{oldName} olduğu gibi kaldı",
       "renamedSomeFailed": "{count, plural, one {# not} other {# not}} güncellenemedi. Açıp etiketi yeniden ekleyin",
+      "mergedSomeKept": "{count, plural, one {# not} other {# not}} güncellenemedi. Bitirmek için #{tag} etiketini yeniden birleştirin.",
+      "deletedSomeKept": "{count, plural, one {# not} other {# not}} güncellenemedi. Bitirmek için #{tag} etiketini yeniden silin.",
+      "mergedSomeStuck": "{count, plural, one {# not} other {# not}} güncellenemedi. Aşağıdaki notları düzeltin, ardından #{tag} etiketini yeniden birleştirin.",
+      "deletedSomeStuck": "{count, plural, one {# not} other {# not}} güncellenemedi. Aşağıdaki notları düzeltin, ardından #{tag} etiketini yeniden silin.",
+      "renameUnfinished": "#{oldName} etiketinin #{newName} olarak yeniden adlandırılması {count, plural, one {# notta} other {# notta}} tamamlanmadı. Tamamlamak için #{oldName} etiketini yeniden #{newName} olarak adlandırın.",
+      "renameUnfinishedMore": "{names} ve {count, plural, one {# tane daha} other {# tane daha}}",
+      "stopRename": "Bu yeniden adlandırmayı durdur",
+      "renameStopped": "#{oldName} etiketinin #{newName} olarak yeniden adlandırılması durduruldu. Güncellenemeyen notlar #{oldName} etiketini korur.",
+      "stopRenameFailed": "Yeniden adlandırma durdurulamadı",
       "deleteFailed": "Etiket silinemedi",
       "deleted": "“{name}” etiketi {count, plural, one {# öğeden} other {# öğeden}} kaldırıldı",
       "mergeFailed": "Etiketler birleştirilemedi",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Önceki kasa",
           "description": "Kenar çubuğundaki önceki kasaya geç"
+        },
+        "todayJournal": {
+          "label": "Bugünün günlüğü",
+          "description": "Günlüğü bugünün kaydında aç"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Bu cihazın anahtarları geri yüklendi ama bu kasa henüz hesabınızla eşitlenecek şekilde ayarlanmadı. Eşitleme menüsünden nasıl eşitleneceğini seçin.",
         "vault-foreign": "Bu cihazın anahtarları geri yüklendi ama bu kasa başka bir hesaba ait. Bu cihazda yerel olarak kalır.",
         "entitlement": "Bu cihazın anahtarları geri yüklendi ama eşitleme için etkin bir Eşitleme planı gerekiyor.",
-        "unavailable": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Yeniden denenecek; denemezse Memry'yi yeniden başlatın."
-      }
+        "encryption-setup-required": "Bu cihazın anahtarları geri yüklendi ama şifreli eşitlemenin başlaması için bir kurtarma anahtarı gerekiyor.",
+        "unavailable": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Yeniden denenecek; denemezse Memry'yi yeniden başlatın.",
+        "unavailable-restart": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Memry'yi yeniden başlatın; eşitleme yine başlamazsa çıkış yapıp tekrar giriş yapın."
+      },
+      "statusLabel": "Eşitleme durumu: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Etiket rengi güncellenemedi",
       "failedToSendVerificationCode": "Doğrulama kodu gönderilemedi",
       "invalidVerificationCode": "Geçersiz doğrulama kodu",
-      "accountSetupFailed": "Hesap kurulamadı",
       "failedToResendCode": "Kod yeniden gönderilemedi",
       "failedToSetUpDevice": "Cihaz kurulamadı",
       "failedToConfirmRecoveryPhrase": "Kurtarma ifadesi onaylanamadı",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Ajan izinleri",
       "subtitle": "Ajan sohbeti için varsayılan erişimi, onayları ve yerel sağlayıcıları seçin."
+    },
+    "defaultAgent": {
+      "label": "Varsayılan ajan",
+      "description": "Yeni Ajan sohbetleri ve uzun notları özetlemek için kullanılır.",
+      "auto": "Otomatik",
+      "saveError": "Varsayılan ajan güncellenemedi"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "İzinler",
         "hint": "Tüm ajan sohbetlerine uygulanır",
         "access": "Erişim",
-        "changes": "Değişiklikler"
+        "changes": "Değişiklikler",
+        "saveFailed": "Değişiklik kaydedilmedi. Gösterilen ayar, geçerli olan ayardır."
       },
       "runtimes": {
         "group": "Ajan çalışma ortamları",
@@ -2669,7 +2726,8 @@
         "hint": "Bu bilgisayardaki OpenAI uyumlu sunucu",
         "notChecked": "Kontrol edilmedi",
         "optional": "İsteğe bağlı",
-        "fetchModels": "Modelleri getir"
+        "fetchModels": "Modelleri getir",
+        "saveFailed": "Yerel model ayarları kaydedilemedi"
       },
       "alwaysAllowed": {
         "group": "Her zaman izin verilen araçlar"

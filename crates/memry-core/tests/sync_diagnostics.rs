@@ -6,7 +6,7 @@
 //! the sleeper are the scripted fakes, so what is asserted is what a sink
 //! receives for a given server.
 
-mod http_fakes;
+use crate::http_fakes;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

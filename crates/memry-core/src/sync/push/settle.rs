@@ -14,7 +14,8 @@ use super::{PendingRecord, PushCoordinator, PushError, PushReport, now_ms, retry
 /// Sent, it is an `update`, which the server stores with no `deletedAt`
 /// while its signature covers one: the item comes back live on the server
 /// for a clockless type, and every peer refuses the record (VERIFY-5426).
-/// The pulled delete drops such an upsert ([`outbox::drop_upserts`]); this
+/// The pulled delete drops such an upsert (`apply::tombstone`'s
+/// `drop_queued_edits`); this
 /// catches one queued another way, such as an older build's queue.
 pub(super) fn undeletes(item: &PendingRecord) -> Option<String> {
     let row = &item.row;
@@ -34,9 +35,11 @@ impl PushCoordinator {
     /// applies that delete here instead of being sent ([`delete_wins`]).
     pub(super) async fn applies_kept_marker(&self, item: &Collapsed) -> Result<bool, StorageError> {
         let (item, device) = (item.clone(), self.clock_device.clone());
+        let at_rest = self.at_rest.clone();
         // #5849: stamped inside the hold that writes the rows.
-        let apply =
-            move |conn: &mut _| delete_wins::apply_kept_marker(conn, &item, &device, now_ms());
+        let apply = move |conn: &mut _| {
+            delete_wins::apply_kept_marker(conn, &item, &device, &at_rest, now_ms())
+        };
         self.db.call(apply).await
     }
 
@@ -98,12 +101,14 @@ impl PushCoordinator {
             .await
             .map_err(|e| e.to_string())?;
         let (item, pull, device) = (item.clone(), self.pull.clone(), self.clock_device.clone());
+        let at_rest = self.at_rest.clone();
         self.db
             .call(move |conn| {
                 // #5849: stamped inside the hold that writes the tombstone,
                 // after the by-id pull's round trip.
                 let now = now_ms();
-                delete_wins::apply_delete_wins(conn, &item, &entries, pull.as_deref(), &device, now)
+                let pull = pull.as_deref();
+                delete_wins::apply_delete_wins(conn, &item, &entries, pull, &device, &at_rest, now)
             })
             .await
             .map_err(|e| e.to_string())

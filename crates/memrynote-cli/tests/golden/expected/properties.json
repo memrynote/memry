@@ -1,0 +1,615 @@
+{
+  "name": "properties",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Ada",
+        "--content",
+        "body",
+        "--properties",
+        "{\"rating\":3,\"done\":false,\"stage\":\"Draft\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Ada.md\",\"title\":\"Ada\",\"content\":\"body\\n\",\"tags\":[],\"properties\":{\"rating\":3,\"done\":false,\"stage\":\"Draft\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":1,\"snippet\":\"body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"rating\":3,\"done\":false,\"stage\":\"Draft\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "get",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Entity not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing entity id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "set",
+        "{a}",
+        "{\"rating\":4,\"stage\":\"Draft\",\"owner\":\"Kaan\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\"rating\":4,\"stage\":\"Draft\",\"owner\":\"Kaan\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "set",
+        "{a}",
+        "[1]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "properties must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "rename",
+        "{a}",
+        "owner",
+        "lead"
+      ],
+      "exit": 0,
+      "stdout": "{\"rating\":4,\"stage\":\"Draft\",\"lead\":\"Kaan\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "rename",
+        "{a}",
+        "nope",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Property not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "rename",
+        "{a}",
+        "lead",
+        "stage"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Property already exists: stage\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "rename",
+        "missing",
+        "a",
+        "b"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Entity not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "merge",
+        "{a}",
+        "{\"lead\":null,\"due\":\"2026-01-02\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\"properties\":{\"rating\":4,\"stage\":\"Draft\",\"due\":\"2026-01-02\"},\"removed\":[\"lead\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "merge",
+        "{a}",
+        "3"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "values must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "merge",
+        "missing",
+        "{\"x\":1}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Entity not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "definitions"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "define",
+        "Stage",
+        "select",
+        "--options",
+        "[{\"value\":\"Draft\",\"color\":\"red\"}]",
+        "--color",
+        "blue"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"}]\",\"defaultValue\":null,\"color\":\"blue\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "define",
+        "Bad",
+        "weird"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown property type: weird. Allowed types: text, number, checkbox, date, url, status, select, multiselect, relation, project\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "define"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing property name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "define",
+        "Deadline",
+        "date",
+        "--default",
+        "2026-01-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Deadline\",\"type\":\"date\",\"options\":null,\"defaultValue\":\"\\\"2026-01-01\\\"\",\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "update-definition",
+        "Stage",
+        "--color",
+        "green",
+        "--options",
+        "[{\"value\":\"Draft\",\"color\":\"red\"}]"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "update-definition",
+        "Missing",
+        "--color",
+        "x"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Stage",
+        "Review",
+        "--color",
+        "amber"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"},{\\\"value\\\":\\\"Review\\\",\\\"color\\\":\\\"amber\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Stage",
+        "Draft"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"},{\\\"value\\\":\\\"Review\\\",\\\"color\\\":\\\"amber\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Stage",
+        "  "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Option value is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-rename",
+        "Stage",
+        "Review",
+        "Reviewed"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"},{\\\"value\\\":\\\"Reviewed\\\",\\\"color\\\":\\\"amber\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-rename",
+        "Stage",
+        "Reviewed",
+        ""
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "New option value is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-color",
+        "Stage",
+        "Reviewed",
+        "teal"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"},{\\\"value\\\":\\\"Reviewed\\\",\\\"color\\\":\\\"teal\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-color",
+        "Stage",
+        "Reviewed",
+        ""
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Color is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-remove",
+        "Stage",
+        "Reviewed"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to remove a property option\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-remove",
+        "Stage",
+        "Reviewed",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-remove",
+        "Nothing",
+        "x",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "No property definition named \"Nothing\"\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Kind",
+        "One"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Kind\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"One\\\",\\\"color\\\":\\\"stone\\\"}]\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "ensure",
+        "Phase",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Phase\",\"type\":\"status\",\"options\":\"{\\\"categories\\\":{\\\"todo\\\":{\\\"label\\\":\\\"To-do\\\",\\\"options\\\":[{\\\"value\\\":\\\"Not started\\\",\\\"color\\\":\\\"stone\\\",\\\"default\\\":true}]},\\\"in_progress\\\":{\\\"label\\\":\\\"In progress\\\",\\\"options\\\":[{\\\"value\\\":\\\"In Progress\\\",\\\"color\\\":\\\"amber\\\"}]},\\\"done\\\":{\\\"label\\\":\\\"Complete\\\",\\\"options\\\":[{\\\"value\\\":\\\"Done\\\",\\\"color\\\":\\\"emerald\\\"},{\\\"value\\\":\\\"Abandoned\\\",\\\"color\\\":\\\"rose\\\"}]}}}\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "ensure",
+        "Phase",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Phase\",\"type\":\"status\",\"options\":\"{\\\"categories\\\":{\\\"todo\\\":{\\\"label\\\":\\\"To-do\\\",\\\"options\\\":[{\\\"value\\\":\\\"Not started\\\",\\\"color\\\":\\\"stone\\\",\\\"default\\\":true}]},\\\"in_progress\\\":{\\\"label\\\":\\\"In progress\\\",\\\"options\\\":[{\\\"value\\\":\\\"In Progress\\\",\\\"color\\\":\\\"amber\\\"}]},\\\"done\\\":{\\\"label\\\":\\\"Complete\\\",\\\"options\\\":[{\\\"value\\\":\\\"Done\\\",\\\"color\\\":\\\"emerald\\\"},{\\\"value\\\":\\\"Abandoned\\\",\\\"color\\\":\\\"rose\\\"}]}}}\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Phase",
+        "Blocked",
+        "--category",
+        "in_progress"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Phase\",\"type\":\"status\",\"options\":\"{\\\"categories\\\":{\\\"todo\\\":{\\\"label\\\":\\\"To-do\\\",\\\"options\\\":[{\\\"value\\\":\\\"Not started\\\",\\\"color\\\":\\\"stone\\\",\\\"default\\\":true}]},\\\"in_progress\\\":{\\\"label\\\":\\\"In progress\\\",\\\"options\\\":[{\\\"value\\\":\\\"In Progress\\\",\\\"color\\\":\\\"amber\\\"},{\\\"value\\\":\\\"Blocked\\\",\\\"color\\\":\\\"stone\\\"}]},\\\"done\\\":{\\\"label\\\":\\\"Complete\\\",\\\"options\\\":[{\\\"value\\\":\\\"Done\\\",\\\"color\\\":\\\"emerald\\\"},{\\\"value\\\":\\\"Abandoned\\\",\\\"color\\\":\\\"rose\\\"}]}}}\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Phase",
+        "X",
+        "--category",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown status category \"bogus\". Use todo, in_progress, done\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Stage",
+        "X",
+        "--category",
+        "todo"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Property \"Stage\" is not a status property\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Deadline",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Property \"Deadline\" is a date property and has no options\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "calendar-visibility",
+        "Due",
+        "true"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "calendar-names"
+      ],
+      "exit": 0,
+      "stdout": "[\"Due\"]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "calendar-visibility",
+        "Due",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "calendar-visibility",
+        "Due",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "visibility must be true or false\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "calendar-names"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "definitions"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Deadline\",\"type\":\"date\",\"options\":null,\"defaultValue\":\"\\\"2026-01-01\\\"\",\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null},{\"name\":\"Kind\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"One\\\",\\\"color\\\":\\\"stone\\\"}]\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null},{\"name\":\"Phase\",\"type\":\"status\",\"options\":\"{\\\"categories\\\":{\\\"todo\\\":{\\\"label\\\":\\\"To-do\\\",\\\"options\\\":[{\\\"value\\\":\\\"Not started\\\",\\\"color\\\":\\\"stone\\\",\\\"default\\\":true}]},\\\"in_progress\\\":{\\\"label\\\":\\\"In progress\\\",\\\"options\\\":[{\\\"value\\\":\\\"In Progress\\\",\\\"color\\\":\\\"amber\\\"},{\\\"value\\\":\\\"Blocked\\\",\\\"color\\\":\\\"stone\\\"}]},\\\"done\\\":{\\\"label\\\":\\\"Complete\\\",\\\"options\\\":[{\\\"value\\\":\\\"Done\\\",\\\"color\\\":\\\"emerald\\\"},{\\\"value\\\":\\\"Abandoned\\\",\\\"color\\\":\\\"rose\\\"}]}}}\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null},{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "delete-definition",
+        "Deadline"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a property definition\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "delete-definition",
+        "Deadline",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "definitions"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Kind\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"One\\\",\\\"color\\\":\\\"stone\\\"}]\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null},{\"name\":\"Phase\",\"type\":\"status\",\"options\":\"{\\\"categories\\\":{\\\"todo\\\":{\\\"label\\\":\\\"To-do\\\",\\\"options\\\":[{\\\"value\\\":\\\"Not started\\\",\\\"color\\\":\\\"stone\\\",\\\"default\\\":true}]},\\\"in_progress\\\":{\\\"label\\\":\\\"In progress\\\",\\\"options\\\":[{\\\"value\\\":\\\"In Progress\\\",\\\"color\\\":\\\"amber\\\"},{\\\"value\\\":\\\"Blocked\\\",\\\"color\\\":\\\"stone\\\"}]},\\\"done\\\":{\\\"label\\\":\\\"Complete\\\",\\\"options\\\":[{\\\"value\\\":\\\"Done\\\",\\\"color\\\":\\\"emerald\\\"},{\\\"value\\\":\\\"Abandoned\\\",\\\"color\\\":\\\"rose\\\"}]}}}\",\"defaultValue\":null,\"color\":null,\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null},{\"name\":\"Stage\",\"type\":\"select\",\"options\":\"[{\\\"value\\\":\\\"Draft\\\",\\\"color\\\":\\\"red\\\"}]\",\"defaultValue\":null,\"color\":\"green\",\"createdAt\":\"<iso>\",\"clock\":null,\"syncedAt\":null}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "resolve-refs",
+        "memry://note/{a}",
+        "memry://task/nope",
+        "bad-uri",
+        "memry://journal/2026-01-01"
+      ],
+      "exit": 0,
+      "stdout": "[{\"uri\":\"memry://note/<id1>\",\"targetType\":\"note\",\"targetId\":\"<id1>\",\"title\":\"Ada\",\"exists\":true},{\"uri\":\"memry://task/nope\",\"targetType\":\"task\",\"targetId\":\"nope\",\"title\":\"\",\"exists\":false},{\"uri\":\"bad-uri\",\"targetType\":\"note\",\"targetId\":\"\",\"title\":\"\",\"exists\":false},{\"uri\":\"memry://journal/2026-01-01\",\"targetType\":\"journal\",\"targetId\":\"2026-01-01\",\"title\":\"\",\"exists\":false}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "resolve-refs"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing relation URIs (memry://<kind>/<id>)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] properties get|set|rename|definitions|define|update-definition|delete-definition|ensure|option-add|option-remove|option-rename|option-color|merge|resolve-refs|calendar-names|calendar-visibility\n"
+    },
+    {
+      "argv": [
+        "properties",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"rating\": 4,\n  \"stage\": \"Draft\",\n  \"due\": \"2026-01-02\"\n}\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,12 +1,17 @@
 import type { OpenTargetTab } from '@/hooks/use-open-target'
 
+/** WebKitGTK can hide the file list. Only on drop can the sidebar distinguish it from a link. */
+export function mayCarryFiles({ types }: DataTransfer): boolean {
+  return types.includes('Files') || types.includes('text/uri-list')
+}
+
 /**
  * Custom drag data type set when any note or file item is dragged out of the
  * left sidebar (`VirtualizedNotesTree`). The payload is the item's note id.
  *
  * Consumers:
  * - the note editor embeds a *file* item by its own vault path
- *   (`window.api.notes.getFile(id)`; a markdown note resolves to null → no-op);
+ *   (`notesService.getFile(id)`; a markdown note resolves to null → no-op);
  * - a sidebar project drop links the item to the project (file vs note is
  *   resolved via `getFile`).
  */

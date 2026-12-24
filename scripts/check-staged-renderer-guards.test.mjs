@@ -166,7 +166,7 @@ describe('scanned paths', () => {
   it('skips files outside the renderer source tree', () => {
     const source = 'const j = <div className="right-0" />'
 
-    assert.deepEqual(scanRendererText('apps/desktop/src/main/sample.tsx', source), [])
+    assert.deepEqual(scanRendererText('apps/desktop/src/other/sample.tsx', source), [])
   })
 
   it('skips renderer test files', () => {

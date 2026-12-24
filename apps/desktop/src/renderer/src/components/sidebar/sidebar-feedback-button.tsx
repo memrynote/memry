@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 
 import { ArrowUpRight, Bug, Lightbulb, MessageCircle, MessageSquare, Star } from '@/lib/icons'
@@ -24,9 +24,12 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { openLink } from '@/lib/external-link-guard'
+import { commands } from '../../../../generated/bindings'
 
 const log = createLogger('Component:SidebarFeedbackButton')
 
@@ -34,8 +37,20 @@ const REPO_URL = 'https://github.com/memrynote/memry'
 const BUG_URL = `${REPO_URL}/issues/new?template=bug.yml`
 const FEATURE_URL = `${REPO_URL}/issues/new?template=feature.yml`
 const RELEASES_URL = `${REPO_URL}/releases/latest`
-// The reply email a signed-out user last sent feedback with, so the next report has it filled in.
 const REPLY_EMAIL_KEY = 'memry:feedback-reply-email'
+const replyEmailChanges = new EventTarget()
+
+function subscribeToReplyEmail(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === REPLY_EMAIL_KEY || event.key === null) onChange()
+  }
+  replyEmailChanges.addEventListener('change', onChange)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    replyEmailChanges.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onStorage)
+  }
+}
 
 // Official brand glyphs from simple-icons (CC0), 24x24 viewBox, same as the landing footer.
 const COMMUNITY_ITEMS = [
@@ -56,11 +71,6 @@ const COMMUNITY_ITEMS = [
   }
 ] as const
 
-/** Routed to the OS browser by the main-process openExternal allowlist. */
-function openExternal(url: string): void {
-  window.open(url, '_blank', 'noopener,noreferrer')
-}
-
 /**
  * Help button in the sidebar footer dock. Opens a menu: in-app feedback, GitHub
  * bug / feature issue templates, community channels, and the repo star link. The open-source ask
@@ -69,8 +79,8 @@ function openExternal(url: string): void {
  * "Join TestFlight" opens the iPhone beta invite dialog (`components/ios-beta`).
  *
  * "Send feedback" opens a lightweight feedback dialog. Message is required; email is optional and
- * auto-filled (hidden) when the user is signed in. Submissions are emailed to
- * the team with the sender as Reply-To. See main `feedback-handlers.ts`.
+ * auto-filled (hidden) when the user is signed in. The feedback command sends the
+ * reply address to the team alongside the report.
  */
 export function SidebarFeedbackButton() {
   const { t } = useT('common')
@@ -82,39 +92,55 @@ export function SidebarFeedbackButton() {
   const [open, setOpen] = useState(false)
   const [iosBetaOpen, setIosBetaOpen] = useState(false)
   const [message, setMessage] = useState('')
-  const [email, setEmail] = useState(() => localStorage.getItem(REPLY_EMAIL_KEY) ?? '')
+  const [replyEmailDraft, setReplyEmailDraft] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const emailHintId = useId()
+  const replyExplanationId = useId()
 
-  const signedInEmail = authState.email
+  const signedIn = authState.status === 'authenticated'
+  const signedOut = authState.status === 'unauthenticated'
+  const signedInEmail = signedIn ? authState.email : null
+  const savedReplyEmail = useSyncExternalStore(subscribeToReplyEmail, () => {
+    if (!open || !signedOut || replyEmailDraft !== null) return ''
+    try {
+      return localStorage.getItem(REPLY_EMAIL_KEY) ?? ''
+    } catch {
+      log.warn('could not read the saved feedback reply address')
+      return ''
+    }
+  })
+  const replyEmail = replyEmailDraft ?? savedReplyEmail
   const label = t('phaseF.componentsAppSidebar.feedbackButton')
   const helpLabel = t('sidebarHelp.label')
 
   const handleSubmit = useCallback(async () => {
     const trimmed = message.trim()
-    if (!trimmed || submitting) return
+    if (!trimmed || submitting || (!signedIn && !signedOut)) return
 
     setSubmitting(true)
+    if (signedOut) setReplyEmailDraft(replyEmail)
     try {
-      const result = await window.api.feedback.submit({
-        message: trimmed,
-        email: signedInEmail ?? (email.trim() || undefined),
-        appVersion,
-        platform: navigator.platform || undefined
-      })
+      const email = signedOut ? replyEmail.trim() || undefined : undefined
+      const result = await commands.feedbackSubmit(
+        { message: trimmed, email, appVersion, platform: navigator.platform || undefined },
+        signedOut ? 'signedOut' : 'signedIn'
+      )
 
       if (result.success) {
         toast.success(t('phaseF.componentsAppSidebar.feedbackSuccess'))
         setMessage('')
-        if (!signedInEmail) {
-          const sentEmail = email.trim()
-          if (sentEmail) localStorage.setItem(REPLY_EMAIL_KEY, sentEmail)
-          else localStorage.removeItem(REPLY_EMAIL_KEY)
-          setEmail(sentEmail)
-        }
         setOpen(false)
+        if (signedOut && result.mode === 'signedOut') {
+          try {
+            if (email) localStorage.setItem(REPLY_EMAIL_KEY, email)
+            else localStorage.removeItem(REPLY_EMAIL_KEY)
+            replyEmailChanges.dispatchEvent(new Event('change'))
+          } catch {
+            log.warn('could not update the saved feedback reply address')
+          }
+          setReplyEmailDraft(null)
+        }
       } else {
-        trackRendererError('feedback_submit_failed', (result as { error?: unknown }).error)
+        trackRendererError('feedback_submit_failed', result.error)
         toast.error(t('phaseF.componentsAppSidebar.feedbackError'))
       }
     } catch (err) {
@@ -124,7 +150,7 @@ export function SidebarFeedbackButton() {
     } finally {
       setSubmitting(false)
     }
-  }, [message, email, signedInEmail, submitting, appVersion, t])
+  }, [message, replyEmail, signedIn, signedOut, submitting, appVersion, t])
 
   return (
     <>
@@ -139,12 +165,12 @@ export function SidebarFeedbackButton() {
             <MessageSquare aria-hidden="true" />
             {label}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openExternal(BUG_URL)}>
+          <DropdownMenuItem onSelect={() => openLink(BUG_URL)}>
             <Bug aria-hidden="true" />
             <span className="flex-1">{t('sidebarHelp.reportBug')}</span>
             <ArrowUpRight aria-hidden="true" className="text-text-tertiary" />
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openExternal(FEATURE_URL)}>
+          <DropdownMenuItem onSelect={() => openLink(FEATURE_URL)}>
             <Lightbulb aria-hidden="true" />
             <span className="flex-1">{t('sidebarHelp.requestFeature')}</span>
             <ArrowUpRight aria-hidden="true" className="text-text-tertiary" />
@@ -155,7 +181,7 @@ export function SidebarFeedbackButton() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {COMMUNITY_ITEMS.map((item) => (
-            <DropdownMenuItem key={item.key} onSelect={() => openExternal(item.href)}>
+            <DropdownMenuItem key={item.key} onSelect={() => openLink(item.href)}>
               <svg viewBox="0 0 24 24" aria-hidden="true" className="fill-current">
                 <path d={item.path} />
               </svg>
@@ -164,7 +190,7 @@ export function SidebarFeedbackButton() {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => openExternal(REPO_URL)}>
+          <DropdownMenuItem onSelect={() => openLink(REPO_URL)}>
             <Star aria-hidden="true" className="text-[var(--tint)]" />
             <span className="flex-1">{t('sidebarHelp.starOnGithub')}</span>
             <ArrowUpRight aria-hidden="true" className="text-text-tertiary" />
@@ -174,7 +200,7 @@ export function SidebarFeedbackButton() {
             <span>{t('sidebarHelp.version', { version: appVersion })}</span>
             <button
               type="button"
-              onClick={() => openExternal(RELEASES_URL)}
+              onClick={() => openLink(RELEASES_URL)}
               className="rounded hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tint-ring)]"
             >
               {t('sidebarHelp.whatsNew')}
@@ -185,8 +211,16 @@ export function SidebarFeedbackButton() {
 
       <IosBetaDialog open={iosBetaOpen} onOpenChange={setIosBetaOpen} source="help_menu" />
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={open} onOpenChange={(next) => !submitting && setOpen(next)}>
+        <DialogContent
+          className="sm:max-w-md"
+          onEscapeKeyDown={(event) => {
+            if (submitting) event.preventDefault()
+          }}
+          onInteractOutside={(event) => {
+            if (submitting) event.preventDefault()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('phaseF.componentsAppSidebar.feedbackTitle')}</DialogTitle>
             <DialogDescription>
@@ -198,6 +232,7 @@ export function SidebarFeedbackButton() {
             <Textarea
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
               autoFocus
+              disabled={submitting}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t('phaseF.componentsAppSidebar.feedbackPlaceholder')}
@@ -205,19 +240,20 @@ export function SidebarFeedbackButton() {
               className="min-h-[120px] resize-none"
             />
 
-            {!signedInEmail && (
+            {signedOut && (
               <div className="flex flex-col gap-1.5">
-                <input
+                <Input
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={submitting}
+                  value={replyEmail}
+                  onChange={(e) => setReplyEmailDraft(e.target.value)}
                   aria-label={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
-                  aria-describedby={emailHintId}
+                  aria-describedby={replyExplanationId}
                   placeholder={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-9 text-sm"
                 />
-                <p id={emailHintId} className="text-xs text-muted-foreground">
-                  {t('phaseF.componentsAppSidebar.feedbackEmailHint')}
+                <p id={replyExplanationId} className="text-xs text-muted-foreground">
+                  {t('phaseF.componentsAppSidebar.feedbackReplyExplanation')}
                 </p>
               </div>
             )}
@@ -228,15 +264,18 @@ export function SidebarFeedbackButton() {
               </p>
               <ul className="mt-1.5 flex list-disc flex-col gap-0.5 ps-4">
                 <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyMessage')}</li>
-                <li>
-                  {signedInEmail
-                    ? t('phaseF.componentsAppSidebar.feedbackPrivacyEmailSignedIn', {
-                        email: signedInEmail
-                      })
-                    : t('phaseF.componentsAppSidebar.feedbackPrivacyEmailOptional')}
-                </li>
+                {signedInEmail && (
+                  <li>
+                    {t('phaseF.componentsAppSidebar.feedbackPrivacyEmailSignedIn', {
+                      email: signedInEmail
+                    })}
+                  </li>
+                )}
+                {signedOut && (
+                  <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyEmailOptional')}</li>
+                )}
                 <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyVersion')}</li>
-                {signedInEmail && <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyPlan')}</li>}
+                {signedIn && <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyPlan')}</li>}
               </ul>
               <p className="mt-1.5">{t('phaseF.componentsAppSidebar.feedbackPrivacyNote')}</p>
             </div>
@@ -246,7 +285,7 @@ export function SidebarFeedbackButton() {
             <Button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={!message.trim() || submitting}
+              disabled={!message.trim() || submitting || (!signedIn && !signedOut)}
             >
               {submitting
                 ? t('phaseF.componentsAppSidebar.feedbackSending')

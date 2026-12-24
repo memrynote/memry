@@ -1,0 +1,86 @@
+[
+  {
+    "case": "every `calendar` command but `calendar ics` (reads too) when the app's data folder holds no `device-id.pub` (or a damaged one)",
+    "typescript": "Read and wrote Electron's calendar tables with no device (apps/cli/src/app-core/memry-app.ts:279).",
+    "rust": "Exits 1 before the vault is opened or created, with the domain open's message (`Open MemryNote once, then run this command again.`): every calendar command runs on the app's calendar service (memry_desktop::calendar::service::CalendarService), which is built under the device `device-id.pub` names.",
+    "approval": "Accepted in REVIEW-7495 (#7502 comment 7646384399).",
+    "test": "crates/memrynote-cli/tests/calendar.rs a_calendar_read_without_device_id_pub_creates_nothing"
+  },
+  {
+    "case": "`calendar events create|update` with a start or end that is not an ISO date-time (`--start tomorrow`, a bare `--end`), an update to an empty title, or a title over 200, a description over 5000 or a location over 500 characters",
+    "typescript": "Stored the text as given (`startAt: \"tomorrow\"`, `endAt: \"true\"`, `title: \"\"`) and printed the row (packages/app-core/src/calendar.ts:480-560).",
+    "rust": "Exits 1 and changes nothing, with the app's message (`startAt is not an ISO date-time`, `endAt is not an ISO date-time`, `an event needs a title`, `the title is longer than 200 characters`): the app's service checks the event as its handlers' schemas do (calendar/service.rs create_event, update_event). Valid input prints the same row.",
+    "approval": "Accepted in REVIEW-7495 (#7502 comment 7646384399).",
+    "test": "crates/memrynote-cli/tests/calendar.rs event_times_and_titles_take_the_apps_rules"
+  },
+  {
+    "case": "`calendar range`",
+    "typescript": "Its own query over Electron's tables (packages/app-core/src/calendar.ts:256-475): events, open tasks, reminders, inbox snoozes and selected imported events, with the source titles `Memry`, `Memry Tasks`, ...; bounds that are not ISO compared as text (no `--start` printed `{\"items\":[]}`).",
+    "rust": "The app's projection (CalendarService::range), as the desktop calendar shows it: its source titles (`memrynote`, `memrynote Tasks`, ...), notes and note dates the calendar settings turn on, and its optional item keys (`displayColor`, `task`, ...). Bounds that are not ISO date-times exit 1 with `startAt is not an ISO date-time` (or `endAt ...`).",
+    "approval": "Electron is the reference (apps/desktop/src/main/calendar/projection.ts:200 titles the native source `memrynote`); the TypeScript CLI's copy had drifted. Accepted in REVIEW-7495 (#7502 comment 7646384399).",
+    "test": "crates/memrynote-cli/tests/calendar.rs the_range_is_the_apps_projection"
+  },
+  {
+    "case": "what the calendar writes leave in the vault: `calendar events create|update|delete`, `external promote`, `select-source`, `set-default-calendar` and `set-default-google-calendar`",
+    "typescript": "Wrote Electron's rows with no clock and no outbox row; `events delete` removed the row; `select-source` changed any source, accounts included; setting the Google default left `calendar.defaultWriteTarget` as it was.",
+    "rust": "The app's own writes, each a synced record with its clock ticked under the device of `device-id.pub`: a deleted event stays as a tombstone that syncs (the command still prints `{\"success\":true}`, for a missing event too); `select-source` on an account exits 1 with `only calendars can be shown or hidden`; the Google default moves a stored `calendar.defaultWriteTarget` along, as the app's settings do (provider_calendars::set_default). Printed output is the same. After each of these writes it prints `If MemryNote is open, its calendar shows this change once you reopen it, and changes to Google or Apple calendars go out at its next calendar sync (within 5 minutes).` to stderr: the app runs in another process, so it neither refreshes its calendar page nor pushes to Google or Apple until its next calendar sync; stdout keeps the TypeScript's bytes.",
+    "approval": "Accepted in REVIEW-7495 (#7502 comment 7646384399). The stderr notice is REVIEW-7495 M1.",
+    "test": "crates/memrynote-cli/tests/calendar.rs a_deleted_event_leaves_a_tombstone, a_calendar_write_says_when_an_open_app_shows_it"
+  },
+  {
+    "case": "`calendar sources`, `calendar select-source` and `calendar provider-calendars ics` for a subscribed (ICS) calendar",
+    "typescript": "Printed the source's whole feed link as `remoteId` (`provider-calendars`: as `id`), the token of a private feed (Google's secret iCal address, iCloud and Outlook shares) included (apps/cli/src/app-core/calendar-extras.ts; Electron stores the link at apps/desktop/src/main/calendar/ics/ics-subscriptions.ts:275).",
+    "rust": "Prints only the link's host (`p01-caldav.icloud.com`), as the app's settings show a feed (`feedHost`, apps/desktop/src/renderer/src/components/settings/ics-calendar-subscriptions.tsx:47): no user info, port, path or query. Other providers print `remoteId` as stored.",
+    "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123): a secret on stdout lands in transcripts and logs. REVIEW-7495 M2.",
+    "test": "crates/memrynote-cli/tests/calendar.rs an_ics_feed_prints_its_host_never_its_link"
+  },
+  {
+    "case": "`calendar sources` and `calendar provider-calendars`: a source's `color`",
+    "typescript": "Printed the colour as Electron stored it (packages/app-core/src/calendar.ts:62-80), a named colour included.",
+    "rust": "Prints the colour the app's calendar shows (the core's `display_hex`, memry-core/src/domain/calendar_items/colors.rs:107, through reads.rs:66): a custom `#rrggbb` lower-cased, an old palette hex as the palette's current hex, and anything else (a named colour, text that is not a hex) as `null`. A source stored with a current hex prints the same.",
+    "approval": "The command line prints what the app shows (one owner per read). REVIEW-7495 L2.",
+    "test": "none: no golden step or command seeds a named-colour source; the view is the app's (memry_desktop::calendar::views)"
+  },
+  {
+    "case": "`calendar ics subscribe` of a link that answers a calendar",
+    "typescript": "Fetched the feed only to check it and read its name, then wrote a bare Electron row with no clock: no events mirrored, `syncStatus: \"idle\"`, `lastSyncedAt: null`, `timezone: null`; it printed `{\"success\":true,\"source\":...}` with the whole link as `remoteId` (apps/cli/src/app-core/calendar-extras.ts:426-470).",
+    "rust": "Runs the app's subscribe (memry_desktop::calendar_providers::feeds::IcsFeeds::subscribe): the synced source record with its clock ticked under the device of `device-id.pub`, and this device's mirror of the feed's events, as Electron's subscribeIcsCalendar (apps/desktop/src/main/calendar/ics/ics-subscriptions.ts:252-300) does. It prints the same keys with `syncStatus: \"ok\"`, the fetch time as `lastSyncedAt`, the feed's zone, and the link's host as `remoteId`. A title over 200 characters exits 1 (`the title is longer than 200 characters`), as SubscribeIcsCalendarSchema has it.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "`calendar ics subscribe|refresh` when the feed fails (HTTP 401, 403, 404, 410 or another error status, no connection)",
+    "typescript": "Exited 1 with the fetch's own message: `HTTP 404`, `HTTP 403`, `HTTP 500`, or Node's `fetch failed` (calendar-extras.ts:159-185); the other failures printed their code.",
+    "rust": "Exits 1 with the failure's code as the app's `errorCode` names it (`not_found`, `unauthorized`, `http_error`, `unreachable`, `timeout`, `too_large`, `not_a_calendar`, `too_many_redirects`, `unsupported_redirect`): the app's fetcher (calendar_providers/ics_fetch.rs) keeps the code, not the status. `invalid_url` is the same in both (golden).",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs a_failing_feed_refuses_with_its_code"
+  },
+  {
+    "case": "`calendar ics refresh <id>` of a subscription",
+    "typescript": "Exited 1 with `Refreshing a subscribed calendar needs the Memry desktop app: ...` (calendar-extras.ts:520-523).",
+    "rust": "Fetches the feed now through the app's refresh (IcsFeeds::refresh, Electron's refreshIcsCalendarSource, ics-subscriptions.ts:385) and prints `{\"success\":true,\"source\":...}`. A failed fetch is recorded on this device and exits 1 with its code. A hidden subscription (`select-source --selected false`) refreshes too, as Electron's refreshIcsCalendarSource refreshes it (requireIcsSource checks no selection, ics-subscriptions.ts:92); the app's runner pass still skips it and drops its mirror, as refreshDueIcsCalendars does (ics-subscriptions.ts:439). A removed one (`ics unsubscribe`) exits 1 with `Subscribed calendar not found: <id>`: Electron's requireIcsSource does not check `archivedAt` either, so it fetched a removed feed and mirrored events no calendar shows until its runner pass purged them.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile. The removed refusal is recorded, not matched, in #7534 (REVIEW-7531 L1); the hidden refusal was dropped to match Electron in #7541.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner, a_failing_feed_refuses_with_its_code"
+  },
+  {
+    "case": "`calendar ics unsubscribe|update` writes",
+    "typescript": "Set `archivedAt` (or the title and colour) on Electron's row with no clock and deleted the mirror (calendar-extras.ts:473-516).",
+    "rust": "The app's writes (IcsFeeds::unsubscribe, IcsFeeds::update): a synced record whose clock ticks under the device of `device-id.pub`; the printed source is the same shape, its link as its host. `unsubscribe` of a removed subscription prints it again with `success: true` and ticks no clock, as in the TypeScript.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "`calendar ics update --color <name>` with a name outside the palette, or `--name` over 200 characters",
+    "typescript": "`--color` threw Zod's issue list as the message (CalendarEventColorSchema.parse, calendar-extras.ts:503); any length of name was stored.",
+    "rust": "Exits 1 and changes nothing, in the app's words: `unknown colour <name>`, `the title must be 1 to 200 characters` (UpdateIcsCalendarSchema). A palette name stores the same hex.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "the stderr line after each `calendar ics subscribe|unsubscribe|update|refresh` that succeeds",
+    "typescript": "Printed nothing to stderr.",
+    "rust": "Prints `If MemryNote is open, restart it to be sure its calendar and Settings > Calendar show this change: the app is not told about changes made here.` to stderr; stdout keeps its bytes. The app runs in another process and hears no `calendar:changed` for this write: its feed list (`ics-calendar-subscriptions.tsx`, the `['calendar','ics','sources']` query) and its calendar ranges refetch on the app's own events, a synced page, or a remount after their 30 s staleTime (lib/query-client-options.ts), so a restart is the reload the user can rely on.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  }
+]

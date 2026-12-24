@@ -42,6 +42,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
+use crate::domain::inbox::review;
 use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::settings::SETTINGS_ITEM_ID;
 use crate::storage::repositories::{Change, StoredPayload, sync_items};
@@ -143,7 +144,31 @@ pub fn apply(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let segments = segments(path)?;
+    let (merged, _) = apply_many(conn, &[(path, change)], device_id, now_ms, |_| Ok(()))?;
+    Ok(merged)
+}
+
+/// [`apply`] over several paths in **one** transaction, plus `within`, which
+/// runs in that same transaction after the payload is merged. That is how a
+/// settings group write keeps its synced fields and its device-local blob
+/// all-or-nothing.
+///
+/// Each path that changes ticks its own clock; one that does not is left
+/// alone. The `bool` is whether anything changed. When nothing did, the
+/// transaction rolls back, nothing is seeded or published, and `within` is
+/// **not** run: the caller does its own write, which needs no transaction
+/// with the synced item because that item did not move.
+pub(crate) fn apply_many(
+    conn: &Connection,
+    changes: &[(&str, Change)],
+    device_id: &str,
+    now_ms: i64,
+    within: impl FnOnce(&Connection) -> Result<(), StorageError>,
+) -> Result<(String, bool), StorageError> {
+    let parsed: Vec<(&str, Vec<&str>, &Change)> = changes
+        .iter()
+        .map(|(path, change)| Ok((*path, segments(path)?, change)))
+        .collect::<Result<_, StorageError>>()?;
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let seeds_deleted = sync_items::load(&tx, SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID)?
         .is_some_and(|row| row.payload.is_none() && row.deleted_at.is_some());
@@ -159,17 +184,25 @@ pub fn apply(
         what: format!("{SETTINGS_ITEM_TYPE}/{SETTINGS_ITEM_ID} has no payload to merge into"),
     })?;
     let mut settings = settings_of(payload.object())?;
-    if !apply_at(&mut settings, &segments, &change, path)? {
-        // Nothing changed, so nothing is written — not even the seed row.
-        return Ok(payload.raw().to_owned());
-    }
-
     let mut field_clocks = field_clocks_of(payload.object())?;
-    let ticked = match field_clocks.get(path) {
-        Some(value) => clock::increment(&read_clock(value, path)?, device_id),
-        None => clock::increment(&VectorClock::new(), device_id),
-    };
-    field_clocks.insert(path.to_owned(), clock_value(&ticked));
+    let schedule = review::schedule(&settings);
+    let mut any = false;
+    for (path, segments, change) in parsed {
+        if !apply_at(&mut settings, &segments, change, path)? {
+            continue;
+        }
+        any = true;
+        let ticked = match field_clocks.get(path) {
+            Some(value) => clock::increment(&read_clock(value, path)?, device_id),
+            None => clock::increment(&VectorClock::new(), device_id),
+        };
+        field_clocks.insert(path.to_owned(), clock_value(&ticked));
+    }
+    if !any {
+        // Nothing changed, so nothing is written — not even the seed row.
+        return Ok((payload.raw().to_owned(), false));
+    }
+    review::rearm_if_rescheduled(&tx, &schedule, &review::schedule(&settings))?;
 
     let changes = [
         ("settings", Change::Set(Value::Object(settings))),
@@ -188,8 +221,9 @@ pub fn apply(
         &outbox::Change::upsert(SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID),
         now_ms,
     )?;
+    within(&tx)?;
     tx.commit().map_err(failed)?;
-    Ok(merged)
+    Ok((merged, true))
 }
 
 /// Seeds the one settings item when the vault has never synced one.
@@ -380,199 +414,4 @@ fn failed(error: rusqlite::Error) -> StorageError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::storage::repositories::InboundRecord;
-    use crate::storage::{Db, open_data, test_support::temp_dir};
-    use serde_json::json;
-
-    const NOW: i64 = 1_760_000_000_000;
-    const DEVICE: &str = "device-b";
-
-    /// The committed `settings: an unknown field a newer client wrote` vector,
-    /// byte for byte: one modelled group, one the ten-group read view strips.
-    const SYNCED: &str = concat!(
-        r#"{"settings":{"general":{"theme":"dark"},"experimental":{"agentSidebar":true}},"#,
-        r#""fieldClocks":{"general.theme":{"device-a":1},"experimental.agentSidebar":{"device-a":1}}}"#
-    );
-
-    fn open(
-        label: &str,
-        payload_json: Option<&str>,
-    ) -> (Db, crate::storage::test_support::TempDir) {
-        let dir = temp_dir(label);
-        let db = open_data(&dir.path().join("data.db")).expect("open data.db");
-        if let Some(payload_json) = payload_json {
-            db.call_blocking(|conn| {
-                let record = InboundRecord {
-                    item_type: SETTINGS_ITEM_TYPE.to_owned(),
-                    item_id: SETTINGS_ITEM_ID.to_owned(),
-                    payload_json: payload_json.to_owned(),
-                    server_cursor: Some(7),
-                    signer_device_id: Some("device-a".to_owned()),
-                    updated_at: NOW,
-                    deleted_at: None,
-                };
-                sync_items::apply_remote(conn, &record, NOW)?;
-                Ok(())
-            })
-            .expect("seed");
-        }
-        (db, dir)
-    }
-
-    #[test]
-    fn a_write_to_a_modelled_group_leaves_an_unmodelled_one_verbatim() {
-        let (db, _dir) = open("settings-unmodelled", Some(SYNCED));
-        db.call_blocking(|conn| {
-            let merged = set(conn, "general.theme", json!("light"), DEVICE, NOW + 1)?;
-            let parsed: Value = serde_json::from_str(&merged).expect("valid JSON");
-
-            assert_eq!(parsed["settings"]["general"]["theme"], json!("light"));
-            assert_eq!(
-                parsed["settings"]["experimental"],
-                json!({"agentSidebar": true}),
-                "FR-063: a group this core does not model must survive the write"
-            );
-            assert_eq!(
-                parsed["fieldClocks"]["experimental.agentSidebar"],
-                json!({"device-a": 1}),
-                "a clock for a path this build cannot model survives too (§6.9)"
-            );
-            assert_eq!(
-                parsed["fieldClocks"]["general.theme"],
-                json!({"device-a": 1, "device-b": 1})
-            );
-
-            // And the projection stays the closed ten-group read view.
-            let indexed: Vec<String> = {
-                let mut statement = conn
-                    .prepare("SELECT \"group\" FROM settings ORDER BY \"group\"")
-                    .expect("prepare");
-                let mapped = statement
-                    .query_map([], |row| row.get::<_, String>(0))
-                    .expect("query");
-                mapped.map(|row| row.expect("row")).collect()
-            };
-            assert_eq!(indexed, vec!["general".to_owned()]);
-            Ok(())
-        })
-        .expect("unmodelled");
-    }
-
-    #[test]
-    fn a_deep_path_creates_its_intermediates_and_clocks_the_leaf() {
-        let (db, _dir) = open("settings-deep", Some(SYNCED));
-        db.call_blocking(|conn| {
-            set(
-                conn,
-                "journal.weekdayTemplates.3",
-                json!("tpl-wed"),
-                DEVICE,
-                NOW + 1,
-            )?;
-            assert_eq!(
-                read(conn, "journal.weekdayTemplates.3")?,
-                Some(json!("tpl-wed"))
-            );
-            assert_eq!(
-                field_clock(conn, "journal.weekdayTemplates.3")?,
-                Some(clock::clock_of([(DEVICE, 1)]))
-            );
-            // Ancestors are plain objects with no clock of their own.
-            assert_eq!(field_clock(conn, "journal")?, None);
-            Ok(())
-        })
-        .expect("deep");
-    }
-
-    #[test]
-    fn a_vault_with_no_settings_item_yet_gets_one_on_the_first_write() {
-        let (db, _dir) = open("settings-seed", None);
-        db.call_blocking(|conn| {
-            assert!(all(conn)?.is_empty());
-            set(conn, "general.theme", json!("dark"), DEVICE, NOW)?;
-
-            assert_eq!(read(conn, "general.theme")?, Some(json!("dark")));
-            let queued: i64 = conn
-                .query_row("SELECT COUNT(*) FROM outbox", [], |row| row.get(0))
-                .expect("outbox");
-            assert_eq!(queued, 1);
-            Ok(())
-        })
-        .expect("seed");
-    }
-
-    #[test]
-    fn a_write_that_changes_nothing_seeds_nothing_and_pushes_nothing() {
-        let (db, _dir) = open("settings-noop", None);
-        db.call_blocking(|conn| {
-            // A removal on a vault with no settings item at all.
-            remove(conn, "general.theme", DEVICE, NOW)?;
-            assert!(sync_items::load(conn, SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID)?.is_none());
-
-            set(conn, "general.theme", json!("dark"), DEVICE, NOW)?;
-            let again = set(conn, "general.theme", json!("dark"), DEVICE, NOW + 1)?;
-            assert_eq!(
-                serde_json::from_str::<Value>(&again).expect("json")["fieldClocks"]
-                    ["general.theme"],
-                json!({"device-b": 1}),
-                "re-writing the same value must not tick the clock"
-            );
-            let queued: i64 = conn
-                .query_row("SELECT COUNT(*) FROM outbox", [], |row| row.get(0))
-                .expect("outbox");
-            assert_eq!(queued, 1);
-            Ok(())
-        })
-        .expect("noop");
-    }
-
-    #[test]
-    fn a_clear_is_a_null_and_a_removal_drops_the_key_and_both_tick() {
-        let (db, _dir) = open("settings-clear", Some(SYNCED));
-        db.call_blocking(|conn| {
-            clear(conn, "general.theme", DEVICE, NOW + 1)?;
-            assert_eq!(read(conn, "general.theme")?, Some(Value::Null));
-
-            remove(conn, "experimental.agentSidebar", DEVICE, NOW + 2)?;
-            assert_eq!(read(conn, "experimental.agentSidebar")?, None);
-            assert_eq!(
-                field_clock(conn, "experimental.agentSidebar")?,
-                Some(clock::clock_of([("device-a", 1), (DEVICE, 1)])),
-                "a removal that did not tick would lose to the peer holding the old value"
-            );
-            Ok(())
-        })
-        .expect("clear");
-    }
-
-    #[test]
-    fn a_non_object_in_the_path_is_refused_rather_than_overwritten() {
-        let (db, _dir) = open("settings-blocked", Some(SYNCED));
-        db.call_blocking(|conn| {
-            let refused = set(conn, "general.theme.tint", json!("warm"), DEVICE, NOW + 1);
-            assert!(matches!(refused, Err(StorageError::Failed { .. })));
-            assert_eq!(read(conn, "general.theme")?, Some(json!("dark")));
-
-            assert!(set(conn, "", json!(1), DEVICE, NOW + 1).is_err());
-            assert!(set(conn, "general.", json!(1), DEVICE, NOW + 1).is_err());
-            Ok(())
-        })
-        .expect("blocked");
-    }
-
-    #[test]
-    fn a_payload_that_will_not_read_is_an_error_and_never_an_empty_map() {
-        let (db, _dir) = open(
-            "settings-unreadable",
-            Some(r#"{"settings":[],"fieldClocks":{}}"#),
-        );
-        db.call_blocking(|conn| {
-            assert!(all(conn).is_err());
-            assert!(set(conn, "general.theme", json!("dark"), DEVICE, NOW + 1).is_err());
-            Ok(())
-        })
-        .expect("unreadable");
-    }
-}
+mod tests;

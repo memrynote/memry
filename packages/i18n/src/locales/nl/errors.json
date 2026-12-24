@@ -13,34 +13,42 @@
     "invalidPath": "Het geselecteerde pad is geen geldige kluislocatie.",
     "permissionDenied": "Toestemming geweigerd. Controleer of je toegang hebt tot deze map.",
     "alreadyExists": "Er bestaat al een kluis op deze locatie.",
-    "corrupted": "Deze kluis lijkt beschadigd te zijn. Probeer te herstellen vanaf een back-up."
+    "corrupted": "Deze kluis lijkt beschadigd te zijn. Probeer te herstellen vanaf een back-up.",
+    "journalFormatIncomplete": "Deze datumnotatie kan niet elke dag een naam geven en is daarom niet opgeslagen. Neem het jaar, de maand en de dag op.",
+    "journalFolderInvalid": "Het dagboek kan niet in deze map staan, dus de wijziging is niet opgeslagen. Kies een zichtbare map die niet is uitgesloten en geen koppeling is.",
+    "journalFolderRespelled": "De naam van de journaalmap verschilt alleen in hoofdletters, dus de wijziging is niet opgeslagen. Wijzig de naam van de map in plaats daarvan in de zijbalk.",
+    "journalDaysNotRenamed": "De wijziging is niet opgeslagen, omdat sommige dagboekdagen er niet naartoe verplaatst konden worden ({count}). Misschien heeft een bestand al de nieuwe naam van een dag.",
+    "journalUnlisted": "De dagboekmap kon niet worden gelezen, dus de wijziging is niet opgeslagen. Controleer of je er toegang toe hebt.",
+    "excludeUnwatched": "De uitgesloten mappen zijn opgeslagen, maar wijzigingen buiten de app verschijnen pas als je de kluis opnieuw opent.",
+    "journalChangeWaits": "Een eerdere wijziging van de journaalmap of de datumnotatie is niet afgerond. Open de kluis opnieuw om die af te ronden en probeer het dan opnieuw.",
+    "journalFolderHeld": "De journaalmap is buiten de app verplaatst en de dagen kunnen haar daar nog niet volgen. Zet de map terug of verplaats haar naar één gewone map van de kluis en probeer het opnieuw.",
+    "journalMovesWait": "Het verplaatsen van een notitie of map is niet voltooid. Open de kluis opnieuw om het te voltooien en wijzig daarna de journaalinstelling opnieuw.",
+    "journalChangeUnrecorded": "De journaalwijziging kon niet worden voorbereid, dus er is geen journaaldag verplaatst en je opgeslagen instelling blijft behouden. Probeer het opnieuw.",
+    "settingsUnreadable": "Mappen kunnen niet worden verplaatst zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
+    "settingsUnreadableDelete": "Mappen kunnen niet worden verwijderd zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
+    "settingsUnreadableJournalDay": "Dagboekdagen kunnen niet worden gemaakt zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
+    "electronNotImported": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Start MemryNote op de computer waarop je de vorige app gebruikte, zodat de kluis wordt overgezet. Kopieer of synchroniseer die map daarna hierheen en open hem opnieuw. Als deze kluis met je account wordt gesynchroniseerd, kun je in plaats daarvan Openen vanuit Memrynote Sync kiezen.",
+    "electronNotMoved": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Zet hem nu over om hem in deze app te openen.",
+    "electronReimportUnavailable": "Deze kluis kan niet opnieuw worden geïmporteerd: hij heeft al notities, of de map bevat geen gegevens uit de vorige MemryNote-app meer. Er is niets gewijzigd.",
+    "electronReimportHeld": "Deze kluis heeft al gegevens in deze app, dus hij kan niet opnieuw uit deze map worden geïmporteerd: opnieuw importeren zou ze verbergen. Je bestanden en gegevens blijven zoals ze zijn."
   },
   "note": {
     "notFound": "Deze notitie kon niet worden gevonden. Mogelijk is deze verwijderd.",
+    "excluded": "Deze notitie staat in een uitgesloten map en kan dus niet worden gewijzigd.",
     "invalidFrontmatter": "Deze notitie bevat ongeldige metagegevens en kan niet worden gelezen.",
+    "invalidTitle": "Een notitietitel moet 1 tot 200 tekens lang zijn.",
     "duplicateId": "Er bestaat al een notitie met deze ID.",
     "writeFailed": "Kan deze notitie niet opslaan. Controleer schijfruimte en machtigingen.",
     "readFailed": "Kan deze notitie niet lezen. Het bestand is mogelijk vergrendeld of beschadigd.",
     "deleteFailed": "Kan deze notitie niet verwijderen. Controleer bestandsrechten.",
     "invalidPath": "Het notitiepad is ongeldig.",
     "createFailed": "Kan de notitie niet maken",
-    "updateFailed": "Kan de notitie niet bijwerken",
     "renameFailed": "Kan de naam van de notitie niet wijzigen",
-    "moveFailed": "Kan de notitie niet verplaatsen",
-    "applyTemplateFailed": "Kan het sjabloon niet toepassen",
-    "appendBlocksFailed": "Kan het blok niet naar die notitie verplaatsen",
-    "appendIntoCaseTwin": "Die notitie deelt haar bestand met een notitie waarvan de naam alleen in hoofdletters en kleine letters verschilt. Wijzig de naam van een van beide en verplaats het blok daarna opnieuw.",
-    "appendIntoBinary": "Een blok kan alleen naar een notitie worden verplaatst, niet naar een afbeelding, PDF of audio- of videobestand.",
     "appendToJournalFailed": "Kan het blok niet naar die journaaldag verplaatsen",
     "appendToSameJournalDay": "Het blok staat al op deze dag.",
-    "caseTwinMoveRefused": "Deze notitie deelt haar bestand met een notitie waarvan de naam alleen in hoofdletters en kleine letters verschilt, dus ze kan niet op deze manier worden verplaatst. Wijzig de naam van de andere notitie of verplaats die, of verwijder de kopie die je niet nodig hebt.",
     "exportPdfFailed": "Kan niet naar PDF exporteren",
-    "exportHtmlFailed": "Kan niet naar HTML exporteren",
-    "restoreVersionFailed": "Kan de versie niet herstellen",
-    "deleteVersionFailed": "Kan de versie niet verwijderen",
     "reorderFailed": "Kan de volgorde van de notities niet wijzigen",
-    "importFilesFailed": "Kan de bestanden niet importeren",
-    "setLocalOnlyFailed": "Kan de notitie niet op alleen lokaal instellen"
+    "tooLargeToSync": "Deze notitie is te groot om te synchroniseren en blijft daarom op dit apparaat. Splits de notitie op in kleinere notities om dit op te lossen."
   },
   "database": {
     "connectionFailed": "Kan geen verbinding maken met de lokale database. Probeer de app opnieuw te starten.",
@@ -61,25 +69,24 @@
     "writeFailed": "Kan de bijlage niet opslaan. Controleer schijfruimte.",
     "diskFull": "Niet genoeg schijfruimte om deze bijlage op te slaan. Maak ruimte vrij, dan wordt het downloaden voltooid.",
     "deleteFailed": "Kan de bijlage niet verwijderen.",
-    "uploadFailed": "Uploaden van de bijlage mislukt",
-    "uploadProgressFailed": "Kan de uploadvoortgang niet ophalen",
-    "downloadFailed": "Downloaden van de bijlage mislukt",
     "downloadGone": "Dit bestand staat niet meer op de synchronisatieserver. Als een ander apparaat het nog heeft, voeg het dan opnieuw toe vanaf dat apparaat.",
     "downloadMissing": "Dit bestand staat nog niet op de synchronisatieserver. Open het morgen opnieuw om te controleren.",
     "downloadNeedsSync": "Synchronisatie is niet actief, dus dit bestand kan niet worden gedownload. Het wordt vanzelf gedownload zodra synchronisatie actief is.",
-    "downloadProgressFailed": "Kan de downloadvoortgang niet ophalen",
     "exceedsMaxSize": "Bestand te groot: {size} overschrijdt de limiet van {limit}",
-    "exceedsPlanLimit": "Bestand is groter dan je abonnement toestaat: {size} overschrijdt {limit}",
     "emptyFile": "Kan geen leeg bestand uploaden",
-    "emptyNotAttached": "Dit bestand is leeg en is daarom niet bijgevoegd. Als je een afbeelding hebt geplakt, kopieer die dan opnieuw en plak hem.",
     "textInMediaFile": "Dit bestand bevat tekst in plaats van de media die de naam aangeeft"
   },
   "crdt": {
-    "persistenceDegradedTitle": "De bewerkingsgeschiedenis wordt niet bewaard op dit apparaat",
-    "persistenceDegradedBody": "Je notities zijn veilig – ze staan als gewone bestanden in je kluis, en openen en opslaan werkt gewoon. Alleen de lokale bewerkingsgeschiedenis en samenvoegstatus van dit apparaat worden in het geheugen bijgehouden, dus die beginnen elke keer dat memrynote opent opnieuw.",
+    "databaseReadOnlyTitle": "Dit apparaat kan geen wijzigingen opslaan",
+    "databaseReadOnlyBody": "memrynote kan niet schrijven naar de .memry-map van deze kluis of de bestanden erin, dus notities openen alleen-lezen. Maak ze schrijfbaar en start memrynote daarna opnieuw.",
+    "editsNotSavedTitle": "Je laatste wijzigingen in deze notitie konden niet worden opgeslagen",
+    "editsNotSavedBody": "memrynote blijft het proberen zolang de notitie open is. Sluit je hem, kopieer dan eerst wat je hebt getypt.",
     "writebackFailedTitle": "Het bestand van een notitie op de schijf kon niet worden bijgewerkt",
     "writebackFailedTitleNamed": "“{title}” kon niet worden bijgewerkt op de schijf",
-    "writebackFailedBody": "Het bestand op de schijf is niet gewijzigd. Je wijziging blijft open in memrynote zolang de app draait; memrynote probeert het opnieuw bij je volgende wijziging."
+    "writebackFailedTitleMany": "De bestanden van {count} notities op de schijf konden niet worden bijgewerkt",
+    "writebackFailedBody": "Het bestand op de schijf is niet gewijzigd. Je wijziging blijft open in memrynote zolang de app draait; memrynote probeert het opnieuw bij je volgende wijziging.",
+    "writebackFailedFrontmatterBody": "De frontmatter van het bestand (het blok tussen de regels met --- bovenaan) kan niet worden gelezen, dus memrynote laat het bestand ongewijzigd. Je wijzigingen blijven in memrynote. Als je het bestand buiten memrynote herstelt, vervangt de tekst van het bestand ze, dus kopieer eerst wat je nodig hebt.",
+    "writebackFailedFrontmatterBodyMany": "De frontmatter van deze bestanden (het blok tussen de regels met --- bovenaan) kan niet worden gelezen, dus memrynote laat de bestanden ongewijzigd. Je wijzigingen blijven in memrynote. Als je de bestanden buiten memrynote herstelt, vervangt hun tekst je wijzigingen, dus kopieer eerst wat je nodig hebt."
   },
   "encryption": {
     "failed": "Kan gegevens niet versleutelen. Mogelijk moeten je sleutels opnieuw worden gegenereerd.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "Een notitie is te groot om te synchroniseren. Splits de notitie op in kleinere notities om dit op te lossen.",
     "noteTooLargeNamed": "“{title}” is te groot om te synchroniseren. Splits de notitie op in kleinere notities om dit op te lossen.",
     "attachmentUploadFailed": "Kan bijlage “{filename}” niet synchroniseren. Die blijft op dit apparaat.",
+    "attachmentDownloadFailed": "De bijlage \"{filename}\" kon niet naar dit apparaat worden gedownload.",
     "paymentRequired": "Een betaald Sync-abonnement is vereist om gehoste versleutelde synchronisatie te gebruiken.",
     "vaultLimitExceeded": "Je abonnement synchroniseert minder kluizen dan dit account heeft, dus deze kluis blijft op dit apparaat. Verwijder een kluis uit je account via Instellingen → Account, of upgrade je abonnement.",
     "certificatePinFailed": "Beveiligde verbinding mislukt. Controleer je netwerkverbinding.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "Een synchronisatie-item kan niet worden geverifieerd en is om veiligheidsredenen in quarantaine geplaatst.",
     "securityQuarantineRetry": "Een synchronisatie-item heeft de handtekeningverificatie niet doorstaan en zal opnieuw worden geprobeerd.",
     "certificatePinPaused": "De beveiligde verbinding met de synchronisatieserver kon niet worden geverifieerd. Voor je veiligheid is de synchronisatie gepauzeerd.",
-    "vaultRecovered": "Kluissleutel hersteld. Het synchroniseren wordt hervat.",
-    "serverUnreachable": "Kan geen verbinding maken met de synchronisatieserver. Controleer je internetverbinding.",
-    "keyPersistenceFailed": "Kan de versleutelingssleutel niet veilig opslaan. De apparaatregistratie is teruggedraaid. Probeer het opnieuw.",
-    "historyFetchFailed": "Kan de synchronisatiegeschiedenis niet ophalen",
-    "updateSyncedSettingFailed": "Kan de gesynchroniseerde instelling niet bijwerken",
-    "requestTimedOut": "Het synchronisatieverzoek duurde te lang. Controleer je internetverbinding."
+    "vaultRecovered": "Kluissleutel hersteld. Het synchroniseren wordt hervat."
   },
   "googleCalendar": {
     "requestRejected": "Google heeft dit item geweigerd. Controleer de datum en tijd en probeer het opnieuw.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar is tijdelijk niet beschikbaar. Probeer het zo meteen opnieuw."
   },
   "agent": {
-    "runtimeStarting": "De agent-runtime start op. Probeer het opnieuw.",
-    "conversationBusy": "Gesprek is bezig"
+    "runtimeStarting": "De agent-runtime start op. Probeer het opnieuw."
   },
   "ai": {
     "inlineDisabled": "Inline AI-bewerking is uitgeschakeld",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "Voeg je {provider}-API-sleutel toe in Instellingen → AI om schrijftools te gebruiken.",
     "apiKeyInvalid": "Je {provider}-API-sleutel is geweigerd. Controleer hem in Instellingen → AI.",
     "ollamaUnreachable": "Ollama draait niet. Start het met \"ollama serve\" of kies een andere provider in Instellingen → AI.",
-    "providerUnreachable": "Kan {provider} niet bereiken. Controleer je internetverbinding en probeer het opnieuw."
+    "providerUnreachable": "Kan {provider} niet bereiken. Controleer je internetverbinding en probeer het opnieuw.",
+    "keychainUnavailable": "memrynote kan de sleutelhanger van het systeem niet bereiken, dus de AI-API-sleutel is niet gelezen of opgeslagen. Ontgrendel je sleutelhanger en probeer het opnieuw."
   },
   "auth": {
     "notAuthenticated": "Niet ingelogd",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "Je inlogsessie is verlopen voordat dit apparaat klaar was met koppelen. Log opnieuw in en scan de code nog een keer.",
     "linkAccountMismatch": "Dit apparaat is ingelogd op een ander Memry-account dan het apparaat dat de code toont. Log hier in met het account van dat apparaat, of toon een code op een apparaat dat op dit account is ingelogd.",
     "invalidRecoveryPhraseFormat": "Ongeldige indeling van de herstelzin",
+    "linkCodeExpired": "Die koppelcode is verlopen. Toon een nieuwe code op je andere apparaat en scan die.",
+    "linkSecretInvalid": "Die code is niet de code die je andere apparaat toont. Toon een nieuwe code op je andere apparaat en scan die.",
+    "linkCodeTaken": "Een ander apparaat heeft die koppelcode al gebruikt. Toon een nieuwe code op je andere apparaat en scan die.",
+    "linkCodeInactive": "Die koppelcode is niet meer actief. Hij is gebruikt, geannuleerd of vervangen door een nieuwere. Toon een nieuwe code op je andere apparaat en scan die.",
     "recoveryPhraseMismatch": "De herstelzin komt niet overeen. Probeer het opnieuw.",
     "cannotRemoveCurrentDevice": "Kan het huidige apparaat niet verwijderen",
-    "requestOtpFailed": "Kan geen OTP aanvragen",
-    "verifyOtpFailed": "Kan de OTP niet verifiëren",
-    "resendOtpFailed": "Kan de OTP niet opnieuw versturen",
-    "linkDeviceQrFailed": "Kan het apparaat niet via QR koppelen",
-    "completeLinkingFailed": "Kan het koppelen niet voltooien",
-    "finalizeVaultChoiceFailed": "Kan de kluiskeuze niet afronden",
-    "pickFolderFailed": "Kan de map niet selecteren",
-    "linkRecoveryPhraseFailed": "Kan niet koppelen via de herstelzin",
-    "approveLinkingFailed": "Kan het koppelen niet goedkeuren",
-    "fetchSasCodeFailed": "Kan de SAS-code niet ophalen",
-    "removeDeviceFailed": "Kan het apparaat niet verwijderen",
-    "renameDeviceFailed": "Kan de naam van het apparaat niet wijzigen",
     "initiateOAuthFailed": "Kan OAuth niet starten",
     "retryOAuthFailed": "Kan de browser voor het inloggen niet opnieuw openen. Begin opnieuw met inloggen.",
     "oauthExpired": "Inloggen is verlopen. Probeer het opnieuw.",
     "oauthInvalidResponse": "Kan geen geldige inloglink ophalen. Probeer het opnieuw.",
     "oauthCancelled": "Inloggen met Google is geannuleerd. Probeer het opnieuw.",
-    "setupFirstDeviceOAuthFailed": "Kan het eerste apparaat niet instellen via OAuth",
-    "confirmRecoveryPhraseFailed": "Kan de herstelzin niet bevestigen"
+    "setupFirstDeviceOAuthFailed": "Kan het eerste apparaat niet instellen via OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Dit item heeft al een bladwijzer",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "Alleen agendabronnen kunnen worden geselecteerd",
     "onlyGoogleSourcesRetryable": "Alleen agendabronnen van Google kunnen opnieuw worden geprobeerd",
     "googleNotConnected": "Google Calendar is niet verbonden op dit apparaat",
-    "syncFailed": "Synchronisatie mislukt",
-    "createEventFailed": "Kan de afspraak niet maken",
-    "updateEventFailed": "Kan de afspraak niet bijwerken",
-    "deleteEventFailed": "Kan de afspraak niet verwijderen",
-    "updateSourceSelectionFailed": "Kan de selectie van agendabronnen niet bijwerken",
-    "updateSubscriptionFailed": "Kan de geabonneerde agenda niet bijwerken",
-    "connectProviderFailed": "Kan geen verbinding maken met de agendadienst",
-    "disconnectProviderFailed": "Kan de agendadienst niet loskoppelen",
-    "refreshProviderFailed": "Kan de agendadienst niet vernieuwen",
-    "listGoogleCalendarsFailed": "Kan de Google-agenda’s niet ophalen",
-    "setDefaultGoogleCalendarFailed": "Kan de standaard Google-agenda niet instellen",
-    "retryGoogleSourceSyncFailed": "Kan de synchronisatie van de Google Calendar-bron niet opnieuw proberen",
-    "promoteExternalEventFailed": "Kan de externe afspraak niet overnemen",
-    "onlyCalendarSourcesRetryable": "Alleen agendabronnen kunnen opnieuw worden geprobeerd",
-    "invalidProviderSettings": "Ongeldige instellingen voor de agendadienst",
-    "getExternalEventFailed": "Kan deze afspraak niet laden. Die staat nog in je agenda; probeer hem opnieuw te openen.",
-    "listLinkedNotesFailed": "Kan de aan deze afspraak gekoppelde notities niet laden.",
-    "getSeriesScopesFailed": "Kon niet controleren op welke exemplaren deze wijziging van toepassing kan zijn. Je afspraak is ongewijzigd."
+    "onlyCalendarSourcesRetryable": "Alleen agendabronnen kunnen opnieuw worden geprobeerd"
   },
   "canvasFolder": {
     "exists": "Er bestaat hier al een canvasmap met die naam.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "Kan de map niet maken",
-    "renameFailed": "Kan de naam van de map niet wijzigen",
-    "renameCaseTwins": "Deze map bevat notities die een bestand delen met een notitie waarvan de mapnaam alleen in hoofdletters en kleine letters verschilt. Wijzig eerst de naam van die notities of verplaats ze, en wijzig daarna de naam van de map.",
     "deleteFailed": "Kan de map niet verwijderen",
+    "keptNotPulled": "Deze map bevat een notitie waarvan het bestand buiten memrynote is verwijderd, en de tekst ervan is nog niet met dit apparaat gesynchroniseerd, dus de notitie kan niet naar de prullenbak. Er is niets verwijderd. Wacht tot ze is gesynchroniseerd, of verwijder die notitie eerst afzonderlijk.",
+    "keptUnwritable": "Deze map bevat een notitie waarvan het bestand buiten memrynote is verwijderd, en de tekst ervan kan niet in een bestand voor de prullenbak worden opgeslagen. Er is niets verwijderd. Verwijder die notitie eerst afzonderlijk.",
+    "trashUnavailable": "Deze map kon niet naar de prullenbak worden verplaatst. Wat er nog in zit, is niet verwijderd.",
     "deleteCaseTwins": "Deze map en een map met dezelfde naam die anders is gespeld, bijvoorbeeld met andere hoofdletters en kleine letters, zijn op de schijf één map, dus als je hem verwijdert, worden de notities in beide verwijderd. Verwijder in plaats daarvan de notities die je niet nodig hebt een voor een.",
-    "deleteWindowsName": "De naam van deze map eindigt op een punt of een spatie, die Windows negeert, dus als je hem verwijdert, kan er ook een andere map worden verwijderd. Verwijder in plaats daarvan de notities erin een voor een.",
-    "setConfigFailed": "Kan de mapinstellingen niet opslaan"
-  },
-  "folderView": {
-    "setConfigFailed": "Kan de configuratie niet opslaan",
-    "setViewFailed": "Kan de weergave niet instellen",
-    "deleteViewFailed": "Kan de weergave niet verwijderen"
+    "recoveryUnresolved": "Deze map kon niet op de herstellocatie worden geverifieerd. Er is niets verwijderd.",
+    "recoveryExpired": "Deze bevestiging voor mapherstel is niet langer geldig. Probeer de map opnieuw te verwijderen."
   },
   "importer": {
-    "fileSelectionFailed": "Bestandsselectie mislukt",
-    "importFailed": "Import mislukt",
-    "cancelFailed": "Annuleren mislukt",
-    "previewFailed": "Voorbeeld mislukt",
-    "listFailed": "Kan de importbronnen niet ophalen",
-    "appleNotesFoldersFailed": "Kan je Apple Notes-mappen niet lezen",
-    "appleNotesPasswordFailed": "Kan het wachtwoord van Notities niet controleren.",
-    "onenoteStatusFailed": "Kan de verbindingsstatus van OneNote niet lezen",
-    "onenoteConnectFailed": "Inloggen bij Microsoft mislukt",
-    "onenoteDisconnectFailed": "Kan het Microsoft-account niet ontkoppelen",
-    "onenoteNotebooksFailed": "Kan OneNote-notitieblokken niet laden",
-    "readwiseStatusFailed": "Kan de Readwise-verbindingsstatus niet lezen",
-    "readwiseConnectFailed": "Kan geen verbinding maken met Readwise",
     "readwiseInvalidToken": "Readwise heeft dit token niet geaccepteerd. Kopieer het opnieuw van readwise.io/access_token.",
     "readwiseRateLimited": "Readwise beperkt op dit moment het aantal verzoeken. Probeer het over een minuut opnieuw.",
     "readwiseUnreachable": "Kan Readwise niet bereiken. Controleer je verbinding en probeer het opnieuw.",
-    "readwiseDisconnectFailed": "Kan Readwise niet loskoppelen",
-    "readwiseSyncFailed": "Kan de Readwise-synchronisatie niet starten",
     "readwiseRunUnavailable": "Readwise synchroniseert niet op dit apparaat.",
     "readwiseRunInProgress": "Er loopt al een Readwise-import. Probeer het opnieuw als die klaar is.",
-    "readwiseOptionsFailed": "Kan de Readwise-instellingen niet opslaan",
     "readwiseNotConnected": "Readwise is niet verbonden. Plak eerst je toegangstoken.",
     "readwiseSyncsElsewhere": "Readwise synchroniseert op een ander apparaat. Voer dit commando daar uit.",
     "readwiseBookCommandFailed": "Kan het Readwise-commando niet voltooien",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "een ander apparaat",
     "readwiseNotReady": "Memry is nog niet klaar met synchroniseren met je andere apparaten. Probeer het zo meteen opnieuw.",
     "readwiseNeedsSync": "Schakel synchronisatie in om Readwise tussen apparaten te verplaatsen.",
-    "readwiseClaimNotDelivered": "Kan je andere apparaten nog niet informeren. Controleer je verbinding en probeer het opnieuw.",
-    "readwiseTakeOverFailed": "Kan Readwise niet naar dit apparaat verplaatsen",
-    "readwiseCancelFailed": "Kan de Readwise-synchronisatie niet annuleren"
+    "readwiseClaimNotDelivered": "Kan je andere apparaten nog niet informeren. Controleer je verbinding en probeer het opnieuw."
   },
   "project": {
     "createFailed": "Kan het project niet maken",
-    "updateFailed": "Kan het project niet bijwerken",
-    "deleteFailed": "Kan het project niet verwijderen",
-    "archiveFailed": "Kan het project niet archiveren",
-    "reorderFailed": "Kan de volgorde van de projecten niet wijzigen",
-    "linkItemFailed": "Kan het item niet koppelen",
-    "unlinkItemFailed": "Kan de koppeling met het item niet verwijderen",
-    "captureLinkFailed": "Kan de link niet vastleggen",
-    "importFilesFailed": "Kan de bestanden niet importeren",
-    "updatePinnedFailed": "Kan de vastgezette status niet bijwerken",
-    "setHomeNoteFailed": "Kan de startnotitie niet instellen",
-    "listForItemFailed": "Kan de projecten voor dit item niet ophalen"
+    "reorderFailed": "Kan de volgorde van de projecten niet wijzigen"
   },
   "property": {
-    "entityNotFound": "Entiteit niet gevonden",
     "notFound": "Eigenschap “{name}” niet gevonden",
     "alreadyExists": "Eigenschap “{name}” bestaat al",
     "setFailed": "Kan de eigenschappen niet instellen",
     "renameFailed": "Kan de naam van de eigenschap niet wijzigen",
-    "createDefinitionFailed": "Kan de eigenschapsdefinitie niet maken",
-    "updateDefinitionFailed": "Kan de eigenschapsdefinitie niet bijwerken",
-    "setCalendarVisibilityFailed": "Kan de zichtbaarheid van de agenda-eigenschap niet instellen",
-    "definitionsFileUnreadable": "Kan eigenschapswijzigingen niet opslaan omdat .memry/properties.md niet kan worden gelezen. Herstel of verwijder dat bestand en probeer het opnieuw."
+    "definitionsFileUnreadable": "Kan eigenschapswijzigingen niet opslaan omdat .memry/properties.md niet kan worden gelezen. Herstel of verwijder dat bestand en probeer het opnieuw.",
+    "definitionsFileWriteFailed": "Eigenschapswijzigingen kunnen niet worden opgeslagen omdat .memry/properties.md niet kan worden geschreven.",
+    "noteChanged": "Deze notitie is gewijzigd terwijl de eigenschappen werden opgeslagen. Probeer het opnieuw.",
+    "noteNotPulled": "De tekst van deze notitie is nog niet klaar met synchroniseren, dus de eigenschappen kunnen nog niet worden gewijzigd.",
+    "optionExists": "“{value}” is al een optie van deze eigenschap. Kies een andere naam.",
+    "optionRenameUnfinished": "Het hernoemen van “{from}” naar “{to}” in {property} heeft {count, plural, one {# notitie} other {# notities}} niet gewijzigd. Ze bevatten nog steeds “{from}”: stel ze handmatig in."
   },
   "reminder": {
     "notFound": "Herinnering niet gevonden",
-    "createFailed": "Kan de herinnering niet maken",
-    "updateFailed": "Kan de herinnering niet bijwerken",
-    "dismissFailed": "Kan de herinnering niet sluiten",
-    "snoozeFailed": "Kan de herinnering niet uitstellen",
-    "dismissAllFailed": "Kan de herinneringen niet sluiten"
+    "createFailed": "Kan de herinnering niet maken"
   },
   "savedFilter": {
     "notFound": "Opgeslagen filter niet gevonden"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "Onbekende kluis",
     "modelAlreadyLoading": "Het model wordt al geladen",
-    "modelLoadFailed": "Kan het model niet laden",
-    "voiceModelDownloadFailed": "Kan het spraakmodel niet downloaden",
-    "terminalCommandInstallFailed": "Kan de terminalopdracht niet installeren",
-    "terminalCommandUninstallFailed": "Kan de terminalopdracht niet verwijderen"
+    "modelLoadFailed": "Kan het model niet laden"
   },
   "tag": {
     "renameInProgress": "Het hernoemen van #{from} naar #{to} loopt nog. Probeer het opnieuw als het klaar is.",
+    "editInProgress": "Een andere tagwijziging loopt nog. Probeer het opnieuw als die klaar is.",
+    "renameUnfinished": "Het hernoemen van #{from} naar #{to} is voor {count, plural, one {# notitie} other {# notities}} niet afgerond. Hernoem #{from} opnieuw naar #{to} om het af te ronden.",
     "mergeSameTag": "De bron- en doeltag zijn hetzelfde",
     "categoryNameRequired": "Categorienaam is vereist",
     "pinNoteFailed": "Kan de notitie niet vastzetten",
     "unpinNoteFailed": "Kan de notitie niet losmaken",
     "renameFailed": "Kan de naam van de tag niet wijzigen",
-    "updateColorFailed": "Kan de tagkleur niet bijwerken",
-    "updateIconFailed": "Kan het tagpictogram niet bijwerken",
-    "deleteFailed": "Kan de tag niet verwijderen",
-    "removeFromNoteFailed": "Kan de tag niet van de notitie verwijderen",
-    "mergeFailed": "Kan de tags niet samenvoegen",
-    "reorderFailed": "Kan de volgorde van de tags niet wijzigen",
-    "listCategoriesFailed": "Kan de tagcategorieën niet ophalen",
-    "createCategoryFailed": "Kan de tagcategorie niet maken",
-    "renameCategoryFailed": "Kan de naam van de tagcategorie niet wijzigen",
-    "deleteCategoryFailed": "Kan de tagcategorie niet verwijderen"
+    "deleteFailed": "Kan de tag niet verwijderen"
   },
   "task": {
     "createFailed": "Kan de taak niet maken",
@@ -341,31 +273,16 @@
     "deleteFailed": "Kan de taak niet verwijderen",
     "completeFailed": "Kan de taak niet voltooien",
     "uncompleteFailed": "Kan de taak niet als niet voltooid markeren",
-    "archiveFailed": "Kan de taak niet archiveren",
-    "unarchiveFailed": "Kan de taak niet uit het archief halen",
-    "moveFailed": "Kan de taak niet verplaatsen",
     "reorderFailed": "Kan de volgorde van de taken niet wijzigen",
-    "duplicateFailed": "Kan de taak niet dupliceren",
-    "convertToSubtaskFailed": "Kan niet omzetten naar subtaak",
-    "convertToTaskFailed": "Kan niet omzetten naar taak",
-    "completeManyFailed": "Kan de taken niet voltooien",
-    "deleteManyFailed": "Kan de taken niet verwijderen",
     "moveManyFailed": "Kan de taken niet verplaatsen",
-    "archiveManyFailed": "Kan de taken niet archiveren",
     "projectMissing": "Dat project bestaat niet meer",
     "invalidParent": "Een taak kan daar niet naartoe"
   },
   "taskStatus": {
-    "createFailed": "Kan de status niet maken",
-    "updateFailed": "Kan de status niet bijwerken",
-    "deleteFailed": "Kan de status niet verwijderen",
-    "reorderFailed": "Kan de volgorde van de statussen niet wijzigen"
+    "createFailed": "Kan de status niet maken"
   },
   "template": {
     "createFailed": "Kan het sjabloon niet maken",
-    "updateFailed": "Kan het sjabloon niet bijwerken",
-    "deleteFailed": "Kan het sjabloon niet verwijderen",
-    "duplicateFailed": "Kan het sjabloon niet dupliceren",
     "nameTaken": "Er bestaat al een sjabloon met de naam “{name}”. Kies een andere naam."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} neemt zijn velden al over van deze tag",
     "unreadableSchema": "Een nieuwere versie van Memry heeft deze tag gewijzigd. Werk Memry bij om hem te bewerken",
     "relationTargetRequired": "Kies naar welke tag deze relatie verwijst",
-    "renameRunning": "Een andere veldhernoeming wordt nog afgerond ({from} naar {to}). Probeer het opnieuw als ze klaar is."
+    "renameRunning": "Een andere veldhernoeming wordt nog afgerond ({from} naar {to}). Probeer het opnieuw als ze klaar is.",
+    "renameTaskUnreadable": "De veldhernoeming van {from} naar {to} kan niet verder: deze versie van Memry kan deze taken niet lezen: {tasks}. Werk Memry bij en probeer het opnieuw."
   }
 }

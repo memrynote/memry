@@ -49,6 +49,7 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 use zeroize::Zeroizing;
 
+use crate::crdt::SnapshotSealer;
 use crate::protocol::crdt_envelope::{self, CrdtMaterial, CrdtRequest};
 use crate::protocol::delete_attestation;
 use crate::protocol::envelope::{self, EnvelopeError, RecordMaterial, RecordRequest};
@@ -121,6 +122,12 @@ impl DeviceSigner {
     /// step" checkable rather than aspirational.
     pub fn signing_public_key(&self) -> &[u8] {
         &self.secret_key[32..SIGNING_SECRET_KEY_BYTES]
+    }
+
+    /// The secret key, for signing an attachment manifest
+    /// (`attachment_manifest::encrypt`). Crate-only, so it never crosses the FFI.
+    pub(crate) fn secret_key(&self) -> &[u8] {
+        &self.secret_key
     }
 }
 
@@ -288,6 +295,22 @@ impl PushSealer for AccountSealer {
             });
         }
         Ok(packed)
+    }
+}
+
+impl SnapshotSealer for AccountSealer {
+    /// §7.11: there is no separate snapshot envelope, so a snapshot is packed
+    /// exactly as an update is, with no update-size gate.
+    fn seal_snapshot(&self, doc_id: &str, state: &[u8]) -> Result<Vec<u8>, EnvelopeError> {
+        crdt_envelope::pack(
+            &CrdtRequest {
+                note_id: doc_id,
+                update: state,
+                vault_key: &self.vault_key,
+                signing_secret_key: &self.signer.secret_key,
+            },
+            &self.entropy.crdt(),
+        )
     }
 }
 

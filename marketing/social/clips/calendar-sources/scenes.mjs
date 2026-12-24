@@ -2,13 +2,19 @@
 // and This Mac. Maya pastes Apple's public US holidays link (webcal, fetched live, no sign-in),
 // and Halloween and the end of daylight saving land in her Lisbon week as a subscribed calendar.
 import { day } from '../../vault/cli.mjs'
-import { settle } from '../../engine/kit.mjs'
+import { setSettings, settle } from '../../engine/kit.mjs'
 
 const LINK = 'webcal://p01-calendars.icloud.com/holiday/US_en.ics'
 const rail = (page, name) =>
   page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true })
 
 export async function setup({ page }) {
+  // She has answered the one-time question about subscribed calendars ("Don't allow" AI to read
+  // them), which would otherwise cover the week view the first time it opens.
+  await setSettings(page, 'setCalendarProviderSettings', {
+    provider: 'ics',
+    updates: { agentReadEventsConsent: false }
+  })
   await rail(page, 'Calendar').click()
   await page.waitForTimeout(1200)
   const tab = page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')

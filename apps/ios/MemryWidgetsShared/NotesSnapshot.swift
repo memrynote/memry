@@ -29,7 +29,7 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     struct Note: Codable, Equatable, Sendable {
         /// Absent with "Show Content in Widgets" off; empty for an untitled note.
         var title: String?
-        /// The note's emoji, never a desktop `icon:` or `custom:` value.
+        /// A displayable emoji or HugeIcon, never a custom asset.
         /// Absent with the content switch off.
         var emoji: String?
         var iconColor: String?
@@ -101,6 +101,10 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     /// #4929. One entry per note a placed Note widget is set to, keyed by
     /// note id. Absent in a file an older build wrote.
     var pinned: [String: Pinned]?
+    /// When true, this file's `gone` sources and `.missing` pins were
+    /// verified in `vaultId`. Older files have no provenance; absence or
+    /// false certifies nothing. No additional IDs are written.
+    var removalsVerified: Bool?
 }
 
 extension NotesSnapshot {

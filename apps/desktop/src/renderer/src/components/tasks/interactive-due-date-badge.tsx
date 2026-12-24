@@ -59,10 +59,10 @@ export const InteractiveDueDateBadge = ({
   const status = formatDueDate(dueDate, dueTime)
 
   const dateLabel = React.useMemo(() => {
-    if (!dueDate) return 'No date'
+    if (!dueDate) return t('quickAdd.presets.noDate')
     const short = formatDateShort(dueDate)
     return dueTime ? `${short} ${formatTime(dueTime, clockFormat)}` : short
-  }, [dueDate, dueTime, clockFormat])
+  }, [dueDate, dueTime, clockFormat, t])
 
   const handleSelect = React.useCallback(
     (date: Date | null): void => {
@@ -102,7 +102,7 @@ export const InteractiveDueDateBadge = ({
           aria-label={
             dateKind === 'start'
               ? t('task.changeStartDate', { date: dateLabel })
-              : `Due: ${dateLabel}. Click to change.`
+              : t('quickAdd.presets.dueDate', { date: dateLabel })
           }
         >
           {isRepeating && <Repeat className="size-3 shrink-0" />}

@@ -116,7 +116,7 @@ const openSettings = vi.fn()
 const createNote = vi.fn()
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ clear: vi.fn() }),
+  useQueryClient: () => ({ clear: vi.fn(), invalidateQueries: vi.fn() }),
   // App keeps one client per vault workspace (VaultStack).
   QueryClient: class {
     clear = vi.fn()
@@ -143,6 +143,13 @@ vi.mock('@/lib/icons', () => ({
   Loader2: () => <div data-testid="loader" />
 }))
 
+vi.mock('@/lib/window-chrome', () => ({
+  useWindowChromeSync: () => undefined,
+  useCaptionButtonsVisible: () => false
+}))
+vi.mock('@/lib/alt-menu', () => ({ useAltMenuToggle: () => undefined }))
+vi.mock('@/lib/native-edit-menu', () => ({ useNativeEditMenu: () => undefined }))
+
 vi.mock('@/lib/startup-theme', () => ({
   THEME_STORAGE_KEY: 'theme',
   getStartupTheme: () => 'system'
@@ -158,7 +165,7 @@ vi.mock('@/lib/telemetry', () => ({
 
 vi.mock('@/services/tasks-service', () => ({
   tasksService: { reorderProjects: vi.fn() },
-  queueTaskReorder: vi.fn()
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -168,6 +175,10 @@ vi.mock('@/services/notes-service', () => ({
   },
   onNoteUpdated: () => () => {},
   onFolderConfigUpdated: () => () => {}
+}))
+
+vi.mock('@/services/sticky-service', () => ({
+  stickyService: { onOpenTargetRequested: () => () => {} }
 }))
 
 vi.mock('@/hooks', () => ({
@@ -189,6 +200,7 @@ vi.mock('@/hooks', () => ({
 }))
 
 vi.mock('@/hooks/use-folder-view-events', () => ({ useFolderViewEvents: vi.fn() }))
+vi.mock('@/hooks/use-note-metadata-events', () => ({ useNoteMetadataEvents: vi.fn() }))
 vi.mock('@/hooks/use-flush-on-quit', () => ({ useFlushOnQuit: vi.fn() }))
 vi.mock('@/hooks/use-theme-sync', () => ({
   useThemeSync: vi.fn(() => ({ reduceMotion: 'system' }))
@@ -208,7 +220,7 @@ vi.mock('@/features/tasks/use-task-ui-store', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  TabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SavedSettingsTabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTabs: () => ({ openTab }),
   useTabActions: () => tabActions,
   useActiveTab: () => ({ type: 'inbox' })
@@ -293,6 +305,7 @@ vi.mock('@/components/ui/sidebar', () => ({
 
 vi.mock('@/components/window-controls', () => ({ WindowControls: () => <div /> }))
 vi.mock('@/components/ui/sonner', () => ({ Toaster: () => <div /> }))
+vi.mock('@/components/crdt-persistence-notice', () => ({ CrdtPersistenceNotice: () => null }))
 vi.mock('@/components/day-panel', () => ({ GlobalDayPanel: () => <div /> }))
 
 vi.mock('@/components/tasks/drag-drop', () => ({
@@ -343,9 +356,6 @@ describe('App workspace count computation', () => {
     belowProviderRenders = 0
     lastViewCounts = {}
     lastProjectCounts = {}
-    ;(
-      window as Window & { api: { onSettingsOpenRequested?: unknown } }
-    ).api.onSettingsOpenRequested = vi.fn(() => vi.fn())
   })
 
   it('derives every view badge and project badge from a single pass over the tasks', () => {

@@ -12,6 +12,16 @@ enum CalendarItemStyle {
         return Tokens.Calendar.hue(visualType: item.visualType)
     }
 
+    @ViewBuilder
+    static func marker<S: InsettableShape>(_ shape: S, item: CalendarItem) -> some View {
+        let color = hue(item).rail.color
+        if item.isOccurrence {
+            shape.strokeBorder(color, lineWidth: 1)
+        } else {
+            shape.fill(color)
+        }
+    }
+
     /// `h:mm` (or `HH:mm`) in the user's locale.
     static func time(_ date: Date) -> String {
         date.formatted(.dateTime.hour().minute())
@@ -63,11 +73,17 @@ struct CalendarChip: View {
             }
             .overlay(alignment: .leading) {
                 if item.visualType != "note_date" {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(isSelected ? Tokens.Tint.foreground.color : hue.rail.color)
-                        .frame(width: Tokens.Calendar.railWidth)
-                        .padding(.vertical, Tokens.Calendar.railWidth)
-                        .padding(.leading, Tokens.Calendar.railWidth)
+                    Group {
+                        let rail = RoundedRectangle(cornerRadius: 2)
+                        if isSelected {
+                            rail.fill(Tokens.Tint.foreground.color)
+                        } else {
+                            CalendarItemStyle.marker(rail, item: item)
+                        }
+                    }
+                    .frame(width: Tokens.Calendar.railWidth)
+                    .padding(.vertical, Tokens.Calendar.railWidth)
+                    .padding(.leading, Tokens.Calendar.railWidth)
                 }
             }
             .overlay {
@@ -163,7 +179,7 @@ private struct CalendarItemMenu: ViewModifier {
     let item: CalendarItem
 
     func body(content: Content) -> some View {
-        if let menu {
+        if let menu, !item.isOccurrence {
             content.contextMenu { menu(item) }
         } else {
             content
@@ -172,6 +188,21 @@ private struct CalendarItemMenu: ViewModifier {
 }
 
 extension View {
+    @ViewBuilder
+    func calendarChipOpen(_ item: CalendarItem, action: @escaping (CalendarItem) -> Void) -> some View {
+        let labeled = accessibilityElement(children: .ignore)
+            .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
+        if item.isOccurrence {
+            labeled.accessibilityAddTraits(.isStaticText)
+        } else {
+            labeled
+                .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
+                .onTapGesture { action(item) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { action(item) }
+        }
+    }
+
     func calendarItemMenu(_ menu: ((CalendarItem) -> AnyView)?, item: CalendarItem) -> some View {
         modifier(CalendarItemMenu(menu: menu, item: item))
     }

@@ -1,0 +1,77 @@
+{
+  "name": "stdin-json",
+  "steps": [
+    {
+      "argv": ["--json", "--stdin-json", "inbox", "capture"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"--json is a flag\",\"content\":\"--json is a flag\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "--tag", "argv", "--stdin-json"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"--title\",\"content\":\"true\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"--stdin\",\"argv\",\"true\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "inbox", "list"],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"--json is a flag\",\"content\":\"--json is a flag\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"--title\",\"content\":\"true\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"--stdin\",\"argv\",\"true\"]}],\"total\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "--stdin-json", "notes", "create"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"path\":\"--Plan.md\",\"title\":\"--Plan\",\"content\":\"--yes\\ntrue\\n\\\"quoted\\\" é\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":4,\"snippet\":\"--yes true \\\"quoted\\\" é\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "notes", "get", "{n}"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"path\":\"--Plan.md\",\"title\":\"--Plan\",\"content\":\"--yes\\ntrue\\n\\\"quoted\\\" é\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":4,\"snippet\":\"--yes true \\\"quoted\\\" é\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "list"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: EOF while parsing a value at line 1 column 0\n"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "list"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: EOF while parsing an object at line 1 column 1\n"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: invalid type: string \"x\", expected a sequence at line 1 column 18\n"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: --vault is a global flag; pass it in argv\n"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: flag \"tag\" is given twice; pass its values as one list at line 1 column 45\n"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --stdin-json input: unknown field `extra`, expected `positionals` or `flags` at line 1 column 28\n"
+    },
+    {
+      "argv": ["--json", "inbox", "list"],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id1>\",\"type\":\"note\",\"title\":\"--json is a flag\",\"content\":\"--json is a flag\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"--title\",\"content\":\"true\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"--stdin\",\"argv\",\"true\"]}],\"total\":2}\n",
+      "stderr": ""
+    }
+  ]
+}

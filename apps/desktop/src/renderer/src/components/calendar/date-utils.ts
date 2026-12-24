@@ -121,6 +121,18 @@ export function getStartOfWeek(value: string, weekStartsOn: 0 | 1 = 0): string {
   return toLocalDateString(date)
 }
 
+// The first column of the Week view: the configured week start of the anchor's week. When the
+// seven days from the anchor hold today but today's week starts later (a Monday anchor flipped to
+// Sunday-first while today is Sunday), today's week is shown instead, so the flip never hides today.
+export function getWeekViewStart(
+  anchorDate: string,
+  weekStartsOn: 0 | 1,
+  today: string = toLocalDateString(new Date())
+): string {
+  const holdsToday = today >= anchorDate && today <= addLocalDays(anchorDate, 6)
+  return getStartOfWeek(holdsToday ? today : anchorDate, weekStartsOn)
+}
+
 // Weekday header labels rotated to the given week start. June 7 2020 is a
 // Sunday, so `7 + weekStartsOn` picks the first column's weekday.
 export function getWeekdayLabels(

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectTabBar } from './project-tab-bar'
@@ -16,7 +16,22 @@ const base = {
   canArchive: true
 }
 
+// jsdom does not inherit `direction`, so the browser's `[dir=rtl]` rule plus inheritance is spelled
+// out for every element under the root.
+const setRtl = (): void => {
+  document.documentElement.dir = 'rtl'
+  const style = document.createElement('style')
+  style.id = 'rtl-inherit'
+  style.textContent = ":root[dir='rtl'] * { direction: rtl; }"
+  document.head.append(style)
+}
+
 describe('ProjectTabBar', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('dir')
+    document.getElementById('rtl-inherit')?.remove()
+  })
+
   it('hides the tabs of empty categories and keeps Overview and All', () => {
     render(<ProjectTabBar {...base} />)
     const names = screen.getAllByRole('tab').map((tab) => tab.textContent)
@@ -43,5 +58,17 @@ describe('ProjectTabBar', () => {
     await user.click(again[again.length - 1])
     expect(await screen.findByRole('menuitem', { name: /edit project/i })).toBeInTheDocument()
     expect(screen.queryByRole('menuitemcheckbox', { name: /show done/i })).not.toBeInTheDocument()
+  })
+
+  it('moves to the tab on the left with ArrowLeft in RTL, where the next tab sits', async () => {
+    setRtl()
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(<ProjectTabBar {...base} active="overview" onChange={onChange} />)
+
+    screen.getByRole('tab', { name: /overview/i }).focus()
+    await user.keyboard('{ArrowLeft}')
+
+    expect(onChange).toHaveBeenCalledWith('all')
   })
 })

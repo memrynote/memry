@@ -6,7 +6,7 @@ import type { Project } from '@/data/tasks-data'
 import { getDefaultTodoStatus, getDefaultDoneStatus, formatDateShort } from '@/lib/task-utils'
 import { buildTaskTree } from '@memry/domain-tasks/tree'
 import { parseDateKey } from '@memry/domain-tasks/parsing'
-import { tasksService } from '@/services/tasks-service'
+import { completeTask, restoreTasks, undoCompletion } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('Hook:UndoableTaskActions')
@@ -27,7 +27,11 @@ export interface UseUndoableTaskActionsOptions {
   /** May resolve with the stored task id; `createTask` passes it through. */
   addTask: (task: Task) => void | Promise<string | null>
   updateTask: (taskId: string, updates: Partial<Task>) => void
-  deleteTask: (taskId: string) => void
+  /**
+   * `'promote'` moves the direct subtasks up into the task's place in the same write. Resolves
+   * false when the delete failed.
+   */
+  deleteTask: (taskId: string, subtasks?: 'promote') => void | Promise<boolean>
   registerUndo: (description: string, undoFn: () => void) => string
   removeUndoEntry: (id: string) => void
 }
@@ -71,7 +75,7 @@ export const useUndoableTaskActions = ({
     (task: Task): Promise<string | null> => {
       const created = addTask(task)
       registerUndo(`Create "${task.title}"`, () => {
-        deleteTask(task.id)
+        void deleteTask(task.id)
       })
       return created instanceof Promise ? created : Promise.resolve(null)
     },
@@ -85,7 +89,6 @@ export const useUndoableTaskActions = ({
       const task = findTask(taskId)
       if (!task) return
 
-      const snapshot = { ...task }
       const tree = buildTaskTree(tasks)
       const children = tree.childrenOf(taskId)
       // Parent before child, so an undo can recreate them top-down.
@@ -97,33 +100,45 @@ export const useUndoableTaskActions = ({
               .filter((found): found is Task => found !== undefined)
           : []
 
-      if (subtasks === 'keep') {
-        // The direct subtasks take the deleted task's place, one level up.
-        for (const child of children) updateTask(child.id, { parentId: task.parentId })
-      } else {
-        for (const descendant of [...branch].toReversed()) deleteTask(descendant.id)
-      }
-      deleteTask(taskId)
+      const branchRemoved = Promise.all(
+        [...branch].toReversed().map((descendant) => Promise.resolve(deleteTask(descendant.id)))
+      )
+      // "Keep subtasks" is one write: the direct subtasks take the task's place, one level up,
+      // in the delete's own transaction, so no delete can take them (#6763).
+      const removed = Promise.resolve(
+        subtasks === 'keep' ? deleteTask(taskId, 'promote') : deleteTask(taskId)
+      ).then((ok) => ok !== false)
 
-      // Recreating gives new ids, so children are re-pointed at the new parent.
+      // The same tasks come back under their own ids, subtasks included (#3538). Tauri-only:
+      // Electron re-created the snapshots under new ids, unawaited.
+      let undone = false
       const undo = async (): Promise<void> => {
-        const newId = await addTask(snapshot)
-        if (!newId) return
-        if (subtasks === 'keep') {
-          for (const child of children) updateTask(child.id, { parentId: newId })
+        // The toast and Mod+Z both hold this undo; a second run would revive a later delete.
+        if (undone) return
+        undone = true
+        // A task still on disk, or whose delete is still in flight, is not restored.
+        if (!(await removed)) return
+        await branchRemoved
+        const restored = await restoreTasks([taskId, ...branch.map(({ id }) => id)]).catch(
+          (error: unknown) => {
+            log.error('Task delete undo failed', { taskId, subtasks }, error)
+            return null
+          }
+        )
+        if (!restored?.success) {
+          if (restored) log.error('Task delete undo refused', { taskId, error: restored.error })
+          toast.error(tCommon('toast.undoFailed'))
           return
         }
-        const ids = new Map([[taskId, newId]])
-        for (const descendant of branch) {
-          const parentId = descendant.parentId ? (ids.get(descendant.parentId) ?? null) : null
-          const recreated = await addTask({ ...descendant, parentId, subtaskIds: [] })
-          if (recreated) ids.set(descendant.id, recreated)
+        // The promote moved the direct subtasks up; they go back under the restored task.
+        if (subtasks === 'keep') {
+          for (const child of children) updateTask(child.id, { parentId: taskId })
         }
       }
 
       const undoId = registerUndo(`Delete "${task.title}"`, () => void undo())
 
-      toast.success(
+      const toastId = toast.success(
         children.length === 0
           ? t('toasts.deleted')
           : subtasks === 'keep'
@@ -141,14 +156,24 @@ export const useUndoableTaskActions = ({
           }
         }
       )
+
+      void removed.then((ok) => {
+        if (ok) return
+        // The task is still there: nothing to undo, and an undo would duplicate it.
+        log.error('Task delete failed', { taskId, subtasks })
+        removeUndoEntry(undoId)
+        toast.dismiss(toastId)
+        toast.error(t('toasts.deleteFailed'))
+      })
     },
-    [findTask, tasks, deleteTask, addTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
+    [findTask, tasks, deleteTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
 
   // ========== COMPLETE ==========
 
-  const completeTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  /** `pickedStatusId`: the done status the user chose, kept over the default. */
+  const closeTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -182,10 +207,13 @@ export const useUndoableTaskActions = ({
         // Main closes this occurrence and creates the next one in the same
         // write, as it does for every other completion path; the workspace
         // refetches on the events it publishes.
-        const completion = tasksService
-          .complete({ id: taskId, completedAt: completedAt.toISOString() })
+        const completion = completeTask({ id: taskId, completedAt: completedAt.toISOString() })
           .then((result) => {
             if (!result.success) throw new Error(result.error ?? 'complete failed')
+            // After the roll, so the status write cannot roll the series again.
+            if (pickedStatusId && result.task?.statusId !== pickedStatusId) {
+              updateTask(taskId, { statusId: pickedStatusId })
+            }
             const next = result.nextOccurrence ?? null
             if (next) {
               toast.success(t('toasts.completed'), {
@@ -196,7 +224,7 @@ export const useUndoableTaskActions = ({
                 description: 'This was the final occurrence.'
               })
             }
-            return next?.id ?? null
+            return result.undo
           })
           .catch((error: unknown) => {
             log.error('Failed to complete repeating task', { taskId, error })
@@ -211,25 +239,27 @@ export const useUndoableTaskActions = ({
           })
         })
 
-        const originalSnapshot = {
-          statusId: task.statusId,
-          completedAt: task.completedAt,
-          isRepeating: task.isRepeating,
-          repeatConfig: task.repeatConfig
-        }
-
         registerUndo(`Complete "${task.title}"`, () => {
-          void completion.then((nextOccurrenceId) => {
-            updateTask(taskId, originalSnapshot)
+          void completion.then(async (undo) => {
             subtaskSnapshots.forEach((snap) => {
               updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
             })
-            if (nextOccurrenceId) deleteTask(nextOccurrenceId)
+            // A refused completion wrote nothing to revert.
+            if (!undo) return
+            // The occurrence, its series and the next occurrence come back in one write.
+            const undone = await undoCompletion(undo).catch((error: unknown) => ({
+              success: false,
+              error: String(error)
+            }))
+            if (!undone.success) {
+              log.error('Failed to undo completion', { taskId, error: undone.error })
+              toast.error(tCommon('toast.undoFailed'))
+            }
           })
         })
       } else {
         updateTask(taskId, {
-          statusId: doneStatus?.id || task.statusId,
+          statusId: pickedStatusId ?? (doneStatus?.id || task.statusId),
           completedAt
         })
 
@@ -268,23 +298,16 @@ export const useUndoableTaskActions = ({
         }
       }
     },
-    [
-      findTask,
-      findProject,
-      tasks,
-      updateTask,
-      deleteTask,
-      registerUndo,
-      removeUndoEntry,
-      t,
-      tCommon
-    ]
+    [findTask, findProject, tasks, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
+
+  const completeTaskWithUndo = useCallback((taskId: string): void => closeTask(taskId), [closeTask])
 
   // ========== UNCOMPLETE ==========
 
-  const uncompleteTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  /** `pickedStatusId`: the open status the user chose, kept over the default. */
+  const reopenTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -296,7 +319,7 @@ export const useUndoableTaskActions = ({
 
       const todoStatus = getDefaultTodoStatus(project)
       updateTask(taskId, {
-        statusId: todoStatus?.id || task.statusId,
+        statusId: pickedStatusId ?? (todoStatus?.id || task.statusId),
         completedAt: null
       })
 
@@ -328,6 +351,11 @@ export const useUndoableTaskActions = ({
     [findTask, findProject, tasks, updateTask, registerUndo]
   )
 
+  const uncompleteTaskWithUndo = useCallback(
+    (taskId: string): void => reopenTask(taskId),
+    [reopenTask]
+  )
+
   // ========== ARCHIVE ==========
 
   const archiveTaskWithUndo = useCallback(
@@ -349,6 +377,25 @@ export const useUndoableTaskActions = ({
   const updateTaskWithUndo = useCallback(
     (taskId: string, updates: Partial<Task>): void => {
       const task = findTask(taskId)
+
+      // A status pick (status menus, drawer picker) that crosses done is one
+      // completion or one reopen, which keeps the picked status: a repeating
+      // occurrence reports its next one, subtasks and ancestors follow, and
+      // undo reverses all of it.
+      if (task && updates.statusId && Object.keys(updates).length === 1) {
+        const statuses = findProject(task.projectId)?.statuses ?? []
+        const pickedDone = statuses.find((s) => s.id === updates.statusId)?.type === 'done'
+        const closed =
+          !!task.completedAt || statuses.find((s) => s.id === task.statusId)?.type === 'done'
+        if (pickedDone && !closed) {
+          closeTask(taskId, updates.statusId)
+          return
+        }
+        if (!pickedDone && closed) {
+          reopenTask(taskId, updates.statusId)
+          return
+        }
+      }
 
       updateTask(taskId, updates)
 
@@ -379,7 +426,7 @@ export const useUndoableTaskActions = ({
         updateTask(taskId, previousValues)
       })
     },
-    [findTask, updateTask, registerUndo]
+    [findTask, findProject, closeTask, reopenTask, updateTask, registerUndo]
   )
 
   return {

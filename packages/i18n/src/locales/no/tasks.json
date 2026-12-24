@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Hvelvroten",
-      "noNote": "Uten notat"
+      "noNote": "Uten notat",
+      "thisWeek": "Denne uken",
+      "later": "Senere",
+      "noDueDate": "Ingen forfallsdato",
+      "noProject": "Ikke noe prosjekt",
+      "yesterday": "I går",
+      "earlier": "Tidligere",
+      "uncategorized": "Ukategorisert"
     },
     "dueDate": {
       "any": "Alle forfallsdatoer",
@@ -291,7 +298,8 @@
         "title": "Ingenting planlagt",
         "subtitle": "Dra oppgaver hit for å endre tidspunkt"
       }
-    }
+    },
+    "columnRegion": "Kolonnen {title}, {count, plural, one {# oppgave} other {# oppgaver}}"
   },
   "toasts": {
     "projectUpdated": "Prosjektet er oppdatert",
@@ -452,7 +460,10 @@
       "removeDate": "Fjern dato",
       "clearTime": "Fjern klokkeslett",
       "addTime": "Legg til klokkeslett",
-      "time": "Tid"
+      "time": "Tid",
+      "today": "I dag",
+      "tomorrow": "I morgen",
+      "nextWeek": "Neste uke"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Vil du slette \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "ekstra oppgave",
       "task": "oppgave"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Slipp her"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
@@ -638,10 +646,6 @@
       "search": "Søk …",
       "selected": "valgt"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrer etter prioritet",
-      "priority": "Prioritet"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Hurtigfiltre:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Eksempel: «Kjøp melk !tomorrow !!high #personlig»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Hurtigvalg:"
+      "quickOptions": "Hurtigvalg:",
+      "insertOption": "Sett inn {option}: {description}",
+      "dueToday": "Forfaller i dag",
+      "dueTomorrow": "Forfaller i morgen",
+      "highPriority": "Høy prioritet",
+      "lowPriority": "Lav prioritet",
+      "setProject": "Angi prosjekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "av ",
-      "completed": "fullført"
+      "completed": "fullført",
+      "ariaLabel": "Gjentakende: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Velg gjentakelsesfrekvens",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Ingen kommende oppgaver",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Oppgaver som forfaller i løpet av de neste 7 dagene, vises her. Planlegg uken ved å legge til noen oppgaver.",
       "addTask2": "Legg til oppgave"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Oppgave: {title}",
+      "ariaLabelCompleted": "Oppgave: {title}, fullført",
+      "selectTask": "Velg {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Legg til oppgave i {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Skriv en oversikt over dette prosjektet …",
       "createError": "Kunne ikke opprette oversiktsnotatet",
       "clearError": "Kunne ikke fjerne oversiktsnotatet",
-      "loadError": "Kunne ikke laste inn oversiktsnotatet",
-      "saveError": "Kunne ikke lagre oversiktsnotatet"
+      "loadError": "Kunne ikke laste inn oversiktsnotatet"
     }
   },
   "itemProjects": {

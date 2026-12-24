@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "仓库根目录",
-      "noNote": "未关联笔记"
+      "noNote": "未关联笔记",
+      "thisWeek": "本周",
+      "later": "稍后",
+      "noDueDate": "无截止日期",
+      "noProject": "无项目",
+      "yesterday": "昨天",
+      "earlier": "更早",
+      "uncategorized": "未分类"
     },
     "dueDate": {
       "any": "任意截止日期",
@@ -291,7 +298,8 @@
         "title": "未安排任何任务",
         "subtitle": "将任务拖到这里以重新安排"
       }
-    }
+    },
+    "columnRegion": "{title} 列，{count, plural, other {# 个任务}}"
   },
   "toasts": {
     "projectUpdated": "项目已更新",
@@ -452,7 +460,10 @@
       "removeDate": "移除日期",
       "clearTime": "清除时间",
       "addTime": "添加时间",
-      "time": "时间"
+      "time": "时间",
+      "today": "今天",
+      "tomorrow": "明天",
+      "nextWeek": "下周"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "删除\"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "个任务",
       "task": "个任务"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "放到这里"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "优先级："
@@ -638,10 +646,6 @@
       "search": "搜索…",
       "selected": "项已选"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "按优先级筛选",
-      "priority": "优先级"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "快速筛选："
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "示例：“买牛奶 !tomorrow !!high #个人”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "快速选项："
+      "quickOptions": "快速选项：",
+      "insertOption": "插入 {option}：{description}",
+      "dueToday": "今天到期",
+      "dueTomorrow": "明天到期",
+      "highPriority": "高优先级",
+      "lowPriority": "低优先级",
+      "setProject": "设置项目"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "已完成"
+      "completed": "已完成",
+      "ariaLabel": "重复：{rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "选择重复频率",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "没有即将到来的任务",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "未来 7 天内到期的任务会显示在这里。添加一些任务来规划这一周。",
       "addTask2": "添加任务"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "任务：{title}",
+      "ariaLabelCompleted": "任务：{title}，已完成",
+      "selectTask": "选择 {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "添加任务到 {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "为这个项目写一段概览…",
       "createError": "无法创建概览笔记",
       "clearError": "无法清除概览笔记",
-      "loadError": "无法加载概览笔记",
-      "saveError": "无法保存概览笔记"
+      "loadError": "无法加载概览笔记"
     }
   },
   "itemProjects": {

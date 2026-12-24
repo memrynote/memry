@@ -139,9 +139,10 @@ canvas inside it the same way. The tab does not come back with
 canvas that no longer exists.
 
 Deletions sync, so a canvas you delete on one device disappears on the others —
-including its open tab, which closes on those devices too. On those other
-devices the file is removed outright; only the device you deleted from keeps a
-copy in its trash.
+including its open tab, which closes on those devices too. Each device sends
+its own copy of the file to its own trash. A device that cannot use its trash
+(some network drives and Linux setups have none) deletes the file outright
+instead.
 
 To undo a delete, put the file or folder back in `canvases/` from your trash.
 memrynote picks it up the next time it opens the vault, as a new canvas: the

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
@@ -6,8 +6,51 @@ import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { ImportDialog } from './import-dialog'
 import { DEFAULT_IMPORT_ICON } from '@/lib/import-catalog'
-import type { ImportSummaryResult } from '@memry/contracts/import-channels'
+import type { ImportPickFilesInput, ImportSummaryResult } from '@memry/contracts/import-channels'
 import type { ImporterItem } from '@/hooks/use-importers'
+
+/** The picker and the run: `importService` over `import_pick_files` / `import_start` / `import_cancel`. */
+const service: {
+  pickFiles: (input: ImportPickFilesInput) => unknown
+  start: (input: unknown) => unknown
+  cancel: (input: unknown) => unknown
+} = {
+  pickFiles: () => undefined,
+  start: () => undefined,
+  cancel: () => undefined
+}
+
+vi.mock('@/services/import-service', () => ({
+  importService: {
+    pickFiles: (input: ImportPickFilesInput) => service.pickFiles(input),
+    start: (input: unknown) => service.start(input),
+    cancel: (input: unknown) => service.cancel(input)
+  },
+  onImportProgress: () => () => {}
+}))
+
+/** The Apple Notes and OneNote panels' commands; each describe sets the ones its dialog calls. */
+type Call = (...args: unknown[]) => Promise<unknown>
+const sources = vi.hoisted(() => {
+  const notSet: Call = () => Promise.reject(new Error('not set by this test'))
+  return {
+    appleNotes: { folders: notSet, checkUnlock: notSet },
+    onenote: { status: notSet, connect: notSet, disconnect: notSet, notebooks: notSet }
+  }
+})
+
+vi.mock('@/services/import-sources-service', () => ({
+  appleNotesService: {
+    folders: (input: unknown) => sources.appleNotes.folders(input),
+    checkUnlock: (input: unknown) => sources.appleNotes.checkUnlock(input)
+  },
+  onenoteService: {
+    status: () => sources.onenote.status(),
+    connect: () => sources.onenote.connect(),
+    disconnect: () => sources.onenote.disconnect(),
+    notebooks: () => sources.onenote.notebooks()
+  }
+}))
 
 const notionItem: ImporterItem = {
   id: 'notion',
@@ -69,24 +112,19 @@ const notePlanItem: ImporterItem = {
 
 describe('ImportDialog i18n', () => {
   let i18n: I18nInstance
-  let pickFiles: ReturnType<typeof vi.fn>
+  let pickFiles: Mock<(input: ImportPickFilesInput) => Promise<unknown>>
 
   beforeAll(async () => {
     i18n = await createRendererI18n({ locale: 'en' })
   })
 
   beforeEach(() => {
-    pickFiles = vi.fn(() => Promise.resolve({ canceled: true, filePaths: [] }))
-    ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
-      import: {
-        pickFiles,
-        start: () => {},
-        cancel: () => {},
-        preview: () => {},
-        list: () => {}
-      }
-    }
+    pickFiles = vi.fn((_input: ImportPickFilesInput) =>
+      Promise.resolve<unknown>({ canceled: true, filePaths: [] })
+    )
+    service.pickFiles = pickFiles
+    service.start = () => {}
+    service.cancel = () => {}
   })
 
   const renderDialog = (item: ImporterItem) =>
@@ -167,6 +205,32 @@ describe('ImportDialog i18n', () => {
     await waitFor(() => expect(screen.getByText('1 file selected')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Start import' })).toBeEnabled()
   })
+
+  it('asks for a new pick after a failed run, since a run reads its picks once', async () => {
+    pickFiles.mockResolvedValue({ canceled: false, filePaths: ['/export/Notes'] })
+    service.start = vi.fn(() => Promise.resolve({ success: false, error: 'unreadable' }))
+    renderDialog(markdownItem)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+    const startButton = screen.getByRole('button', { name: 'Start import' })
+    await waitFor(() => expect(startButton).toBeEnabled())
+    fireEvent.click(startButton)
+
+    await screen.findByText('unreadable')
+    expect(screen.queryByText('1 file selected')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start import' })).toBeDisabled()
+  })
+
+  it('keeps the dialog usable when the picker answers an error', async () => {
+    pickFiles.mockResolvedValue({ success: false, error: 'no dialog' })
+    renderDialog(markdownItem)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+
+    await waitFor(() => expect(pickFiles).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('1 file selected')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start import' })).toBeDisabled()
+  })
 })
 
 describe('ImportDialog folder picker (Apple Notes)', () => {
@@ -199,19 +263,12 @@ describe('ImportDialog folder picker (Apple Notes)', () => {
         unfiledNoteCount: 0
       })
     )
-    ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
-      import: {
-        pickFiles: vi.fn(() =>
-          Promise.resolve({ canceled: false, filePaths: ['/Users/k/group.com.apple.notes'] })
-        ),
-        start,
-        cancel: () => {},
-        preview: () => {},
-        list: () => {},
-        appleNotes: { folders }
-      }
-    }
+    service.start = start
+    service.cancel = () => {}
+    service.pickFiles = vi.fn(() =>
+      Promise.resolve({ canceled: false, filePaths: ['/Users/k/group.com.apple.notes'] })
+    )
+    sources.appleNotes.folders = folders
   })
 
   it('picks folders after the source folder and starts with the selection', async () => {
@@ -255,23 +312,14 @@ describe('ImportDialog summary — skipped reasons', () => {
   })
 
   const runWithSummary = async (summary: ImportSummaryResult) => {
-    ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
-      import: {
-        pickFiles: vi.fn(() =>
-          Promise.resolve({ canceled: false, filePaths: ['/export/Notes.sqlite'] })
-        ),
-        start: vi.fn(() => Promise.resolve({ success: true, summary })),
-        cancel: () => {},
-        preview: () => {},
-        list: () => {},
-        // The Apple Notes folder panel scans the picked source; an empty tree
-        // keeps these summary cases on the import-everything path.
-        appleNotes: {
-          folders: vi.fn(() => Promise.resolve({ accounts: [], unfiledNoteCount: 0 }))
-        }
-      }
-    }
+    service.start = vi.fn(() => Promise.resolve({ success: true, summary }))
+    service.cancel = () => {}
+    service.pickFiles = vi.fn(() =>
+      Promise.resolve({ canceled: false, filePaths: ['/export/Notes.sqlite'] })
+    )
+    // The Apple Notes folder panel scans the picked source; an empty tree
+    // keeps these summary cases on the import-everything path.
+    sources.appleNotes.folders = vi.fn(() => Promise.resolve({ accounts: [], unfiledNoteCount: 0 }))
     render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nextProvider i18n={i18n}>
@@ -370,38 +418,31 @@ describe('ImportDialog account-based importer (OneNote)', () => {
         summary: { imported: 1, attachments: 0, skipped: 0, failed: [] }
       })
     )
-    ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
-      import: {
-        pickFiles: vi.fn(),
-        start,
-        cancel: () => {},
-        preview: () => {},
-        list: () => {},
-        onenote: {
-          status: vi.fn(() =>
-            Promise.resolve({
-              configured: true,
-              connected: true,
-              account: { name: 'Kaan', email: 'kaan@example.com' }
-            })
-          ),
-          connect: vi.fn(),
-          disconnect: vi.fn(),
-          notebooks: vi.fn(() =>
-            Promise.resolve({
-              notebooks: [
-                {
-                  id: 'nb1',
-                  displayName: 'Work',
-                  sections: [{ id: 's1', displayName: 'Ideas' }],
-                  sectionGroups: []
-                }
-              ]
-            })
-          )
-        }
-      }
+    service.start = start
+    service.cancel = () => {}
+    service.pickFiles = () => Promise.reject(new Error('an account importer opens no picker'))
+    sources.onenote = {
+      status: vi.fn(() =>
+        Promise.resolve({
+          configured: true,
+          connected: true,
+          account: { name: 'Kaan', email: 'kaan@example.com' }
+        })
+      ),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      notebooks: vi.fn(() =>
+        Promise.resolve({
+          notebooks: [
+            {
+              id: 'nb1',
+              displayName: 'Work',
+              sections: [{ id: 's1', displayName: 'Ideas' }],
+              sectionGroups: []
+            }
+          ]
+        })
+      )
     }
   })
 

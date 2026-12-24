@@ -128,14 +128,15 @@ struct CalendarDayPeekSheet: View {
                     Text(CalendarCopy.noEvents).foregroundStyle(Tokens.Text.tertiary.color)
                 }
                 ForEach(items, id: \.projectionId) { item in
-                    Button { open(item) } label: {
-                        HStack(spacing: Tokens.Space.medium) {
-                            Circle().fill(CalendarItemStyle.hue(item).rail.color).frame(width: 8, height: 8)
-                            Text(item.title).foregroundStyle(Tokens.Text.primary.color)
-                            Spacer()
-                            Text(item.isSpanning ? CalendarCopy.allDay : CalendarItemStyle.time(item.startDate))
-                                .font(Tokens.Typography.caption.font)
-                                .foregroundStyle(Tokens.Text.secondary.color)
+                    Group {
+                        if item.isOccurrence {
+                            row(item)
+                                .padding(Tokens.Space.small)
+                                .background(CalendarItemStyle.hue(item).surface.color, in: .rect(cornerRadius: Tokens.Calendar.chipRadius))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityAddTraits(.isStaticText)
+                        } else {
+                            Button { open(item) } label: { row(item) }
                         }
                     }
                     .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
@@ -162,6 +163,17 @@ struct CalendarDayPeekSheet: View {
             )
             await store.ensure(window)
             items = store.items(in: window).filter { CalendarDates.covers($0, day) }
+        }
+    }
+
+    private func row(_ item: CalendarItem) -> some View {
+        HStack(spacing: Tokens.Space.medium) {
+            CalendarItemStyle.marker(Circle(), item: item).frame(width: 8, height: 8)
+            Text(item.title).foregroundStyle(Tokens.Text.primary.color)
+            Spacer()
+            Text(item.isSpanning ? CalendarCopy.allDay : CalendarItemStyle.time(item.startDate))
+                .font(Tokens.Typography.caption.font)
+                .foregroundStyle(item.isOccurrence ? CalendarItemStyle.hue(item).meta.color : Tokens.Text.secondary.color)
         }
     }
 }

@@ -6,15 +6,22 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { File } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 import { getAttachmentRevision, subscribeToAttachmentRevisions } from '@/lib/attachment-revision'
+import { notesService } from '@/services/notes-service'
 import { HAS_SCHEME, useAttachmentNoteId } from './note-file-url-context'
 
 interface AttachmentPresence {
   missing: boolean
   /** The on-disk filename the ref expects, for the card's repair hint. */
   expectedFilename: string | null
+  /** Where the file is or lands on this device, which its sync transfer names. */
+  absolutePath: string | null
 }
 
-const ATTACHMENT_PRESENT: AttachmentPresence = { missing: false, expectedFilename: null }
+const ATTACHMENT_PRESENT: AttachmentPresence = {
+  missing: false,
+  expectedFilename: null,
+  absolutePath: null
+}
 
 /**
  * Whether the block's attachment is actually on disk (after main's self-heal
@@ -40,22 +47,22 @@ export function useAttachmentPresence(url: string): AttachmentPresence {
 
   useEffect(() => {
     // Only vault refs (note-relative or legacy memry-file) are checkable;
-    // http/data urls are not attachments. Surfaces without a note id (and
-    // tests without the IPC surface) just never show the card.
+    // http/data urls are not attachments. Surfaces without a note id just
+    // never show the card.
     const isVaultRef = Boolean(url) && (!HAS_SCHEME.test(url) || url.startsWith('memry-file:'))
-    if (!noteId || !isVaultRef || !window.api?.notes?.resolveAttachment) {
+    if (!noteId || !isVaultRef) {
       return undefined
     }
     let cancelled = false
-    window.api.notes
+    notesService
       .resolveAttachment(noteId, url)
       .then((info) => {
         if (cancelled) return
-        setPresence(
-          info.exists
-            ? ATTACHMENT_PRESENT
-            : { missing: true, expectedFilename: info.storedFilename }
-        )
+        setPresence({
+          missing: !info.exists,
+          expectedFilename: info.exists ? null : info.storedFilename,
+          absolutePath: info.absolutePath
+        })
       })
       .catch(() => {
         // An unresolvable url (invalid path shape) is not "missing on disk" —

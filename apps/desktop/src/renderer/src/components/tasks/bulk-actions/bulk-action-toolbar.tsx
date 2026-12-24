@@ -58,64 +58,20 @@ interface BulkActionToolbarProps {
 // OPTION CONFIGS
 // ============================================================================
 
-const priorityOptions: BulkActionOption<Priority>[] = [
-  {
-    value: 'urgent',
-    label: 'Urgent',
-    icon: (
-      <span
-        className="size-2 rounded-full"
-        style={{ backgroundColor: priorityConfig.urgent.color || undefined }}
-      />
-    ),
-    color: priorityConfig.urgent.color || undefined
-  },
-  {
-    value: 'high',
-    label: 'High',
-    icon: (
-      <span
-        className="size-2 rounded-full"
-        style={{ backgroundColor: priorityConfig.high.color || undefined }}
-      />
-    ),
-    color: priorityConfig.high.color || undefined
-  },
-  {
-    value: 'medium',
-    label: 'Medium',
-    icon: (
-      <span
-        className="size-2 rounded-full"
-        style={{ backgroundColor: priorityConfig.medium.color || undefined }}
-      />
-    ),
-    color: priorityConfig.medium.color || undefined
-  },
-  {
-    value: 'low',
-    label: 'Low',
-    icon: (
-      <span
-        className="size-2 rounded-full"
-        style={{ backgroundColor: priorityConfig.low.color || undefined }}
-      />
-    ),
-    color: priorityConfig.low.color || undefined
-  },
-  { value: 'none', label: 'None', isSeparator: false },
-  { value: 'none', label: 'Remove priority', isSeparator: false }
-]
+const COLORED_PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low']
 
-const dueDateOptions: BulkActionOption[] = [
-  { value: 'today', label: 'Today', icon: <Calendar className="size-4" /> },
-  { value: 'tomorrow', label: 'Tomorrow', icon: <Calendar className="size-4" /> },
-  { value: 'next-week', label: 'Next week', icon: <Calendar className="size-4" /> },
-  { value: 'next-month', label: 'Next month', icon: <Calendar className="size-4" /> },
-  { value: 'separator', label: '', isSeparator: true },
-  { value: 'pick-date', label: 'Pick a date...', icon: <Calendar className="size-4" /> },
-  { value: 'separator2', label: '', isSeparator: true },
-  { value: 'remove', label: 'Remove due date', icon: <X className="size-4" /> }
+// priorityConfig labels are getters over the active locale, so read them at render time.
+const getPriorityOptions = (): BulkActionOption<Priority>[] => [
+  ...COLORED_PRIORITIES.map((priority) => {
+    const color = priorityConfig[priority].color || undefined
+    return {
+      value: priority,
+      label: priorityConfig[priority].label ?? priority,
+      icon: <span className="size-2 rounded-full" style={{ backgroundColor: color }} />,
+      color
+    }
+  }),
+  { value: 'none', label: priorityConfig.none.label ?? 'none' }
 ]
 
 // ============================================================================
@@ -145,6 +101,41 @@ export const BulkActionToolbar = ({
   className
 }: BulkActionToolbarProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('tasks')
+  const { t: tCalendar } = useT('calendar')
+  const dueDateOptions: BulkActionOption[] = [
+    {
+      value: 'today',
+      label: tPhaseF('filters.dueDate.today'),
+      icon: <Calendar className="size-4" />
+    },
+    {
+      value: 'tomorrow',
+      label: tPhaseF('filters.dueDate.tomorrow'),
+      icon: <Calendar className="size-4" />
+    },
+    {
+      value: 'next-week',
+      label: tPhaseF('filters.dueDate.nextWeek'),
+      icon: <Calendar className="size-4" />
+    },
+    {
+      value: 'next-month',
+      label: tPhaseF('phaseF.componentsTasksDatePickerCalendar.nextMonth'),
+      icon: <Calendar className="size-4" />
+    },
+    { value: 'separator', label: '', isSeparator: true },
+    {
+      value: 'pick-date',
+      label: tPhaseF('phaseF.componentsTasksDueDatePicker.pickADate'),
+      icon: <Calendar className="size-4" />
+    },
+    { value: 'separator2', label: '', isSeparator: true },
+    {
+      value: 'remove',
+      label: tCalendar('task-popover.remove-due-date'),
+      icon: <X className="size-4" />
+    }
+  ]
   // Build project options
   const projectOptions: BulkActionOption[] = projects
     .filter((p) => !p.isArchived)
@@ -193,7 +184,7 @@ export const BulkActionToolbar = ({
       <BulkActionDropdown
         icon={<Flag className="size-3.5 shrink-0" />}
         label={tPhaseF('phaseF.componentsTasksBulkActionsBulkActionToolbar.priority')}
-        options={priorityOptions.filter((o) => !o.isSeparator || o.value !== 'none')}
+        options={getPriorityOptions()}
         onSelect={onChangePriority}
         selectedCount={selectedCount}
       />

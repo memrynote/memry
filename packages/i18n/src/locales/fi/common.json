@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Vielä # erääntyvä muistutus} other {Vielä # erääntyvää muistutusta}}",
     "moreRemindersDueHint": "Katso lisätiedot muistutuspaneelista",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Hakuindeksi korjattu",
-    "searchIndexRepairedHint": "Osa hakuindeksistä oli vioittunut, joten Memry rakensi sen uudelleen. Muistiinpanoihisi ei koskettu."
+    "searchIndexRepairedHint": "Osa hakuindeksistä oli vioittunut, joten Memry rakensi sen uudelleen. Muistiinpanoihisi ei koskettu.",
+    "folderMoveUndone": "Keskeytynyt kansion siirto peruttiin",
+    "folderMoveUndoneHint": "Muistiinpanot ovat taas kansiossa, josta ne siirrettiin.",
+    "folderMoveShown": "Keskeytyneen kansion siirron muistiinpanot näkyvät taas",
+    "folderMoveConflictCopies": "Muistiinpanojen, joiden nimi ehdittiin ottaa käyttöön, nimi päättyy ”{suffix}”.",
+    "folderMoveIncomplete": "Osa muistiinpanoista on kansioissa, joiden nimi päättyy ”{suffix}”.",
+    "folderMoveNothingDeleted": "Mitään ei poistettu.",
+    "drop": {
+      "tooLarge": "Pudotettu tiedosto on suurempi kuin 2 Gt.",
+      "tooMany": "Liian monta tiedostoa odottaa tuontia. Pudota vähemmän tiedostoja ja yritä uudelleen.",
+      "notAFile": "Kansioita ei voi pudottaa tähän. Pudota niiden sisältämät tiedostot.",
+      "unreadable": "Pudotettuja tiedostoja ei voitu lukea. Yritä pudottaa ne uudelleen."
+    }
   },
   "dateRelative": {
     "today": "Tänään",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# päivä myöhässä} other {# päivää myöhässä}}",
     "daysLate": "{count, plural, one {# pv myöhässä} other {# pv myöhässä}}",
     "inDays": "{count, plural, one {# päivän päästä} other {# päivän päästä}}",
-    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}"
+    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}",
+    "now": "nyt",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} t",
+    "daysShort": "{count} pv"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Joka päivä} other {Joka #. päivä}}",
@@ -432,7 +438,8 @@
         "label": "Verkkohaku"
       },
       "models": {
-        "default": "Oletus",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Malli",
         "search": "Hae malleja…",
         "useCustom": "Käytä mallia ”{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Agentin lähdeikkunan selvittäminen epäonnistui",
       "detectCli": "Agenttien taustapalveluiden havaitseminen epäonnistui",
       "loadDisclosure": "Ilmoituksen tilan lataaminen epäonnistui",
-      "turnFailed": "Vastaus keskeytyi virheeseen. Viestisi säilyy, joten voit lähettää sen uudelleen."
+      "turnFailed": "Vastaus keskeytyi virheeseen. Viestisi säilyy, joten voit lähettää sen uudelleen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopioi",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Kerro meille, mikä toimii, mikä on rikki tai mitä toivoisit Memryn tekevän. Luemme jokaisen viestin.",
       "feedbackPlaceholder": "Palautteesi…",
       "feedbackEmailLabel": "Sähköposti (valinnainen)",
-      "feedbackEmailHint": "Vastaamme jokaiseen viestiin. Lisää sähköpostisi, niin saat vastauksen.",
+      "feedbackReplyExplanation": "Vastaamme jokaiseen viestiin. Lisää sähköpostisi, niin saat vastauksen.",
       "feedbackPrivacyTitle": "Mitä lähetetään",
       "feedbackPrivacyMessage": "Viestisi juuri sellaisena kuin sen kirjoitit",
       "feedbackPrivacyEmailOptional": "Sähköpostisi – vain jos lisäät sen, ja vain jotta voimme vastata",
@@ -781,7 +789,8 @@
       "searchIcons": "Hae kuvakkeita…",
       "all": "Kaikki",
       "clearIcon": "Poista kuvake",
-      "noIconsFoundFor": "Ei kuvakkeita haulle \""
+      "noIconsFoundFor": "Ei kuvakkeita haulle \"",
+      "selectNamedIcon": "Valitse kuvake {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pikanäppäimet",
@@ -832,7 +841,8 @@
       "unknownTabType": "Tuntematon välilehtityyppi: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "tallentamattomat muutokset"
+      "unsavedChanges": "tallentamattomat muutokset",
+      "closeTab": "Sulje välilehti {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Uusi välilehti",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Käytä kansiota, jossa sinulla on jo Markdown-tiedostoja.",
         "openFromSync": "Avaa Memrynote Syncistä",
         "openFromSyncDesc": "Kirjaudu sisään ja lataa holvi tililtäsi.",
+        "moveVaultNow": "Siirrä tämä holvi nyt",
         "back": "Takaisin",
         "createTitle": "Luo uusi holvi",
         "createSubtitle": "Holvi on Markdown-tiedostoja sisältävä kansio. Voit siirtää sen myöhemmin.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Ei vielä holveja",
       "openVault": "Avaa holvi",
+      "createVault": "Luo holvi",
+      "openFolderAsVault": "Avaa kansio holvina",
       "settings": "Asetukset",
       "remove": "Poista ”",
       "removeVaultTitle": "Poistetaanko ”{name}” listalta?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Kohdista toiseen ruutuun",
         "moveTabToPane": "Siirrä välilehti ruutuun",
-        "maximizePane": "Suurenna nykyinen ruutu"
+        "maximizePane": "Suurenna nykyinen ruutu",
+        "resetPaneSizes": "Palauta ruutujen koot"
       },
       "inbox": {
         "nextItem": "Seuraava kohde",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Palauta oletuskuvake",
     "iconButton": "Vaihda holvin {name} kuvake",
     "leaveSandbox": "Takaisin holviin {name}",
-    "iconFailed": "Holvin kuvakkeen vaihtaminen epäonnistui"
+    "iconFailed": "Holvin kuvakkeen vaihtaminen epäonnistui",
+    "iconPickerFailed": "Kuvakevalitsimen lataaminen epäonnistui"
   },
   "sidebarHelp": {
     "label": "Ohje ja palaute",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Kassan avaaminen epäonnistui. Tarkista yhteytesi ja yritä uudelleen.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Tilasi on valmis",
       "body": "Vielä viimeinen katsaus ennen kuin MemryNote aukeaa.",
@@ -1663,6 +1686,46 @@
       "date": "13. lokakuuta"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Karanteenitiedosto puuttuu, eikä sitä vastaavaa palautustietuetta ole.",
+    "configUnreadable": "Memry ei voi lukea tämän holvin asetuksia",
+    "configUnreadableHint": "Ennen kuin .memry/config.json on korjattu, Memry ei voi tehdä tiedostoista muistiinpanoja eikä seurata siirtoja. Korjaa tiedosto ja käynnistä Memry sitten uudelleen. Muistiinpanosi ovat turvassa.",
+    "watchLimit": "Muiden sovellusten muutokset näkyvät viiveellä",
+    "watchLimitHint": "Linux sallii tälle holville liian vähän tiedostojen seurantoja, joten Memry näkee ulkopuoliset muutokset vain skannatessaan uudelleen. Suorita tämä komento ja käynnistä Memry sitten uudelleen:",
+    "copyCommand": "Kopioi komento",
+    "commandCopied": "Komento kopioitu. Liitä se päätteeseen.",
+    "copyFailed": "Komentoa ei voitu kopioida. Kirjoita se ilmoituksesta käsin.",
+    "undecidedFiles": "Joistakin tiedostoista ei tullut muistiinpanoja",
+    "undecidedFilesHint": "Samannimisellä muistiinpanolla tai päiväkirjamerkinnällä on eri teksti, tai sitä ei ole vielä synkronoitu tähän laitteeseen. Memry jättää nämä tiedostot ennalleen ja tarkistaa ne uudelleen, kun tämä holvi avataan seuraavan kerran.",
+    "keptRemovals": "Memry säilytti muistiinpanot, joiden tiedostot poistettiin",
+    "keptRemovalsHint": "Nämä tiedostot poistettiin Memryn ulkopuolella, mutta niiden muistiinpanoissa oli tekstiä, jota tiedostoihin ei koskaan tallentunut. Memry säilytti muistiinpanot, jotta tekstiä ei poisteta muilta laitteiltasi.",
+    "moreUnlisted": "Muita ei näytetä tässä.",
+    "keptReview": "Tarkista",
+    "keptReviewTitle": "Muistiinpanot, jotka säilytettiin tiedostojen poistamisen jälkeen",
+    "keptReviewHint": "Palauta muistiinpanon tiedosto Memryn säilyttämästä tekstistä tai poista muistiinpano kaikilta laitteiltasi.",
+    "keptRestore": "Palauta tiedosto",
+    "keptDelete": "Poista muistiinpano",
+    "keptDeleteConfirm": "Poistetaanko tämä muistiinpano kaikilta laitteiltasi? Sen teksti siirtyy roskakoriin.",
+    "keptRestored": "Tiedosto palautettu",
+    "keptDeleted": "Muistiinpano poistettu",
+    "keptActionFailed": "Jokin meni vikaan. Muistiinpano on yhä tallessa.",
+    "journalDaysHeld": "Päiväkirjamerkinnät odottavat siirretyssä kansiossa",
+    "journalDaysHeldHint": "Päiväkirjakansio siirrettiin tai nimettiin uudelleen Memryn ulkopuolella, eikä päiväkirjakansion asetus voi vielä seurata sitä. Siihen asti Memry ei luo päiväkirjamerkintöjä eikä muuta päiväkirjan asetuksia, eikä näitä kansioita voi siirtää tai poistaa. Siirrä kaikki päiväkirjamerkinnät yhteen kansioon tai siirrä kansio takaisin. Merkintäsi ovat turvassa.",
+    "journalChangeWaits": "Päiväkirjan asetusten muutos jäi kesken",
+    "journalChangeWaitsSettingsHint": "Memry sulkeutui siirtäessään päiväkirjamerkintöjä asetusten muutosta varten, eikä voi palauttaa niitä ennen kuin se pystyy lukemaan tiedoston .memry/config.json. Korjaa tiedosto ja käynnistä Memry uudelleen. Merkintäsi ovat turvassa.",
+    "journalChangeWaitsTakenHint": "Memry sulkeutui siirtäessään päiväkirjamerkintöjä asetusten muutosta varten. Toinen tiedosto tai kansio on paikassa, johon merkinnän pitää palata. Siirrä se pois tieltä ja käynnistä Memry uudelleen. Merkintäsi ovat turvassa.",
+    "journalChangeWaitsHint": "Memry sulkeutui siirtäessään päiväkirjamerkintöjä asetusten muutosta varten, eikä pystynyt palauttamaan niitä. Se yrittää uudelleen, kun tämä holvi avataan seuraavan kerran. Siihen asti päiväkirjakansioita ei voi siirtää tai poistaa. Merkintäsi ovat turvassa.",
+    "journalChangeWaitsRefusedHint": "Memry ei saanut päiväkirjamerkintöjen siirtoa asetusten muutosta varten valmiiksi eikä pystynyt palauttamaan niitä kaikkia. Se yrittää uudelleen, kun tämä holvi avataan seuraavan kerran. Siihen asti päiväkirjakansioita ei voi siirtää tai poistaa. Merkintäsi ovat turvassa.",
+    "movesWait": "Joitakin muistiinpanoja ei voi vielä siirtää",
+    "movesWaitHint": "Memry sulkeutui siirtäessään tai nimetessään uudelleen näitä muistiinpanoja, eikä saanut työtä valmiiksi. Niitä ei voi siirtää tai nimetä uudelleen ennen kuin se on valmis. Memry yrittää uudelleen, kun tämä holvi avataan seuraavan kerran.",
+    "journalDaysRenamed": "Joidenkin päiväkirjamerkintöjen nimi ei ole enää päivämäärä",
+    "journalDaysRenamedHint": "Nämä päiväkirjamerkinnät nimettiin uudelleen Memryn ulkopuolella, kun niiden kansio odotti päiväkirjakansion asetusta, joten niiden nimet eivät ole enää päivämääriä. Ne pysyvät päiväkirjamerkintöinä, kunnes palautat niiden nimet. Kun muutat merkinnän muistiinpanoksi, se poistuu päiväkirjasta kaikilla laitteillasi ja sen teksti säilyy muistiinpanona. Sen tunnisteita ei säilytetä.",
+    "turnIntoNotes": "Muuta muistiinpanoiksi",
+    "electronNotImported": "Edellisen MemryNote-sovelluksen muistiinpanosi eivät ole vielä täällä",
+    "electronNotImportedHint": "Tässä kansiossa on edellisen MemryNote-sovelluksen tietoja, joita Memry ei siirtänyt, joten sen tiedostot eivät ole vielä muistiinpanoja. Tuo se uudelleen, niin saat muistiinpanosi takaisin. Tiedostosi pysyvät ennallaan.",
+    "electronReimport": "Tuo uudelleen tästä kansiosta",
+    "electronReimported": "Muistiinpanot tuotiin uudelleen tästä kansiosta"
+  },
   "iosBeta": {
     "badge": "Uutta · TestFlight",
     "title": "Memry iPhonelle on betassa",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Liity betaan",
     "entrySent": "Kutsu lähetetty osoitteeseen {email}",
     "sendAgain": "Lähetä uudelleen"
+  },
+  "externalLink": {
+    "title": "Selaimen avaaminen epäonnistui.",
+    "body": "Kopioi linkki ja avaa se selaimessa tällä tietokoneella. Pidä memrynote auki, kunnes olet valmis.",
+    "label": "Linkki",
+    "copy": "Kopioi linkki",
+    "copied": "Linkki kopioitu.",
+    "copyFailed": "Linkin kopioiminen epäonnistui. Valitse se yllä olevasta kentästä ja kopioi."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {# autre rappel arrivé à échéance} other {# autres rappels arrivés à échéance}}",
     "moreRemindersDueHint": "Consultez le panneau des rappels pour en savoir plus",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Index de recherche réparé",
-    "searchIndexRepairedHint": "Une partie de l'index de recherche était endommagée, Memry l'a donc reconstruit. Vos notes n'ont pas été modifiées."
+    "searchIndexRepairedHint": "Une partie de l'index de recherche était endommagée, Memry l'a donc reconstruit. Vos notes n'ont pas été modifiées.",
+    "folderMoveUndone": "Un déplacement de dossier interrompu a été annulé",
+    "folderMoveUndoneHint": "Ses notes sont de retour dans le dossier d'où elles ont été déplacées.",
+    "folderMoveShown": "Les notes d'un déplacement de dossier interrompu sont de nouveau visibles",
+    "folderMoveConflictCopies": "Les notes dont le nom a été pris entre-temps se terminent par « {suffix} ».",
+    "folderMoveIncomplete": "Certaines notes se trouvent dans des dossiers se terminant par « {suffix} ».",
+    "folderMoveNothingDeleted": "Rien n'a été supprimé.",
+    "drop": {
+      "tooLarge": "Un fichier déposé dépasse 2 Go.",
+      "tooMany": "Trop de fichiers attendent d'être importés. Déposez moins de fichiers et réessayez.",
+      "notAFile": "Impossible de déposer des dossiers ici. Déposez plutôt les fichiers qu'ils contiennent.",
+      "unreadable": "Impossible de lire les fichiers déposés. Essayez de les déposer à nouveau."
+    }
   },
   "dateRelative": {
     "today": "Aujourd'hui",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# jour de retard} many {# jours de retard} other {# jours de retard}}",
     "daysLate": "{count, plural, one {# j de retard} many {# j de retard} other {# j de retard}}",
     "inDays": "{count, plural, one {dans # jour} other {dans # jours}}",
-    "inWeeks": "{count, plural, one {dans # semaine} other {dans # semaines}}"
+    "inWeeks": "{count, plural, one {dans # semaine} other {dans # semaines}}",
+    "now": "maintenant",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} j"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Chaque jour} other {Tous les # jours}}",
@@ -432,7 +438,8 @@
         "label": "Recherche web"
       },
       "models": {
-        "default": "Par défaut",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modèle",
         "search": "Rechercher des modèles…",
         "useCustom": "Utiliser « {query} »",
@@ -536,7 +543,8 @@
       "resolveWindow": "Impossible de déterminer la fenêtre source de l'agent",
       "detectCli": "Impossible de détecter les moteurs d'agent disponibles",
       "loadDisclosure": "Impossible de charger l'acceptation des informations de confidentialité",
-      "turnFailed": "La réponse s'est arrêtée sur une erreur. Votre message est conservé, vous pouvez le renvoyer."
+      "turnFailed": "La réponse s'est arrêtée sur une erreur. Votre message est conservé, vous pouvez le renvoyer.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copier",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Dites-nous ce qui fonctionne, ce qui ne fonctionne pas, ou ce que vous aimeriez que MemryNote fasse. Nous lisons chaque message.",
       "feedbackPlaceholder": "Votre avis…",
       "feedbackEmailLabel": "E-mail (facultatif)",
-      "feedbackEmailHint": "Nous répondons à chaque message. Ajoutez votre e-mail pour recevoir une réponse.",
+      "feedbackReplyExplanation": "Nous répondons à chaque message. Ajoutez votre e-mail pour recevoir une réponse.",
       "feedbackPrivacyTitle": "Ce qui est envoyé",
       "feedbackPrivacyMessage": "Votre message, exactement tel que vous l'avez écrit",
       "feedbackPrivacyEmailOptional": "Votre e-mail – seulement si vous l'ajoutez, et uniquement pour pouvoir vous répondre",
@@ -781,7 +789,8 @@
       "searchIcons": "Rechercher des icônes…",
       "all": "Tout",
       "clearIcon": "Effacer l'icône",
-      "noIconsFoundFor": "Aucune icône trouvée pour \""
+      "noIconsFoundFor": "Aucune icône trouvée pour \"",
+      "selectNamedIcon": "Sélectionner l'icône {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Raccourcis clavier",
@@ -832,7 +841,8 @@
       "unknownTabType": "Type d'onglet inconnu : "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "modifications non enregistrées"
+      "unsavedChanges": "modifications non enregistrées",
+      "closeTab": "Fermer l'onglet {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nouvel onglet",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Utilisez un dossier de fichiers Markdown que vous possédez déjà.",
         "openFromSync": "Ouvrir depuis Memrynote Sync",
         "openFromSyncDesc": "Connectez-vous et téléchargez un coffre depuis votre compte.",
+        "moveVaultNow": "Transférer ce coffre maintenant",
         "back": "Retour",
         "createTitle": "Créer un coffre",
         "createSubtitle": "Un coffre est un dossier de fichiers Markdown. Vous pourrez le déplacer plus tard.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Aucun coffre pour l'instant",
       "openVault": "Ouvrir un coffre",
+      "createVault": "Créer le coffre",
+      "openFolderAsVault": "Ouvrir un dossier comme coffre",
       "settings": "Paramètres",
       "remove": "Retirer «",
       "removeVaultTitle": "Retirer « {name} » de la liste ?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Activer un autre volet",
         "moveTabToPane": "Déplacer l'onglet vers un volet",
-        "maximizePane": "Agrandir le volet actuel"
+        "maximizePane": "Agrandir le volet actuel",
+        "resetPaneSizes": "Réinitialiser la taille des volets"
       },
       "inbox": {
         "nextItem": "Élément suivant",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Réinitialiser l'icône",
     "iconButton": "Changer l'icône de {name}",
     "leaveSandbox": "Retour à {name}",
-    "iconFailed": "Impossible de changer l'icône du coffre"
+    "iconFailed": "Impossible de changer l'icône du coffre",
+    "iconPickerFailed": "Impossible de charger le sélecteur d'icônes"
   },
   "sidebarHelp": {
     "label": "Aide et avis",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Impossible d'ouvrir le paiement. Vérifiez votre connexion et réessayez.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Votre espace est prêt",
       "body": "Un dernier coup d'œil avant l'ouverture de MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 octobre"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Le fichier en quarantaine est introuvable et aucune récupération correspondante n’est enregistrée.",
+    "configUnreadable": "Memry ne peut pas lire les réglages de ce coffre",
+    "configUnreadableHint": "Tant que .memry/config.json n'est pas corrigé, Memry ne peut pas transformer les fichiers en notes ni suivre leurs déplacements. Corrigez le fichier, puis redémarrez Memry. Vos notes sont en sécurité.",
+    "watchLimit": "Les modifications faites dans d'autres apps arrivent en retard",
+    "watchLimitHint": "Linux autorise trop peu de surveillances de fichiers pour ce coffre, donc Memry ne voit les modifications externes que lorsqu'il analyse de nouveau. Exécutez cette commande, puis redémarrez Memry :",
+    "copyCommand": "Copier la commande",
+    "commandCopied": "Commande copiée. Collez-la dans un terminal.",
+    "copyFailed": "Impossible de copier la commande. Recopiez-la depuis la notification.",
+    "undecidedFiles": "Certains fichiers ne sont pas devenus des notes",
+    "undecidedFilesHint": "Une note ou une entrée de journal du même nom a un autre texte, ou n'est pas encore synchronisée sur cet appareil. Memry laisse ces fichiers tels quels et les vérifie à nouveau à la prochaine ouverture de ce coffre.",
+    "keptRemovals": "Memry a conservé des notes dont les fichiers ont été supprimés",
+    "keptRemovalsHint": "Ces fichiers ont été supprimés en dehors de Memry, mais leurs notes contenaient du texte que les fichiers n'ont jamais reçu. Memry a conservé les notes plutôt que d'effacer ce texte sur vos autres appareils.",
+    "moreUnlisted": "D'autres ne sont pas listés ici.",
+    "keptReview": "Examiner",
+    "keptReviewTitle": "Notes conservées après la suppression de leurs fichiers",
+    "keptReviewHint": "Restaurez le fichier d'une note à partir du texte conservé par Memry, ou supprimez la note sur tous vos appareils.",
+    "keptRestore": "Restaurer le fichier",
+    "keptDelete": "Supprimer la note",
+    "keptDeleteConfirm": "Supprimer cette note sur tous vos appareils ? Son texte ira dans la corbeille.",
+    "keptRestored": "Fichier restauré",
+    "keptDeleted": "Note supprimée",
+    "keptActionFailed": "Une erreur s'est produite. La note est toujours conservée.",
+    "journalDaysHeld": "Des entrées de journal attendent dans un dossier déplacé",
+    "journalDaysHeldHint": "Le dossier du journal a été déplacé ou renommé en dehors de Memry, et le réglage du dossier du journal ne peut pas encore le suivre. D'ici là, Memry ne crée pas d'entrées de journal et ne modifie pas les réglages du journal, et ces dossiers ne peuvent être ni déplacés ni supprimés. Placez toutes les entrées du journal dans un seul dossier, ou remettez le dossier à sa place. Vos entrées sont en sécurité.",
+    "journalChangeWaits": "Une modification des réglages du journal n'a pas abouti",
+    "journalChangeWaitsSettingsHint": "Memry s'est fermé en déplaçant des entrées de journal pour une modification des réglages, et ne peut pas les remettre en place tant qu'il ne peut pas lire .memry/config.json. Corrigez le fichier, puis redémarrez Memry. Vos entrées sont en sécurité.",
+    "journalChangeWaitsTakenHint": "Memry s'est fermé en déplaçant des entrées de journal pour une modification des réglages. Un autre fichier ou dossier occupe l'emplacement où une entrée doit revenir. Déplacez-le ailleurs, puis redémarrez Memry. Vos entrées sont en sécurité.",
+    "journalChangeWaitsHint": "Memry s'est fermé en déplaçant des entrées de journal pour une modification des réglages, et n'a pas pu les remettre en place. Il réessaiera à la prochaine ouverture de ce coffre. D'ici là, les dossiers du journal ne peuvent être ni déplacés ni supprimés. Vos entrées sont en sécurité.",
+    "journalChangeWaitsRefusedHint": "Memry n'a pas pu terminer le déplacement d'entrées de journal pour une modification des réglages, ni toutes les remettre en place. Il réessaiera à la prochaine ouverture de ce coffre. D'ici là, les dossiers du journal ne peuvent être ni déplacés ni supprimés. Vos entrées sont en sécurité.",
+    "movesWait": "Certaines notes ne peuvent pas encore être déplacées",
+    "movesWaitHint": "Memry s'est fermé en déplaçant ou en renommant ces notes, et n'a pas pu terminer. Elles ne peuvent être ni déplacées ni renommées tant que ce n'est pas fait. Memry réessaiera à la prochaine ouverture de ce coffre.",
+    "journalDaysRenamed": "Certaines entrées de journal n'ont plus une date pour nom",
+    "journalDaysRenamedHint": "Ces entrées de journal ont été renommées en dehors de Memry pendant que leur dossier attendait le réglage du dossier du journal : leurs noms ne sont donc plus des dates. Elles restent des entrées de journal tant que vous ne leur rendez pas leur nom. Convertir l'une d'elles en note supprime son entrée de journal sur tous vos appareils et conserve son texte sous forme de note. Ses tags ne sont pas conservés.",
+    "turnIntoNotes": "Convertir en notes",
+    "electronNotImported": "Vos notes de l'ancienne app MemryNote ne sont pas encore là",
+    "electronNotImportedHint": "Ce dossier contient des données de l'ancienne app MemryNote que Memry n'a pas transférées : ses fichiers ne sont donc pas encore des notes. Réimportez-le pour récupérer vos notes. Vos fichiers restent inchangés.",
+    "electronReimport": "Réimporter depuis ce dossier",
+    "electronReimported": "Notes réimportées depuis ce dossier"
+  },
   "iosBeta": {
     "badge": "Nouveau · TestFlight",
     "title": "Memry pour iPhone est en bêta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Rejoindre la bêta",
     "entrySent": "Invitation envoyée à {email}",
     "sendAgain": "Renvoyer"
+  },
+  "externalLink": {
+    "title": "Impossible d'ouvrir votre navigateur.",
+    "body": "Copiez le lien et ouvrez-le dans un navigateur sur cet ordinateur. Gardez memrynote ouvert jusqu'à la fin.",
+    "label": "Lien",
+    "copy": "Copier le lien",
+    "copied": "Lien copié.",
+    "copyFailed": "Impossible de copier le lien. Sélectionnez-le dans le champ ci-dessus et copiez-le."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

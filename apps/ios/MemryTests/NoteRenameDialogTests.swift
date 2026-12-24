@@ -36,8 +36,8 @@ private final class RecordedTitles: NotesWriting, @unchecked Sendable {
     func dismissReminder(id: String) async throws { try await core.dismissReminder(id: id) }
     func snoozeReminder(id: String, until: String) async throws { try await core.snoozeReminder(id: id, until: until) }
     func createFolder(path: String) async throws { try await core.createFolder(path: path) }
-    func setFolderIcon(path: String, icon: String?) async throws {
-        try await core.setFolderIcon(path: path, icon: icon)
+    func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {
+        try await core.setFolderIcon(path: path, icon: icon, iconColor: iconColor)
     }
     func renameFolder(path: String, newName: String) async throws {
         try await core.renameFolder(path: path, newName: newName)

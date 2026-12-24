@@ -12,7 +12,23 @@ const mocks = vi.hoisted(() => ({
   },
   listeners: {} as Record<string, () => void>,
   syncStatusListener: null as ((event: { status: string }) => void) | null,
+  synced: null as {
+    types: readonly string[] | 'all'
+    callback: (items: Array<{ itemId: string; type: string; itemOperation: string }>) => void
+    onListening?: () => void
+  } | null,
   unsubscribe: vi.fn()
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  onSyncStatusChanged: vi.fn((callback) => {
+    mocks.syncStatusListener = callback as (event: { status: string }) => void
+    return mocks.unsubscribe
+  }),
+  onSyncedRecords: vi.fn((types, callback, onListening) => {
+    mocks.synced = { types, callback, onListening }
+    return mocks.unsubscribe
+  })
 }))
 
 vi.mock('@/lib/logger', () => ({
@@ -20,9 +36,11 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 vi.mock('@/services/tasks-service', () => {
-  const subscribe = (name: string) =>
-    vi.fn((callback: () => void) => {
-      mocks.listeners[name] = callback
+  const change = (kind: string) =>
+    vi.fn((changes: string[], callback: () => void) => {
+      for (const name of changes) {
+        mocks.listeners[`${kind}${name[0].toUpperCase()}${name.slice(1)}`] = callback
+      }
       return mocks.unsubscribe
     })
 
@@ -42,13 +60,8 @@ vi.mock('@/services/tasks-service', () => {
       updateProject: vi.fn(),
       deleteProject: vi.fn()
     },
-    onTaskCreated: subscribe('taskCreated'),
-    onTaskUpdated: subscribe('taskUpdated'),
-    onTaskDeleted: subscribe('taskDeleted'),
-    onTaskCompleted: subscribe('taskCompleted'),
-    onProjectCreated: subscribe('projectCreated'),
-    onProjectUpdated: subscribe('projectUpdated'),
-    onProjectDeleted: subscribe('projectDeleted')
+    onTaskChange: change('task'),
+    onProjectChange: change('project')
   }
 })
 
@@ -93,15 +106,7 @@ describe('useTaskWorkspaceData', () => {
     mocks.listeners = {}
     mocks.syncStatusListener = null
     focusManager.setFocused(undefined)
-    window.api.onSyncStatusChanged = vi.fn((callback) => {
-      mocks.syncStatusListener = callback as (event: { status: string }) => void
-      return mocks.unsubscribe
-    }) as typeof window.api.onSyncStatusChanged
-    window.api.onItemSynced = vi.fn((callback) => {
-      mocks.listeners.itemSyncedTask = () => callback({ type: 'task', id: 'task-1' })
-      mocks.listeners.itemSyncedProject = () => callback({ type: 'project', id: 'project-1' })
-      return mocks.unsubscribe
-    })
+    mocks.synced = null
     vi.mocked(tasksService.listProjects).mockResolvedValue({
       projects: [
         {
@@ -190,18 +195,50 @@ describe('useTaskWorkspaceData', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.tasks() })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.projects() })
 
-    act(() => mocks.listeners.itemSyncedProject())
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.projects() })
+    expect(mocks.synced?.types).toEqual(['task', 'project'])
+    invalidate.mockClear()
+    act(() =>
+      mocks.synced?.callback([{ itemId: 'project-1', type: 'project', itemOperation: 'update' }])
+    )
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.projects() }]])
+    invalidate.mockClear()
+    act(() =>
+      mocks.synced?.callback([
+        { itemId: 'task-1', type: 'task', itemOperation: 'create' },
+        { itemId: 'task-2', type: 'task', itemOperation: 'delete' }
+      ])
+    )
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.tasks() }]])
 
     unmount()
     expect(mocks.unsubscribe).toHaveBeenCalled()
   })
 
-  // A pull on the other machine emits one ITEM_SYNCED per item. If that event
-  // is dropped, nothing else refreshes this list: the app-wide default is
-  // refetchOnWindowFocus: false and there is no interval, so the user has to
-  // restart the app to see the other machine's tasks. Settling out of `syncing`
-  // is the reconcile point that does not depend on the window losing focus.
+  // Tauri's listener goes live only when main answers `listen`, and a page of synced records sent
+  // before then reaches nobody. The subscriber cannot tell which records it missed, so the
+  // workspace is read again once the listener is live.
+  it('reads the workspace again once the synced-records listener is live', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    expect(mocks.synced?.onListening).toBeTypeOf('function')
+    act(() => mocks.synced?.onListening?.())
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.tasks() })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.projects() })
+  })
+
+  // A pull on the other machine emits one synced-records event per committed
+  // page. If that event is dropped, nothing else refreshes this list: the
+  // app-wide default is refetchOnWindowFocus: false and there is no interval,
+  // so the user has to restart the app to see the other machine's tasks.
+  // Settling out of `syncing` is the reconcile point that does not depend on
+  // the window losing focus.
   it('reconciles the workspace when a sync settles', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
@@ -258,6 +295,41 @@ describe('useTaskWorkspaceData', () => {
     await waitFor(() =>
       expect(vi.mocked(tasksService.list).mock.calls.length).toBeGreaterThan(callsAfterLoad)
     )
+  })
+
+  it('reads the task list again after a reorder', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    act(() => mocks.listeners.taskReordered())
+
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.tasks() }]])
+  })
+
+  it('fails the projects query when a project statuses read fails, and recovers on refetch', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(tasksService.listStatuses).mockRejectedValueOnce(new Error('read pool exhausted'))
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
+    expect(queryClient.getQueryState(taskKeys.projects())?.status).toBe('error')
+    expect(result.current.projects).toEqual([])
+    expect(mocks.log.warn).toHaveBeenCalledWith(
+      'Failed to load statuses for project project-1:',
+      expect.any(Error)
+    )
+
+    act(() => result.current.refetch())
+
+    await waitFor(() => expect(result.current.projects[0]?.statuses).toHaveLength(3))
+    expect(result.current.error).toBeNull()
   })
 
   it('does not load or subscribe when disabled', () => {

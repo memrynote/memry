@@ -238,6 +238,10 @@
     "voiceMemo": "Memo suara",
     "play": "Mainkan",
     "pause": "Jeda",
+    "mute": "Bisukan",
+    "unmute": "Bunyikan",
+    "seek": "Posisi pemutaran",
+    "volume": "Volume",
     "audioPosition": "Posisi audio",
     "transcription": "Transkripsi",
     "processing": "sedang diproses",
@@ -573,12 +577,14 @@
     },
     "errors": {
       "empty": "Tulis sesuatu dulu.",
-      "taskFailed": "Tidak dapat membuat tugas.",
       "tasksOff": "Tugas dimatikan di Pengaturan.",
       "journalOff": "Jurnal dimatikan di Pengaturan.",
       "sendFailed": "Tidak dapat mengirim sticky.",
       "undoExpired": "Sudah terlambat untuk mengurungkan ini.",
-      "undoFailed": "Tidak dapat mengurungkan pengiriman."
+      "undoFailed": "Tidak dapat mengurungkan pengiriman.",
+      "journalBusy": "Entri jurnal hari ini masih disimpan. Coba lagi sebentar lagi.",
+      "folderExcluded": "Folder Sticky dikecualikan. Hapus dari daftar folder yang dikecualikan di Pengaturan untuk mengirim catatan.",
+      "projectMissing": "Proyek tugas ini tidak ada. Pilih proyek default di Pengaturan, atau kirim sebagai catatan."
     },
     "inputLabel": "Teks sticky",
     "dismissError": "Tutup"

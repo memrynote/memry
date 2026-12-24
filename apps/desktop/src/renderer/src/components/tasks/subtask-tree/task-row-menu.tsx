@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 
 import {
@@ -50,6 +51,11 @@ export const TaskRowMenu = ({
   const { t } = useT('tasks')
   const tree = useSubtaskTree()
   const expansion = useTaskExpansion()
+  // An item that opens a modal dialog runs once the menu has unmounted. A dialog closed while
+  // the menu still fades out leaves `body { pointer-events: none }` behind: Radix restores it
+  // when the last modal layer unmounts, and a closing menu still counts as one but no longer
+  // restores it. The whole window then ignores the mouse, the delete toast's Undo included.
+  const afterClose = useRef<(() => void) | null>(null)
   if (!tree || !enabled) return <>{children}</>
 
   const isDone = task.completedAt !== null
@@ -63,7 +69,17 @@ export const TaskRowMenu = ({
       <ContextMenuTrigger asChild>
         <div className="contents">{children}</div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-60" data-testid="task-context-menu">
+      <ContextMenuContent
+        className="w-60"
+        data-testid="task-context-menu"
+        onCloseAutoFocus={(event) => {
+          const run = afterClose.current
+          afterClose.current = null
+          if (!run) return
+          event.preventDefault()
+          run()
+        }}
+      >
         <ContextMenuItem onSelect={() => tree.openTask(task.id)}>
           <PanelRight />
           {t('subtaskTree.menu.open')}
@@ -94,7 +110,7 @@ export const TaskRowMenu = ({
             <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
           </ContextMenuItem>
         )}
-        <ContextMenuItem onSelect={() => tree.openMoveUnder(task.id)}>
+        <ContextMenuItem onSelect={() => (afterClose.current = () => tree.openMoveUnder(task.id))}>
           <Move />
           {t('subtaskTree.menu.moveUnder')}
           <ContextMenuShortcut>⇧M</ContextMenuShortcut>
@@ -125,7 +141,10 @@ export const TaskRowMenu = ({
 
         <ContextMenuSeparator />
 
-        <ContextMenuItem variant="destructive" onSelect={() => tree.deleteTask(task.id)}>
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => (afterClose.current = () => tree.deleteTask(task.id))}
+        >
           <Trash2 />
           {t('subtaskTree.menu.delete')}
         </ContextMenuItem>

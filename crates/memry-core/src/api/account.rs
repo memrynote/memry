@@ -20,8 +20,11 @@
 
 use crate::api::auth::AuthSession;
 use crate::api::errors::{ApiError, AuthError};
-use crate::protocol::account::{self, KeyMaterial, VaultSummary};
+use crate::crypto::vault_name::SealedText;
+use crate::protocol::account::{self, KeyMaterial, VaultDirectoryRow, VaultSummary};
 use crate::protocol::account_admin::{self, AccountDevice, BillingStatus, StorageUsage};
+
+pub use crate::protocol::account_admin::EncryptionKeyState;
 
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthSession {
@@ -58,7 +61,9 @@ impl AuthSession {
         account::key_material_if_configured(&self.http()).await
     }
 
-    /// `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`.
+    /// `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`
+    /// with `confirmed: true`, marking the key as user-confirmed and permitting
+    /// replacement of an unused legacy free key with zero cloud data.
     ///
     /// The caller derives both from a phrase it generated and has already shown
     /// and had confirmed. **Nothing here stores the master key**: the key
@@ -66,9 +71,10 @@ impl AuthSession {
     /// core writing to a store it does not own is the one thing chapter 02's
     /// split forbids.
     ///
-    /// A `409` means another device completed setup first. It crosses rather
-    /// than being swallowed: the phrase this device just showed is then not the
-    /// account's, and the user has to be told before they write it down.
+    /// A `409` means another device completed setup first (or cloud data
+    /// already exists). It crosses rather than being swallowed: the phrase this
+    /// device just showed is then not the account's, and the user has to be
+    /// told before they write it down.
     pub async fn complete_account_setup(
         &self,
         kdf_salt_base64: String,
@@ -127,5 +133,26 @@ impl AuthSession {
     /// `DELETE /sync/vaults/:id`: removes the vault from the account.
     pub async fn delete_vault(&self, vault_id: String) -> Result<(), ApiError> {
         account_admin::delete_vault(&self.http(), &vault_id).await
+    }
+}
+
+/// Desktop-only calls, kept out of the UniFFI surface until a shell needs them.
+impl AuthSession {
+    /// `GET /sync/vaults` with each vault's item count and creation time, for desktop's
+    /// account vault directory.
+    pub async fn vault_directory(&self) -> Result<Vec<VaultDirectoryRow>, ApiError> {
+        account::vault_directory(&self.http()).await
+    }
+
+    /// `PUT /sync/vaults/:vaultId/icon`: `Some` is an icon sealed by
+    /// [`crate::api::crypto::encrypt_vault_icon`], `None` a reset to the
+    /// default. `Ok(false)` means the server already holds a newer change.
+    pub async fn set_vault_icon(
+        &self,
+        vault_id: &str,
+        icon: Option<&SealedText>,
+        icon_updated_at: i64,
+    ) -> Result<bool, ApiError> {
+        account_admin::set_vault_icon(&self.http(), vault_id, icon, icon_updated_at).await
     }
 }

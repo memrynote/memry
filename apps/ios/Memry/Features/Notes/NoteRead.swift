@@ -126,10 +126,8 @@ final class NoteReadViewModel {
     @ObservationIgnored private var openAwaitsRefresh = false
 
     init(
-        route: NoteRoute,
-        reader: any NotesReading,
-        filler: (any VaultFilling)? = nil,
-        reachability: (any Reachability)? = nil,
+        route: NoteRoute, reader: any NotesReading,
+        filler: (any VaultFilling)? = nil, reachability: (any Reachability)? = nil,
         attachmentURL: @escaping @Sendable (String) -> URL = AttachmentPaths.url(for:)
     ) {
         self.route = route

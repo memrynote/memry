@@ -321,4 +321,25 @@ describe('graph-builder', () => {
       new Set(['task-1', 'note-a', 'note-b', 'tag:shared', 'tag:alpha'])
     )
   })
+
+  it('propagates, updates, and clears node iconColor across build and sync', () => {
+    const colored: GraphDataResponse = {
+      ...graphData,
+      nodes: graphData.nodes.map((n) => (n.id === 'note-a' ? { ...n, iconColor: 'orange' } : n))
+    }
+    const graph = buildGraphologyGraph(colored)
+    expect(graph.getNodeAttribute('note-a', 'iconColor')).toBe('orange')
+    expect(graph.getNodeAttribute('note-b', 'iconColor')).toBeNull()
+
+    const updated = syncGraphologyGraph(graph, {
+      ...graphData,
+      nodes: graphData.nodes.map((n) => (n.id === 'note-a' ? { ...n, iconColor: 'teal' } : n))
+    })
+    expect(updated.changed).toBe(true)
+    expect(graph.getNodeAttribute('note-a', 'iconColor')).toBe('teal')
+
+    const cleared = syncGraphologyGraph(graph, graphData)
+    expect(cleared.changed).toBe(true)
+    expect(graph.getNodeAttribute('note-a', 'iconColor')).toBeNull()
+  })
 })

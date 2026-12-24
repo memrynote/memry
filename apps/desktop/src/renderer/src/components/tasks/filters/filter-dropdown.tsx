@@ -299,7 +299,10 @@ export const FilterDropdown = ({
                 >
                   {CATEGORY_ICONS[cat.key]}
                   <span className="text-muted-foreground">{cat.label}</span>
-                  <ChevronRight size={10} className="ms-auto text-muted-foreground/60" />
+                  <ChevronRight
+                    size={10}
+                    className="ms-auto text-muted-foreground/60 rtl:rotate-180"
+                  />
                 </button>
               ))}
             </Picker.List>

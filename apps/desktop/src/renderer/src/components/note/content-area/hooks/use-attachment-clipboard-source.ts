@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- ContentArea holds its BlockNote editor untyped */
 
 import { useEffect, useRef } from 'react'
-import type { PastedAttachmentSource } from '@memry/contracts/notes-api'
+import type { PastedAttachmentSource } from '../../../../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
 import { vaultService } from '@/services/vault-service'
 import { registerAttachmentSource, writeAttachmentSource } from '../paste-attachments'
@@ -22,7 +22,7 @@ interface AttachmentClipboardSourceParams {
  * into another note or vault can bring their attachments along
  * (`paste-attachments.ts`).
  *
- * The copy event is synchronous and the paths come from main, so they are
+ * The copy event is synchronous and the paths come from the host, so they are
  * looked up when the note opens and read when a copy happens.
  */
 export function useAttachmentClipboardSource({

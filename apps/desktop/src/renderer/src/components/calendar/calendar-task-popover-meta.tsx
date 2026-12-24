@@ -1,4 +1,5 @@
-import { Repeat } from '@/lib/icons'
+import { Calendar, Repeat, AlertTriangle } from '@/lib/icons'
+import { CalendarTaskDuePill } from './calendar-task-popover-due'
 import { formatTaskDue } from '@/lib/format-task-due'
 import { TagChip, type Tag } from '@/components/note/tags-row'
 import { PriorityIcon } from '@/components/tasks/task-icons'
@@ -6,8 +7,7 @@ import { StatusIcon } from '@/components/tasks/status-icon'
 import { priorityConfig, type Priority } from '@/data/task-model'
 import type { Status } from '@/data/tasks-data'
 import { TaskDescriptionPreview } from '@/components/tasks/task-description-preview'
-import { CalendarTaskDuePill, PILL_CLASS } from './calendar-task-due-pill'
-import { parseLocalDate } from './date-utils'
+import { cn } from '@/lib/utils'
 
 export interface CalendarTaskPopoverMetaTask {
   dueDate: string | null
@@ -27,15 +27,23 @@ export interface CalendarTaskPopoverMetaProps {
   now?: Date
   isCompleted: boolean
   onTagClick?: (tag: Tag) => void
-  /** Set when the popover opened on a future occurrence of a repeating task (`YYYY-MM-DD`). */
-  occurrenceDate?: string | null
-  /** Null on an occurrence, whose date comes from the series. */
-  onDateChange: ((date: Date | null) => void) | null
-  onTimeChange: (time: string | null) => void
+  /**
+   * Makes the due pill a date + time picker. Without it the pill is a plain
+   * label. `timeOnly` is set on a repeating task's future occurrence, where only
+   * the time can change.
+   */
+  dueEditor?: {
+    timeOnly: boolean
+    onDateChange: (date: Date) => void
+    onTimeChange: (time: string | null) => void
+  }
 }
 
 const MAX_VISIBLE_TAGS = 3
 const PRIORITY_BY_NUMBER: readonly Priority[] = ['none', 'low', 'medium', 'high', 'urgent']
+
+const PILL_CLASS =
+  'inline-flex h-[26px] items-center gap-1.5 rounded-md border border-border px-2 text-xs text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0'
 
 const NO_STATUSES: Status[] = []
 
@@ -53,15 +61,12 @@ export function CalendarTaskPopoverMeta({
   now,
   isCompleted,
   onTagClick,
-  occurrenceDate,
-  onDateChange,
-  onTimeChange
+  dueEditor
 }: CalendarTaskPopoverMetaProps): React.JSX.Element | null {
-  const dueDate = occurrenceDate ?? task.dueDate
-  if (!dueDate) return null
+  if (!task.dueDate) return null
 
   const due = formatTaskDue({
-    dueDate,
+    dueDate: task.dueDate,
     dueTime: task.dueTime,
     endAt: task.endAt,
     completedAt: isCompleted ? '1' : null,
@@ -77,14 +82,30 @@ export function CalendarTaskPopoverMeta({
   return (
     <div className="flex flex-col gap-2.5 pb-3.5 ps-[42px] pe-3.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <CalendarTaskDuePill
-          label={due.label}
-          isOverdue={due.isOverdue}
-          date={parseLocalDate(dueDate.slice(0, 10))}
-          time={task.dueTime}
-          onDateChange={onDateChange}
-          onTimeChange={onTimeChange}
-        />
+        {dueEditor ? (
+          <CalendarTaskDuePill
+            dueDate={task.dueDate}
+            dueTime={task.dueTime}
+            label={due.label}
+            isOverdue={due.isOverdue}
+            timeOnly={dueEditor.timeOnly}
+            pillClassName={PILL_CLASS}
+            onDateChange={dueEditor.onDateChange}
+            onTimeChange={dueEditor.onTimeChange}
+          />
+        ) : (
+          <span
+            data-testid="due-row"
+            className={cn(
+              PILL_CLASS,
+              'tabular-nums',
+              due.isOverdue && 'border-destructive/40 text-destructive'
+            )}
+          >
+            {due.isOverdue ? <AlertTriangle /> : <Calendar className="text-muted-foreground" />}
+            <span>{due.label}</span>
+          </span>
+        )}
 
         {repeatSummary && (
           <span data-testid="recurrence-row" className={PILL_CLASS}>

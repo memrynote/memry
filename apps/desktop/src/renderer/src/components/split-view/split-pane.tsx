@@ -4,6 +4,7 @@
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { getI18n } from 'react-i18next'
 import { ResizeHandle } from './resize-handle'
 import { cn } from '@/lib/utils'
 
@@ -62,7 +63,13 @@ export const SplitPane = ({
 
       const rect = containerRef.current.getBoundingClientRect()
       const containerSize = isHorizontal ? rect.width : rect.height
-      const position = isHorizontal ? e.clientX - rect.left : e.clientY - rect.top
+      // The flex-row puts the first pane on the right in rtl, so its share runs from the right edge.
+      const fromRight = isHorizontal && getI18n().dir() === 'rtl'
+      const position = !isHorizontal
+        ? e.clientY - rect.top
+        : fromRight
+          ? rect.right - e.clientX
+          : e.clientX - rect.left
 
       // Calculate new ratio with min size constraints
       const minRatio = minSize / containerSize

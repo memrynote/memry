@@ -101,7 +101,11 @@ struct NoteCoverValue: Equatable, Sendable {
     /// link with no host names no source.
     func creditLine(bundle: Bundle = .main) -> String? {
         guard let credit, let creditUrl else { return nil }
-        let host = creditUrl.host(percentEncoded: false)?.lowercased() ?? ""
+        // Encode the decoded host as a domain so Foundation folds IDNA separators like desktop.
+        var domain = URLComponents()
+        domain.host = creditUrl.host(percentEncoded: false)
+        var host = domain.encodedHost?.lowercased() ?? ""
+        if host.hasSuffix(".") { host.removeLast() }
         guard host == "unsplash.com" || host.hasSuffix(".unsplash.com") else {
             return String(localized: "cover.creditOtherSource", defaultValue: "Photo by \(credit)", bundle: bundle)
         }

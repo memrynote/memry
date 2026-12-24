@@ -22,7 +22,7 @@ pub(super) fn merge_blocks(
             ),
         });
     }
-    let mut pieces = snapshot_subtree(txn, &source).children;
+    let mut pieces = snapshot_subtree(txn, &source)?.children;
     // A leading run joins the target's trailing run, so the join is one text
     // node, as ProseMirror's join leaves it.
     let trailing = match target.get(txn, target.len(txn).saturating_sub(1)) {
@@ -35,7 +35,12 @@ pub(super) fn merge_blocks(
             // does not inherit the mark of the text it follows.
             let attrs = attrs.as_deref().cloned().unwrap_or_default();
             let end = run.len(txn);
-            run.insert_with_attributes(txn, end, chunk, attrs);
+            match chunk {
+                Chunk::Text(text) => run.insert_with_attributes(txn, end, text, attrs),
+                Chunk::Embed(embed) => {
+                    run.insert_embed_with_attributes(txn, end, embed.clone(), attrs);
+                }
+            }
         }
         pieces.remove(0);
     }
@@ -82,25 +87,31 @@ pub(super) fn split_block(
         None if at as usize == units.len() => (source.len(txn), 0),
         None => return Err(refused("that offset is past the block's end")),
     };
+    // Every piece is read before anything is removed: a run or node a copy
+    // cannot carry is refused while the block is still whole.
     let mut pieces = Vec::new();
     let mut from = first;
+    let mut cut = None;
     if offset > 0 {
         let Some(XmlOut::Text(run)) = source.get(txn, first) else {
             return Err(refused("that offset is not in a run of text"));
         };
-        pieces.push(Piece::Text(formatted_tail(txn, &run, offset)));
-        let length = run.len(txn);
-        run.remove_range(txn, offset, length - offset);
+        pieces.push(Piece::Text(formatted_tail(txn, &run, offset)?));
+        cut = Some(run);
         from += 1;
     }
     for index in from..source.len(txn) {
         match source.get(txn, index) {
-            Some(XmlOut::Text(run)) => pieces.push(Piece::Text(formatted_tail(txn, &run, 0))),
+            Some(XmlOut::Text(run)) => pieces.push(Piece::Text(formatted_tail(txn, &run, 0)?)),
             Some(XmlOut::Element(element)) => {
-                pieces.push(Piece::Element(snapshot_subtree(txn, &element)))
+                pieces.push(Piece::Element(snapshot_subtree(txn, &element)?))
             }
             _ => {}
         }
+    }
+    if let Some(run) = cut {
+        let length = run.len(txn);
+        run.remove_range(txn, offset, length - offset);
     }
     let moved = source.len(txn) - from;
     if moved > 0 {

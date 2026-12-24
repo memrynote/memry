@@ -7,11 +7,14 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use crate::crdt::epoch::Epoch;
+use crate::api::errors::StorageError;
+use crate::crdt::epoch::{self, Epoch};
+use crate::crdt::update_log;
 use crate::protocol::http::{HttpClient, RetryPolicy};
 use crate::sync::crdt_wire::{SnapshotMeta, UpdatePage, read_update_page};
+use crate::sync::store;
 
-use super::{BodyPull, BodyPullError, CRDT_UPDATES_PAGE_LIMIT};
+use super::{BodyPull, BodyPullError, CRDT_UPDATES_PAGE_LIMIT, RateLimitPauses, crdt_cursor_scope};
 
 /// What the probe learned about one document.
 #[derive(Debug, Default)]
@@ -50,12 +53,20 @@ impl BodyPull {
     /// **A failed probe is not a failed pull.** The batch route has its own,
     /// tighter rate limit, and an old server may not have it; either way each
     /// document is pulled as before, through its own routes.
+    ///
+    /// `pauses` are the 429s the probe may still wait out (#5570), the whole
+    /// bodies pass's in a first sync (#5423). The first sync waits: without a
+    /// probe, a document holding no cursor costs a snapshot GET and an
+    /// updates GET, so a refused probe of a hundred empty-body documents
+    /// became two hundred route pulls. A pass's body step waits none: it runs
+    /// under the pass gate and must not hold the push behind a wait.
     pub(in crate::sync) async fn probe(
         &self,
         doc_ids: &[String],
         requests: &mut usize,
+        pauses: &mut RateLimitPauses,
     ) -> Result<HashMap<String, Probed>, BodyPullError> {
-        Ok(self.probe_paced(doc_ids, requests).await?.0)
+        Ok(self.probe_paced(doc_ids, requests, pauses).await?.0)
     }
 
     /// [`Self::probe`], and the wait a `429` refusing it asked for, which the
@@ -64,40 +75,73 @@ impl BodyPull {
         &self,
         doc_ids: &[String],
         requests: &mut usize,
+        pauses: &mut RateLimitPauses,
     ) -> Result<(HashMap<String, Probed>, Option<u64>), BodyPullError> {
-        let mut cursors = HashMap::new();
-        let mut notes = Vec::new();
+        // The server refuses a batch naming an id twice.
+        let mut ids: Vec<String> = Vec::new();
         for doc_id in doc_ids {
-            // The server refuses a batch naming an id twice.
-            if cursors.contains_key(doc_id) {
-                continue;
+            if !ids.contains(doc_id) {
+                ids.push(doc_id.clone());
             }
-            // A cursor of `0` is held too (#4315's empty body), so a resumed
-            // first sync can tell it is still empty without re-pulling it.
-            let cursor = self.stored_cursor(doc_id).await?;
-            notes.push(json!({ "noteId": doc_id, "since": cursor.unwrap_or(0) }));
-            cursors.insert(doc_id.clone(), (cursor, self.body_epoch(doc_id).await?));
         }
-        if notes.is_empty() {
+        if ids.is_empty() {
             return Ok((HashMap::new(), None));
         }
-        // Counted against the caller's per-pass budget like any other request.
-        *requests += 1;
-        let request = self
-            .request("POST", "/sync/crdt/updates/batch")
-            .json(&json!({ "notes": notes, "limit": CRDT_UPDATES_PAGE_LIMIT }))
-            // No retries: a failed probe only means each document is pulled
-            // through its own routes, so waiting through backoff buys nothing.
-            .retry(RetryPolicy::never());
-        let body = match self.http.send_json::<Json>(request).await {
-            Ok(body) => body,
-            Err(error) => return Ok((HashMap::new(), error.rate_limit_wait_s())),
+        // A cursor of `0` is held too (#4315's empty body), so a resumed
+        // first sync can tell it is still empty without re-pulling it. Each
+        // document's epoch is captured with its cursor, before the request:
+        // a purge after it leaves the answer to the purged body (#5356).
+        //
+        // One read on the pool for the whole chunk, not a writer hop per
+        // document: a write-back busy on the writer starved the first sync's
+        // probe for minutes with no request in flight (#5350).
+        let cursors: Vec<(String, Option<i64>, Epoch)> = self
+            .db
+            .read(move |conn| {
+                ids.into_iter()
+                    .map(|doc_id| {
+                        let cursor = store::read_cursor(conn, &crdt_cursor_scope(&doc_id))?
+                            .and_then(|text| text.parse().ok());
+                        let epoch = epoch::capture(conn, &doc_id).map_err(|error| {
+                            StorageError::Failed {
+                                what: error.to_string(),
+                            }
+                        })?;
+                        Ok((doc_id, cursor, epoch))
+                    })
+                    .collect()
+            })
+            .await?;
+        let notes: Vec<Json> = cursors
+            .iter()
+            .map(|(doc_id, cursor, _)| json!({ "noteId": doc_id, "since": cursor.unwrap_or(0) }))
+            .collect();
+        let body = loop {
+            // Counted against the caller's per-pass budget like any other request.
+            *requests += 1;
+            let request = self
+                .request("POST", "/sync/crdt/updates/batch")
+                .json(&json!({ "notes": notes, "limit": CRDT_UPDATES_PAGE_LIMIT }))
+                // No retries: a failed probe only means each document is pulled
+                // through its own routes, so waiting through backoff buys nothing.
+                .retry(RetryPolicy::never());
+            match self.http.send_json::<Json>(request).await {
+                Ok(body) => {
+                    pauses.answered();
+                    break body;
+                }
+                Err(error) => match pauses.take(&error) {
+                    Some(wait) => self.wait(wait).await,
+                    None => return Ok((HashMap::new(), error.rate_limit_wait_s())),
+                },
+            }
         };
         // An older server sends no `snapshotMeta` key at all, so an empty
         // answer there could hide a snapshot that pruned past the cursor.
         let metas = body.get("snapshotMeta").filter(|metas| metas.is_object());
+        let revisions = self.held_revisions(&cursors).await?;
         let mut probed = HashMap::new();
-        for (doc_id, (cursor, epoch)) in cursors {
+        for (doc_id, cursor, epoch) in cursors {
             let page = read_update_page(&body, &doc_id);
             let since = cursor.unwrap_or(0);
             // A note the server left out of `notes` reads as an empty page,
@@ -136,7 +180,10 @@ impl BodyPull {
                     // `sequenceNum`, 0 included (a snapshot pushed before any
                     // update row).
                     (Some(cursor), Some(meta)) => {
-                        cursor >= meta.sequence_num && !self.baseline_due(&doc_id, meta).await?
+                        cursor >= meta.sequence_num
+                            && revisions
+                                .get(&doc_id)
+                                .is_some_and(|held| held.as_deref() == Some(meta.revision.as_str()))
                     }
                 };
             probed.insert(
@@ -149,5 +196,33 @@ impl BodyPull {
             );
         }
         Ok((probed, None))
+    }
+
+    /// The server revision this device holds for each document with a
+    /// cursor, in one read on the pool: [`BodyPull::baseline_due`]'s read for
+    /// a whole chunk. A NULL revision (§7.13.4) never equals a server token.
+    async fn held_revisions(
+        &self,
+        cursors: &[(String, Option<i64>, Epoch)],
+    ) -> Result<HashMap<String, Option<String>>, BodyPullError> {
+        let ids: Vec<String> = cursors
+            .iter()
+            .filter(|(_, cursor, _)| cursor.is_some())
+            .map(|(doc_id, _, _)| doc_id.clone())
+            .collect();
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        Ok(self
+            .db
+            .read(move |conn| {
+                ids.into_iter()
+                    .map(|doc_id| {
+                        let held = update_log::server_revision(conn, &doc_id)?;
+                        Ok((doc_id, held))
+                    })
+                    .collect()
+            })
+            .await?)
     }
 }

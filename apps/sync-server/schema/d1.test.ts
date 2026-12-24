@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { CHUNK_CRYPTO_OVERHEAD, expectedEncryptedTotal } from '../src/services/upload-size'
 import { SET_VAULT_ICON_SQL } from '../src/services/sync'
+import { NON_SYNC_USER_TABLES, SYNCED_CLOUD_DATA_TABLES } from '../src/services/user-encryption'
 
 const migrationsDir = resolve(__dirname, '../migrations')
 
@@ -85,6 +86,7 @@ describe('D1 schema', () => {
         'idx_sync_user_cursor',
         'idx_sync_type',
         'idx_sync_deleted',
+        'idx_device_sync_state_user',
         'idx_upload_user',
         'idx_upload_expires',
         'idx_blob_chunks_hash',
@@ -520,6 +522,160 @@ describe('D1 schema', () => {
         icon_nonce: null,
         icon_updated_at: 200
       })
+    })
+  })
+
+  // #7296: the scanned device's name and platform are additive and never
+  // backfilled. Sessions scanned before migration 0028 keep NULL in both and
+  // clients display the device as unknown.
+  describe('0028_linking_new_device_label', () => {
+    it('keeps existing linking_sessions rows untouched, with NULL device label columns', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0028')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+         VALUES ('dev-1', 'user-1', 'Desktop', 'macos', '1.0.0', 'pk', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO linking_sessions
+           (id, user_id, initiator_device_id, ephemeral_public_key, linking_secret_hash,
+            new_device_public_key, new_device_confirm, status, expires_at, created_at)
+         VALUES ('sess-1', 'user-1', 'dev-1', 'eph', 'hash', 'new-pk', 'confirm', 'scanned', 300, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0028_linking_new_device_label.sql'))
+
+      expect(
+        db
+          .prepare(
+            'SELECT id, status, new_device_name, new_device_platform FROM linking_sessions WHERE id = ?'
+          )
+          .get('sess-1')
+      ).toEqual({
+        id: 'sess-1',
+        status: 'scanned',
+        new_device_name: null,
+        new_device_platform: null
+      })
+      const columns = db.prepare('PRAGMA table_info(linking_sessions)').all() as Array<{
+        name: string
+        notnull: number
+        dflt_value: unknown
+      }>
+      for (const name of ['new_device_name', 'new_device_platform']) {
+        expect(columns.find((entry) => entry.name === name)).toMatchObject({
+          notnull: 0,
+          dflt_value: null
+        })
+      }
+    })
+  })
+
+  // Additive key confirmation timestamp: existing users keep NULL so the server
+  // distinguishes legacy unconfirmed free keys (replaceable only when cloud is
+  // empty) from keys explicitly confirmed during paid activation.
+  describe('0029_user_key_confirmed', () => {
+    it('keeps existing users untouched, with a NULL key_confirmed_at column', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0029')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, kdf_salt, key_verifier, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 'legacy-salt', 'legacy-verifier', 1, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0029_user_key_confirmed.sql'))
+
+      expect(
+        db
+          .prepare('SELECT id, kdf_salt, key_verifier, key_confirmed_at FROM users WHERE id = ?')
+          .get('user-1')
+      ).toEqual({
+        id: 'user-1',
+        kdf_salt: 'legacy-salt',
+        key_verifier: 'legacy-verifier',
+        key_confirmed_at: null
+      })
+      const columns = db.prepare('PRAGMA table_info(users)').all() as Array<{
+        name: string
+        notnull: number
+        dflt_value: unknown
+      }>
+      expect(columns.find((entry) => entry.name === 'key_confirmed_at')).toMatchObject({
+        notnull: 0,
+        dflt_value: null
+      })
+
+      const deviceSyncIndexes = db.prepare('PRAGMA index_list(device_sync_state)').all() as Array<{
+        name: string
+      }>
+      expect(deviceSyncIndexes.map((idx) => idx.name)).toContain('idx_device_sync_state_user')
+      const indexCols = db.prepare('PRAGMA index_info(idx_device_sync_state_user)').all() as Array<{
+        seqno: number
+        name: string
+      }>
+      expect(indexCols).toEqual([expect.objectContaining({ seqno: 0, name: 'user_id' })])
+    })
+  })
+
+  // Structural guard: every user_id-bearing table in the migrated schema must be
+  // explicitly classified as either synced cloud data (protected against legacy
+  // key replacement) or a documented non-sync user table, and every synced table
+  // must have a user_id-leading index so hasAnySyncedCloudData never full-scans.
+  describe('user-encryption table classification', () => {
+    it('classifies every user_id-bearing table without overlap or omissions', () => {
+      const db = new Database(':memory:')
+      db.exec(loadSchemaSql())
+
+      const allTables = (
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+          )
+          .all() as Array<{ name: string }>
+      ).map((row) => row.name)
+
+      const userIdTables = allTables.filter((table) => {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+        return columns.some((column) => column.name === 'user_id')
+      })
+
+      const synced = new Set<string>(SYNCED_CLOUD_DATA_TABLES)
+      const nonSync = new Set<string>(NON_SYNC_USER_TABLES)
+
+      expect(synced.size).toBe(SYNCED_CLOUD_DATA_TABLES.length)
+      expect(nonSync.size).toBe(NON_SYNC_USER_TABLES.length)
+
+      const overlap = [...synced].filter((table) => nonSync.has(table))
+      expect(overlap).toEqual([])
+
+      const classified = [...synced, ...nonSync].toSorted()
+      expect(classified).toEqual(userIdTables)
+    })
+
+    it('keeps a user_id-leading index on every SYNCED_CLOUD_DATA_TABLES entry', () => {
+      const db = new Database(':memory:')
+      db.exec(loadSchemaSql())
+
+      const unindexed = SYNCED_CLOUD_DATA_TABLES.filter((table) => {
+        const indexes = db.prepare(`PRAGMA index_list(${table})`).all() as Array<{ name: string }>
+        return !indexes.some((index) => {
+          const cols = db.prepare(`PRAGMA index_info("${index.name}")`).all() as Array<{
+            seqno: number
+            name: string
+          }>
+          return cols.some((col) => col.seqno === 0 && col.name === 'user_id')
+        })
+      })
+
+      expect(unindexed).toEqual([])
     })
   })
 })

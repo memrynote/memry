@@ -89,32 +89,22 @@
     "color": "Kulay",
     "default-color": "Default na kulay",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Tanggalin ang kaganapan?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Hindi ma-reschedule ang gawain",
       "could-not-remove-due-date": "Hindi maalis ang takdang petsa",
       "could-not-open-note": "Hindi mabuksan ang tala"
-    },
-    "change-due": "Due {due}. Baguhin ang petsa o oras",
-    "change-series-time": "Due {due}. Baguhin ang oras ng bawat pag-uulit",
-    "series-time-hint": "Mas huling pag-uulit ito. Ang oras nito ay para sa bawat pag-uulit ng task."
+    }
   },
   "eventNotes": {
     "heading": "Mga tala",
@@ -415,6 +402,37 @@
       "other": "Umuulit"
     }
   },
+  "series": {
+    "repeat": "Ulitin",
+    "customRule": "Itinakda sa ibang app. Pumili ng bagong pag-uulit para palitan ito.",
+    "scope": {
+      "editTitle": "I-edit ang umuulit na event",
+      "moveTitle": "Ilipat ang umuulit na event",
+      "deleteTitle": "Burahin ang umuulit na event",
+      "editDescription": "Ilapat ang mga pagbabago sa",
+      "deleteDescription": "Burahin",
+      "this": "Ang event na ito",
+      "following": "Ang event na ito at mga susunod na event",
+      "all": "Lahat ng event",
+      "thisUnavailable": {
+        "repeatChanged": "Ang bagong pag-uulit ay nalalapat sa event na ito at mga susunod na event, o sa lahat ng event.",
+        "provider": "Ang event na ito ay nasa Google o CalDAV calendar, na hindi makapagbago ng isang event lang sa serye. Ilapat ang pagbabago sa event na ito at mga susunod na event, o sa lahat ng event."
+      }
+    },
+    "errors": {
+      "saveFailed": "Hindi na-save ang umuulit na event. Subukan ulit.",
+      "deleteFailed": "Hindi nabura ang umuulit na event. Subukan ulit."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Baguhin ang due date at oras: {when}",
+    "changeTime": "Baguhin ang oras: {when}",
+    "timeOnlyHint": "Ang oras ay nalalapat sa bawat pag-uulit ng task na ito.",
+    "undo": "I-reschedule ang umuulit na task",
+    "errors": {
+      "couldNotSchedule": "Hindi na-reschedule ang umuulit na task. Subukan ulit."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "I-edit ang paulit-ulit na event",
-    "delete-title": "Tanggalin ang paulit-ulit na event",
-    "description": "Piliin kung aling mga pag-uulit ng paulit-ulit na event na ito ang sasaklawin ng pagbabago.",
-    "this": "Ang event na ito",
-    "following": "Ang event na ito at ang mga susunod",
-    "all": "Lahat ng event",
-    "confirm": "OK",
-    "move-failed": "Hindi mailipat ang paulit-ulit na event. Hindi ito nabago.",
-    "this-unavailable": "Hindi pa kayang i-save ng {provider} ang pagbabago sa isang pag-uulit lang."
   }
 }

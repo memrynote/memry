@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FoldLayers, FoldLevel } from '@memry/contracts/note-fold'
+import { commands, events } from '../../../../../generated/bindings'
 import { layers } from './fold-fixtures'
 import { FoldLevelControl } from './fold-level-control'
 import { FoldSurface } from './fold-surface'
@@ -24,7 +25,7 @@ function Host({ wordCount = 1104 }: { wordCount?: number }) {
 }
 
 function serve(snapshot: FoldLayers): void {
-  vi.mocked(window.api.noteFold.get).mockResolvedValue(snapshot)
+  vi.mocked(commands.foldRun).mockResolvedValue(snapshot)
 }
 
 /** Folds from the chrome control (to Brief), then picks the level on the pill. */
@@ -85,7 +86,7 @@ function fakeEditor(): EditorHandle & { calls: string[] } {
 
 describe('FoldSurface', () => {
   beforeEach(() => {
-    vi.mocked(window.api.noteFold.get).mockReset()
+    vi.mocked(commands.foldRun).mockReset()
     // The first-note hint has its own test; it must not sit over these.
     localStorage.setItem('memry:note-fold-hint-seen', '1')
     Element.prototype.scrollIntoView = vi.fn()
@@ -94,7 +95,7 @@ describe('FoldSurface', () => {
   it('shows no level control for a note too short to fold', async () => {
     serve(layers({ status: 'short', totalWords: 90 }))
     render(<Host wordCount={90} />)
-    await waitFor(() => expect(window.api.noteFold.get).toHaveBeenCalled())
+    await waitFor(() => expect(commands.foldRun).toHaveBeenCalledWith('note-1', 'full'))
     expect(screen.queryByTestId('note-fold-control')).toBeNull()
     expect(screen.queryByTestId('note-fold-overlay')).toBeNull()
   })
@@ -149,9 +150,9 @@ describe('FoldSurface', () => {
   it('shows Brief for a level still being written, then switches when it arrives', async () => {
     serve(layers({ ready: [], status: 'writing' }))
     let notify: (event: { noteId: string }) => void = () => {}
-    vi.mocked(window.api.noteFold.onUpdated).mockImplementation((callback) => {
-      notify = callback
-      return () => {}
+    vi.mocked(events.noteFoldUpdatedEvent.listen).mockImplementation((callback) => {
+      notify = (payload) => callback({ event: 'note-fold-updated-event', id: 0, payload })
+      return Promise.resolve(() => {})
     })
     render(<Host />)
     await chooseLevel('key')

@@ -27,11 +27,15 @@ export function RatingEditor({ value, onChange, maxRating = 5 }: RatingEditorPro
         e.preventDefault()
         onChange(rating === value ? 0 : rating)
       }
-      if (e.key === 'ArrowRight' && value < maxRating) {
+      // The stars run along the inline axis, so in RTL ArrowLeft points toward more stars.
+      const isRtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+      const increaseKey = isRtl ? 'ArrowLeft' : 'ArrowRight'
+      const decreaseKey = isRtl ? 'ArrowRight' : 'ArrowLeft'
+      if (e.key === increaseKey && value < maxRating) {
         e.preventDefault()
         onChange(value + 1)
       }
-      if (e.key === 'ArrowLeft' && value > 0) {
+      if (e.key === decreaseKey && value > 0) {
         e.preventDefault()
         onChange(value - 1)
       }

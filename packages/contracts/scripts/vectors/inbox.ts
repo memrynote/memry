@@ -227,7 +227,7 @@ export function buildInbox(): Record<string, unknown> {
       spec: '006-ios-inbox',
       chapter: 'docs/protocol/13-payload-schemas.md §13.7.15',
       reference:
-        'apps/desktop/src/main/sync/item-handlers/inbox-handler.ts, apps/desktop/src/main/inbox/{queries,snooze,stats}.ts',
+        'electron-final:src/main/sync/item-handlers/inbox-handler.ts, electron-final:src/main/inbox/{queries,snooze,stats}.ts',
       caseCount: apply.length + 1
     }),
     apply,

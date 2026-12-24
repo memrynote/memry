@@ -12,6 +12,16 @@ import {
   groupTasksForSort
 } from './task-grouping'
 import { buildTaskNoteIndex } from './task-note-index'
+import type { TFunction } from 'i18next'
+import type * as TasksDataModule from '@/data/tasks-data'
+
+// A stub translator for the label tests; null keeps the real i18n singleton.
+let stubTasksT: TFunction<'tasks'> | null = null
+
+vi.mock('@/data/tasks-data', async (importOriginal) => {
+  const actual = await importOriginal<typeof TasksDataModule>()
+  return { ...actual, tasksT: () => stubTasksT ?? actual.tasksT() }
+})
 
 // ============================================================================
 // MOCK FACTORIES
@@ -653,5 +663,64 @@ describe('task-grouping', () => {
       expect(desc[0].key).toBe('low')
       expect(desc[1].key).toBe('urgent')
     })
+  })
+})
+
+describe('group labels come from the tasks translator', () => {
+  afterEach(() => {
+    stubTasksT = null
+  })
+
+  it('names the due date and status groups through tasksT', () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a key-echo stub stands in for i18next's overloaded TFunction
+    stubTasksT = ((key: string) => `t:${key}`) as unknown as TFunction<'tasks'>
+    const now = new Date(2026, 0, 15, 12)
+    const project = createMockProject({
+      id: 'p1',
+      statuses: [createMockStatus({ id: 's-todo', name: 'Todo', type: 'todo', order: 0 })]
+    })
+    const dueToday = createMockTask({ dueDate: new Date(2026, 0, 15) })
+    const todo = createMockTask({ projectId: 'p1', statusId: 's-todo' })
+
+    expect(groupByDueDate([dueToday], now)[0].label).toBe('t:filters.dueDate.today')
+    expect(groupByStatus([todo], [project])[0].label).toBe('t:statusLabels.todo')
+  })
+  it('keeps the English labels under en', () => {
+    const now = new Date(2026, 0, 15, 12)
+    const due = [
+      new Date(2026, 0, 10),
+      new Date(2026, 0, 15),
+      new Date(2026, 0, 16),
+      new Date(2026, 0, 20),
+      new Date(2026, 1, 15),
+      null
+    ].map((dueDate) => createMockTask({ dueDate }))
+    const created = [
+      new Date(2026, 0, 15, 9),
+      new Date(2026, 0, 14, 9),
+      new Date(2026, 0, 12, 9),
+      new Date(2025, 11, 1, 9)
+    ].map((createdAt) => createMockTask({ createdAt }))
+
+    expect(groupByDueDate(due, now).map((g) => g.label)).toEqual([
+      'Overdue',
+      'Today',
+      'Tomorrow',
+      'This Week',
+      'Later',
+      'No Due Date'
+    ])
+    expect(groupByCreatedDate(created, now).map((g) => g.label)).toEqual([
+      'Today',
+      'Yesterday',
+      'This Week',
+      'Earlier'
+    ])
+    expect(groupByProject([createMockTask({ projectId: 'gone' })], []).map((g) => g.label)).toEqual(
+      ['No Project']
+    )
+    expect(groupByStatus([createMockTask({ statusId: 'gone' })], []).map((g) => g.label)).toEqual([
+      'Uncategorized'
+    ])
   })
 })

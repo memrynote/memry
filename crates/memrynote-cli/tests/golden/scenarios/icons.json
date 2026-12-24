@@ -1,0 +1,84 @@
+{
+  "name": "icons",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "icons/blank.png": "",
+    "icons/bad.svg": "not an svg",
+    "icons/fake.png": "not a png at all",
+    "icons/ok.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"></svg>"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "icons", "list"]
+    },
+    {
+      "argv": ["icons", "list"]
+    },
+    {
+      "argv": ["icons"]
+    },
+    {
+      "argv": ["icons", "frob"]
+    },
+    {
+      "argv": ["icons", "add"]
+    },
+    {
+      "argv": ["icons", "add", "{tmp}/missing.svg"]
+    },
+    {
+      "argv": ["icons", "add", "{tmp}/icons/blank.png"]
+    },
+    {
+      "argv": ["icons", "add", "{tmp}/icons/bad.svg"]
+    },
+    {
+      "argv": ["icons", "add", "{tmp}/icons/fake.png"]
+    },
+    {
+      "argv": ["icons", "add", "{tmp}/icons/ok.svg", "--name", "   "]
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/ok.svg",
+        "--name",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ]
+    },
+    {
+      "argv": ["icons", "rename"]
+    },
+    {
+      "argv": ["icons", "rename", "icon-1"]
+    },
+    {
+      "argv": ["icons", "rename", "icon-1", "New"]
+    },
+    {
+      "argv": ["icons", "delete"]
+    },
+    {
+      "argv": ["icons", "delete", "icon-1"]
+    },
+    {
+      "argv": ["icons", "delete", "icon-1", "--yes"]
+    },
+    {
+      "argv": ["--json", "icons", "list"]
+    }
+  ]
+}

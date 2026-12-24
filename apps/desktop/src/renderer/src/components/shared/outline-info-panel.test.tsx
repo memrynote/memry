@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@tests/utils/render'
-import type { NoteSyncState } from '@memry/contracts/ipc-sync-ops'
+import { syncService } from '@/services/sync-service'
 import { OutlineInfoPanel } from './outline-info-panel'
 
-const getNoteSyncState = vi.fn<(noteId: string) => Promise<NoteSyncState | null>>()
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 const stats = {
   wordCount: 12,
@@ -15,12 +17,7 @@ const stats = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  const api = window.api as typeof window.api & {
-    syncOps?: { getNoteSyncState?: typeof getNoteSyncState }
-  }
-  api.syncOps = api.syncOps ?? {}
-  api.syncOps.getNoteSyncState = getNoteSyncState
-  getNoteSyncState.mockResolvedValue({
+  vi.spyOn(syncService, 'getNoteSyncState').mockResolvedValue({
     state: 'pending',
     waitingSince: Date.now() - 60_000,
     lastSentAt: null,
@@ -45,7 +42,7 @@ describe('OutlineInfoPanel without headings (#2779)', () => {
     hoverPanel(container)
 
     expect(await screen.findByText('Waiting since 1 minute ago')).toBeInTheDocument()
-    expect(getNoteSyncState).toHaveBeenCalledWith('n1')
+    expect(syncService.getNoteSyncState).toHaveBeenCalledWith('n1')
     expect(screen.getByText('12 words')).toBeInTheDocument()
   })
 

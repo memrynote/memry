@@ -1,0 +1,224 @@
+{
+  "name": "properties",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Ada",
+        "--content",
+        "body",
+        "--properties",
+        "{\"rating\":3,\"done\":false,\"stage\":\"Draft\"}"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "properties", "get", "{a}"]
+    },
+    {
+      "argv": ["--json", "properties", "get", "missing"]
+    },
+    {
+      "argv": ["--json", "properties", "get"]
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "set",
+        "{a}",
+        "{\"rating\":4,\"stage\":\"Draft\",\"owner\":\"Kaan\"}"
+      ]
+    },
+    {
+      "argv": ["--json", "properties", "set", "{a}", "[1]"]
+    },
+    {
+      "argv": ["--json", "properties", "rename", "{a}", "owner", "lead"]
+    },
+    {
+      "argv": ["--json", "properties", "rename", "{a}", "nope", "x"]
+    },
+    {
+      "argv": ["--json", "properties", "rename", "{a}", "lead", "stage"]
+    },
+    {
+      "argv": ["--json", "properties", "rename", "missing", "a", "b"]
+    },
+    {
+      "argv": ["--json", "properties", "merge", "{a}", "{\"lead\":null,\"due\":\"2026-01-02\"}"]
+    },
+    {
+      "argv": ["--json", "properties", "merge", "{a}", "3"]
+    },
+    {
+      "argv": ["--json", "properties", "merge", "missing", "{\"x\":1}"]
+    },
+    {
+      "argv": ["--json", "properties", "definitions"]
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "define",
+        "Stage",
+        "select",
+        "--options",
+        "[{\"value\":\"Draft\",\"color\":\"red\"}]",
+        "--color",
+        "blue"
+      ]
+    },
+    {
+      "argv": ["--json", "properties", "define", "Bad", "weird"]
+    },
+    {
+      "argv": ["--json", "properties", "define"]
+    },
+    {
+      "argv": ["--json", "properties", "define", "Deadline", "date", "--default", "2026-01-01"]
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "update-definition",
+        "Stage",
+        "--color",
+        "green",
+        "--options",
+        "[{\"value\":\"Draft\",\"color\":\"red\"}]"
+      ]
+    },
+    {
+      "argv": ["--json", "properties", "update-definition", "Missing", "--color", "x"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Stage", "Review", "--color", "amber"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Stage", "Draft"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Stage", "  "]
+    },
+    {
+      "argv": ["--json", "properties", "option-rename", "Stage", "Review", "Reviewed"]
+    },
+    {
+      "argv": ["--json", "properties", "option-rename", "Stage", "Reviewed", ""]
+    },
+    {
+      "argv": ["--json", "properties", "option-color", "Stage", "Reviewed", "teal"]
+    },
+    {
+      "argv": ["--json", "properties", "option-color", "Stage", "Reviewed", ""]
+    },
+    {
+      "argv": ["--json", "properties", "option-remove", "Stage", "Reviewed"]
+    },
+    {
+      "argv": ["--json", "properties", "option-remove", "Stage", "Reviewed", "--yes"]
+    },
+    {
+      "argv": ["--json", "properties", "option-remove", "Nothing", "x", "--yes"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Kind", "One"]
+    },
+    {
+      "argv": ["--json", "properties", "ensure", "Phase", "status"]
+    },
+    {
+      "argv": ["--json", "properties", "ensure", "Phase", "status"]
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "option-add",
+        "Phase",
+        "Blocked",
+        "--category",
+        "in_progress"
+      ]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Phase", "X", "--category", "bogus"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Stage", "X", "--category", "todo"]
+    },
+    {
+      "argv": ["--json", "properties", "option-add", "Deadline", "x"]
+    },
+    {
+      "argv": ["--json", "properties", "calendar-visibility", "Due", "true"]
+    },
+    {
+      "argv": ["--json", "properties", "calendar-names"]
+    },
+    {
+      "argv": ["--json", "properties", "calendar-visibility", "Due", "false"]
+    },
+    {
+      "argv": ["--json", "properties", "calendar-visibility", "Due", "maybe"]
+    },
+    {
+      "argv": ["--json", "properties", "calendar-names"]
+    },
+    {
+      "argv": ["--json", "properties", "definitions"]
+    },
+    {
+      "argv": ["--json", "properties", "delete-definition", "Deadline"]
+    },
+    {
+      "argv": ["--json", "properties", "delete-definition", "Deadline", "--yes"]
+    },
+    {
+      "argv": ["--json", "properties", "definitions"]
+    },
+    {
+      "argv": [
+        "--json",
+        "properties",
+        "resolve-refs",
+        "memry://note/{a}",
+        "memry://task/nope",
+        "bad-uri",
+        "memry://journal/2026-01-01"
+      ]
+    },
+    {
+      "argv": ["--json", "properties", "resolve-refs"]
+    },
+    {
+      "argv": ["--json", "properties", "bogus"]
+    },
+    {
+      "argv": ["properties", "get", "{a}"]
+    }
+  ]
+}

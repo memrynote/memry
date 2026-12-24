@@ -29,11 +29,16 @@ use crate::crdt::errors::CrdtError;
 use crate::crdt::registry::UpdateSink;
 use crate::crdt::{epoch, inline_tokens, markdown_seed, resident, update_log};
 use crate::domain::notes::ITEM_TYPE;
+#[cfg(feature = "markdown")]
+use crate::domain::notes::journal_day::body_owner;
 use crate::domain::reads;
+#[cfg(feature = "markdown")]
+use crate::portal;
 use crate::storage::nested_tx;
 use crate::sync::outbox;
 
-/// Applies one block edit to a note's body.
+/// Applies one block edit to a note's body. A locked note refuses it
+/// ([`CrdtError::Locked`]), as do [`append_snapshot`] and [`append_markdown`].
 ///
 /// - Returns: `Ok(false)` when this vault holds no live note by that id, which
 ///   is an answer and not a failure — the same `nil`-versus-error distinction
@@ -49,6 +54,7 @@ pub fn edit_block(
     if !reads::note_exists(conn, note_id) {
         return Ok(false);
     }
+    refuse_locked(conn, note_id)?;
 
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
     let Some(update) = author(&tx, note_id, edit, device_id)? else {
@@ -114,6 +120,7 @@ pub fn append_snapshot(
     if !reads::note_exists(conn, note_id) {
         return Ok(false);
     }
+    refuse_locked(conn, note_id)?;
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
     let Some(update) = author_with(&tx, note_id, device_id, |document| {
         body_edit::append_snapshot(document, snapshot)
@@ -139,6 +146,7 @@ pub fn append_markdown(
     if !reads::note_exists(conn, note_id) {
         return Ok(false);
     }
+    refuse_locked(conn, note_id)?;
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
     let Some(update) = author_with(&tx, note_id, device_id, |document| {
         document.write(|txn| markdown_seed::append_markdown_in(txn, markdown).map(|_| ()))?
@@ -149,6 +157,53 @@ pub fn append_markdown(
     append_in(&tx, ITEM_TYPE, note_id, &update, now_ms)?;
     tx.commit().map_err(storage_failed)?;
     Ok(true)
+}
+
+/// Gives the block `block_id` of a note or journal day its ` ^anchor` ([`portal::stamp_anchor`])
+/// and stores the edit with its outbox row, queued under the owner's item type: the source half
+/// of a block portal (desktop `stampAnchor`, which reads both from `note_cache`). A block that
+/// already has one is answered with it and nothing is written.
+///
+/// - Returns: `None` when this vault holds no live markdown note or journal day by that id, as
+///   [`edit_block`] answers `false`: a PDF or image note has no blocks. A locked one refuses
+///   ([`CrdtError::Locked`]).
+#[cfg(feature = "markdown")]
+pub fn stamp_anchor(
+    conn: &Connection,
+    note_id: &str,
+    block_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Option<portal::StampOutcome>, CrdtError> {
+    let Some(owner) = body_owner(conn, note_id)? else {
+        return Ok(None);
+    };
+    if owner.item_type == ITEM_TYPE {
+        let markdown: bool = conn
+            .query_row(
+                "SELECT COALESCE(f.file_type, n.file_type, 'markdown') = 'markdown'
+                 FROM notes n LEFT JOIN note_files f ON f.note_id = n.id WHERE n.id = ?1",
+                [note_id],
+                |row| row.get(0),
+            )
+            .map_err(storage_failed)?;
+        if !markdown {
+            return Ok(None);
+        }
+    }
+    refuse_locked(conn, note_id)?;
+    let mut outcome = portal::StampOutcome::MissingBlock;
+    // Authored and stored in one write-locked transaction (#5734).
+    let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+    let update = author_with(&tx, note_id, device_id, |document| {
+        outcome = portal::stamp_anchor(document, block_id)?;
+        Ok(())
+    })?;
+    if let Some(update) = update {
+        append_in(&tx, owner.item_type, note_id, &update, now_ms)?;
+    }
+    tx.commit().map_err(storage_failed)?;
+    Ok(Some(outcome))
 }
 
 /// Makes the `((date:…))` and `((mention:…))` tokens `doc_id`'s body holds as
@@ -251,6 +306,33 @@ pub(crate) fn append_in(
     let change = outbox::Change::crdt_update(item_type, doc_id, update.to_vec());
     outbox::enqueue(tx, &change, now_ms)?;
     Ok(seq)
+}
+
+/// Refuses a write made on this device to a locked note or journal day
+/// (Electron `assertNoteWritable`), on the connection the write runs on, so a
+/// lock committed first refuses it. Sync applies, the seed of an empty body and
+/// the block-id repair never ask: a lock stops this device's edits only.
+pub(crate) fn refuse_locked(conn: &Connection, doc_id: &str) -> Result<(), CrdtError> {
+    match is_locked(conn, doc_id)? {
+        #[cfg(feature = "markdown")]
+        true => Err(CrdtError::Locked {
+            note_id: doc_id.to_owned(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the note or journal day `doc_id` is locked, by its own lock or a
+/// folder's ([`crate::domain::vault_locks::is_note_locked`]). The locks are
+/// desktop's: without `markdown` (the iOS build) nothing is.
+pub(crate) fn is_locked(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
+    #[cfg(feature = "markdown")]
+    return crate::domain::vault_locks::is_note_locked(conn, doc_id, None);
+    #[cfg(not(feature = "markdown"))]
+    {
+        let _ = (conn, doc_id);
+        Ok(false)
+    }
 }
 
 fn storage_failed(error: rusqlite::Error) -> CrdtError {

@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::{SecureStoreError, StorageError};
@@ -21,8 +20,6 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::{Db, open_data};
 use rusqlite::Connection;
 use yrs::{Any, ReadTxn as _, Xml as _, XmlElementPrelim, XmlFragment as _, XmlTextPrelim};
-
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
 
@@ -59,12 +56,11 @@ struct Fixture {
 }
 
 fn fixture(label: &str) -> Fixture {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-link-rewrite-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-link-rewrite-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let mut secret = vec![7u8; 32];
@@ -335,4 +331,32 @@ fn a_rename_keeps_a_link_cards_display_attributes() {
     assert_eq!(attr("size").as_deref(), Some("medium"));
     assert_eq!(attr("cover").as_deref(), Some("true"));
     assert_eq!(attr("preview").as_deref(), Some("true"));
+}
+
+/// Electron's `landSourceRewrite` leaves a locked source alone (Step 14e-2).
+#[cfg(feature = "markdown")]
+#[test]
+fn a_locked_source_keeps_its_links_through_a_rename_and_an_open_one_follows() {
+    use memry_core::domain::vault_locks::TargetKind;
+
+    let f = fixture("locked");
+    let plan = f.note("Plan", None);
+    let locked = f.linking(&[("Plan", "")]);
+    let open = f.linking(&[("Plan", "")]);
+    f.vault
+        .locks()
+        .set(TargetKind::Note, &locked, true, "device-a")
+        .expect("lock");
+
+    f.writer
+        .rename(plan, "Roadmap".to_string())
+        .expect("rename");
+
+    assert_eq!(f.targets(&locked), ["Plan"]);
+    assert_eq!(
+        f.queued_body_updates(&locked),
+        0,
+        "nothing written or queued"
+    );
+    assert_eq!(f.targets(&open), ["Roadmap"]);
 }

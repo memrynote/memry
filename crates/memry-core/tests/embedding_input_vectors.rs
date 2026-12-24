@@ -2,7 +2,7 @@
 //! and query is shaped into the text desktop's `embedding-input.ts` feeds the
 //! model, byte for byte, through the conformance seam the iOS plan calls.
 
-mod support;
+use crate::support;
 
 use memry_core::api::embedding_input_conformance::embedding_input_conformance;
 use memry_core::domain::embedding_input::{

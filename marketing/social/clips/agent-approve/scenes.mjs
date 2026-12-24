@@ -3,7 +3,6 @@
 // lands only when she presses Accept. The agent is the real Claude Code CLI (Sonnet, low effort),
 // so its wording varies a little from take to take; the wait for it is played 4x faster and the
 // caption says so.
-import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -11,20 +10,6 @@ import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
 
 const NOTE = 'Weekly sync with Sam'
 const PROMPT = 'Add a Next steps checklist'
-
-// The main process of this slot's app (clip.mjs put the slot's ports and TMPDIR in the env).
-const mainEval = (expression) =>
-  execFileSync(
-    'node',
-    [
-      path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'),
-      'eval',
-      expression
-    ],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
 
 const reviewBar = (page) => page.getByRole('region', { name: "Review the agent's suggestion" })
 const composer = (page) => page.locator('[contenteditable=true]').last()
@@ -42,11 +27,8 @@ async function pick(page, submenu, item) {
 }
 
 export async function setup({ page }) {
-  // The CLI runs as Kaan's signed-in Claude Code; keep his own CLAUDE.md, rules and memory out of
-  // the demo agent's turns, like a fresh install. Spawned CLIs inherit the main process env.
-  mainEval(
-    `Object.assign(process.env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }) && 'ok'`
-  )
+  // The CLI runs as Kaan's signed-in Claude Code, without his CLAUDE.md, rules and memory:
+  // clip.mjs starts the app with the env that keeps them out.
   await open(page, NOTE)
   await closeOtherTabs(page, NOTE)
   await page.getByRole('tab', { name: 'Agent' }).click()
@@ -73,12 +55,12 @@ export const scenes = {
   async ask({ rec, page, zoom, sleep, at }) {
     // The composer is pinned to the bottom of the right pane, so the camera clamps to that
     // corner; the caption sits left of it.
-    zoom(1440, 800, 1.8)
+    zoom(1280, 720, 1.8)
     await sleep(450)
     await rec.click(composer(page), { dx: -60 })
     await sleep(250)
     // Off the line being typed, so the prompt reads.
-    await rec.glide(1460, 868, 450)
+    await rec.glide(1300, 778, 450)
     await sleep(200)
     await rec.type(PROMPT, { cps: 11 })
     await at(4.4)
@@ -101,7 +83,7 @@ export const scenes = {
     // bottom at 70% of the frame, clear of the step caption.
     const bar = await reviewBar(page).boundingBox()
     const z = 1.85
-    zoom(800, bar.y + bar.height - 0.7 * (900 / z) + 450 / z, z)
+    zoom(720, bar.y + bar.height - 0.7 * (810 / z) + 405 / z, z)
     await sleep(600)
     const reject = await rec.center(reviewBar(page).getByRole('button', { name: 'Reject' }))
     await rec.glide(reject.x, reject.y, 900)
@@ -127,7 +109,7 @@ export const scenes = {
 /** The note as the app saved it, in the vault copy the app runs on (agent-app's state file). */
 function savedNote() {
   const { vaultPath } = JSON.parse(
-    fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app.json'), 'utf8')
+    fs.readFileSync(path.join(os.tmpdir(), 'memry-agent-app-tauri.json'), 'utf8')
   )
   return fs.readFileSync(path.join(vaultPath, 'Meetings', `${NOTE}.md`), 'utf8')
 }

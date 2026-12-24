@@ -56,7 +56,7 @@ vi.mock('@/services/tasks-service', () => ({
   onTaskDeleted: mocks.onTaskDeleted,
   // The prefetch provider re-reads the note's project links on a project
   // change, so it subscribes here.
-  onProjectUpdated: () => vi.fn()
+  onProjectChange: () => vi.fn()
 }))
 
 // Stands in for the real row: only an interactive row exposes the controls

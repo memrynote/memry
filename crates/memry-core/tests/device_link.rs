@@ -11,7 +11,8 @@
 //! first, reads the posted key out of the recorded request, and only then
 //! pushes the answer.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -127,6 +128,7 @@ fn link_signed_in(transport: Arc<FakeTransport>) -> Arc<DeviceLink> {
             app_version: "1.0.0".to_string(),
             vault_id: None,
         },
+        None,
     )
     .expect("a session");
     Arc::new(
@@ -357,6 +359,7 @@ async fn link_setup_pending(transport: Arc<FakeTransport>) -> DeviceLink {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -630,12 +633,18 @@ async fn a_completed_link_stores_the_master_key_and_returns_the_vaults() {
                     name: None,
                     encrypted_name: None,
                     name_nonce: None,
+                    encrypted_icon: None,
+                    icon_nonce: None,
+                    icon_updated_at: None,
                 },
                 VaultSummary {
                     id: "vault-b".into(),
                     name: None,
                     encrypted_name: None,
                     name_nonce: None,
+                    encrypted_icon: None,
+                    icon_nonce: None,
+                    icon_updated_at: None,
                 },
             ]
         }
