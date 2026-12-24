@@ -1,0 +1,1 @@
+Full picture and audio decode succeeded. Picture stream after audio calibration is byte-identical.

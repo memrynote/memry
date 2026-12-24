@@ -1,0 +1,435 @@
+{
+  "systeminfo": "WHISPER : VITISAI = 0 | COREML = 0 | OPENVINO = 0 | MTL : EMBED_LIBRARY = 1 | CPU : NEON = 1 | ARM_FMA = 1 | FP16_VA = 1 | MATMUL_INT8 = 1 | DOTPROD = 1 | SME = 1 | ACCELERATE = 1 | OPENMP = 1 | REPACK = 1 | ",
+  "model": {
+    "type": "small",
+    "multilingual": true,
+    "vocab": 51865,
+    "audio": {
+      "ctx": 1500,
+      "state": 768,
+      "head": 12,
+      "layer": 12
+    },
+    "text": {
+      "ctx": 448,
+      "state": 768,
+      "head": 12,
+      "layer": 12
+    },
+    "mels": 80,
+    "ftype": 9
+  },
+  "params": {
+    "model": "/Users/h4yfans/.cache/openmontage-whisper/ggml-small-q5_1.bin",
+    "language": "en",
+    "translate": false
+  },
+  "result": {
+    "language": "en"
+  },
+  "transcription": [
+    {
+      "timestamps": {
+        "from": "00:00:00,000",
+        "to": "00:00:01,720"
+      },
+      "offsets": {
+        "from": 0,
+        "to": 1720
+      },
+      "text": " Got feedback or ideas?",
+      "tokens": [
+        {
+          "text": "[_BEG_]",
+          "timestamps": {
+            "from": "00:00:00,000",
+            "to": "00:00:00,000"
+          },
+          "offsets": {
+            "from": 0,
+            "to": 0
+          },
+          "id": 50364,
+          "p": 0.985024,
+          "t_dtw": -1
+        },
+        {
+          "text": " Got",
+          "timestamps": {
+            "from": "00:00:00,130",
+            "to": "00:00:00,240"
+          },
+          "offsets": {
+            "from": 130,
+            "to": 240
+          },
+          "id": 5803,
+          "p": 0.895034,
+          "t_dtw": -1
+        },
+        {
+          "text": " feedback",
+          "timestamps": {
+            "from": "00:00:00,240",
+            "to": "00:00:00,890"
+          },
+          "offsets": {
+            "from": 240,
+            "to": 890
+          },
+          "id": 5824,
+          "p": 0.998666,
+          "t_dtw": -1
+        },
+        {
+          "text": " or",
+          "timestamps": {
+            "from": "00:00:00,890",
+            "to": "00:00:01,020"
+          },
+          "offsets": {
+            "from": 890,
+            "to": 1020
+          },
+          "id": 420,
+          "p": 0.97886,
+          "t_dtw": -1
+        },
+        {
+          "text": " ideas",
+          "timestamps": {
+            "from": "00:00:01,080",
+            "to": "00:00:01,350"
+          },
+          "offsets": {
+            "from": 1080,
+            "to": 1350
+          },
+          "id": 3487,
+          "p": 0.998003,
+          "t_dtw": -1
+        },
+        {
+          "text": "?",
+          "timestamps": {
+            "from": "00:00:01,350",
+            "to": "00:00:01,450"
+          },
+          "offsets": {
+            "from": 1350,
+            "to": 1450
+          },
+          "id": 30,
+          "p": 0.954509,
+          "t_dtw": -1
+        },
+        {
+          "text": "[_TT_86]",
+          "timestamps": {
+            "from": "00:00:01,720",
+            "to": "00:00:01,720"
+          },
+          "offsets": {
+            "from": 1720,
+            "to": 1720
+          },
+          "id": 50450,
+          "p": 0.0672374,
+          "t_dtw": -1
+        }
+      ]
+    },
+    {
+      "timestamps": {
+        "from": "00:00:01,720",
+        "to": "00:00:04,120"
+      },
+      "offsets": {
+        "from": 1720,
+        "to": 4120
+      },
+      "text": " Leave a comment, join us on Discord,",
+      "tokens": [
+        {
+          "text": " Leave",
+          "timestamps": {
+            "from": "00:00:01,850",
+            "to": "00:00:01,980"
+          },
+          "offsets": {
+            "from": 1850,
+            "to": 1980
+          },
+          "id": 9825,
+          "p": 0.995915,
+          "t_dtw": -1
+        },
+        {
+          "text": " a",
+          "timestamps": {
+            "from": "00:00:02,100",
+            "to": "00:00:02,110"
+          },
+          "offsets": {
+            "from": 2100,
+            "to": 2110
+          },
+          "id": 257,
+          "p": 0.998091,
+          "t_dtw": -1
+        },
+        {
+          "text": " comment",
+          "timestamps": {
+            "from": "00:00:02,110",
+            "to": "00:00:02,570"
+          },
+          "offsets": {
+            "from": 2110,
+            "to": 2570
+          },
+          "id": 2871,
+          "p": 0.999264,
+          "t_dtw": -1
+        },
+        {
+          "text": ",",
+          "timestamps": {
+            "from": "00:00:02,570",
+            "to": "00:00:02,720"
+          },
+          "offsets": {
+            "from": 2570,
+            "to": 2720
+          },
+          "id": 11,
+          "p": 0.799577,
+          "t_dtw": -1
+        },
+        {
+          "text": " join",
+          "timestamps": {
+            "from": "00:00:02,720",
+            "to": "00:00:03,050"
+          },
+          "offsets": {
+            "from": 2720,
+            "to": 3050
+          },
+          "id": 3917,
+          "p": 0.901629,
+          "t_dtw": -1
+        },
+        {
+          "text": " us",
+          "timestamps": {
+            "from": "00:00:03,050",
+            "to": "00:00:03,170"
+          },
+          "offsets": {
+            "from": 3050,
+            "to": 3170
+          },
+          "id": 505,
+          "p": 0.998487,
+          "t_dtw": -1
+        },
+        {
+          "text": " on",
+          "timestamps": {
+            "from": "00:00:03,450",
+            "to": "00:00:03,450"
+          },
+          "offsets": {
+            "from": 3450,
+            "to": 3450
+          },
+          "id": 322,
+          "p": 0.980099,
+          "t_dtw": -1
+        },
+        {
+          "text": " Discord",
+          "timestamps": {
+            "from": "00:00:03,510",
+            "to": "00:00:04,120"
+          },
+          "offsets": {
+            "from": 3510,
+            "to": 4120
+          },
+          "id": 32623,
+          "p": 0.962809,
+          "t_dtw": -1
+        },
+        {
+          "text": ",",
+          "timestamps": {
+            "from": "00:00:04,120",
+            "to": "00:00:04,120"
+          },
+          "offsets": {
+            "from": 4120,
+            "to": 4120
+          },
+          "id": 11,
+          "p": 0.765362,
+          "t_dtw": -1
+        },
+        {
+          "text": "[_TT_206]",
+          "timestamps": {
+            "from": "00:00:04,120",
+            "to": "00:00:04,120"
+          },
+          "offsets": {
+            "from": 4120,
+            "to": 4120
+          },
+          "id": 50570,
+          "p": 0.116877,
+          "t_dtw": -1
+        }
+      ]
+    },
+    {
+      "timestamps": {
+        "from": "00:00:04,120",
+        "to": "00:00:07,360"
+      },
+      "offsets": {
+        "from": 4120,
+        "to": 7360
+      },
+      "text": " or send feedback right from Memory Note.",
+      "tokens": [
+        {
+          "text": " or",
+          "timestamps": {
+            "from": "00:00:04,250",
+            "to": "00:00:04,300"
+          },
+          "offsets": {
+            "from": 4250,
+            "to": 4300
+          },
+          "id": 420,
+          "p": 0.999016,
+          "t_dtw": -1
+        },
+        {
+          "text": " send",
+          "timestamps": {
+            "from": "00:00:04,300",
+            "to": "00:00:04,620"
+          },
+          "offsets": {
+            "from": 4300,
+            "to": 4620
+          },
+          "id": 2845,
+          "p": 0.997954,
+          "t_dtw": -1
+        },
+        {
+          "text": " feedback",
+          "timestamps": {
+            "from": "00:00:04,690",
+            "to": "00:00:05,370"
+          },
+          "offsets": {
+            "from": 4690,
+            "to": 5370
+          },
+          "id": 5824,
+          "p": 0.997044,
+          "t_dtw": -1
+        },
+        {
+          "text": " right",
+          "timestamps": {
+            "from": "00:00:05,370",
+            "to": "00:00:05,540"
+          },
+          "offsets": {
+            "from": 5370,
+            "to": 5540
+          },
+          "id": 558,
+          "p": 0.988418,
+          "t_dtw": -1
+        },
+        {
+          "text": " from",
+          "timestamps": {
+            "from": "00:00:05,910",
+            "to": "00:00:06,140"
+          },
+          "offsets": {
+            "from": 5910,
+            "to": 6140
+          },
+          "id": 490,
+          "p": 0.992218,
+          "t_dtw": -1
+        },
+        {
+          "text": " Memory",
+          "timestamps": {
+            "from": "00:00:06,190",
+            "to": "00:00:06,560"
+          },
+          "offsets": {
+            "from": 6190,
+            "to": 6560
+          },
+          "id": 38203,
+          "p": 0.559974,
+          "t_dtw": -1
+        },
+        {
+          "text": " Note",
+          "timestamps": {
+            "from": "00:00:06,930",
+            "to": "00:00:07,070"
+          },
+          "offsets": {
+            "from": 6930,
+            "to": 7070
+          },
+          "id": 11633,
+          "p": 0.577683,
+          "t_dtw": -1
+        },
+        {
+          "text": ".",
+          "timestamps": {
+            "from": "00:00:07,070",
+            "to": "00:00:07,360"
+          },
+          "offsets": {
+            "from": 7070,
+            "to": 7360
+          },
+          "id": 13,
+          "p": 0.985605,
+          "t_dtw": -1
+        },
+        {
+          "text": "[_TT_368]",
+          "timestamps": {
+            "from": "00:00:07,360",
+            "to": "00:00:07,360"
+          },
+          "offsets": {
+            "from": 7360,
+            "to": 7360
+          },
+          "id": 50732,
+          "p": 0.083455,
+          "t_dtw": -1
+        }
+      ]
+    }
+  ]
+}

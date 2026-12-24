@@ -115,6 +115,11 @@
     "reason": "Clears ELECTRON_RUN_AS_NODE when launching a packaged historical Electron binary for memory benchmarks"
   },
   {
+    "path": "marketing/tutorials/yt-001/scenes.mjs",
+    "pattern": "window.api",
+    "reason": "Historical Electron filming script for published YT-001 tutorial"
+  },
+  {
     "path": "packages/contracts/test-vectors/embedding-input-electron.json",
     "pattern": "electron",
     "reason": "Frozen embedding input conformance vector verified by memry-core"

@@ -1,0 +1,6 @@
+Loudness-independent band energy share, measured at 10–20 s (reference, film, delta):
+40–250 Hz: -1.8 dB, -1.4 dB, +0.4 dB
+250–500 Hz: -10.0 dB, -10.6 dB, -0.6 dB
+500 Hz–2 kHz: -6.9 dB, -8.2 dB, -1.3 dB
+2–6 kHz: -18.3 dB, -18.5 dB, -0.2 dB
+6–16 kHz: -23.8 dB, -23.0 dB, +0.7 dB
