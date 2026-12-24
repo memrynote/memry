@@ -49,22 +49,6 @@ export const CALENDAR_SOURCES: readonly CalendarSourceRow[] = [
   }
 ]
 
-export const UNSCHEDULED_TASKS = [
-  { id: 'sardine', label: 'Book the sardine place', dragging: true },
-  { id: 'museum', label: 'Renew museum pass', dragging: false },
-  { id: 'itinerary', label: 'Share itinerary', dragging: false }
-] as const
-
-export const WEEK_HEADER_DAYS = [
-  { label: 'Mon', num: 3, today: false },
-  { label: 'Tue', num: 4, today: false },
-  { label: 'Wed', num: 5, today: false },
-  { label: 'Thu', num: 6, today: false },
-  { label: 'Fri', num: 7, today: true },
-  { label: 'Sat', num: 8, today: false },
-  { label: 'Sun', num: 9, today: false }
-] as const
-
 export type TimelineZoom = 'Weeks' | 'Months' | 'Quarters'
 
 export const TIMELINE_COLUMNS: Record<TimelineZoom, readonly [string, string, string]> = {

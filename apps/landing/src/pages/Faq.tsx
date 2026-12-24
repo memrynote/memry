@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PageHead } from '@/components/shared/PageHead'
-import { FAQ_ITEMS, PRICING_FAQ_ITEMS, REDDIT_URL } from '@/lib/constants'
+import { DISCORD_URL, FAQ_ITEMS, PRICING_FAQ_ITEMS, REDDIT_URL } from '@/lib/constants'
 import { getFaqPageJsonLd } from '@/lib/seo'
 import { V2PageShell } from '@/v2/components/V2PageShell'
 import { V2PageHero } from '@/v2/components/V2InnerPrimitives'
@@ -263,6 +263,15 @@ function StillStuckBox({ className = '' }: { className?: string }) {
       <p className="text-[15px] font-semibold leading-5 text-[var(--v2-ink)]">Still stuck?</p>
       <p className="text-[14px] leading-5.5 text-[var(--v2-ink-soft)]">
         Ask on{' '}
+        <a
+          href={DISCORD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-[var(--v2-accent-warm)] underline-offset-2 hover:underline"
+        >
+          Discord
+        </a>
+        ,{' '}
         <a
           href={REDDIT_URL}
           target="_blank"

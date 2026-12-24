@@ -19,7 +19,7 @@ describe('V2 alternative enhancements', () => {
       assert.equal(enh.bentoCards.length, 4, `${alt.competitor}: expected 4 bento cards`)
       assert.equal(enh.migrationSteps.length, 3, `${alt.competitor}: expected 3 migration steps`)
       assert.ok(enh.honestTradeoff.switchIf.length >= 2, `${alt.competitor}: switchIf needed`)
-      assert.ok(enh.honestTradeoff.stayIf.length >= 2, `${alt.competitor}: stayIf needed`)
+      assert.ok(enh.honestTradeoff.stayIf.length >= 1, `${alt.competitor}: stayIf needed`)
       assert.ok(enh.extraFaqs.length >= 1, `${alt.competitor}: extraFaqs needed`)
 
       // Sibling comparisons must be 3 distinct valid alternatives, never self

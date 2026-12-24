@@ -255,7 +255,6 @@ export const APPLE_JOURNAL_ENHANCEMENTS: Record<
         'You want real task management, a calendar, a daily journal, and local AI in the same app.'
       ],
       stayIf: [
-        'You want a pure, ultra-lightweight Apple-native writing app with mature iPad/Apple Watch/Pencil apps.',
         'You love Bear’s custom typography themes and $2.99/mo iCloud sync pricing and never use Windows or Linux.',
         'You rely on Bear’s nested inline #tag/subtag sidebar as your sole organizational model.'
       ]

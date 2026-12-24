@@ -95,7 +95,6 @@ export const CLOUD_ENHANCEMENTS: Record<
       ],
       stayIf: [
         'You run a team wiki with real-time multiplayer editing, inline comments, and granular guest permissions.',
-        'Your workflow depends on complex relational databases with rollups, formulas, and public web publishing.',
         'You need a browser web app or an Android app today.'
       ]
     },
@@ -261,7 +260,6 @@ export const CLOUD_ENHANCEMENTS: Record<
       ],
       stayIf: [
         'Your brain clicks best with Capacities’ typed object galleries (Books, Weblinks, People, Meetings) with custom card layouts.',
-        'You rely on Capacities’ WhatsApp/Telegram bot capture or mature Android and web apps.',
         'You want built-in cloud AI chat directly inside a browser.'
       ]
     },

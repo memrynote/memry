@@ -44,78 +44,94 @@ export function DownloadStartedPage() {
       </Helmet>
 
       <V2PageShell>
-        <V2PageHero
-          compact
-          badge={
-            <V2EyebrowBadge tone="warm" icon={<DownloadGlyph width={13} height={13} />}>
-              Welcome to memrynote
-            </V2EyebrowBadge>
-          }
-          line1="Your download"
-          line2="has started."
-          subtitle="While memrynote downloads, here are a few ways to get started."
-          microcopy={
-            platform ? (
-              <>
-                Didn’t start?{' '}
-                <a
-                  href={downloadHref(platform)}
-                  onClick={() =>
-                    trackLandingEvent('landing_download_click', `download:${platform}:thanks-retry`)
-                  }
-                  className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
-                >
-                  Download again
-                </a>
-              </>
-            ) : (
-              <Link
-                to="/download"
-                className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
-              >
-                Pick your build
-              </Link>
-            )
-          }
-        />
-
-        <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
-          <div className="grid w-full max-w-[1030px] grid-cols-1 gap-4 md:grid-cols-3">
-            <LinkCard
-              href={DISCORD_URL}
-              target="discord"
-              art={<DiscordArt />}
-              tint="bg-[var(--v2-badge-lilac-bg)]"
-              title="Join the Discord"
-              description="Get help, share your setup, and tell us what to build next."
+        {({ theme }) => (
+          <>
+            <V2PageHero
+              compact
+              badge={
+                <V2EyebrowBadge tone="warm" icon={<DownloadGlyph width={13} height={13} />}>
+                  Welcome to memrynote
+                </V2EyebrowBadge>
+              }
+              line1="Your download"
+              line2="has started."
+              subtitle="While memrynote downloads, here are a few ways to get started."
+              microcopy={
+                platform ? (
+                  <>
+                    Didn’t start?{' '}
+                    <a
+                      href={downloadHref(platform)}
+                      onClick={() =>
+                        trackLandingEvent(
+                          'landing_download_click',
+                          `download:${platform}:thanks-retry`
+                        )
+                      }
+                      className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
+                    >
+                      Download again
+                    </a>
+                  </>
+                ) : (
+                  <Link
+                    to="/download"
+                    className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
+                  >
+                    Pick your build
+                  </Link>
+                )
+              }
             />
 
-            <section className="flex flex-col rounded-[24px] border border-[var(--v2-rule)] bg-[var(--v2-tile)] p-3 text-start">
-              <CardArt tint="bg-[var(--v2-badge-peach-bg)]">
-                <Mascot src="/mascots/inbox.webp" className="size-28" />
-              </CardArt>
-              <div className="px-3 pb-3 pt-5">
-                <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em] text-[var(--v2-ink)]">
-                  Subscribe to updates
-                </h2>
-                <NewsletterSignup
-                  location="download-thanks"
-                  label="New releases and product news, straight to your inbox."
-                  className="mt-1.5 max-w-none"
+            <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
+              <div className="grid w-full max-w-[1030px] grid-cols-1 gap-4 md:grid-cols-3">
+                <LinkCard
+                  href={DISCORD_URL}
+                  target="discord"
+                  art={<DiscordArt />}
+                  tint="bg-[var(--v2-badge-lilac-bg)]"
+                  title="Join the Discord"
+                  description="Get help, share your setup, and tell us what to build next."
+                />
+
+                <section className="flex flex-col rounded-[24px] border border-[var(--v2-rule)] bg-[var(--v2-tile)] p-3 text-start">
+                  <CardArt tint="bg-[var(--v2-badge-peach-bg)]">
+                    <Mascot
+                      src={theme === 'dark' ? '/mascots/inbox-dark.webp' : '/mascots/inbox.webp'}
+                      className="size-28"
+                    />
+                  </CardArt>
+                  <div className="px-3 pb-3 pt-5">
+                    <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em] text-[var(--v2-ink)]">
+                      Subscribe to updates
+                    </h2>
+                    <NewsletterSignup
+                      location="download-thanks"
+                      variant="v2"
+                      label="New releases and product news, straight to your inbox."
+                      className="mt-1.5 max-w-none"
+                    />
+                  </div>
+                </section>
+
+                <LinkCard
+                  href={`${DOCS_URL}/guide/first-run`}
+                  target="docs"
+                  art={
+                    <Mascot
+                      src={theme === 'dark' ? '/mascots/notes-dark.webp' : '/mascots/notes.webp'}
+                      className="size-28"
+                    />
+                  }
+                  tint="bg-[var(--v2-badge-sage-bg)]"
+                  title="Read the docs"
+                  description="Set up your vault, import your notes, and learn the shortcuts."
                 />
               </div>
-            </section>
-
-            <LinkCard
-              href={`${DOCS_URL}/guide/first-run`}
-              target="docs"
-              art={<Mascot src="/mascots/notes.webp" className="size-28" />}
-              tint="bg-[var(--v2-badge-sage-bg)]"
-              title="Read the docs"
-              description="Set up your vault, import your notes, and learn the shortcuts."
-            />
-          </div>
-        </RailChapter>
+            </RailChapter>
+          </>
+        )}
       </V2PageShell>
     </>
   )

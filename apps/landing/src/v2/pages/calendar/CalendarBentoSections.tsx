@@ -1,12 +1,11 @@
 import { useState } from 'react'
+import { V2PlanWeekBoard } from '../../components/V2PlanWeekBoard'
 import { BentoTile, ChapterHeading, RailChapter } from '../../components/V2Primitives'
 import { CalendarDetailsChapter } from './CalendarDetailsChapter'
 import {
   CALENDAR_SOURCES,
   TIMELINE_BARS,
   TIMELINE_COLUMNS,
-  UNSCHEDULED_TASKS,
-  WEEK_HEADER_DAYS,
   type CalendarSourceRow,
   type TimelineZoom
 } from './calendar-data'
@@ -226,163 +225,7 @@ function PlanChapter() {
           description="Tasks and events share one week. Drop a task on an hour and it gets that time."
           titleMaxWidthClass="max-w-[38rem]"
         >
-          <div className="flex flex-col gap-3 text-start">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="v2-font-ui pe-1 text-[11.5px] text-[var(--v2-ink-soft)]">
-                Unscheduled
-              </span>
-              {UNSCHEDULED_TASKS.map((task) => (
-                <span
-                  key={task.id}
-                  className={`v2-font-ui inline-flex h-7 items-center gap-1.5 rounded-[8px] border bg-[var(--v2-sheet)] px-2.5 text-[11.5px] text-[var(--v2-ink)] ${
-                    task.dragging
-                      ? 'border-dashed border-[var(--v2-rule-strong)] opacity-55'
-                      : 'border-[var(--v2-rule)]'
-                  }`}
-                >
-                  <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
-                    <circle
-                      cx="8"
-                      cy="8"
-                      r="6"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeDasharray="2 2"
-                      className="text-[var(--v2-ink-faint)]"
-                    />
-                  </svg>
-                  <span>{task.label}</span>
-                </span>
-              ))}
-            </div>
-
-            <div className="v2-obj overflow-x-auto rounded-[16px]">
-              <div className="min-w-[520px]">
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] border-b border-[var(--v2-rule)] py-2.5">
-                  <div />
-                  {WEEK_HEADER_DAYS.map((day) => (
-                    <div
-                      key={day.label}
-                      className="v2-font-ui flex items-center justify-center gap-1 text-[11px]"
-                    >
-                      <span
-                        className={
-                          day.today
-                            ? 'font-medium text-[var(--v2-accent)]'
-                            : 'text-[var(--v2-ink-soft)]'
-                        }
-                      >
-                        {day.label}
-                      </span>
-                      <span
-                        className={
-                          day.today
-                            ? 'flex size-5 items-center justify-center rounded-full bg-[var(--v2-accent)] font-semibold text-white'
-                            : 'font-semibold text-[var(--v2-ink)]'
-                        }
-                      >
-                        {day.num}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="relative h-[248px]">
-                  {['9 AM', '11 AM', '1 PM', '3 PM', '5 PM', '7 PM'].map((hour, idx) => (
-                    <div
-                      key={hour}
-                      style={{ top: `${idx * 41}px` }}
-                      className={`absolute inset-x-0 flex h-[41px] items-start ${
-                        idx > 0 ? 'border-t border-[var(--v2-rule)]' : ''
-                      }`}
-                    >
-                      <span className="v2-font-ui w-[38px] pt-1 text-end text-[9px] text-[var(--v2-ink-faint)]">
-                        {hour}
-                      </span>
-                    </div>
-                  ))}
-
-                  <div className="pointer-events-none absolute inset-y-0 start-[44px] end-0 grid grid-cols-7">
-                    {WEEK_HEADER_DAYS.map((day) => (
-                      <div
-                        key={day.label}
-                        className={`relative border-s border-[var(--v2-rule)] ${
-                          day.today
-                            ? 'bg-[color-mix(in_oklab,var(--v2-accent)_6%,transparent)]'
-                            : ''
-                        }`}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Positioned blocks on the 7-day grid */}
-                  <div className="absolute inset-y-0 start-[44px] end-0 grid grid-cols-7">
-                    <div className="relative p-0.5">
-                      <div className="mt-0.5 rounded-[5px] border-s-2 border-[#4A86E8] bg-[var(--v2-badge-sky-bg)] px-1.5 py-1 text-[10px] leading-3 text-[var(--v2-badge-sky-fg)]">
-                        <p className="font-semibold">Deep work</p>
-                        <p className="text-[9px] opacity-80">9 – 11 AM</p>
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-[60px] flex items-center gap-1 rounded-[5px] border border-[var(--v2-badge-warm-border)] bg-[var(--v2-sheet)] px-1.5 py-1 text-[10px] font-medium text-[var(--v2-ink)]">
-                        <span className="size-2 shrink-0 rounded-full border border-dashed border-[var(--v2-accent)]" />
-                        <span className="truncate">Book taxi</span>
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-[104px] rounded-[5px] border-s-2 border-[#4CA36B] bg-[var(--v2-badge-sage-bg)] px-1.5 py-1 text-[10px] font-semibold text-[var(--v2-badge-sage-fg)]">
-                        Dentist
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-[84px] rounded-[5px] border-s-2 border-[#8E6CC8] bg-[var(--v2-badge-lilac-bg)] px-1.5 py-1 text-[10px] font-semibold text-[var(--v2-badge-lilac-fg)]">
-                        Coffee w/ R.
-                      </div>
-                      <div className="mt-6 flex items-center gap-1 rounded-[5px] border border-[var(--v2-badge-warm-border)] bg-[var(--v2-sheet)] px-1.5 py-1 text-[10px] font-medium text-[var(--v2-ink)]">
-                        <span className="size-2 shrink-0 rounded-full border border-dashed border-[var(--v2-accent)]" />
-                        <span className="truncate">Pack bags</span>
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-5 rounded-[5px] border-s-2 border-[#E0904F] bg-[var(--v2-badge-peach-bg)] px-1.5 py-1 text-[10px] font-semibold text-[var(--v2-badge-peach-fg)]">
-                        Ferry
-                      </div>
-                      <div className="mt-4 flex items-center gap-1 rounded-[5px] border border-[var(--v2-badge-warm-border)] bg-[var(--v2-sheet)] px-1.5 py-1 text-[10px] font-medium text-[var(--v2-ink)]">
-                        <span className="size-2 shrink-0 rounded-full border border-dashed border-[var(--v2-accent)]" />
-                        <span className="truncate">Tram 28</span>
-                      </div>
-                      <div className="mt-3 h-0.5 w-full bg-[#DC2626]" />
-                      <div className="mt-12 h-5.5 rounded-[5px] border-[1.5px] border-dashed border-[var(--v2-accent)] bg-[color-mix(in_oklab,var(--v2-accent)_10%,transparent)]" />
-                      <div className="mt-1 rounded-[5px] border-s-2 border-[#8E6CC8] bg-[var(--v2-badge-lilac-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--v2-badge-lilac-fg)]">
-                        Dinner, Mina
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-5 rounded-[5px] border-s-2 border-[#8E6CC8] bg-[var(--v2-badge-lilac-bg)] px-1.5 py-1 text-[10px] leading-3 text-[var(--v2-badge-lilac-fg)]">
-                        <p className="font-semibold">Market</p>
-                        <p className="text-[9px] opacity-80">10 AM</p>
-                      </div>
-                    </div>
-                    <div className="relative p-0.5">
-                      <div className="mt-[188px] rounded-[5px] border-s-2 border-[#8E6CC8] bg-[var(--v2-badge-lilac-bg)] px-1.5 py-1 text-[10px] leading-3 text-[var(--v2-badge-lilac-fg)]">
-                        <p className="font-semibold">Flight home</p>
-                        <p className="text-[9px] opacity-80">6 – 8 PM</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Floating dragged task card */}
-                  <div className="pointer-events-none absolute end-6 top-[148px] z-10 flex -rotate-2 items-center gap-2 rounded-[8px] border border-[var(--v2-badge-warm-border)] bg-[var(--v2-sheet)] px-2.5 py-2 shadow-[var(--v2-obj-shadow-lift)]">
-                    <span className="size-3 rounded-full border-2 border-[#F59E0B] bg-gradient-to-r from-[#F59E0B] from-50% to-transparent to-50%" />
-                    <span className="v2-font-ui text-[11.5px] font-medium text-[var(--v2-ink)]">
-                      Book the sardine place
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <V2PlanWeekBoard />
         </BentoTile>
 
         <BentoTile

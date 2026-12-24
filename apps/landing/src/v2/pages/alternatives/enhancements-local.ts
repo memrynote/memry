@@ -90,7 +90,6 @@ export const LOCAL_ENHANCEMENTS: Record<
       ],
       stayIf: [
         'Your workflow depends on niche Obsidian community plugins like Excalibrain, Templater scripts, or custom CSS themes.',
-        'You rely on Obsidian Publish to turn your vault into a public website.',
         'You need an Android app today (memrynote iOS is in TestFlight beta; Android is planned).'
       ]
     },
@@ -252,7 +251,6 @@ export const LOCAL_ENHANCEMENTS: Record<
       ],
       stayIf: [
         'Your thinking relies heavily on block-level references, block embeds, and Datalog queries.',
-        'You rely on Logseq’s built-in PDF annotation and flashcard spaced repetition.',
         'You need an Android app today.'
       ]
     },

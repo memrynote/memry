@@ -272,7 +272,6 @@ export const EXTRA_ENHANCEMENTS: Record<
         'You want Kanban task boards, a capture inbox, and a visual canvas alongside daily notes.'
       ],
       stayIf: [
-        'You live 100% inside Apple’s ecosystem and rely on NotePlan’s mature iPad/Apple Watch/Apple Reminders sync.',
         'You depend on NotePlan’s inline Markdown time-block syntax and plugin marketplace.',
         'You want a web app to access notes from a browser today.'
       ]
@@ -620,7 +619,6 @@ export const EXTRA_ENHANCEMENTS: Record<
         'You want built-in tasks, Kanban, a calendar, a daily journal, and open-source code.'
       ],
       stayIf: [
-        'You want a one-time ~$39.99 lifetime sync purchase with mature Android, iOS, and desktop apps right now.',
         'You prefer UpNote’s rich-text styling, custom notebook covers, and simple folder-only note-taking without tasks or calendars.'
       ]
     },

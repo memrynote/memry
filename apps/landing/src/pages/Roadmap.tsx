@@ -13,7 +13,6 @@ import {
   TOTAL_LAUNCHED,
   type LaunchedGroup
 } from '@/v2/pages/roadmap/roadmap-data'
-import { RoadmapTimeline } from '@/v2/pages/roadmap/RoadmapTimeline'
 
 export function RoadmapPage() {
   const [expandedMonths, setExpandedMonths] = useState<ReadonlySet<string>>(
@@ -32,17 +31,6 @@ export function RoadmapPage() {
     })
   }
 
-  const handleJumpToMonth = (id: string) => {
-    setExpandedMonths((prev) => {
-      const next = new Set(prev)
-      next.add(id)
-      return next
-    })
-    if (typeof document === 'undefined') return
-    const el = document.getElementById(`shipped-${id}`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
   const midpoint = Math.ceil(PLANNED_ITEMS.length / 2)
   const plannedLeft = PLANNED_ITEMS.slice(0, midpoint)
   const plannedRight = PLANNED_ITEMS.slice(midpoint)
@@ -57,8 +45,6 @@ export function RoadmapPage() {
           line2="What’s next."
           subtitle={`${TOTAL_LAUNCHED} things shipped in a year. Here’s what we’re building now, and what comes after it.`}
         />
-
-        <RoadmapTimeline onJumpToMonth={handleJumpToMonth} />
 
         {/* Ch · Next: Building now + Planned */}
         <section className="mx-auto w-full max-w-[1080px] px-5 pb-20 sm:px-8 sm:pb-24 lg:px-6">

@@ -17,7 +17,6 @@ import { V2EyebrowBadge } from '@/v2/components/V2InnerPrimitives'
 import { DownloadGlyph, MemryMark } from '@/v2/components/V2Primitives'
 import { V2FinalCta } from '@/v2/components/V2ClosingSections'
 import {
-  DownloadAlsoOnSection,
   DownloadFirstMinutesSection,
   DownloadPlatformsSection
 } from '@/v2/pages/download/DownloadSections'
@@ -38,9 +37,8 @@ export function DownloadPage() {
       <PageHead page="download" />
       <V2PageShell>
         <DownloadHero os={os} />
-        <DownloadPlatformsSection os={os} />
+        <DownloadPlatformsSection os={os} highlightClipper={highlightClipper} />
         <DownloadFirstMinutesSection />
-        <DownloadAlsoOnSection highlightClipper={highlightClipper} />
         <V2FinalCta location="download-final" secondaryAction="pricing" />
       </V2PageShell>
     </>
