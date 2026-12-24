@@ -19,11 +19,13 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     heading: 'Product',
     links: [
       { label: 'All features', to: '/features' },
-      { label: 'Inbox', to: '/features/inbox' },
       { label: 'Notes', to: '/features/notes' },
-      { label: 'Plan', to: '/features/tasks' },
+      { label: 'Inbox', to: '/features/inbox' },
+      { label: 'Tasks', to: '/features/tasks' },
       { label: 'Journal', to: '/features/journal' },
-      { label: 'Agent', to: '/features/ai-agent' }
+      { label: 'Calendar', to: '/features/calendar' },
+      { label: 'AI Agent', to: '/features/ai-agent' },
+      { label: 'Web Clipper', to: '/features/web-clipper' }
     ]
   },
   {
@@ -31,22 +33,34 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Download', to: '/download' },
       { label: 'Pricing', to: '/pricing' },
+      { label: 'CLI', to: '/cli' },
+      { label: 'iOS Beta', to: '/ios-beta' },
       { label: 'Changelog', to: '/changelog' },
+      { label: 'Roadmap', to: '/roadmap' },
       { label: 'Docs', href: DOCS_URL, external: true }
     ]
   },
   {
-    heading: 'Founder',
+    heading: 'Resources',
     links: [
-      { label: 'Kaan on X', href: TWITTER_DEV_URL, external: true },
-      { label: 'Feedback', href: REDDIT_URL, external: true }
+      { label: 'Security', to: '/security' },
+      { label: 'Encrypted notes', to: '/encrypted-notes-app' },
+      { label: 'Compare apps', to: '/compare' },
+      { label: 'Use cases', to: '/use-cases' },
+      { label: 'Blog', to: '/blog' },
+      { label: 'FAQ', to: '/faq' },
+      { label: 'About', to: '/about' }
     ]
   },
   {
-    heading: 'Legal',
+    heading: 'Account & Legal',
     links: [
+      { label: 'Log in', to: '/login' },
+      { label: 'Kaan on X', href: TWITTER_DEV_URL, external: true },
+      { label: 'Feedback', href: REDDIT_URL, external: true },
       { label: 'Terms', to: '/terms' },
-      { label: 'Privacy', to: '/privacy' }
+      { label: 'Privacy', to: '/privacy' },
+      { label: 'Refunds', to: '/refund' }
     ]
   }
 ]
@@ -167,85 +181,87 @@ export function V2ClosingSections() {
             <div>hold the thread.</div>
           </div>
 
-          <div className="flex w-full max-w-[540px] flex-col items-center justify-between gap-8 pt-4 sm:flex-row sm:items-end sm:gap-10">
-            <div className="flex flex-col items-center gap-4 sm:items-start">
-              <div className="flex flex-col items-center sm:items-start">
-                <span className="v2-font-hand text-[22px] leading-6 text-[var(--v2-ink-soft)]">
-                  Cheers,
-                </span>
-                <span className="v2-font-hand text-[44px] font-semibold leading-[0.95] text-[var(--v2-ink)]">
-                  Kaan
-                </span>
-              </div>
-
-              <a
-                href={TWITTER_DEV_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-3 rounded-full pe-3 transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-              >
-                <img
-                  src="/founder-h4yfans.jpg"
-                  alt="Kaan (@h4yfans), founder of memrynote"
-                  width={44}
-                  height={44}
-                  className="size-11 shrink-0 rounded-full object-cover ring-1 ring-[var(--v2-rule-strong)]"
-                />
-                <span className="flex flex-col text-start">
-                  <span className="flex items-center gap-1.5">
-                    <span className="text-[15px] font-semibold leading-5 text-[var(--v2-ink)]">
-                      Kaan
-                    </span>
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      className="shrink-0 text-[var(--v2-ink-soft)]"
-                    >
-                      <path
-                        d="M17.7 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9zM16.6 19.2h1.7L7.3 4.7H5.5z"
-                        fill="currentColor"
-                      />
-                    </svg>
-                    <span className="text-[14px] leading-5 text-[var(--v2-ink-soft)]">
-                      @h4yfans
-                    </span>
-                  </span>
-                  <span className="text-[13.5px] leading-[18px] text-[var(--v2-ink-faint)]">
-                    Founder, memrynote
-                  </span>
-                </span>
-              </a>
-            </div>
-
-            <figure className="group relative w-[164px] shrink-0 -rotate-[3.5deg] rounded-[3px] bg-[#FAF8F4] p-2.5 pb-3.5 shadow-[0_14px_32px_-10px_rgb(0_0_0/0.32),0_1px_3px_rgb(0_0_0/0.12)] ring-1 ring-black/10 transition-transform duration-300 ease-out hover:rotate-0">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-2.5 start-1/2 h-5 w-14 -translate-x-1/2 rotate-[1.5deg] rounded-[1px] bg-[color-mix(in_oklab,var(--v2-ink)_13%,transparent)] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.05)] backdrop-blur-[1px] rtl:translate-x-1/2"
-              />
-              <div className="aspect-square w-full overflow-hidden rounded-[2px] bg-[#1D2521]">
-                <img
-                  src="/founder-zeytin.webp"
-                  alt="Zeytin, Kaan's black cat with bright green eyes"
-                  width={280}
-                  height={280}
-                  loading="lazy"
-                  decoding="async"
-                  className="size-full object-cover"
-                />
-              </div>
-              <figcaption className="v2-font-hand pt-2 text-center text-[21px] font-semibold leading-6 text-[#1B1B19]">
-                Zeytin, intern
-              </figcaption>
-            </figure>
-          </div>
+          <V2FounderSignoff />
         </div>
       </RailChapter>
 
       {/* Final CTA */}
       <V2FinalCta location="v2-closing" secondaryAction="discover" />
     </>
+  )
+}
+
+export function V2FounderSignoff() {
+  return (
+    <div className="flex w-full max-w-[540px] flex-col items-center justify-between gap-8 pt-4 sm:flex-row sm:items-end sm:gap-10">
+      <div className="flex flex-col items-center gap-4 sm:items-start">
+        <div className="flex flex-col items-center sm:items-start">
+          <span className="v2-font-hand text-[22px] leading-6 text-[var(--v2-ink-soft)]">
+            Cheers,
+          </span>
+          <span className="v2-font-hand text-[44px] font-semibold leading-[0.95] text-[var(--v2-ink)]">
+            Kaan
+          </span>
+        </div>
+
+        <a
+          href={TWITTER_DEV_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-3 rounded-full pe-3 transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+        >
+          <img
+            src="/founder-h4yfans.jpg"
+            alt="Kaan (@h4yfans), founder of memrynote"
+            width={44}
+            height={44}
+            className="size-11 shrink-0 rounded-full object-cover ring-1 ring-[var(--v2-rule-strong)]"
+          />
+          <span className="flex flex-col text-start">
+            <span className="flex items-center gap-1.5">
+              <span className="text-[15px] font-semibold leading-5 text-[var(--v2-ink)]">Kaan</span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="shrink-0 text-[var(--v2-ink-soft)]"
+              >
+                <path
+                  d="M17.7 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9zM16.6 19.2h1.7L7.3 4.7H5.5z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span className="text-[14px] leading-5 text-[var(--v2-ink-soft)]">@h4yfans</span>
+            </span>
+            <span className="text-[13.5px] leading-[18px] text-[var(--v2-ink-faint)]">
+              Founder, memrynote
+            </span>
+          </span>
+        </a>
+      </div>
+
+      <figure className="group relative w-[164px] shrink-0 -rotate-[3.5deg] rounded-[3px] bg-[#FAF8F4] p-2.5 pb-3.5 shadow-[0_14px_32px_-10px_rgb(0_0_0/0.32),0_1px_3px_rgb(0_0_0/0.12)] ring-1 ring-black/10 transition-transform duration-300 ease-out hover:rotate-0">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2.5 start-1/2 h-5 w-14 -translate-x-1/2 rotate-[1.5deg] rounded-[1px] bg-[color-mix(in_oklab,var(--v2-ink)_13%,transparent)] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.05)] backdrop-blur-[1px] rtl:translate-x-1/2"
+        />
+        <div className="aspect-square w-full overflow-hidden rounded-[2px] bg-[#1D2521]">
+          <img
+            src="/founder-zeytin.webp"
+            alt="Zeytin, Kaan's black cat with bright green eyes"
+            width={280}
+            height={280}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        </div>
+        <figcaption className="v2-font-hand pt-2 text-center text-[21px] font-semibold leading-6 text-[#1B1B19]">
+          Zeytin, intern
+        </figcaption>
+      </figure>
+    </div>
   )
 }
 
@@ -256,20 +272,28 @@ const FINAL_CTA_SECONDARY = {
 
 export function V2FinalCta({
   location,
-  secondaryAction = 'discover'
+  secondaryAction = 'discover',
+  line1 = 'Close the other tabs.',
+  line2 = 'Keep one calm place.',
+  customSecondary,
+  footnote = 'macOS, Windows, Linux and iOS · Free on your device, no account'
 }: {
   location: string
   secondaryAction?: keyof typeof FINAL_CTA_SECONDARY
+  line1?: string
+  line2?: string
+  customSecondary?: { readonly to: string; readonly label: string }
+  footnote?: string
 }) {
-  const secondary = FINAL_CTA_SECONDARY[secondaryAction]
+  const secondary = customSecondary ?? FINAL_CTA_SECONDARY[secondaryAction]
   return (
     <RailChapter
       id="v2-cta"
       bodyClassName="px-5 sm:px-6 pt-28 sm:pt-40 lg:pt-48 pb-28 sm:pb-40 lg:pb-48"
     >
       <h2 className="flex flex-col items-center text-center text-[clamp(2rem,4.8vw,4rem)] font-medium leading-[1.06] tracking-[-0.04em]">
-        <span className="text-[var(--v2-ink)]">Close the other tabs.</span>
-        <span className="v2-two">Keep one calm place.</span>
+        <span className="text-[var(--v2-ink)]">{line1}</span>
+        <span className="v2-two">{line2}</span>
       </h2>
 
       {/* CTAs */}
@@ -295,7 +319,7 @@ export function V2FinalCta({
         </Link>
       </div>
       <p className="pt-4 text-center text-[13px] leading-[18px] text-[var(--v2-ink-soft)]">
-        macOS, Windows, Linux and iOS · Free on your device, no account
+        {footnote}
       </p>
     </RailChapter>
   )

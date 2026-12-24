@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
+import { isStandaloneRoute } from '../../lib/standalone-route.ts'
 import {
   primaryDownloadForOS,
   V2_DESKTOP_DOWNLOADS,
@@ -141,8 +142,11 @@ describe('landing v2 data and wiring invariants', () => {
     const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')
     const serverSource = readFileSync(new URL('../../entry-server.tsx', import.meta.url), 'utf8')
 
-    assert.match(appSource, /STANDALONE_PATHS\s*=\s*new Set\(\[[^\]]*['"]\/v2['"][^\]]*\]\)/)
-    assert.match(serverSource, /STANDALONE_ROUTES\s*=\s*new Set\(\[[^\]]*['"]\/v2['"][^\]]*\]\)/)
+    assert.equal(isStandaloneRoute('/v2'), true)
+    assert.equal(isStandaloneRoute('/'), false)
+    assert.equal(isStandaloneRoute('/pricing'), true)
+    assert.match(appSource, /isStandaloneRoute\(/)
+    assert.match(serverSource, /isStandaloneRoute\(/)
     assert.match(serverSource, /['"]\/v2['"]\s*:\s*\(\)\s*=>\s*<LandingV2Page\s*\/>/)
   })
 })

@@ -1,362 +1,174 @@
-import { motion } from 'motion/react'
-import { Link } from 'react-router'
-import { Terminal, Download, ArrowRight, Zap, Braces, Lock, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import { PageHead } from '@/components/shared/PageHead'
-import { Container } from '@/components/layout/Container'
-import { BLUR_REVEAL_ANIMATE, BLUR_REVEAL_INITIAL, BLUR_REVEAL_TRANSITION } from '@/lib/motion'
+import { V2FinalCta } from '@/v2/components/V2ClosingSections'
+import { V2DownloadSplitButton } from '@/v2/components/V2DownloadSplitButton'
+import {
+  V2ArrowRightIcon,
+  V2EyebrowBadge,
+  V2PageHero,
+  V2TwoColFaq,
+  V2WorksWithStrip
+} from '@/v2/components/V2InnerPrimitives'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { CliBentoSections } from '@/v2/pages/cli/CliBentoSections'
+import { CLI_FAQ, CLI_WORKS_WITH, DOCS_CLI_URL, HERO_TERMINAL_TABS } from '@/v2/pages/cli/cli-data'
 
-const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const
-const DOCS_CLI_URL = 'https://docs.memrynote.com/user-guide/cli-reference'
-
-const stagger = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.08 } }
-}
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE_OUT_EXPO } }
-}
-
-// A prompt line ('$ …') renders the command; a plain line renders dimmed output.
-type TermLine = { prompt: string } | { out: string }
-
-function Term({ title, lines }: { title?: string; lines: TermLine[] }) {
+function TerminalBadgeIcon() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-ink shadow-card">
-      <div className="flex items-center gap-1.5 border-b border-white/10 px-4 py-3">
-        <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
-        <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
-        <span className="h-3 w-3 rounded-full bg-[#28c840]" />
-        {title ? <span className="ms-3 font-mono text-xs text-white/40">{title}</span> : null}
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="m4 17 6-6-6-6M12 19h8" />
+    </svg>
+  )
+}
+
+function HeroInteractiveTerminal() {
+  const [activeTabId, setActiveTabId] = useState(HERO_TERMINAL_TABS[0].id)
+  const [copied, setCopied] = useState(false)
+
+  const activeTab =
+    HERO_TERMINAL_TABS.find((tab) => tab.id === activeTabId) ?? HERO_TERMINAL_TABS[0]
+
+  const handleCopy = () => {
+    void globalThis.navigator?.clipboard?.writeText(activeTab.copyCommand).catch((err: unknown) => {
+      console.warn('[cli] clipboard copy unavailable', err)
+    })
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1030px] overflow-hidden rounded-[14px] border border-[#2A2622] bg-[#161412] text-start shadow-[0_1px_2px_rgb(20_18_16/0.1),0_30px_80px_-30px_rgb(20_18_16/0.45)]">
+      {/* Titlebar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2622] bg-[#1E1B18] px-3.5">
+        <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-2 py-3">
+            <span className="size-3 rounded-full bg-[#FF5F57]" />
+            <span className="size-3 rounded-full bg-[#FEBC2E]" />
+            <span className="size-3 rounded-full bg-[#28C840]" />
+          </div>
+
+          <div role="tablist" aria-label="CLI examples" className="flex items-stretch">
+            {HERO_TERMINAL_TABS.map((tab) => {
+              const isSelected = tab.id === activeTab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setActiveTabId(tab.id)
+                    setCopied(false)
+                  }}
+                  className={`v2-font-ui flex h-10 cursor-pointer items-center gap-2 border-b-2 px-3.5 text-[12.5px] font-medium transition-colors ${
+                    isSelected
+                      ? 'border-[var(--v2-accent)] bg-[#161412] text-[#E8E4DE]'
+                      : 'border-transparent text-[#8F8982] hover:text-[#CFC9C1]'
+                  }`}
+                >
+                  <TerminalBadgeIcon />
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="v2-font-ui my-1.5 inline-flex h-7 cursor-pointer items-center rounded-[6px] border border-white/12 bg-white/5 px-2.5 text-[11.5px] font-medium text-[#D6D0C8] transition-colors hover:bg-white/10"
+        >
+          {copied ? 'Copied' : 'Copy command'}
+        </button>
       </div>
-      <div className="overflow-x-auto p-4">
-        <pre className="font-mono text-[13px] leading-relaxed">
-          {lines.map((line) =>
-            'prompt' in line ? (
-              <div key={`p:${line.prompt}`} className="whitespace-pre text-white/90">
-                <span className="text-terracotta">$ </span>
-                {line.prompt}
-              </div>
-            ) : (
-              <div key={`o:${line.out}`} className="whitespace-pre text-white/45">
-                {line.out}
-              </div>
-            )
-          )}
+
+      {/* Session body */}
+      <div className="overflow-x-auto px-5 py-5 sm:px-6.5">
+        <pre className="v2-font-mono text-[13px] leading-[1.65] sm:text-[14px]">
+          {activeTab.lines.map((line, idx) => (
+            // oxlint-disable-next-line react/no-array-index-key -- ordered terminal output transcript
+            <div key={`${activeTab.id}-${idx}`} className="whitespace-pre">
+              {line.kind === 'prompt' ? (
+                <>
+                  <span className="text-[#FF8A4C]">~ $ </span>
+                  <span className="text-[#F3EFE9]">{line.text}</span>
+                </>
+              ) : line.kind === 'err' ? (
+                <span className="text-[#F0A49B]">{line.text}</span>
+              ) : (
+                <span className="text-[#A39D95]">{line.text}</span>
+              )}
+            </div>
+          ))}
         </pre>
       </div>
     </div>
   )
 }
 
-interface UseCase {
-  icon: LucideIcon
-  title: string
-  text: string
-}
-
-const USE_CASES: UseCase[] = [
-  {
-    icon: Zap,
-    title: 'Automate',
-    text: 'Fire notes, tasks, and journal entries from scripts, cron jobs, and keyboard shortcuts. Your vault, hands-free.'
-  },
-  {
-    icon: Braces,
-    title: 'Pipe & compose',
-    text: 'Add --json to any command and pipe memrynote into jq, fzf, or your editor. It composes like every other Unix tool.'
-  },
-  {
-    icon: Lock,
-    title: 'Local & private',
-    text: 'Every command runs against your local vault. No server round-trip, nothing leaves your machine.'
-  }
-]
-
-const STEPS: { title: string; text: string }[] = [
-  {
-    title: 'Get memrynote for Desktop',
-    text: 'The CLI ships inside the desktop app — no separate install, no package manager.'
-  },
-  {
-    title: 'Enable it in Settings → Command Line',
-    text: 'Toggle the command on and pick a default vault. It drops a memrynote shim on your PATH.'
-  },
-  {
-    title: 'Run memrynote in any terminal',
-    text: 'That’s it. Every command works against your default vault, or pass --vault to target another.'
-  }
-]
-
-const EXAMPLES: { title: string; lines: TermLine[] }[] = [
-  {
-    title: 'notes & journal',
-    lines: [
-      { prompt: 'memrynote notes create "Standup"' },
-      { out: 'Created note "Standup" (note_a1b2)' },
-      { prompt: 'memrynote journal append 2026-07-03 "- shipped the CLI page"' },
-      { out: 'Appended to 2026-07-03' }
-    ]
-  },
-  {
-    title: 'tasks',
-    lines: [
-      { prompt: 'memrynote tasks create "Review PR" --tag work' },
-      { out: 'Created task "Review PR" (task_9f3c)' },
-      { prompt: 'memrynote tasks today' },
-      { out: '3 tasks · Review PR · Ship docs · Reply to Kaan' }
-    ]
-  },
-  {
-    title: 'scripting with --json',
-    lines: [
-      { prompt: 'memrynote --json tasks list | jq ".[].title"' },
-      { out: '"Review PR"' },
-      { out: '"Ship docs"' },
-      { prompt: 'memrynote sync status' },
-      { out: 'up to date · 2 devices · last sync 4s ago' }
-    ]
-  }
-]
-
-// The 21 top-level commands, mirrored from apps/cli/src/run.ts usage output.
-const COMMANDS = [
-  'vault',
-  'notes',
-  'folders',
-  'properties',
-  'folder-view',
-  'tasks',
-  'projects',
-  'inbox',
-  'journal',
-  'tags',
-  'settings',
-  'locale',
-  'reminders',
-  'templates',
-  'bookmarks',
-  'saved-filters',
-  'calendar',
-  'sync',
-  'agent',
-  'graph',
-  'search'
-]
-
-function DownloadCta() {
-  return (
-    <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-      <Link
-        to="/download"
-        className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-medium text-paper transition-colors hover:bg-ink/90"
-      >
-        <Download className="h-4 w-4" />
-        Download for Desktop
-      </Link>
-      <a
-        href={DOCS_CLI_URL}
-        className="inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 text-sm font-medium text-ink transition-colors hover:bg-paper-alt"
-      >
-        Read the CLI docs
-        <ArrowRight className="h-4 w-4" />
-      </a>
-    </div>
-  )
-}
-
 export function CliPage() {
   return (
-    <main className="pt-24">
-      <PageHead page="cli" />
-
-      <section className="py-20">
-        <Container size="md">
-          <motion.div
-            initial={BLUR_REVEAL_INITIAL}
-            animate={BLUR_REVEAL_ANIMATE}
-            transition={BLUR_REVEAL_TRANSITION}
-            className="mb-12 text-center"
-          >
-            <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-terracotta/30 bg-terracotta/5 px-4 py-2 text-sm font-medium text-terracotta">
-              <Terminal className="h-4 w-4" />
-              Command Line
-            </div>
-            <h1 className="mb-6 font-serif text-5xl leading-[1.1] text-ink md:text-6xl lg:text-7xl">
-              memrynote,
-              <br />
-              <span className="text-terracotta">from the terminal.</span>
-            </h1>
-            <p className="mx-auto max-w-2xl font-sans text-xl leading-relaxed text-muted">
-              Anything you do in memrynote — notes, tasks, journal, calendar, sync — is scriptable
-              from the command line. Local-first, JSON-native, yours to automate.
-            </p>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.15, ease: EASE_OUT_EXPO }}
-            className="mx-auto max-w-2xl"
-          >
-            <Term
-              title="memrynote"
-              lines={[
-                { prompt: 'memrynote notes create "Weekly review"' },
-                { out: 'Created note "Weekly review" (note_7ac1)' },
-                { prompt: 'memrynote --json tasks today' },
-                { out: '[{ "title": "Ship the CLI page", "dueDate": "2026-07-03" }]' }
-              ]}
-            />
-            <div className="mt-8">
-              <DownloadCta />
-            </div>
-          </motion.div>
-        </Container>
-      </section>
-
-      <section className="py-8">
-        <Container size="md">
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            className="grid gap-6 md:grid-cols-3"
-          >
-            {USE_CASES.map(({ icon: Icon, title, text }) => (
-              <motion.div
-                key={title}
-                variants={fadeUp}
-                className="rounded-2xl border border-border bg-card p-8"
+    <>
+      <PageHead page="cli" faqs={CLI_FAQ} />
+      <V2PageShell contentId="v2-cli-content">
+        <V2PageHero
+          badge={
+            <V2EyebrowBadge tone="warm" icon={<TerminalBadgeIcon />}>
+              Command line · ships with the desktop app
+            </V2EyebrowBadge>
+          }
+          line1="Your vault,"
+          line2="from the terminal."
+          subtitle="The memrynote command works on the same vault as the app: notes, tasks, journal, inbox, calendar and more. It prints JSON, so it fits into scripts and jq."
+          actions={
+            <>
+              <V2DownloadSplitButton location="v2-cli-hero" />
+              <a
+                href={DOCS_CLI_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="v2-btn v2-btn-ghost"
               >
-                <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-terracotta/10 text-terracotta">
-                  <Icon className="h-6 w-6" strokeWidth={1.5} />
-                </div>
-                <h3 className="mb-3 font-serif text-2xl text-ink">{title}</h3>
-                <p className="leading-relaxed text-muted">{text}</p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </Container>
-      </section>
+                <span>Read the CLI docs</span>
+                <V2ArrowRightIcon />
+              </a>
+            </>
+          }
+          microcopy="macOS, Windows and Linux. No package manager needed."
+        >
+          <HeroInteractiveTerminal />
+        </V2PageHero>
 
-      <section className="bg-paper-alt py-20">
-        <Container size="md">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
-            transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
-            className="mb-14"
-          >
-            <h2 className="mb-4 font-serif text-3xl text-ink md:text-4xl">
-              Up and running in a minute
-            </h2>
-            <p className="max-w-2xl text-lg leading-relaxed text-muted">
-              No brew, no npm. The CLI is bundled with the desktop app.
-            </p>
-          </motion.div>
+        <CliBentoSections />
 
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            className="grid gap-6 md:grid-cols-3"
-          >
-            {STEPS.map((step, i) => (
-              <motion.div key={step.title} variants={fadeUp} className="flex flex-col">
-                <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-ink font-mono text-sm text-paper">
-                  {i + 1}
-                </div>
-                <h3 className="mb-2 font-serif text-xl text-ink">{step.title}</h3>
-                <p className="text-sm leading-relaxed text-muted">{step.text}</p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </Container>
-      </section>
+        <V2WorksWithStrip
+          heading="Works with the rest."
+          headingMuted="Same vault."
+          items={CLI_WORKS_WITH}
+        />
 
-      <section className="py-20">
-        <Container size="md">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
-            transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
-            className="mb-14"
-          >
-            <h2 className="mb-4 font-serif text-3xl text-ink md:text-4xl">See it in action</h2>
-            <p className="max-w-2xl text-lg leading-relaxed text-muted">
-              Real commands, real output. Every one has a --json twin for scripting.
-            </p>
-          </motion.div>
+        <V2TwoColFaq
+          id="cli-faq"
+          eyebrow="FAQ"
+          title="Command line, answered."
+          subtitle="Something else? Email hey@memrynote.com."
+          items={CLI_FAQ}
+        />
 
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-60px' }}
-            className="grid gap-6 md:grid-cols-3"
-          >
-            {EXAMPLES.map((example) => (
-              <motion.div key={example.title} variants={fadeUp}>
-                <Term title={example.title} lines={example.lines} />
-              </motion.div>
-            ))}
-          </motion.div>
-        </Container>
-      </section>
-
-      <section className="bg-paper-alt py-20">
-        <Container size="md">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
-            transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
-            className="mb-10"
-          >
-            <h2 className="mb-4 font-serif text-3xl text-ink md:text-4xl">
-              21 commands, one vault
-            </h2>
-            <p className="max-w-2xl text-lg leading-relaxed text-muted">
-              The whole app, addressable from the shell.
-            </p>
-          </motion.div>
-
-          <div className="flex flex-wrap gap-2">
-            {COMMANDS.map((command) => (
-              <span
-                key={command}
-                className="rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-sm text-ink/80"
-              >
-                {command}
-              </span>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="py-24">
-        <Container size="sm">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, ease: EASE_OUT_EXPO }}
-            className="text-center"
-          >
-            <h2 className="mb-4 font-serif text-3xl text-ink">Bring your vault to the terminal</h2>
-            <p className="mx-auto mb-8 max-w-lg text-lg leading-relaxed text-muted">
-              Download memrynote, flip on the command line, and start scripting your second brain.
-            </p>
-            <DownloadCta />
-          </motion.div>
-        </Container>
-      </section>
-    </main>
+        <V2FinalCta location="v2-cli-closing" secondaryAction="pricing" />
+      </V2PageShell>
+    </>
   )
 }

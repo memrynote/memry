@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
+import { isStandaloneRoute } from '../../lib/standalone-route.ts'
 import {
   ALL_FEATURES,
   ALPHABET_LETTERS,
@@ -102,11 +103,9 @@ describe('all-features A-Z catalog invariants', () => {
       'utf8'
     )
 
-    assert.match(appSource, /STANDALONE_PATHS\s*=\s*new Set\(\[[^\]]*['"]\/features['"][^\]]*\]\)/)
-    assert.match(
-      serverSource,
-      /STANDALONE_ROUTES\s*=\s*new Set\(\[[^\]]*['"]\/features['"][^\]]*\]\)/
-    )
+    assert.equal(isStandaloneRoute('/features'), true)
+    assert.match(appSource, /isStandaloneRoute\(/)
+    assert.match(serverSource, /isStandaloneRoute\(/)
     assert.match(heroSource, /to="\/features"[\s\S]*?Discover product/)
     assert.match(
       closingSource,
