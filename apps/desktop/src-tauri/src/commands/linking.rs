@@ -16,7 +16,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use super::error::{CommandError, log_failure};
 use crate::events::{SyncLinkingFinalizedEvent, broadcast};
-use crate::shell::dialogs;
+use crate::shell::{dialogs, telemetry_hooks};
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -100,19 +100,24 @@ fn map_error(app: &AppHandle<Wry>, command: &str, error: &AccountError) -> Comma
 /// `sync:linking-finalized`. The error is the finalize's message, as Electron sends it.
 /// `AccountService::finalize_link` has already updated billing/gate state to `Configured` via the
 /// shared observer before returning `Ok(device_id)`.
-fn report_finalized(app: &AppHandle<Wry>, outcome: Result<String, AccountError>) {
+fn report_finalized(app: &AppHandle<Wry>, session_id: &str, outcome: Result<String, AccountError>) {
     let event = match outcome {
         Ok(device_id) => {
+            telemetry_hooks::track_pairing_completed(app, session_id, "complete");
             crate::shell::account_sync::after_sign_in(app.clone());
             SyncLinkingFinalizedEvent {
                 device_id: Some(device_id),
                 error: None,
             }
         }
-        Err(error) => SyncLinkingFinalizedEvent {
-            device_id: None,
-            error: Some(CommandError::from_core(&error).message),
-        },
+        Err(error) => {
+            let mapped = CommandError::from_core(&error);
+            telemetry_hooks::track_pairing_failed(app, Some(session_id), "complete", &mapped.code);
+            SyncLinkingFinalizedEvent {
+                device_id: None,
+                error: Some(mapped.message),
+            }
+        }
     };
     broadcast(app, event);
 }
@@ -121,15 +126,21 @@ fn report_finalized(app: &AppHandle<Wry>, outcome: Result<String, AccountError>)
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_generate_linking_qr(app: AppHandle<Wry>) -> Result<LinkingQrView, CommandError> {
-    account(&app)
-        .generate_linking_qr()
-        .await
-        .map(|qr| LinkingQrView {
-            qr_data: qr.qr_data,
-            session_id: qr.session_id,
-            expires_at: qr.expires_at,
-        })
-        .map_err(|e| map_error(&app, "sync_generate_linking_qr", &e))
+    match account(&app).generate_linking_qr().await {
+        Ok(qr) => {
+            telemetry_hooks::track_pairing_started(&app, &qr.session_id, "initiate");
+            Ok(LinkingQrView {
+                qr_data: qr.qr_data,
+                session_id: qr.session_id,
+                expires_at: qr.expires_at,
+            })
+        }
+        Err(error) => {
+            let mapped = map_error(&app, "sync_generate_linking_qr", &error);
+            telemetry_hooks::track_pairing_failed(&app, None, "initiate", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 /// Retires this device's code and stops its scan watch.
@@ -165,10 +176,20 @@ pub async fn sync_approve_linking(
         (Some(open), Ok(accounts)) => provider_auth::export(&accounts, open).await,
         _ => None,
     };
-    account(&app)
+    match account(&app)
         .approve_linking(&session_id, open.as_ref(), tokens)
         .await
-        .map_err(|e| map_error(&app, "sync_approve_linking", &e))
+    {
+        Ok(()) => {
+            telemetry_hooks::track_pairing_completed(&app, &session_id, "approve");
+            Ok(())
+        }
+        Err(error) => {
+            let mapped = map_error(&app, "sync_approve_linking", &error);
+            telemetry_hooks::track_pairing_failed(&app, Some(&session_id), "approve", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 /// `sync:link-via-qr`: the new device scans (or pastes) the approver's code.
@@ -178,14 +199,20 @@ pub async fn sync_link_via_qr(
     app: AppHandle<Wry>,
     qr_data: String,
 ) -> Result<LinkScannedView, CommandError> {
-    account(&app)
-        .link_via_qr(qr_data)
-        .await
-        .map(|scan| LinkScannedView {
-            session_id: scan.session_id,
-            verification_code: scan.verification_code,
-        })
-        .map_err(|e| map_error(&app, "sync_link_via_qr", &e))
+    match account(&app).link_via_qr(qr_data).await {
+        Ok(scan) => {
+            telemetry_hooks::track_pairing_started(&app, &scan.session_id, "scan");
+            Ok(LinkScannedView {
+                session_id: scan.session_id,
+                verification_code: scan.verification_code,
+            })
+        }
+        Err(error) => {
+            let mapped = map_error(&app, "sync_link_via_qr", &error);
+            telemetry_hooks::track_pairing_failed(&app, None, "scan", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 /// `sync:complete-linking-qr`, one poll (the renderer polls every 3 s).
@@ -197,12 +224,22 @@ pub async fn sync_complete_linking_qr(
 ) -> Result<LinkPollView, CommandError> {
     let session = app.state::<Session>().inner().clone();
     let reporter = app.clone();
+    let final_session = session_id.clone();
     let poll = account(&app)
         .complete_linking_qr(&session, &session_id, google(&app), move |outcome| {
-            report_finalized(&reporter, outcome);
+            report_finalized(&reporter, &final_session, outcome);
         })
         .await
-        .map_err(|e| map_error(&app, "sync_complete_linking_qr", &e))?;
+        .map_err(|e| {
+            let mapped = map_error(&app, "sync_complete_linking_qr", &e);
+            telemetry_hooks::track_pairing_failed(
+                &app,
+                Some(&session_id),
+                "complete",
+                &mapped.code,
+            );
+            mapped
+        })?;
     Ok(match poll {
         LinkPoll::Waiting => LinkPollView::Waiting,
         LinkPoll::RateLimited => LinkPollView::RateLimited,
@@ -234,6 +271,7 @@ pub async fn sync_finalize_vault_choice(
     primary_vault_uuid: String,
 ) -> Result<(), CommandError> {
     let session = app.state::<Session>().inner().clone();
+    let tracked_session = session_id.clone();
     let choice = VaultChoice {
         session_id,
         parent_folder: parent_folder_path,
@@ -243,8 +281,17 @@ pub async fn sync_finalize_vault_choice(
     let outcome = account(&app)
         .finalize_vault_choice(&session, choice, google(&app))
         .await
-        .map_err(|e| map_error(&app, "sync_finalize_vault_choice", &e))?;
-    report_finalized(&app, outcome);
+        .map_err(|e| {
+            let mapped = map_error(&app, "sync_finalize_vault_choice", &e);
+            telemetry_hooks::track_pairing_failed(
+                &app,
+                Some(&tracked_session),
+                "complete",
+                &mapped.code,
+            );
+            mapped
+        })?;
+    report_finalized(&app, &tracked_session, outcome);
     Ok(())
 }
 

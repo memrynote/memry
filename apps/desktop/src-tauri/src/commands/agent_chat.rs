@@ -229,6 +229,12 @@ pub async fn agent_create_conversation<R: Runtime>(
             conversation_id: conversation.id.clone(),
         },
     );
+    crate::shell::telemetry_hooks::track_agent_chat(
+        &app,
+        "agent_chat_started",
+        "started",
+        backend.as_str(),
+    );
     Ok(conversation.into())
 }
 
@@ -445,6 +451,13 @@ pub async fn agent_send_turn<R: Runtime>(
         permissions: request.permissions.unwrap_or_default(),
         turn_id: turn_id.clone(),
     };
+    let backend_name = input.options.backend.as_str();
+    crate::shell::telemetry_hooks::track_agent_chat(
+        &app,
+        "agent_chat_message_sent",
+        "message_sent",
+        backend_name,
+    );
     let sink = Arc::new(AppSink {
         targets: app
             .try_state::<Arc<StreamTargets>>()

@@ -323,11 +323,13 @@ pub async fn account_get_info(app: AppHandle<Wry>) -> Result<AccountInfoView, Co
     let info = tauri::async_runtime::spawn_blocking(move || service.info())
         .await
         .map_err(|e| {
-            CommandError::new(
+            let error = CommandError::new(
                 super::error::ErrorKind::Internal,
                 "account_info",
                 e.to_string(),
-            )
+            );
+            log_failure("account_get_info", &error);
+            error
         })?;
     Ok(AccountInfoView {
         signed_in: info.signed_in,

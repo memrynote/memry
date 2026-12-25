@@ -237,6 +237,30 @@ fn attach(socket: &Path) {
     }
 }
 
+/// Returns `true` when `crash-dumps/` holds a completed `.dmp` file whose modification time is
+/// at or after `since_epoch_ms` (or within the last 24 hours if `since_epoch_ms` is unknown),
+/// proving a native crash dump was written for the previous session.
+pub fn has_fresh_dump(data_dir: &Path, since_epoch_ms: Option<u64>) -> bool {
+    let cutoff = match since_epoch_ms {
+        Some(ms) => std::time::UNIX_EPOCH + Duration::from_millis(ms),
+        None => SystemTime::now()
+            .checked_sub(Duration::from_secs(24 * 60 * 60))
+            .unwrap_or(std::time::UNIX_EPOCH),
+    };
+    let Ok(entries) = fs::read_dir(crash_dumps::dir(data_dir)) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        let path = entry.path();
+        path.extension().is_some_and(|ext| ext == "dmp")
+            && entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .is_some_and(|modified| modified >= cutoff)
+    })
+}
+
 /// Raises a crash the way a native fault does, then ends the process. A test hook: it asks the
 /// handler to write the dump, and aborts once it is written.
 #[cfg(feature = "e2e")]

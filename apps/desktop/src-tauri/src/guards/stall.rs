@@ -86,10 +86,22 @@ fn watch(app: &AppHandle<Wry>, detector: &Arc<Mutex<StallDetector>>, origin: Ins
                 .map_or("startup", launch_timeline::LaunchPhase::name);
             tracing::warn!(
                 scope = "MainThreadStall",
+                durationMs = report.duration_ms,
+                count = report.count,
+                phase,
                 "main thread stalled durationMs={} phase={phase} count={}",
                 report.duration_ms,
                 report.count
             );
+            if let Some(service) = crate::shell::services::telemetry(app) {
+                crate::shell::telemetry_runtime::emit_hang_detected(
+                    &service,
+                    "stalled",
+                    "main_thread_stall",
+                    report.duration_ms,
+                    Some(report.count),
+                );
+            }
         }
     }
 }

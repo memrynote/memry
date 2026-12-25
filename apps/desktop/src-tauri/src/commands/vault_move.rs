@@ -10,7 +10,7 @@ use memry_desktop::session::response::{SelectVaultResponse, open_response};
 use tauri::{AppHandle, Manager, Wry};
 
 use super::blocking;
-use super::error::CommandError;
+use super::error::{CommandError, ErrorKind, log_soft_failure};
 
 /// Moves the folder at `path` from the previous app and opens it. Refused, with nothing run,
 /// unless the last open refused that folder as not moved and no vault is open; a failed move
@@ -27,13 +27,23 @@ pub async fn vault_move_electron(
         .try_state::<DeferredImports>()
         .map(|imports| imports.inner().clone());
     blocking("vault_move_electron", move || {
-        Ok(open_response(session.move_electron(
-            &PathBuf::from(path),
-            |folder| match &imports {
-                Some(imports) => imports.move_vault(folder),
-                None => Err("No previous MemryNote app data was found on this device".into()),
-            },
-        )))
+        let _move_mode = crate::migration::electron::deferred_move_guard();
+        let response =
+            open_response(
+                session.move_electron(&PathBuf::from(path), |folder| match &imports {
+                    Some(imports) => imports.move_vault(folder),
+                    None => Err("No previous MemryNote app data was found on this device".into()),
+                }),
+            );
+        if !response.success {
+            log_soft_failure(
+                "vault_move_electron",
+                ErrorKind::Storage,
+                "vault_move_failed",
+                response.error.as_deref().unwrap_or("vault move failed"),
+            );
+        }
+        Ok(response)
     })
     .await
 }

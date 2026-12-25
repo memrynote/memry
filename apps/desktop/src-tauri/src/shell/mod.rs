@@ -26,6 +26,8 @@ pub mod pdf;
 pub mod permissions;
 pub mod readwise;
 pub mod services;
+pub mod telemetry_hooks;
+pub mod telemetry_runtime;
 pub mod terminal_shim;
 pub mod test_origin;
 pub mod vault_boot;

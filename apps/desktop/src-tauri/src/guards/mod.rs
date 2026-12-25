@@ -36,5 +36,11 @@ pub fn register_stages() {
     for (name, guard) in guards() {
         startup::register(Stage::Guards, name, guard);
     }
+    #[cfg(windows)]
+    startup::register(
+        Stage::Handlers,
+        "report webview2 runtime",
+        crate::updater::webview2::report,
+    );
     startup::register(Stage::Handlers, "report gpu guard", gpu::report);
 }

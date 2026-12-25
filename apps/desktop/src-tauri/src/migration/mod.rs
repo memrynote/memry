@@ -13,8 +13,10 @@ pub mod electron;
 pub mod local_storage;
 pub mod status;
 
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use memry_desktop::electron_import::orchestrator::RunError;
@@ -32,6 +34,7 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::commands::error::{CommandError, ErrorKind};
+use crate::shell::telemetry_runtime;
 use crate::startup::{self, Stage};
 use crate::windows::preboot;
 use crate::windows::registry::WindowKind;
@@ -154,6 +157,7 @@ pub struct Migration {
     locale: &'static str,
     report: PathBuf,
     status: Mutex<MigrationStatus>,
+    attempts: AtomicU32,
     telemetry: Arc<dyn TelemetrySink>,
     /// Shows a status on the page. `None` in tests, which read [`Self::status`].
     show: Option<ShowStatus>,
@@ -175,6 +179,7 @@ impl Migration {
             locale,
             report: data_dir.join(REPORT_FILE),
             status: Mutex::new(status::idle()),
+            attempts: AtomicU32::new(0),
             telemetry,
             show,
             finished,
@@ -243,12 +248,33 @@ impl Migration {
 
     /// One run of the backend; true when it succeeded.
     fn run_once(&self, mode: SecretsMode) -> bool {
+        let attempt = self.attempts.fetch_add(1, Ordering::SeqCst);
+        let prior_failure = attempt > 0 || report_had_prior_failure(&self.report);
+        let migration_mode = migration_mode_for(mode, prior_failure);
         let progress = Progress(self);
-        let telemetry = &*self.telemetry;
+        let run_telemetry = RunTelemetry {
+            inner: &*self.telemetry,
+            report: &self.report,
+            mode: migration_mode,
+            sign_in_again: mode == SecretsMode::SignInAgain,
+            started_seen: AtomicBool::new(false),
+        };
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.backend.run(mode, &progress, telemetry)
+            self.backend.run(mode, &progress, &run_telemetry)
         }))
         .unwrap_or_else(|_| {
+            // Only emit if `app_state` already transferred Electron's telemetry preference
+            // (`migration_started` ran), so a pre-`app_state` panic never leaks before opt-out.
+            if run_telemetry.started_seen.load(Ordering::SeqCst) {
+                let mut event = Service::event("migration_failed", "app", "failed");
+                event.result = Some("failed".to_owned());
+                event.error_code = Some("MIGRATION_PANIC".to_owned());
+                event.dimensions = Some(BTreeMap::from([(
+                    "migration_mode".to_owned(),
+                    migration_mode.to_owned(),
+                )]));
+                self.telemetry.record(event);
+            }
             Err(MigrationFailure {
                 check: "panic".to_owned(),
                 details: "the import stopped unexpectedly".to_owned(),
@@ -271,6 +297,49 @@ impl Migration {
                 false
             }
         }
+    }
+}
+
+pub(crate) fn migration_mode_for(mode: SecretsMode, prior_failure: bool) -> &'static str {
+    if mode == SecretsMode::SignInAgain {
+        "sign_in_retry"
+    } else if prior_failure {
+        "retry"
+    } else {
+        "first"
+    }
+}
+
+fn report_had_prior_failure(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| {
+            memry_desktop::electron_import::report::VerificationReport::parse(&bytes).ok()
+        })
+        .is_some_and(|report| report.failure.is_some())
+}
+
+struct RunTelemetry<'a> {
+    inner: &'a dyn TelemetrySink,
+    report: &'a Path,
+    mode: &'static str,
+    sign_in_again: bool,
+    started_seen: AtomicBool,
+}
+
+impl TelemetrySink for RunTelemetry<'_> {
+    fn record(&self, mut event: TelemetryEvent) {
+        if event.name == "migration_started" {
+            self.started_seen.store(true, Ordering::SeqCst);
+        }
+        let mut dims = event.dimensions.take().unwrap_or_default();
+        dims.insert("migration_mode".to_owned(), self.mode.to_owned());
+        if event.name == "migration_completed" {
+            let validation = completion::validation_outcome(self.report, self.sign_in_again);
+            dims.insert("migration_validation".to_owned(), validation.to_owned());
+        }
+        event.dimensions = Some(dims);
+        self.inner.record(event);
     }
 }
 
@@ -346,6 +415,8 @@ fn first_launch_migration(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     preboot::show_migration(app, status::page_slots(locale)).map_err(|error| {
         CommandError::new(ErrorKind::Internal, "migration_window", error.to_string())
     })?;
+    let now_ms = (memry_desktop::launch_timeline::global().uptime_seconds() * 1000.0) as u64;
+    telemetry_runtime::mark_migration_started(now_ms);
     startup::suspend_boot();
     migration.start();
     Ok(())
@@ -365,6 +436,8 @@ fn resume_on_main_thread(app: AppHandle<Wry>, backup: PathBuf) -> impl Fn() + Se
 /// window once the main window shows and tells the user where the untouched Electron data is.
 fn resume(app: &AppHandle<Wry>, backup: &Path) {
     let locale = relocalize(app);
+    let now_ms = (memry_desktop::launch_timeline::global().uptime_seconds() * 1000.0) as u64;
+    telemetry_runtime::mark_migration_finished(now_ms);
     let report = app.state::<AppPaths>().data_dir.join(REPORT_FILE);
     let completion::Completion { body, show_report } = completion::message(locale, &report, backup);
     let result = startup::resume_boot(app);
