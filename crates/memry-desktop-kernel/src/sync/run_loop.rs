@@ -78,6 +78,7 @@ pub(super) struct Loop {
     /// A pass may have opened a driver (and installed the at-rest key) since the last close.
     opened: bool,
     decision: GateDecision,
+    sync_enabled_reported: bool,
     paused: bool,
     /// `paused`, for the pass in flight ([`pass::run`]).
     pause: watch::Sender<bool>,
@@ -156,6 +157,7 @@ impl Loop {
             driver: None,
             opened: false,
             decision: GateDecision::NotStarted(gate::SyncNotStartedReason::Unavailable),
+            sync_enabled_reported: false,
             // `run` reads the persisted pause before it handles anything.
             paused: false,
             pause: watch::Sender::new(false),
@@ -373,8 +375,15 @@ impl Loop {
             self.keychain = None;
         }
         if decision != GateDecision::Start {
+            self.sync_enabled_reported = false;
             self.close_driver();
             return;
+        }
+        if !self.sync_enabled_reported {
+            self.sync_enabled_reported = true;
+            if let Some(telemetry) = &self.telemetry {
+                telemetry.track_main_event(super::telemetry::sync_enabled_event());
+            }
         }
         let entitled = self.gate.entitlement() == Entitlement::Entitled;
         if let Some(driver) = &self.driver
