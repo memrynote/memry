@@ -1,0 +1,44 @@
+{
+  "main": {
+    "identifier": "main",
+    "description": "Permissions of the main window",
+    "local": true,
+    "windows": ["main"],
+    "permissions": [
+      "core:event:default",
+      "core:window:default",
+      "core:webview:default",
+      "core:window:allow-start-dragging",
+      "core:window:allow-toggle-maximize",
+      "app-all"
+    ]
+  },
+  "preboot": {
+    "identifier": "preboot",
+    "description": "Permissions of the preboot window's first-launch migration view",
+    "local": true,
+    "windows": ["preboot"],
+    "permissions": ["preboot"]
+  },
+  "quick-capture": {
+    "identifier": "quick-capture",
+    "description": "Permissions of the quick capture window",
+    "local": true,
+    "windows": ["quick-capture"],
+    "permissions": ["core:default", "core:window:allow-start-dragging", "boot", "quick-capture"]
+  },
+  "sticky": {
+    "identifier": "sticky",
+    "description": "Permissions of the sticky capture window",
+    "local": true,
+    "windows": ["sticky"],
+    "permissions": ["core:default", "core:window:allow-start-dragging", "boot", "sticky"]
+  },
+  "sticky-tab": {
+    "identifier": "sticky-tab",
+    "description": "Permissions of the sticky's edge tab window",
+    "local": true,
+    "windows": ["sticky-tab"],
+    "permissions": ["core:default", "boot", "sticky-tab"]
+  }
+}
