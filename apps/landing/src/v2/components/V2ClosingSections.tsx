@@ -1,69 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { DOCS_URL, REDDIT_URL, TWITTER_DEV_URL } from '@/lib/constants'
+import { TWITTER_DEV_URL } from '@/lib/constants'
 import { V2_FAQ_ITEMS } from '../data/landing-v2-data'
 import { V2DownloadSplitButton } from './V2DownloadSplitButton'
 import { MemryMark, RailChapter } from './V2Primitives'
-
-type FooterLinkItem =
-  | { readonly label: string; readonly to: string; readonly external?: false }
-  | { readonly label: string; readonly href: string; readonly external: true }
-
-type FooterColumn = {
-  readonly heading: string
-  readonly links: readonly FooterLinkItem[]
-}
-
-const FOOTER_COLUMNS: readonly FooterColumn[] = [
-  {
-    heading: 'Product',
-    links: [
-      { label: 'All features', to: '/features' },
-      { label: 'Notes', to: '/features/notes' },
-      { label: 'Inbox', to: '/features/inbox' },
-      { label: 'Tasks', to: '/features/tasks' },
-      { label: 'Journal', to: '/features/journal' },
-      { label: 'Calendar', to: '/features/calendar' },
-      { label: 'AI Agent', to: '/features/ai-agent' },
-      { label: 'Web Clipper', to: '/features/web-clipper' }
-    ]
-  },
-  {
-    heading: 'Get it',
-    links: [
-      { label: 'Download', to: '/download' },
-      { label: 'Pricing', to: '/pricing' },
-      { label: 'CLI', to: '/cli' },
-      { label: 'iOS Beta', to: '/ios-beta' },
-      { label: 'Changelog', to: '/changelog' },
-      { label: 'Roadmap', to: '/roadmap' },
-      { label: 'Docs', href: DOCS_URL, external: true }
-    ]
-  },
-  {
-    heading: 'Resources',
-    links: [
-      { label: 'Security', to: '/security' },
-      { label: 'Encrypted notes', to: '/encrypted-notes-app' },
-      { label: 'Compare apps', to: '/compare' },
-      { label: 'Use cases', to: '/use-cases' },
-      { label: 'Blog', to: '/blog' },
-      { label: 'FAQ', to: '/faq' },
-      { label: 'About', to: '/about' }
-    ]
-  },
-  {
-    heading: 'Account & Legal',
-    links: [
-      { label: 'Log in', to: '/login' },
-      { label: 'Kaan on X', href: TWITTER_DEV_URL, external: true },
-      { label: 'Feedback', href: REDDIT_URL, external: true },
-      { label: 'Terms', to: '/terms' },
-      { label: 'Privacy', to: '/privacy' },
-      { label: 'Refunds', to: '/refund' }
-    ]
-  }
-]
 
 export function V2ClosingSections() {
   const [openFaqId, setOpenFaqId] = useState<string | null>(V2_FAQ_ITEMS[0]?.id ?? null)
@@ -322,66 +262,5 @@ export function V2FinalCta({
         {footnote}
       </p>
     </RailChapter>
-  )
-}
-
-export function V2Footer() {
-  return (
-    <footer className="relative flex w-full flex-col overflow-hidden border-t border-[var(--v2-rule)] bg-[#141210]">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none select-none overflow-hidden px-4 pt-12 text-center text-[min(76px,19.5vw)] font-semibold leading-[0.88] tracking-[-0.06em] text-[#221E1A] lg:pt-16 lg:text-[min(272px,18.8vw)]"
-      >
-        memrynote
-      </div>
-
-      {/* Footer links */}
-      <div className="relative z-10 mx-auto w-full max-w-[1176px] sm:px-6">
-        <div className="-mt-4 flex w-full flex-col gap-9 px-5 pb-14 pt-6 sm:px-6 lg:-mt-16 lg:flex-row lg:justify-between lg:gap-0 lg:pb-20 lg:pt-0">
-          <div className="flex flex-col gap-[10px] lg:w-[260px] lg:shrink-0">
-            <div className="flex items-center gap-2">
-              <MemryMark width={20} height={16} />
-              <span className="text-[17px] font-semibold leading-[22px] text-[#F5F0EA]">
-                memrynote
-              </span>
-            </div>
-            <p className="max-w-[300px] text-[15px] leading-[22px] text-[#8A8279] lg:max-w-none lg:text-[14px] lg:leading-5">
-              Notes, tasks, journal and calendar. On your device, encrypted when it syncs.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-x-7 gap-y-9 lg:contents">
-            {FOOTER_COLUMNS.map((col) => (
-              <div key={col.heading} className="flex flex-col gap-3 lg:w-[150px] lg:shrink-0">
-                <h3 className="text-[13px] font-semibold leading-4 tracking-[0.02em] text-[#6F6A65] lg:pb-1.5 lg:text-[24px] lg:font-medium lg:leading-8 lg:tracking-[-0.02em] lg:text-[#F5F0EA]">
-                  {col.heading}
-                </h3>
-                {col.links.map((item) =>
-                  item.external ? (
-                    <a
-                      key={item.label}
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[15px] leading-5 text-[#A39E98] transition-colors hover:text-[#F5F0EA] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] lg:leading-[18px] lg:text-[#CFC7BD]"
-                    >
-                      {item.label}
-                    </a>
-                  ) : (
-                    <Link
-                      key={item.label}
-                      to={item.to}
-                      className="text-[15px] leading-5 text-[#A39E98] transition-colors hover:text-[#F5F0EA] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] lg:leading-[18px] lg:text-[#CFC7BD]"
-                    >
-                      {item.label}
-                    </Link>
-                  )
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </footer>
   )
 }

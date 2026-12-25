@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Helmet } from 'react-helmet-async'
 import type { V2Theme } from '../types'
 import { useV2Theme, V2ThemeContext, V2_GOOGLE_FONTS_HREF } from '../lib/use-v2-theme'
-import { V2Footer } from './V2ClosingSections'
+import { V2Footer } from './V2Footer'
 import { V2Nav } from './V2Nav'
 
 export interface V2PageShellProps {

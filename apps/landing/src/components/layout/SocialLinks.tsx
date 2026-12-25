@@ -118,9 +118,13 @@ const SOCIAL_LINKS = [
   { label: 'GitHub', href: GITHUB_URL }
 ] as const
 
-export function SocialLinks() {
+export function SocialLinks({ variant = 'default' }: { variant?: 'default' | 'v2' }) {
+  const isV2 = variant === 'v2'
+
   return (
-    <ul className="flex flex-wrap items-center gap-4">
+    <ul
+      className={isV2 ? 'flex flex-wrap items-center gap-3.5' : 'flex flex-wrap items-center gap-4'}
+    >
       {SOCIAL_LINKS.map((link) => (
         <li key={link.label}>
           <a
@@ -129,12 +133,16 @@ export function SocialLinks() {
             rel="noopener noreferrer"
             aria-label={link.label}
             title={link.label}
-            className="block text-dark-muted transition-colors hover:text-ink-inverted"
+            className={
+              isV2
+                ? 'inline-flex items-center justify-center text-[#8A8279] transition-[color,transform] duration-200 hover:-translate-y-0.5 hover:text-[#F5F0EA] focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]'
+                : 'block text-dark-muted transition-colors hover:text-ink-inverted'
+            }
             onClick={() =>
               trackLandingEvent('landing_external_click', `footer:${link.label.toLowerCase()}`)
             }
           >
-            <BrandGlyph name={link.label} className="h-5 w-5" />
+            <BrandGlyph name={link.label} className={isV2 ? 'h-[19px] w-[19px]' : 'h-5 w-5'} />
           </a>
         </li>
       ))}

@@ -18,7 +18,8 @@ import { V2MobileSection } from '@/v2/components/V2MobileSection'
 import { V2OwnSection } from '@/v2/components/V2OwnSection'
 import { V2Testimonials } from '@/v2/components/V2Testimonials'
 import { V2PricingSection } from '@/v2/components/V2PricingSection'
-import { V2ClosingSections, V2Footer } from '@/v2/components/V2ClosingSections'
+import { V2ClosingSections } from '@/v2/components/V2ClosingSections'
+import { V2Footer } from '@/v2/components/V2Footer'
 
 export function LandingV2Page() {
   const { theme, toggleTheme } = useV2Theme()

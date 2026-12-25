@@ -959,11 +959,91 @@ html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
   transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Dark footer dot-grid overlay — sits cleanly above the faded wordmark */
+.v2-footer-dots {
+  background-image: radial-gradient(circle, rgb(245 240 234 / 0.085) 1px, transparent 1.2px);
+  background-position: 50% 0;
+  background-size: 14px 14px;
+}
+
+/* Bottom-of-footer overscroll node constellation animations */
+@keyframes v2-constellation-ripple {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(5.4);
+    opacity: 0;
+  }
+}
+
+@keyframes v2-constellation-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes v2-constellation-pulse {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: -0.35;
+    opacity: 0;
+  }
+}
+
+@keyframes v2-constellation-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+.v2-constellation-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v2-constellation-ripple 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.v2-constellation-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v2-constellation-float 4.6s ease-in-out infinite;
+}
+
+.v2-constellation-pulse {
+  animation: v2-constellation-pulse 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.v2-constellation-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v2-constellation-ping 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Reduced motion: every continuous/scroll animation settles cleanly to final state */
 @media (prefers-reduced-motion: reduce) {
   .v2-btn-rainbow,
   .v2-btn-rainbow::before {
     animation: none !important;
+  }
+
+  .v2-constellation-ripple,
+  .v2-constellation-pulse,
+  .v2-constellation-ping {
+    animation: none !important;
+    opacity: 0 !important;
   }
 
   .v2-marquee-track,
@@ -974,7 +1054,8 @@ html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
   .v2-caret,
   .v2-dim,
   .v2-dim-out,
-  .v2-reveal {
+  .v2-reveal,
+  .v2-constellation-float {
     animation: none !important;
     opacity: 1 !important;
     filter: none !important;
