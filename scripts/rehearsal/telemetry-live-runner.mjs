@@ -20,9 +20,10 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { CLOSED_PORT, runtimeConfig, staysOffline } from './rehearse-first-launch.mjs'
-import { startTelemetryCaptureServer } from './telemetry-capture.mjs'
+import { hashInstallId, startTelemetryCaptureServer } from './telemetry-capture.mjs'
 
 const NO_UPDATE_CHECK = { autoCheck: false, autoDownload: false }
+const HEX_64_PATTERN = /^[0-9a-f]{64}$/
 
 function readLogs(dir) {
   if (!existsSync(dir)) return ''
@@ -71,7 +72,7 @@ async function waitForSafeOfflineConfig(logDir, app, timeoutSeconds) {
   }
 }
 
-function buildLiveEnv({ appData, profile, logs, telemetryEndpoint, telemetryEnabled }) {
+export function buildLiveEnv({ appData, profile, logs, telemetryEndpoint, telemetryEnabled }) {
   const env = {
     ...process.env,
     MEMRY_APP_DATA_DIR: appData,
@@ -89,6 +90,22 @@ function buildLiveEnv({ appData, profile, logs, telemetryEndpoint, telemetryEnab
   delete env.MEMRY_DEVICE
   delete env.MEMRY_ENV
   return env
+}
+
+/**
+ * Builds the sandboxed env for the live corrupt `telemetry.json` check.
+ * Sets `MEMRY_TELEMETRY_ENABLED=true` so a non-production (`development`) build would emit
+ * telemetry if corrupt `telemetry.json` failed open (`stored == None`); 0 requests therefore
+ * proves corrupt `telemetry.json` genuinely failed closed (`Some(false)`).
+ */
+export function buildCorruptProfileLiveEnv({ appData, profile, logs, telemetryEndpoint }) {
+  return buildLiveEnv({
+    appData,
+    profile,
+    logs,
+    telemetryEndpoint,
+    telemetryEnabled: true
+  })
 }
 
 function seedSyntheticElectronProfile({
@@ -142,6 +159,98 @@ function makeCheckRecorder() {
   }
 }
 
+/**
+ * Evaluates captured live telemetry from isolated clean-install and Electron-upgrade runs,
+ * verifying distinguishable `runtime`, `launch_kind`, `migration_mode`, and `install_hash`.
+ */
+export function evaluateLiveScenario1({ cleanState, upgradeState, expectedUpgradeInstallHash }) {
+  const rec = makeCheckRecorder()
+  const cleanRecords = cleanState.deduplicatedRecords ?? []
+  const upgradeRecords = upgradeState.deduplicatedRecords ?? []
+
+  const cleanHashes = new Set(
+    cleanRecords.map((r) => r.properties?.install_hash).filter((h) => typeof h === 'string')
+  )
+  const upgradeHashes = new Set(
+    upgradeRecords.map((r) => r.properties?.install_hash).filter((h) => typeof h === 'string')
+  )
+  const cleanHash = cleanHashes.size === 1 ? [...cleanHashes][0] : null
+  const upgradeHash = upgradeHashes.size === 1 ? [...upgradeHashes][0] : null
+
+  const totalAccepted = (cleanState.acceptedBatches ?? 0) + (upgradeState.acceptedBatches ?? 0)
+  const totalRejected = (cleanState.rejectedBatches ?? 0) + (upgradeState.rejectedBatches ?? 0)
+  const totalViolations =
+    (cleanState.violations?.length ?? 0) + (upgradeState.violations?.length ?? 0)
+
+  rec.check(
+    'live sandboxed binary posted valid schema-conforming batches for clean and upgrade runs',
+    (cleanState.acceptedBatches ?? 0) >= 1 &&
+      (upgradeState.acceptedBatches ?? 0) >= 1 &&
+      totalRejected === 0
+  )
+  rec.check(
+    'zero schema or privacy invariant violations in live captured telemetry',
+    totalViolations === 0
+  )
+  rec.check(
+    'clean and upgrade runs produced distinct 64-hex HMAC install_hash identities (upgrade preserved seeded installId)',
+    Boolean(
+      cleanHash &&
+      upgradeHash &&
+      HEX_64_PATTERN.test(cleanHash) &&
+      HEX_64_PATTERN.test(upgradeHash) &&
+      cleanHash !== upgradeHash &&
+      (!expectedUpgradeInstallHash || upgradeHash === expectedUpgradeInstallHash)
+    )
+  )
+  rec.check(
+    'clean install carries runtime=tauri, launch_kind=fresh_install, and zero migration events',
+    cleanRecords.some(
+      (r) =>
+        r.event === 'app_started' &&
+        r.properties?.runtime === 'tauri' &&
+        r.properties?.launch_kind === 'fresh_install'
+    ) && !cleanRecords.some((r) => r.event.startsWith('migration_'))
+  )
+  rec.check(
+    'upgrade install carries runtime=tauri, launch_kind=upgrade, and migration_started + migration_completed (migration_mode=first)',
+    upgradeRecords.some(
+      (r) =>
+        r.event === 'app_started' &&
+        r.properties?.runtime === 'tauri' &&
+        r.properties?.launch_kind === 'upgrade'
+    ) &&
+      upgradeRecords.some(
+        (r) =>
+          r.event === 'migration_started' &&
+          r.properties?.runtime === 'tauri' &&
+          r.properties?.migration_mode === 'first'
+      ) &&
+      upgradeRecords.some(
+        (r) =>
+          r.event === 'migration_completed' &&
+          r.properties?.runtime === 'tauri' &&
+          r.properties?.migration_mode === 'first'
+      )
+  )
+
+  return {
+    id: 'rel:telemetry-upgrade-vs-clean',
+    name: 'Clean Tauri install vs Sandboxed Electron upgrade',
+    mode: 'live',
+    passed: rec.passed(),
+    checks: rec.checks,
+    evidence: {
+      cleanInstallHashPrefix: cleanHash ? cleanHash.slice(0, 12) : null,
+      upgradeInstallHashPrefix: upgradeHash ? upgradeHash.slice(0, 12) : null,
+      acceptedBatches: totalAccepted,
+      cleanEvents: cleanRecords.length,
+      upgradeEvents: upgradeRecords.length,
+      violations: totalViolations
+    }
+  }
+}
+
 export async function runLiveScenarios1And2({
   binary,
   priorVersion,
@@ -176,15 +285,21 @@ export async function runLiveScenarios1And2({
       await probeApp.stop()
     }
 
-    const rec1 = makeCheckRecorder()
     const cleanVault = path.join(tmpRoot, 's1-clean', 'vault')
     const upgradeVault = path.join(tmpRoot, 's1-upgrade', 'vault')
-    const s1Capture = await startTelemetryCaptureServer({
+    const cleanCapture = await startTelemetryCaptureServer({
       hmacKey,
       environment: 'development',
-      vaultPaths: [cleanVault, upgradeVault],
+      vaultPaths: [cleanVault],
       forbiddenStrings: [canaryNoteTitle],
-      requireRuntime: false
+      requireRuntime: true
+    })
+    const upgradeCapture = await startTelemetryCaptureServer({
+      hmacKey,
+      environment: 'development',
+      vaultPaths: [upgradeVault],
+      forbiddenStrings: [canaryNoteTitle],
+      requireRuntime: true
     })
     try {
       const cleanDirs = {
@@ -203,20 +318,21 @@ export async function runLiveScenarios1And2({
         resolvedBinary,
         buildLiveEnv({
           ...cleanDirs,
-          telemetryEndpoint: s1Capture.batchUrl,
+          telemetryEndpoint: cleanCapture.batchUrl,
           telemetryEnabled: true
         })
       )
       try {
         await waitForSafeOfflineConfig(cleanDirs.logs, cleanApp, Math.min(timeoutSeconds, 60))
         const waitDeadline = Date.now() + Math.min(timeoutSeconds, 20) * 1000
-        while (s1Capture.state.rawBatches.length === 0 && Date.now() < waitDeadline) {
+        while (cleanCapture.state.rawBatches.length === 0 && Date.now() < waitDeadline) {
           await sleep(300)
         }
       } finally {
         await cleanApp.stop()
       }
 
+      const upgradeInstallId = randomUUID()
       const upgradeDirs = {
         appData: path.join(tmpRoot, 's1-upgrade', 'data'),
         profile: path.join(tmpRoot, 's1-upgrade', 'profile'),
@@ -228,15 +344,14 @@ export async function runLiveScenarios1And2({
         vaultDir: upgradeVault,
         priorVersion,
         canaryNoteTitle,
-        telemetryJsonContent: { enabled: true, installId: randomUUID() }
+        telemetryJsonContent: { enabled: true, installId: upgradeInstallId }
       })
 
-      const batchesBeforeUpgrade = s1Capture.state.rawBatches.length
       const upgradeApp = spawnSandboxedApp(
         resolvedBinary,
         buildLiveEnv({
           ...upgradeDirs,
-          telemetryEndpoint: s1Capture.batchUrl,
+          telemetryEndpoint: upgradeCapture.batchUrl,
           telemetryEnabled: true
         })
       )
@@ -245,7 +360,7 @@ export async function runLiveScenarios1And2({
         const waitDeadline = Date.now() + Math.min(timeoutSeconds, 30) * 1000
         const markerFile = path.join(upgradeDirs.appData, 'electron-import.json')
         while (
-          (!existsSync(markerFile) || s1Capture.state.rawBatches.length === batchesBeforeUpgrade) &&
+          (!existsSync(markerFile) || upgradeCapture.state.rawBatches.length === 0) &&
           Date.now() < waitDeadline
         ) {
           await sleep(300)
@@ -254,25 +369,15 @@ export async function runLiveScenarios1And2({
         await upgradeApp.stop()
       }
 
-      const installHashes = new Set(
-        s1Capture.state.deduplicatedRecords.map((r) => r.properties.install_hash)
-      )
-      rec1.check(
-        'live sandboxed binary posted valid schema-conforming batches',
-        s1Capture.state.acceptedBatches >= 2 && s1Capture.state.rejectedBatches === 0
-      )
-      rec1.check(
-        'zero privacy invariant violations in live captured telemetry',
-        s1Capture.state.violations.length === 0
-      )
-      rec1.check(
-        'clean and upgrade runs produced distinct install_hash identities',
-        installHashes.size >= 2
-      )
+      const scenario1 = evaluateLiveScenario1({
+        cleanState: cleanCapture.state,
+        upgradeState: upgradeCapture.state,
+        expectedUpgradeInstallHash: hashInstallId(hmacKey, upgradeInstallId)
+      })
 
       const rec2 = makeCheckRecorder()
-      const optOutCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: false })
-      const corruptCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: false })
+      const optOutCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: true })
+      const corruptCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: true })
       try {
         const optOutDirs = {
           appData: path.join(tmpRoot, 's2-optout', 'data'),
@@ -317,10 +422,9 @@ export async function runLiveScenarios1And2({
         })
         const corruptApp = spawnSandboxedApp(
           resolvedBinary,
-          buildLiveEnv({
+          buildCorruptProfileLiveEnv({
             ...corruptDirs,
-            telemetryEndpoint: corruptCapture.batchUrl,
-            telemetryEnabled: undefined
+            telemetryEndpoint: corruptCapture.batchUrl
           })
         )
         try {
@@ -335,24 +439,12 @@ export async function runLiveScenarios1And2({
           optOutCapture.state.requests.length === 0 && optOutCapture.state.totalBytes === 0
         )
         rec2.check(
-          'live corrupt telemetry.json upgrade sent 0 requests and 0 bytes',
+          'live corrupt telemetry.json upgrade failed closed (0 requests and 0 bytes even with MEMRY_TELEMETRY_ENABLED=true)',
           corruptCapture.state.requests.length === 0 && corruptCapture.state.totalBytes === 0
         )
 
         return [
-          {
-            id: 'rel:telemetry-upgrade-vs-clean',
-            name: 'Clean Tauri install vs Sandboxed Electron upgrade',
-            mode: 'live',
-            passed: rec1.passed(),
-            checks: rec1.checks,
-            evidence: {
-              acceptedBatches: s1Capture.state.acceptedBatches,
-              deduplicatedEvents: s1Capture.state.deduplicatedRecords.length,
-              distinctInstallHashes: installHashes.size,
-              violations: s1Capture.state.violations.length
-            }
-          },
+          scenario1,
           {
             id: 'rel:telemetry-opt-out-upgrade',
             name: 'Opted-out Electron upgrade and corrupt telemetry.json',
@@ -372,7 +464,8 @@ export async function runLiveScenarios1And2({
         await corruptCapture.close()
       }
     } finally {
-      await s1Capture.close()
+      await cleanCapture.close()
+      await upgradeCapture.close()
     }
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true })

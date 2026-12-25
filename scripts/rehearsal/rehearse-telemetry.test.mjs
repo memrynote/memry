@@ -21,6 +21,7 @@ import {
   startTelemetryCaptureServer,
   transformBatchToPostHogRecords
 } from './telemetry-capture.mjs'
+import { buildCorruptProfileLiveEnv, evaluateLiveScenario1 } from './telemetry-live-runner.mjs'
 
 const REHEARSE_SCRIPT = path.resolve(import.meta.dirname, 'rehearse-telemetry.mjs')
 
@@ -345,5 +346,160 @@ describe('end-to-end telemetry & alert rehearsal', () => {
     const parsed = JSON.parse(res.stdout)
     assert.equal(parsed.passed, true)
     assert.equal(parsed.scenarios.length, 4)
+  })
+})
+
+describe('live sandboxed runner verification helpers', () => {
+  it('forces MEMRY_TELEMETRY_ENABLED=true on corrupt telemetry.json live runs so dev builds cannot false-pass', () => {
+    const env = buildCorruptProfileLiveEnv({
+      appData: '/tmp/a',
+      profile: '/tmp/p',
+      logs: '/tmp/l',
+      telemetryEndpoint: 'http://127.0.0.1:43123/telemetry/batch'
+    })
+    assert.equal(env.MEMRY_TELEMETRY_ENABLED, 'true')
+    assert.equal(env.TELEMETRY_ENDPOINT, 'http://127.0.0.1:43123/telemetry/batch')
+  })
+
+  it('verifies distinguishable clean vs upgrade live telemetry and rejects missing runtime, launch_kind, migration events, or colliding install_hash', () => {
+    const cleanId = randomUUID()
+    const upgradeId = randomUUID()
+    const upgradeHash = hashInstallId('live-key', upgradeId)
+
+    const cleanRecords = transformBatchToPostHogRecords(
+      validBatch({
+        installId: cleanId,
+        runtime: 'tauri',
+        events: [
+          {
+            id: randomUUID(),
+            name: 'app_started',
+            occurredAt: new Date().toISOString(),
+            surface: 'app',
+            action: 'launch',
+            dimensions: { launch_kind: 'fresh_install' }
+          }
+        ]
+      }),
+      { hmacKey: 'live-key' }
+    )
+    const upgradeRecords = transformBatchToPostHogRecords(
+      validBatch({
+        installId: upgradeId,
+        runtime: 'tauri',
+        events: [
+          {
+            id: randomUUID(),
+            name: 'app_started',
+            occurredAt: new Date().toISOString(),
+            surface: 'app',
+            action: 'launch',
+            dimensions: { launch_kind: 'upgrade' }
+          },
+          {
+            id: randomUUID(),
+            name: 'migration_started',
+            occurredAt: new Date().toISOString(),
+            surface: 'app',
+            action: 'migrate',
+            dimensions: { migration_mode: 'first' }
+          },
+          {
+            id: randomUUID(),
+            name: 'migration_completed',
+            occurredAt: new Date().toISOString(),
+            surface: 'app',
+            action: 'migrate',
+            result: 'success',
+            dimensions: { migration_mode: 'first', migration_validation: 'clean' }
+          }
+        ]
+      }),
+      { hmacKey: 'live-key' }
+    )
+
+    const ok = evaluateLiveScenario1({
+      cleanState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: cleanRecords
+      },
+      upgradeState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: upgradeRecords
+      },
+      expectedUpgradeInstallHash: upgradeHash
+    })
+    assert.equal(ok.passed, true)
+    assert.equal(ok.evidence.upgradeInstallHashPrefix, upgradeHash.slice(0, 12))
+
+    // Rejects when upgrade is missing migration_completed (migration_mode=first)
+    const missingMigration = evaluateLiveScenario1({
+      cleanState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: cleanRecords
+      },
+      upgradeState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: upgradeRecords.filter((r) => r.event !== 'migration_completed')
+      },
+      expectedUpgradeInstallHash: upgradeHash
+    })
+    assert.equal(missingMigration.passed, false)
+
+    // Rejects when clean and upgrade share the same install_hash
+    const collidingHash = evaluateLiveScenario1({
+      cleanState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: cleanRecords.map((r) => ({
+          ...r,
+          properties: { ...r.properties, install_hash: upgradeHash }
+        }))
+      },
+      upgradeState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: upgradeRecords
+      },
+      expectedUpgradeInstallHash: upgradeHash
+    })
+    assert.equal(collidingHash.passed, false)
+
+    // Rejects when clean erroneously emits a migration event
+    const cleanWithMigration = evaluateLiveScenario1({
+      cleanState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: [
+          ...cleanRecords,
+          {
+            ...upgradeRecords[1],
+            properties: {
+              ...upgradeRecords[1].properties,
+              install_hash: cleanRecords[0].properties.install_hash
+            }
+          }
+        ]
+      },
+      upgradeState: {
+        acceptedBatches: 1,
+        rejectedBatches: 0,
+        violations: [],
+        deduplicatedRecords: upgradeRecords
+      },
+      expectedUpgradeInstallHash: upgradeHash
+    })
+    assert.equal(cleanWithMigration.passed, false)
   })
 })
