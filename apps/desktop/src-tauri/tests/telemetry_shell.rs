@@ -6,21 +6,34 @@
 //! - Launch kind & post-migration startup timer offset, crash dump correlation, hang detection,
 //!   command failure `suppressedCount`, process memory sampling, and device pairing funnel.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use async_trait::async_trait;
+use memry_core::api::errors::TransportError;
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_desktop::command_failure::{FailureDetails, FailureSink};
+use memry_desktop::electron_import::orchestrator::{
+    MigrationEvent, MigrationEventDetail, MigrationEventName, MigrationMode, MigrationValidation,
+};
 use memry_desktop::electron_import::progress::ProgressSink;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::launch_timeline::LaunchPhase;
 use memry_desktop::seams::transport::NativeTransport;
+use memry_desktop::services::file_text::{WorkerHandle, WorkerPaths};
 use memry_desktop::session::OpenSource;
-use memry_desktop::telemetry::crash::CrashReport;
+use memry_desktop::telemetry::crash::{CrashKind, CrashMarker, CrashReport};
 use memry_desktop::telemetry::events::TelemetryEvent;
+use memry_desktop::telemetry::lifecycle::{self, LaunchKind};
 use memry_desktop::telemetry::service::{Context, Sender, Service};
+use memry_desktop::telemetry::{record_memory_sample, sample_process_memory_rss_mb};
+use memry_desktop::vault::consumer::VaultTier;
 use memry_tauri::guards::crash_dump;
 use memry_tauri::migration::electron::profile_telemetry_opted_out;
 use memry_tauri::migration::status::{MigrationState, MigrationStatus};
@@ -30,13 +43,13 @@ use memry_tauri::shell::telemetry_hooks::{
     emit_note_save_recovered, track_pairing_completed, track_pairing_failed, track_pairing_started,
 };
 use memry_tauri::shell::telemetry_runtime::{
-    ShellFailureSink, SuppressedTracker, adjusted_phase_ms, classify_launch_kind,
-    clear_remote_download, emit_app_crashed, emit_app_started, emit_auto_open_failed,
-    emit_hang_detected, emit_launch_phase, emit_memory_sampled, mark_migration_finished,
+    ShellFailureSink, SuppressedTracker, adjusted_phase_ms, clear_remote_download,
+    emit_auto_open_failed, emit_hang_detected, emit_launch_phase, mark_migration_finished,
     mark_migration_started, mark_remote_download, note_command_failure_attempt,
-    sample_process_memory_rss_mb, take_remote_download,
+    resolve_launch_kind, take_remote_download,
 };
 use memry_tauri::shell::vault_boot;
+use memry_tauri::shutdown::flush_telemetry_queues;
 use tauri::Manager;
 use tauri::test::mock_app;
 
@@ -389,18 +402,25 @@ fn electron_profile_opt_out_is_fail_closed() {
 
 #[test]
 fn launch_crash_hang_suppressed_and_memory_runtime_telemetry() {
-    assert_eq!(classify_launch_kind(false, None, "2.0.0"), "fresh_install");
+    let kind_dir = tempfile::tempdir().unwrap();
+    let kind_service = test_service(kind_dir.path());
     assert_eq!(
-        classify_launch_kind(false, Some("1.9.0"), "2.0.0"),
-        "upgrade"
+        resolve_launch_kind(&kind_service, "2.0.0", false),
+        LaunchKind::FreshInstall
+    );
+    kind_service.config().set_last_run_version("1.9.0");
+    assert_eq!(
+        resolve_launch_kind(&kind_service, "2.0.0", false),
+        LaunchKind::Upgrade
+    );
+    kind_service.config().set_last_run_version("2.0.0");
+    assert_eq!(
+        resolve_launch_kind(&kind_service, "2.0.0", true),
+        LaunchKind::Upgrade
     );
     assert_eq!(
-        classify_launch_kind(true, Some("2.0.0"), "2.0.0"),
-        "upgrade"
-    );
-    assert_eq!(
-        classify_launch_kind(false, Some("2.0.0"), "2.0.0"),
-        "routine"
+        resolve_launch_kind(&kind_service, "2.0.0", false),
+        LaunchKind::Routine
     );
 
     mark_migration_started(100);
@@ -410,24 +430,29 @@ fn launch_crash_hang_suppressed_and_memory_runtime_telemetry() {
 
     let dir = tempfile::tempdir().unwrap();
     let service = test_service(dir.path());
-    emit_app_started(&service, "upgrade");
-    emit_launch_phase(&service, LaunchPhase::VaultOpenReady, 5_350, "upgrade");
+    lifecycle::app_started_with_kind(&service, LaunchKind::Upgrade);
+    emit_launch_phase(
+        &service,
+        LaunchPhase::VaultOpenReady,
+        5_350,
+        LaunchKind::Upgrade,
+    );
     // Reset migration offset so sibling tests in the integration binary see zero offset.
     mark_migration_started(0);
     mark_migration_finished(0);
-    emit_app_crashed(
+    lifecycle::crashed(
         &service,
         &CrashReport {
-            error_code: "UNCLEAN_SHUTDOWN".to_owned(),
-            message: "previous run did not exit".to_owned(),
+            error_code: "CONFIRMED_CRASH_DUMP".to_owned(),
+            message: "previous run did not exit [dump=present]".to_owned(),
             duration_ms: None,
             prior_app_version: Some("1.9.0".to_owned()),
+            crash_kind: CrashKind::ConfirmedDump,
         },
-        true,
     );
     emit_hang_detected(&service, "stalled", "main_thread_stall", 3_500, Some(2));
     emit_hang_detected(&service, "recovered", "renderer_unresponsive", 11_000, None);
-    emit_memory_sampled(&service);
+    let sampled = record_memory_sample(&service);
 
     let queued = service.queued();
     assert_eq!(queued[0].name, "app_started");
@@ -470,6 +495,7 @@ fn launch_crash_hang_suppressed_and_memory_runtime_telemetry() {
 
     if let Some(mb) = sample_process_memory_rss_mb() {
         assert!(mb > 0.0);
+        assert!(sampled.is_some());
         assert_eq!(queued[5].name, "app_memory_sampled");
         assert!(
             queued[5]
@@ -480,7 +506,7 @@ fn launch_crash_hang_suppressed_and_memory_runtime_telemetry() {
         );
     }
 
-    // Fresh minidump detection
+    // Fresh minidump detection + CrashMarker correlation
     let dumps_dir = dir.path().join("crash-dumps");
     assert!(!crash_dump::has_fresh_dump(dir.path(), Some(0)));
     fs::create_dir_all(&dumps_dir).unwrap();
@@ -491,14 +517,21 @@ fn launch_crash_hang_suppressed_and_memory_runtime_telemetry() {
         .unwrap()
         .as_millis() as u64;
     fs::write(dumps_dir.join("real.dmp"), b"MDMP").unwrap();
-    assert!(crash_dump::has_fresh_dump(
-        dir.path(),
-        Some(before_ms.saturating_sub(2_000))
-    ));
+    let fresh = crash_dump::has_fresh_dump(dir.path(), Some(before_ms.saturating_sub(2_000)));
+    assert!(fresh);
     assert!(!crash_dump::has_fresh_dump(
         dir.path(),
         Some(before_ms.saturating_add(60_000))
     ));
+    let mut prior = CrashMarker::new(dir.path(), "prior-session", "1.9.0");
+    prior.install();
+    drop(prior);
+    let detected = CrashMarker::new(dir.path(), "next-session", "2.0.0")
+        .check_previous_crash_with_dump(fresh)
+        .expect("crash report with correlated dump");
+    assert_eq!(detected.crash_kind, CrashKind::ConfirmedDump);
+    assert_eq!(detected.error_code, "CONFIRMED_CRASH_DUMP");
+    assert_eq!(detected.prior_app_version.as_deref(), Some("1.9.0"));
 
     // Suppressed count tracking & ShellFailureSink
     let mut tracker = SuppressedTracker::default();
@@ -573,4 +606,166 @@ fn device_pairing_funnel_emits_started_completed_and_failed() {
             .map(String::as_str),
         Some("approve")
     );
+}
+
+#[derive(Default)]
+struct CountingTransport {
+    batches: Mutex<Vec<serde_json::Value>>,
+}
+
+#[async_trait]
+impl Transport for CountingTransport {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let body: serde_json::Value =
+            serde_json::from_slice(request.body.as_deref().unwrap_or_default())
+                .expect("valid json batch");
+        self.batches.lock().unwrap().push(body);
+        Ok(HttpResponse {
+            status: 202,
+            headers: HashMap::new(),
+            body: Vec::new(),
+        })
+    }
+
+    fn open_socket(
+        &self,
+        _request: SocketRequest,
+        _listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        Err(TransportError::Offline)
+    }
+}
+
+#[test]
+fn shutdown_flush_drains_multiple_batches_with_tauri_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let transport = Arc::new(CountingTransport::default());
+    let context = Context {
+        install_id: "00000000-0000-4000-8000-000000000001".to_owned(),
+        session_id: "00000000-0000-4000-8000-000000000002".to_owned(),
+        app_version: "2.0.0".to_owned(),
+        build_channel: "production".to_owned(),
+        platform: "darwin".to_owned(),
+        arch: "arm64".to_owned(),
+        locale: "en".to_owned(),
+        timezone_offset_minutes: 0,
+    };
+    let service = Service::start(
+        dir.path(),
+        context,
+        Sender::new("http://127.0.0.1:9/telemetry/batch", transport.clone()),
+        true,
+    );
+    for _ in 0..115 {
+        service.track(Service::event("app_backgrounded", "app", "backgrounded"));
+    }
+    assert_eq!(service.queue_depth(), 115);
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let drained = rt.block_on(flush_telemetry_queues(
+        &service,
+        None,
+        Duration::from_secs(5),
+    ));
+    assert!(drained);
+    assert_eq!(service.queue_depth(), 0);
+    let batches = transport.batches.lock().unwrap();
+    assert_eq!(batches.len(), 3, "115 events drain in 3 bounded batches");
+    for batch in batches.iter() {
+        assert_eq!(batch["runtime"], "tauri");
+    }
+}
+
+struct DetailedKernelBackend;
+
+impl Backend for DetailedKernelBackend {
+    fn needed(&self) -> bool {
+        true
+    }
+
+    fn run(
+        &self,
+        _mode: SecretsMode,
+        _progress: &dyn ProgressSink,
+        telemetry: &dyn TelemetrySink,
+    ) -> Result<(), MigrationFailure> {
+        let started = MigrationEventDetail {
+            event: MigrationEvent {
+                name: MigrationEventName::Started,
+                duration_ms: 0,
+                item_count: 2,
+                queue_count: 1,
+                error_code: None,
+            },
+            mode: MigrationMode::Retry,
+            validation: None,
+            retry_count: 1,
+        };
+        telemetry.record(started.to_telemetry_event());
+        let completed = MigrationEventDetail {
+            event: MigrationEvent {
+                name: MigrationEventName::Completed,
+                duration_ms: 420,
+                item_count: 2,
+                queue_count: 1,
+                error_code: None,
+            },
+            mode: MigrationMode::Retry,
+            validation: Some(MigrationValidation::KeptVaults),
+            retry_count: 1,
+        };
+        telemetry.record(completed.to_telemetry_event());
+        Ok(())
+    }
+
+    fn backup(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    fn take_change_notice(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+#[test]
+fn kernel_migration_detail_and_tier_worker_telemetry_hooks_wire_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let sink = Arc::new(RecordingSink::default());
+    let migration = Arc::new(Migration::new(
+        Arc::new(DetailedKernelBackend),
+        "en",
+        dir.path(),
+        sink.clone(),
+        None,
+        Box::new(|| {}),
+    ));
+    migration.start();
+    wait_for_state(&migration, MigrationState::Done);
+    let events = sink.events.lock().unwrap().clone();
+    assert_eq!(events.len(), 2);
+    // Kernel detail dimensions (`retry`, `kept_vaults`) must not be overwritten by RunTelemetry.
+    let completed_dims = events[1].dimensions.as_ref().expect("dims");
+    assert_eq!(completed_dims["migration_mode"], "retry");
+    assert_eq!(completed_dims["migration_validation"], "kept_vaults");
+    assert_eq!(
+        events[1].metrics.as_ref().and_then(|m| m.retry_count),
+        Some(1.0)
+    );
+
+    // VaultTier::set_telemetry and WorkerHandle::with_telemetry accept live telemetry handles.
+    let service = test_service(dir.path());
+    let store: Arc<dyn memry_core::seams::secure_store::SecureStore> =
+        Arc::new(crate::support::MemoryStore::default());
+    let tier = VaultTier::new(store);
+    tier.set_telemetry(Some(service.clone()));
+    tier.set_telemetry(None);
+
+    let worker =
+        WorkerHandle::with_telemetry(WorkerPaths::new(dir.path(), dir.path()), move || {
+            Some(service.clone())
+        });
+    worker.stop();
 }

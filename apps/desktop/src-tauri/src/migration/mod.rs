@@ -19,9 +19,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use memry_desktop::electron_import::orchestrator::RunError;
+use memry_desktop::electron_import::orchestrator::{
+    MigrationEvent, MigrationEventDetail, MigrationEventName, MigrationMode, MigrationValidation,
+    RunError, classify_validation,
+};
 use memry_desktop::electron_import::progress::{ProgressSink, ProgressUpdate};
-use memry_desktop::electron_import::report::REPORT_FILE;
+use memry_desktop::electron_import::report::{REPORT_FILE, VerificationReport};
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::i18n::{self, Arg, Args};
 use memry_desktop::locale::LocaleService;
@@ -266,14 +269,19 @@ impl Migration {
             // Only emit if `app_state` already transferred Electron's telemetry preference
             // (`migration_started` ran), so a pre-`app_state` panic never leaks before opt-out.
             if run_telemetry.started_seen.load(Ordering::SeqCst) {
-                let mut event = Service::event("migration_failed", "app", "failed");
-                event.result = Some("failed".to_owned());
-                event.error_code = Some("MIGRATION_PANIC".to_owned());
-                event.dimensions = Some(BTreeMap::from([(
-                    "migration_mode".to_owned(),
-                    migration_mode.to_owned(),
-                )]));
-                self.telemetry.record(event);
+                let detail = MigrationEventDetail {
+                    event: MigrationEvent {
+                        name: MigrationEventName::Failed,
+                        duration_ms: 0,
+                        item_count: 0,
+                        queue_count: 0,
+                        error_code: Some("MIGRATION_PANIC".to_owned()),
+                    },
+                    mode: migration_mode,
+                    validation: None,
+                    retry_count: u32::from(prior_failure),
+                };
+                self.telemetry.record(detail.to_telemetry_event());
             }
             Err(MigrationFailure {
                 check: "panic".to_owned(),
@@ -300,29 +308,30 @@ impl Migration {
     }
 }
 
-pub(crate) fn migration_mode_for(mode: SecretsMode, prior_failure: bool) -> &'static str {
+pub(crate) fn migration_mode_for(mode: SecretsMode, prior_failure: bool) -> MigrationMode {
     if mode == SecretsMode::SignInAgain {
-        "sign_in_retry"
+        MigrationMode::SignInRetry
     } else if prior_failure {
-        "retry"
+        MigrationMode::Retry
     } else {
-        "first"
+        MigrationMode::First
     }
 }
 
-fn report_had_prior_failure(path: &Path) -> bool {
+fn read_verification_report(path: &Path) -> Option<VerificationReport> {
     std::fs::read(path)
         .ok()
-        .and_then(|bytes| {
-            memry_desktop::electron_import::report::VerificationReport::parse(&bytes).ok()
-        })
-        .is_some_and(|report| report.failure.is_some())
+        .and_then(|bytes| VerificationReport::parse(&bytes).ok())
+}
+
+fn report_had_prior_failure(path: &Path) -> bool {
+    read_verification_report(path).is_some_and(|report| report.failure.is_some())
 }
 
 struct RunTelemetry<'a> {
     inner: &'a dyn TelemetrySink,
     report: &'a Path,
-    mode: &'static str,
+    mode: MigrationMode,
     sign_in_again: bool,
     started_seen: AtomicBool,
 }
@@ -332,13 +341,26 @@ impl TelemetrySink for RunTelemetry<'_> {
         if event.name == "migration_started" {
             self.started_seen.store(true, Ordering::SeqCst);
         }
-        let mut dims = event.dimensions.take().unwrap_or_default();
-        dims.insert("migration_mode".to_owned(), self.mode.to_owned());
-        if event.name == "migration_completed" {
-            let validation = completion::validation_outcome(self.report, self.sign_in_again);
-            dims.insert("migration_validation".to_owned(), validation.to_owned());
+        // Production runs arrive via `MigrationEventDetail::to_telemetry_event()` with kernel
+        // `migration_mode` and `migration_validation` already populated; preserve those as the
+        // single source of truth and only backfill when a test/scripted backend omitted them.
+        let dims = event.dimensions.get_or_insert_with(BTreeMap::new);
+        dims.entry("migration_mode".to_owned())
+            .or_insert_with(|| self.mode.as_str().to_owned());
+        if event.name == "migration_completed" && !dims.contains_key("migration_validation") {
+            let secrets_mode = self.sign_in_again.then_some(SecretsMode::SignInAgain);
+            let validation = if self.sign_in_again {
+                MigrationValidation::SignInAgain
+            } else {
+                read_verification_report(self.report)
+                    .map(|report| classify_validation(&report, secrets_mode))
+                    .unwrap_or(MigrationValidation::Clean)
+            };
+            dims.insert(
+                "migration_validation".to_owned(),
+                validation.as_str().to_owned(),
+            );
         }
-        event.dimensions = Some(dims);
         self.inner.record(event);
     }
 }

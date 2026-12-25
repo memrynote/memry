@@ -1,6 +1,5 @@
-//! Shell runtime telemetry: launch-kind classification and post-migration timer offset,
-//! confirmed crash-dump correlation, hang detection events, command failure suppressed-count
-//! reporting, and periodic process RSS sampling.
+//! Shell runtime telemetry: launch-kind state and post-migration timer offset, hang detection
+//! events, command failure suppressed-count reporting, and vault auto-open failure tracking.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -10,12 +9,12 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use memry_desktop::command_failure::{FailureDetails, FailureSink, MAX_TRACKED_KEYS};
 use memry_desktop::launch_timeline::LaunchPhase;
 use memry_desktop::telemetry::Service;
-use memry_desktop::telemetry::crash::CrashReport;
 use memry_desktop::telemetry::diagnostics::Failure as TelemetryFailure;
-use memry_desktop::telemetry::events::{ErrorDetail, Metrics, to_safe_token};
+use memry_desktop::telemetry::events::{Metrics, to_safe_token};
+use memry_desktop::telemetry::lifecycle::{self, LaunchKind};
 use memry_desktop::telemetry::main_warning::Level;
 
-static LAUNCH_KIND: RwLock<&'static str> = RwLock::new("routine");
+static LAUNCH_KIND: RwLock<LaunchKind> = RwLock::new(LaunchKind::Routine);
 static MIGRATION_LAUNCH: AtomicBool = AtomicBool::new(false);
 static MIGRATION_STARTED_MS: AtomicU64 = AtomicU64::new(0);
 static MIGRATION_OFFSET_MS: AtomicU64 = AtomicU64::new(0);
@@ -42,28 +41,25 @@ pub fn is_migration_launch() -> bool {
     MIGRATION_LAUNCH.load(Ordering::SeqCst)
 }
 
-/// Determines `launch_kind` (`fresh_install` | `upgrade` | `routine`) from whether migration
-/// ran on this launch and the previously stored `lastRunVersion`.
-pub fn classify_launch_kind(
-    migrated_this_launch: bool,
-    last_run_version: Option<&str>,
+/// Resolves `LaunchKind` through `memry_desktop::telemetry::lifecycle::launch_kind`, treating
+/// any launch that ran the first-launch Electron migration as `LaunchKind::Upgrade`.
+pub fn resolve_launch_kind(
+    service: &Service,
     current_version: &str,
-) -> &'static str {
+    migrated_this_launch: bool,
+) -> LaunchKind {
     if migrated_this_launch {
-        return "upgrade";
-    }
-    match last_run_version {
-        None => "fresh_install",
-        Some(prev) if prev != current_version => "upgrade",
-        Some(_) => "routine",
+        LaunchKind::Upgrade
+    } else {
+        lifecycle::launch_kind(service, current_version)
     }
 }
 
-pub fn set_launch_kind(kind: &'static str) {
+pub fn set_launch_kind(kind: LaunchKind) {
     *LAUNCH_KIND.write().unwrap_or_else(PoisonError::into_inner) = kind;
 }
 
-pub fn launch_kind() -> &'static str {
+pub fn launch_kind() -> LaunchKind {
     *LAUNCH_KIND.read().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -77,19 +73,8 @@ pub fn adjusted_phase_ms(phase: LaunchPhase, raw_ms: u64) -> u64 {
     raw_ms.saturating_sub(offset)
 }
 
-/// `app_started` with the `launch_kind` dimension (`fresh_install` | `upgrade` | `routine`).
-pub fn emit_app_started(service: &Service, kind: &str) {
-    let mut event = Service::event("app_started", "app", "started");
-    event.result = Some("success".to_owned());
-    event.dimensions = Some(BTreeMap::from([(
-        "launch_kind".to_owned(),
-        kind.to_owned(),
-    )]));
-    service.track(event);
-}
-
 /// `app_launch_phase_completed` with `launch_kind` and migration-adjusted duration.
-pub fn emit_launch_phase(service: &Service, phase: LaunchPhase, raw_ms: u64, kind: &str) {
+pub fn emit_launch_phase(service: &Service, phase: LaunchPhase, raw_ms: u64, kind: LaunchKind) {
     let adjusted = adjusted_phase_ms(phase, raw_ms);
     let mut event = Service::event(
         "app_launch_phase_completed",
@@ -100,50 +85,12 @@ pub fn emit_launch_phase(service: &Service, phase: LaunchPhase, raw_ms: u64, kin
     event.result = Some("success".to_owned());
     event.dimensions = Some(BTreeMap::from([(
         "launch_kind".to_owned(),
-        kind.to_owned(),
+        kind.as_str().to_owned(),
     )]));
     event.metrics = Some(Metrics {
         duration_ms: Some(adjusted as f64),
         ..Metrics::default()
     });
-    service.track(event);
-}
-
-/// Maps a crash report + native minidump correlation to the `crash_kind` dimension enum.
-pub fn crash_kind_for(report: &CrashReport, confirmed_dump: bool) -> &'static str {
-    if confirmed_dump {
-        "confirmed_dump"
-    } else if report.error_code.starts_with("SHUTDOWN_TIMEOUT") {
-        "shutdown_timeout"
-    } else if report.error_code == "SHUTDOWN_CLEANUP_FAILED" {
-        "shutdown_cleanup_failed"
-    } else {
-        "unclean_shutdown"
-    }
-}
-
-/// `app_crashed` with both `crash_kind` and `prior_app_version` (supported under max-4 dims).
-pub fn emit_app_crashed(service: &Service, report: &CrashReport, confirmed_dump: bool) {
-    let mut event = Service::event("app_crashed", "app", "unclean_shutdown");
-    event.source = Some("main_process".to_owned());
-    event.result = Some("failed".to_owned());
-    event.error_code = Some(report.error_code.clone());
-    event.error = Some(ErrorDetail {
-        message: Some(report.message.clone()),
-        ..Default::default()
-    });
-    event.metrics = report.duration_ms.map(|ms| Metrics {
-        duration_ms: Some(ms as f64),
-        ..Metrics::default()
-    });
-    let mut dims = BTreeMap::from([(
-        "crash_kind".to_owned(),
-        crash_kind_for(report, confirmed_dump).to_owned(),
-    )]);
-    if let Some(version) = &report.prior_app_version {
-        dims.insert("prior_app_version".to_owned(), version.clone());
-    }
-    event.dimensions = Some(dims);
     service.track(event);
 }
 
@@ -243,114 +190,6 @@ impl FailureSink for ShellFailureSink {
         self.0
             .track_main_log(Level::Warn, "ipc", command, Some(error.code), None, metrics);
     }
-}
-
-/// Samples current main-process resident memory in MiB (rounded to 0.1 MiB) using OS APIs with
-/// zero extra crate dependencies. Returns `None` on unsupported platforms or OS errors.
-pub fn sample_process_memory_rss_mb() -> Option<f64> {
-    let bytes = sample_rss_bytes()?;
-    let mb = (bytes as f64) / (1024.0 * 1024.0);
-    Some((mb * 10.0).round() / 10.0)
-}
-
-#[cfg(target_os = "macos")]
-fn sample_rss_bytes() -> Option<u64> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct RusageInfoV0 {
-        ri_uuid: [u8; 16],
-        ri_user_time: u64,
-        ri_system_time: u64,
-        ri_pkg_idle_wkups: u64,
-        ri_interrupt_wkups: u64,
-        ri_pageins: u64,
-        ri_wired_size: u64,
-        ri_resident_size: u64,
-        ri_phys_footprint: u64,
-        ri_proc_start_abstime: u64,
-        ri_proc_exit_abstime: u64,
-    }
-    unsafe extern "C" {
-        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut std::ffi::c_void) -> i32;
-    }
-    let mut info = RusageInfoV0::default();
-    let pid = i32::try_from(std::process::id()).ok()?;
-    // SAFETY: `info` matches macOS `<sys/resource.h>` `rusage_info_v0` (flavor 0).
-    let rc = unsafe { proc_pid_rusage(pid, 0, (&raw mut info).cast()) };
-    if rc != 0 {
-        return None;
-    }
-    let bytes = if info.ri_phys_footprint > 0 {
-        info.ri_phys_footprint
-    } else {
-        info.ri_resident_size
-    };
-    (bytes > 0).then_some(bytes)
-}
-
-#[cfg(target_os = "linux")]
-fn sample_rss_bytes() -> Option<u64> {
-    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
-    let resident_pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
-    // SAFETY: plain POSIX sysconf query.
-    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    let page_size = u64::try_from(page_size).ok()?;
-    let bytes = resident_pages.saturating_mul(page_size);
-    (bytes > 0).then_some(bytes)
-}
-
-#[cfg(windows)]
-fn sample_rss_bytes() -> Option<u64> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct ProcessMemoryCounters {
-        cb: u32,
-        page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
-        quota_peak_paged_pool_usage: usize,
-        quota_paged_pool_usage: usize,
-        quota_peak_non_paged_pool_usage: usize,
-        quota_non_paged_pool_usage: usize,
-        pagefile_usage: usize,
-        peak_pagefile_usage: usize,
-    }
-    unsafe extern "system" {
-        fn GetCurrentProcess() -> *mut std::ffi::c_void;
-        fn K32GetProcessMemoryInfo(
-            process: *mut std::ffi::c_void,
-            counters: *mut ProcessMemoryCounters,
-            cb: u32,
-        ) -> i32;
-    }
-    let mut counters = ProcessMemoryCounters {
-        cb: u32::try_from(std::mem::size_of::<ProcessMemoryCounters>()).ok()?,
-        ..Default::default()
-    };
-    // SAFETY: valid struct size and current-process pseudo-handle.
-    let ok =
-        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &raw mut counters, counters.cb) };
-    (ok != 0 && counters.working_set_size > 0).then_some(counters.working_set_size as u64)
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-fn sample_rss_bytes() -> Option<u64> {
-    None
-}
-
-/// Emits `app_memory_sampled` with the current main-process RSS in MiB.
-pub fn emit_memory_sampled(service: &Service) {
-    let Some(mb) = sample_process_memory_rss_mb() else {
-        return;
-    };
-    let mut event = Service::event("app_memory_sampled", "app", "sampled");
-    event.source = Some("main_process".to_owned());
-    event.result = Some("success".to_owned());
-    event.metrics = Some(Metrics {
-        memory_rss_mb: Some(mb),
-        ..Metrics::default()
-    });
-    service.track_main_event(event);
 }
 
 static REMOTE_DOWNLOAD_TARGET: Mutex<Option<PathBuf>> = Mutex::new(None);

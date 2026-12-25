@@ -10,6 +10,8 @@ pub use mac_quit::post_terminate;
 mod signals;
 mod steps;
 
+pub use steps::flush_telemetry_queues;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};

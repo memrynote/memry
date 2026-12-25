@@ -2,9 +2,7 @@
 //! machine, and its `migrate_vault` as the session's open hook. Electron has no such import;
 //! this app's first launch after it is the only place the previous app's data moves.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use memry_desktop::e2e::E2eGate;
@@ -14,7 +12,8 @@ use memry_desktop::electron_import::ProfileEnv;
 use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::{
     DeferredImports, FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent,
-    MigrationEventName, MigrationTelemetry, preflight, run_first_launch, wall_clock_ms,
+    MigrationEventDetail, MigrationEventName, MigrationTelemetry, preflight, run_first_launch,
+    wall_clock_ms,
 };
 use memry_desktop::electron_import::profile::{LEGACY_APP_NAME, PROFILE_DIR_VAR, locate_profile};
 use memry_desktop::electron_import::progress::ProgressSink;
@@ -230,23 +229,6 @@ pub fn profile_telemetry_opted_out(profile_dir: &Path) -> bool {
     }
 }
 
-static DEFERRED_MOVE_ACTIVE: AtomicBool = AtomicBool::new(false);
-
-pub struct DeferredMoveGuard;
-
-impl Drop for DeferredMoveGuard {
-    fn drop(&mut self) {
-        DEFERRED_MOVE_ACTIVE.store(false, Ordering::SeqCst);
-    }
-}
-
-/// Scopes a `vault_move_electron` call so deferred migration telemetry tags `migration_mode` as
-/// `"deferred_move"` instead of `"deferred_open"`.
-pub fn deferred_move_guard() -> DeferredMoveGuard {
-    DEFERRED_MOVE_ACTIVE.store(true, Ordering::SeqCst);
-    DeferredMoveGuard
-}
-
 /// Installs `migrate_vault` as the session's open hook, so every open imports a vault the
 /// first-launch run deferred before `.memry/core` exists, and refuses one whose data has not
 /// moved, and manages the same [`DeferredImports`] for "Move this vault now". Nothing is
@@ -267,14 +249,10 @@ pub fn install_vault_migrator(app: &AppHandle<Wry>, session: &Session) {
         Box::new(move || crate::shell::services::telemetry_started(&started)),
         Box::new(move || crate::shell::services::telemetry_enabled(&enabled)),
     ));
-    let data_dir = app.state::<AppPaths>().data_dir.clone();
     let imports = DeferredImports {
         env,
-        tauri_data_dir: data_dir.clone(),
-        telemetry: Arc::new(Owned {
-            sink: telemetry,
-            report: data_dir.join(memry_desktop::electron_import::report::REPORT_FILE),
-        }),
+        tauri_data_dir: app.state::<AppPaths>().data_dir.clone(),
+        telemetry: Arc::new(Owned(telemetry)),
         crash_after: ImportContext::crash_after_from(&launch),
         // `manage_settings` (the Handlers stage) opened it before this VaultOpen stage.
         keychain: app
@@ -313,28 +291,21 @@ impl MigrationTelemetry for Events<'_> {
     fn record(&self, event: MigrationEvent) {
         self.0.record(telemetry_event(&event));
     }
+
+    fn record_detailed(&self, detail: MigrationEventDetail) {
+        self.0.record(detail.to_telemetry_event());
+    }
 }
 
-struct Owned {
-    sink: Arc<dyn TelemetrySink>,
-    report: PathBuf,
-}
+struct Owned(Arc<dyn TelemetrySink>);
 
 impl MigrationTelemetry for Owned {
     fn record(&self, event: MigrationEvent) {
-        let mut out = telemetry_event(&event);
-        let mode = if DEFERRED_MOVE_ACTIVE.load(Ordering::SeqCst) {
-            "deferred_move"
-        } else {
-            "deferred_open"
-        };
-        let mut dims = BTreeMap::from([("migration_mode".to_owned(), mode.to_owned())]);
-        if event.name == MigrationEventName::Completed {
-            let validation = super::completion::validation_outcome(&self.report, false);
-            dims.insert("migration_validation".to_owned(), validation.to_owned());
-        }
-        out.dimensions = Some(dims);
-        self.sink.record(out);
+        self.0.record(telemetry_event(&event));
+    }
+
+    fn record_detailed(&self, detail: MigrationEventDetail) {
+        self.0.record(detail.to_telemetry_event());
     }
 }
 

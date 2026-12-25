@@ -56,7 +56,10 @@ fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             return Ok(());
         }
     };
-    let worker = WorkerHandle::new(paths.clone());
+    let worker_telemetry = app.clone();
+    let worker = WorkerHandle::with_telemetry(paths.clone(), move || {
+        crate::shell::services::telemetry(&worker_telemetry)
+    });
     let telemetry = app.clone();
     let model = WorkerModel::new(
         &paths,

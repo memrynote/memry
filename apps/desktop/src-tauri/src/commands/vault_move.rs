@@ -27,7 +27,6 @@ pub async fn vault_move_electron(
         .try_state::<DeferredImports>()
         .map(|imports| imports.inner().clone());
     blocking("vault_move_electron", move || {
-        let _move_mode = crate::migration::electron::deferred_move_guard();
         let response =
             open_response(
                 session.move_electron(&PathBuf::from(path), |folder| match &imports {

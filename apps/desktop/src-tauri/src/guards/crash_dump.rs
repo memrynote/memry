@@ -247,18 +247,7 @@ pub fn has_fresh_dump(data_dir: &Path, since_epoch_ms: Option<u64>) -> bool {
             .checked_sub(Duration::from_secs(24 * 60 * 60))
             .unwrap_or(std::time::UNIX_EPOCH),
     };
-    let Ok(entries) = fs::read_dir(crash_dumps::dir(data_dir)) else {
-        return false;
-    };
-    entries.filter_map(Result::ok).any(|entry| {
-        let path = entry.path();
-        path.extension().is_some_and(|ext| ext == "dmp")
-            && entry
-                .metadata()
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .is_some_and(|modified| modified >= cutoff)
-    })
+    crash_dumps::has_dump_since(&crash_dumps::dir(data_dir), cutoff)
 }
 
 /// Raises a crash the way a native fault does, then ends the process. A test hook: it asks the

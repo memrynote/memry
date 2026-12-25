@@ -134,6 +134,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
         return;
     };
     let tier = VaultTier::new(store.inner().clone());
+    tier.set_telemetry(services::telemetry(app));
     let notices = VaultNotices::new();
     tier.set_identity(NotesIdentity::noticing(
         store.inner().clone(),

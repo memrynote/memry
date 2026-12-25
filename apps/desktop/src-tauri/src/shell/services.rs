@@ -257,23 +257,26 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         Sender::new(runtime.telemetry_batch_endpoint(), transport.clone()),
         enabled,
     ));
-    let launch_kind = telemetry_runtime::classify_launch_kind(
-        telemetry_runtime::is_migration_launch(),
-        stored.last_run_version().as_deref(),
+    let launch_kind = telemetry_runtime::resolve_launch_kind(
+        &service,
         &version,
+        telemetry_runtime::is_migration_launch(),
     );
     telemetry_runtime::set_launch_kind(launch_kind);
     if enabled {
-        telemetry_runtime::emit_app_started(&service, launch_kind);
+        lifecycle::app_started_with_kind(&service, launch_kind);
     }
     lifecycle::version_check(&service, &version);
 
-    let prior_started_ms = prior_marker_started_ms(&paths.data_dir);
+    let marker_path = paths.data_dir.join(CRASH_MARKER_FILE);
+    let confirmed_dump = marker_path.exists()
+        && crate::guards::crash_dump::has_fresh_dump(
+            &paths.data_dir,
+            prior_marker_started_ms(&paths.data_dir),
+        );
     let mut marker = CrashMarker::new(&paths.data_dir, &session_id, &version);
-    if let Some(report) = marker.detect() {
-        let confirmed_dump =
-            crate::guards::crash_dump::has_fresh_dump(&paths.data_dir, prior_started_ms);
-        telemetry_runtime::emit_app_crashed(&service, &report, confirmed_dump);
+    if let Some(report) = marker.check_previous_crash_with_dump(confirmed_dump) {
+        lifecycle::crashed(&service, &report);
     }
     marker.install();
 
@@ -335,7 +338,7 @@ fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::L
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(15)).await;
         if mem_service.enabled() {
-            telemetry_runtime::emit_memory_sampled(&mem_service);
+            memry_desktop::telemetry::record_memory_sample(&mem_service);
         }
     });
     tauri::async_runtime::spawn(async move {
@@ -348,7 +351,7 @@ fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::L
                 lifecycle::heartbeat(&service);
             }
             if ticks.is_multiple_of(6) && service.enabled() {
-                telemetry_runtime::emit_memory_sampled(&service);
+                memry_desktop::telemetry::record_memory_sample(&service);
             }
         }
     });
