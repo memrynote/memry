@@ -148,7 +148,8 @@
     color 0.25s ease;
 }
 
-.v2-root[data-v2-theme='dark'] {
+.v2-root[data-v2-theme='dark'],
+html[data-v2-theme='dark'] .v2-root {
   color-scheme: dark;
   --v2-paper: #0f0f0e;
   --v2-paper-sunk: #1c1c1a;
@@ -657,7 +658,8 @@
   transform: scale(0.97);
 }
 
-.v2-root[data-v2-theme='dark'] .v2-btn-rainbow {
+.v2-root[data-v2-theme='dark'] .v2-btn-rainbow,
+html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
   color: #121213;
   background-image:
     linear-gradient(#ffffff, #ffffff),

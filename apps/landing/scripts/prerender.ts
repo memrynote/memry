@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml } from '../src/lib/crawl-files.ts'
 import { buildIndexNowKeyFile, INDEXNOW_KEY_FILENAME } from '../src/lib/indexnow.ts'
+import { isStandaloneRoute } from '../src/lib/standalone-route.ts'
+import {
+  collectManifestStylesheets,
+  V2_STYLESHEET_MANIFEST_ENTRY,
+  type ViteManifest
+} from '../src/v2/lib/v2-surface.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -81,15 +87,17 @@ function hoistImagePreloads(html: string): { cleaned: string; preloads: string }
  * over. These links start it immediately without evaluating anything, so the wait is
  * free: by the time the frame is composited the chunk is already in memory.
  */
-function bootModulePreloads(): string {
+function readViteManifest(): ViteManifest | null {
   const manifestPath = path.resolve(DIST, '.vite/manifest.json')
-  if (!fs.existsSync(manifestPath)) return ''
+  if (!fs.existsSync(manifestPath)) return null
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON boundary: Vite manifest written by the build step just before
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as Record<
-    string,
-    { file: string; imports?: string[] }
-  >
+  return JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as ViteManifest
+}
+
+function bootModulePreloads(manifest: ViteManifest | null): string {
+  if (!manifest) return ''
+
   // boot is a dynamic import, so its manifest key is the emitted chunk, not the source
   // path an entry would get. Vite names it after the module, hence the prefix match.
   const bootKey = Object.keys(manifest).find((key) =>
@@ -112,6 +120,14 @@ function bootModulePreloads(): string {
     .join('\n    ')
 }
 
+function v2StylesheetLinks(manifest: ViteManifest | null): string {
+  if (!manifest) return ''
+
+  return collectManifestStylesheets(manifest, V2_STYLESHEET_MANIFEST_ENTRY)
+    .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`)
+    .join('\n    ')
+}
+
 function markHelmetManagedHeadTags(headTags: string): string {
   return headTags.replace(/<(title|meta|link|script)\b(?![^>]*\bdata-rh=)/g, '<$1 data-rh="true"')
 }
@@ -130,7 +146,9 @@ async function prerender() {
     const { render, ROUTES } = await vite.ssrLoadModule('/src/entry-server.tsx')
     const template = fs.readFileSync(path.resolve(DIST, 'index.html'), 'utf-8')
     const templateWithoutSeo = stripSeoTags(template)
-    const bootPreloads = bootModulePreloads()
+    const manifest = readViteManifest()
+    const bootPreloads = bootModulePreloads(manifest)
+    const v2Stylesheets = v2StylesheetLinks(manifest)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ssrLoadModule returns an untyped module; ROUTES is a string[] exported by entry-server
     for (const route of ROUTES as string[]) {
@@ -138,16 +156,28 @@ async function prerender() {
       const { cleaned: withoutSeo, headTags: embeddedHeadTags } = extractSeoTags(appHtml)
       const { cleaned: cleanedAppHtml, preloads } = hoistImagePreloads(withoutSeo)
       const headTags = markHelmetManagedHeadTags(embeddedHeadTags)
+      const isV2Route = isStandaloneRoute(route)
 
       let page = templateWithoutSeo.replace(
         '<div id="root"></div>',
         `<div id="root">${cleanedAppHtml}</div>`
       )
 
+      if (isV2Route) {
+        page = page.replace('<html lang="en">', '<html lang="en" data-surface="v2">')
+      }
+
       // Ahead of the <script>/<link> block Vite appends, so the LCP image is requested
       // in the same round trip as the JS rather than behind it.
       page = page.replace('<!--image-preloads-->', preloads)
       page = page.replace('<!--boot-modulepreloads-->', bootPreloads)
+
+      // Lazy route stylesheets land after Vite's entry stylesheet without data-rh="true"
+      // so they block first paint in the same cascade order as runtime imports and survive
+      // boot.tsx's Helmet cleanup.
+      if (isV2Route && v2Stylesheets) {
+        page = page.replace('</head>', `    ${v2Stylesheets}\n  </head>`)
+      }
 
       if (headTags) {
         page = page.replace('</head>', `    ${headTags}\n  </head>`)

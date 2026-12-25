@@ -37,6 +37,10 @@ function afterFirstPaint(): Promise<void> {
   })
 }
 
-void afterFirstPaint()
-  .then(() => import('./boot.tsx'))
-  .then((boot) => boot.mount())
+// Wait for first paint only when prerendered HTML is already in #root; on empty dev
+// documents, waiting two frames only extends the blank canvas before mount.
+const ready = document.getElementById('root')?.hasChildNodes()
+  ? afterFirstPaint()
+  : Promise.resolve()
+
+void ready.then(() => import('./boot.tsx')).then((boot) => boot.mount())

@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { MotionConfig } from 'motion/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { SmoothScroll } from '@/components/layout/SmoothScroll'
@@ -17,8 +17,11 @@ import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { trackLandingEvent, trackLandingPageView, type LandingEventName } from '@/lib/analytics'
 import { isStandaloneRoute } from '@/lib/standalone-route'
 import { AuthProvider } from '@/contexts/auth-context'
+import { V2_THEME_STORAGE_KEY } from '@/v2/lib/v2-surface'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 const SCROLL_DEPTH_EVENTS: readonly { depth: number; event: LandingEventName }[] = [
   { depth: 25, event: 'landing_scroll_25' },
@@ -108,12 +111,43 @@ function LegacyAuthRedirect() {
   return <Navigate to={`/login${search}`} replace />
 }
 
+function DocumentSurfaceSync() {
+  const { pathname } = useLocation()
+
+  useIsomorphicLayoutEffect(() => {
+    const html = document.documentElement
+    if (isStandaloneRoute(pathname)) {
+      html.dataset.surface = 'v2'
+      if (!html.dataset.v2Theme) {
+        let saved: string | null = null
+        try {
+          saved = window.localStorage.getItem(V2_THEME_STORAGE_KEY)
+        } catch {
+          // Ignore storage access restrictions
+        }
+        html.dataset.v2Theme =
+          saved === 'light' || saved === 'dark'
+            ? saved
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+      }
+      return
+    }
+    delete html.dataset.surface
+    delete html.dataset.v2Theme
+  }, [pathname])
+
+  return null
+}
+
 function AppContent() {
   const standalone = isStandaloneRoute(useLocation().pathname)
   return (
     <>
-      {/* All four render null — they only install effects — so they contribute no
+      {/* All five render null — they only install effects — so they contribute no
           markup for hydration to match. */}
+      <DocumentSurfaceSync />
       <SmoothScroll />
       <ScrollToHash />
       <PageViewAnalytics />

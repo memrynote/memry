@@ -1,10 +1,12 @@
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import type { V2Theme } from '../types'
+import { V2_THEME_STORAGE_KEY } from './v2-surface'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export const V2_GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Crimson+Pro:ital,wght@0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap'
 
-const STORAGE_KEY = 'memry-v2-theme'
 const listeners = new Set<() => void>()
 let cachedOverride: V2Theme | null = null
 
@@ -12,7 +14,7 @@ function readStoredOverride(): V2Theme | null {
   if (cachedOverride !== null) return cachedOverride
   if (typeof window === 'undefined') return null
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(V2_THEME_STORAGE_KEY)
     if (raw === 'light' || raw === 'dark') {
       cachedOverride = raw
       return raw
@@ -27,7 +29,7 @@ function setStoredOverride(next: V2Theme) {
   cachedOverride = next
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(STORAGE_KEY, next)
+      window.localStorage.setItem(V2_THEME_STORAGE_KEY, next)
     } catch {
       // Ignore storage access restrictions
     }
@@ -66,6 +68,10 @@ export function useV2Theme(): {
   readonly toggleTheme: () => void
 } {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getThemeServerSnapshot)
+
+  useIsomorphicLayoutEffect(() => {
+    document.documentElement.dataset.v2Theme = theme
+  }, [theme])
 
   const toggleTheme = () => {
     setStoredOverride(theme === 'light' ? 'dark' : 'light')

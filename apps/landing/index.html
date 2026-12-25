@@ -8,6 +8,45 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light only" />
 
+    <!-- Mark v2 surfaces before first paint so neither dev boot nor prerendered initial
+         frames flash the v1 white dotted body background (or light ground in dark mode). -->
+    <script>
+      ;(function () {
+        var p = location.pathname.replace(/\/+$/, '') || '/'
+        if (p !== '/') {
+          var d = document.documentElement
+          d.dataset.surface = 'v2'
+          var saved = null
+          try {
+            saved = localStorage.getItem('memry-v2-theme')
+          } catch {}
+          d.dataset.v2Theme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+        }
+      })()
+    </script>
+    <style>
+      html[data-surface='v2'],
+      html[data-surface='v2'] body {
+        background-color: #f5f4f1;
+        background-image: none;
+        color: #1b1b19;
+        color-scheme: light;
+      }
+
+      html[data-surface='v2'][data-v2-theme='dark'],
+      html[data-surface='v2'][data-v2-theme='dark'] body {
+        background-color: #0f0f0e;
+        background-image: none;
+        color: #f1f0ec;
+        color-scheme: dark;
+      }
+    </style>
+
     <title>memrynote: Notes, tasks & journal in one local-first app</title>
     <meta
       name="description"
