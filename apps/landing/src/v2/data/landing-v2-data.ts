@@ -15,14 +15,6 @@ import type {
   UnscheduledTask
 } from '../types'
 
-export const V2_NAV_LINKS = [
-  { label: 'How it works', href: '#v2-capture' },
-  { label: 'Agent', href: '#v2-agent' },
-  { label: 'Privacy', href: '#v2-own' },
-  { label: 'Pricing', href: '#v2-pricing' },
-  { label: 'FAQ', href: '#v2-faq' }
-] as const
-
 export const HERO_ROTATING_WORDS: readonly HeroWord[] = [
   {
     id: 'notes',

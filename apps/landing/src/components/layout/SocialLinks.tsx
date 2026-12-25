@@ -1,6 +1,43 @@
+import { useEffect, useState } from 'react'
 import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_DEV_URL, YOUTUBE_URL } from '@/lib/constants'
 import { trackLandingEvent } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
+
+let cachedGitHubStars: number | null = null
+let pendingGitHubStars: Promise<number | null> | null = null
+
+function formatStarCount(count: number) {
+  return new Intl.NumberFormat('en-US').format(count)
+}
+
+function loadGitHubStars(): Promise<number | null> {
+  if (cachedGitHubStars !== null) return Promise.resolve(cachedGitHubStars)
+  if (pendingGitHubStars !== null) return pendingGitHubStars
+
+  pendingGitHubStars = (async () => {
+    try {
+      const response = await fetch('/api/github-stars')
+      if (!response.ok) return null
+
+      const data: unknown = await response.json()
+      if (!data || typeof data !== 'object' || !('stars' in data)) return null
+
+      const nextStars = data.stars
+      if (typeof nextStars === 'number' && Number.isFinite(nextStars)) {
+        cachedGitHubStars = nextStars
+        return nextStars
+      }
+      return null
+    } catch {
+      // No count is shown when the cached GitHub count is unavailable; the icon still links.
+      return null
+    } finally {
+      pendingGitHubStars = null
+    }
+  })()
+
+  return pendingGitHubStars
+}
 
 // Brand glyphs from simple-icons (CC0), 24x24 viewBox, drawn in currentColor.
 const BRAND_GLYPHS = {
@@ -26,6 +63,50 @@ export function BrandGlyph({
     <svg viewBox="0 0 24 24" aria-hidden className={cn('fill-current', className)}>
       <path d={BRAND_GLYPHS[name]} />
     </svg>
+  )
+}
+
+export function GitHubLink({
+  className,
+  countClassName
+}: {
+  className?: string
+  countClassName?: string
+}) {
+  const [stars, setStars] = useState<number | null>(cachedGitHubStars)
+  const formattedStars = stars === null ? null : formatStarCount(stars)
+
+  useEffect(() => {
+    let active = true
+
+    void loadGitHubStars().then((nextStars) => {
+      if (active && nextStars !== null) {
+        setStars(nextStars)
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <a
+      href={GITHUB_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Star on GitHub"
+      aria-label={
+        formattedStars ? `Star memrynote on GitHub, ${formattedStars} stars` : 'memrynote on GitHub'
+      }
+      onClick={() => trackLandingEvent('landing_external_click', 'external:github')}
+      className={cn('inline-flex items-center gap-1.5', className)}
+    >
+      <BrandGlyph name="GitHub" className="size-4 shrink-0" />
+      {formattedStars ? (
+        <span className={cn('text-[13px] tabular-nums', countClassName)}>{formattedStars}</span>
+      ) : null}
+    </a>
   )
 }
 

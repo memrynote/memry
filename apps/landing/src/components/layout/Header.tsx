@@ -1,16 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router'
 import { Menu, X, ChevronDown } from 'lucide-react'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Mascot } from '@/components/ui/mascot'
 import { Container } from './Container'
-import { BrandGlyph } from './SocialLinks'
+import { BrandGlyph, GitHubLink } from './SocialLinks'
 import {
   DIRECT_NAV_LINKS,
   DISCORD_URL,
   FEATURE_NAV_GROUPS,
   FEATURE_NAV_ITEMS,
-  GITHUB_URL,
   type LandingDropdownItem
 } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -29,10 +28,6 @@ const DESKTOP_NAV_LINKS = DIRECT_NAV_LINKS.filter((link) => link.href !== '/down
 
 function isExternalHref(href: string) {
   return href.startsWith('http')
-}
-
-function formatStarCount(count: number) {
-  return new Intl.NumberFormat('en-US').format(count)
 }
 
 function analyticsTarget(scope: string, label: string) {
@@ -148,58 +143,6 @@ function NavLink({ href, label }: { href: string; label: string }) {
     >
       {label}
     </Link>
-  )
-}
-
-function GitHubLink() {
-  const [stars, setStars] = useState<number | null>(null)
-  const formattedStars = stars === null ? null : formatStarCount(stars)
-
-  useEffect(() => {
-    let active = true
-
-    async function loadStars() {
-      try {
-        const response = await fetch('/api/github-stars')
-        if (!response.ok) return
-
-        const data: unknown = await response.json()
-        if (!data || typeof data !== 'object' || !('stars' in data)) return
-
-        const nextStars = data.stars
-        if (active && typeof nextStars === 'number' && Number.isFinite(nextStars)) {
-          setStars(nextStars)
-        }
-      } catch {
-        // No count is shown when the cached GitHub count is unavailable; the icon still links.
-      }
-    }
-
-    void loadStars()
-
-    return () => {
-      active = false
-    }
-  }, [])
-
-  return (
-    <a
-      href={GITHUB_URL}
-      target="_blank"
-      rel="noreferrer"
-      title="Star on GitHub"
-      aria-label={
-        formattedStars ? `Star memrynote on GitHub, ${formattedStars} stars` : 'memrynote on GitHub'
-      }
-      onClick={() => trackLandingEvent('landing_external_click', 'external:github')}
-      className={cn(
-        NAV_TEXT,
-        'inline-flex items-center gap-1.5 text-(--nav-body) hover:text-(--nav-ink)'
-      )}
-    >
-      <BrandGlyph name="GitHub" className="size-4" />
-      {formattedStars ? <span className="text-[13px] tabular-nums">{formattedStars}</span> : null}
-    </a>
   )
 }
 
@@ -573,7 +516,7 @@ export function Header() {
 
           <div className="flex items-center">
             <div className="flex items-center gap-5">
-              <GitHubLink />
+              <GitHubLink className={cn(NAV_TEXT, 'text-(--nav-body) hover:text-(--nav-ink)')} />
               <DiscordLink />
               <span aria-hidden className="hidden h-4 w-px bg-(--nav-rule) md:block" />
               <Link

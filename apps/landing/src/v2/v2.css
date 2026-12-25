@@ -123,6 +123,9 @@
   --v2-cta-glow: 0 10px 28px -6px rgb(255 103 26 / 0.55);
   --v2-cta-glow-lg: 0 14px 34px -8px rgb(255 103 26 / 0.6);
 
+  /* Subtle 14px dot grid matching v1 landing's page ground texture */
+  --v2-dot-grid: radial-gradient(circle, rgb(27 27 25 / 0.09) 1px, transparent 1.2px);
+
   /* Hero checkered grid + subtle MemryNote orange whisper behind hero copy only */
   --v2-hero-grid: rgb(27 27 25 / 0.045);
   --v2-hero-glow-top: radial-gradient(
@@ -135,7 +138,9 @@
   );
 
   background-color: var(--v2-paper);
-  background-image: none;
+  background-image: var(--v2-dot-grid);
+  background-position: 50% 0;
+  background-size: 14px 14px;
   color: var(--v2-ink);
   color-scheme: light;
   font-family: var(--v2-font-brand);
@@ -210,6 +215,7 @@ html[data-v2-theme='dark'] .v2-root {
   --v2-badge-stone-bg: rgb(255 255 255 / 0.08);
   --v2-badge-stone-fg: #b8b7b0;
 
+  --v2-dot-grid: radial-gradient(circle, rgb(245 240 234 / 0.07) 1px, transparent 1.2px);
   --v2-hero-grid: rgb(255 255 255 / 0.035);
   --v2-hero-glow-top: radial-gradient(
     closest-side,
@@ -219,6 +225,46 @@ html[data-v2-theme='dark'] .v2-root {
     rgb(255 103 26 / 0.008) 82%,
     transparent 100%
   );
+}
+
+.v2-root .v2-nav-glass {
+  background-color: var(--v2-sheet);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .v2-root .v2-nav-glass {
+    background-color: color-mix(in srgb, var(--v2-sheet) 60%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .v2-root .v2-nav-glass {
+    background-color: var(--v2-sheet);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.v2-root .v2-nav-item:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--v2-accent) 11%, var(--v2-sheet));
+
+  & > svg {
+    color: var(--v2-badge-warm-accent);
+  }
+}
+
+/* Hover follows the pointer even while a diagonal crossing keeps the old preview. */
+.v2-root .v2-product-row:hover,
+.v2-root .v2-product-list:not(:has(.v2-product-row:hover)) .v2-product-selected {
+  background-color: color-mix(in srgb, var(--v2-accent) 11%, var(--v2-sheet));
+  font-weight: 600;
+
+  & > svg {
+    color: var(--v2-badge-warm-accent);
+    visibility: visible;
+  }
 }
 
 .v2-root h1,
