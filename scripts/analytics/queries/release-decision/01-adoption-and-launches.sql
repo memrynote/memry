@@ -1,0 +1,64 @@
+-- report: release-decision
+-- query: adoption-and-launches
+-- unit: installations (coalesce(properties.install_hash, distinct_id)) and sessions (properties.$session_id)
+-- denominator: active desktop installations on target release or attempted Electron-to-Tauri upgrade installations
+-- comparability: split by runtime ('electron' vs 'tauri') and launch_kind ('fresh_install', 'upgrade', 'routine'); calendar versions only
+--
+-- Parameters:
+--   {{target_version}}  e.g. 2026.1225.1
+--   {{window_hours}}    e.g. 24 (use 1, 24, or 168 for 1h / 24h / 7d release checks)
+WITH
+  prior_electron AS (
+    SELECT DISTINCT
+      coalesce(properties.install_hash, distinct_id) AS install_key,
+      argMax(properties.platform, timestamp) AS platform
+    FROM events
+    WHERE timestamp >= now() - INTERVAL 60 DAY
+      AND timestamp < now() - INTERVAL {{window_hours}} HOUR
+      AND properties.environment = 'production'
+      AND properties.platform IN ('darwin', 'win32', 'linux')
+      AND coalesce(properties.runtime, 'electron') = 'electron'
+      AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
+    GROUP BY install_key
+  ),
+  target_launches AS (
+    SELECT
+      coalesce(properties.install_hash, distinct_id) AS install_key,
+      properties.$session_id AS session_id,
+      coalesce(properties.runtime, 'electron') AS runtime,
+      properties.app_version AS app_version,
+      properties.platform AS platform,
+      coalesce(properties.launch_kind, 'unknown') AS launch_kind,
+      event,
+      properties.source AS source,
+      properties.from_version AS from_version,
+      properties.error_code AS error_code,
+      properties.target_app_version AS target_app_version
+    FROM events
+    WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
+      AND properties.environment = 'production'
+      AND properties.platform IN ('darwin', 'win32', 'linux')
+      AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
+      AND (
+        properties.app_version = '{{target_version}}'
+        OR (
+          event = 'app_error_seen'
+          AND properties.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY'
+          AND properties.target_app_version = '{{target_version}}'
+        )
+      )
+  )
+SELECT
+  t.runtime AS runtime,
+  t.platform AS platform,
+  t.launch_kind AS launch_kind,
+  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_started') AS active_installations,
+  uniqIf(t.session_id, t.app_version = '{{target_version}}' AND t.event = 'app_started') AS sessions,
+  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND p.install_key != '') AS reached_from_electron_60d,
+  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_update_installed') AS update_installed_installations,
+  uniqIf(t.install_key, t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_installations,
+  countIf(t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_events
+FROM target_launches t
+LEFT JOIN prior_electron p ON p.install_key = t.install_key
+GROUP BY runtime, platform, launch_kind
+ORDER BY platform, runtime, launch_kind

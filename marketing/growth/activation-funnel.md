@@ -1,106 +1,103 @@
 # Activation insight and first-run funnel
 
-Issue #3462. Today the activation number exists only in the growth-review skill's `collect.js`.
-PostHog cannot split it by platform or release, and nothing shows how far a new install gets in
-its first days. This file specifies two SQL insights for the PostHog dashboard "Growth · Weekly
-Overview" (2143655). Agents stay read-only on PostHog, so Kaan saves them by pasting the files in
-`queries/` into new SQL insights.
+Issue #3462 and Epic #7981. This file specifies the SQL insights for the PostHog dashboard
+"Growth · Weekly Overview" (2143655), their agreement with the local `growth-review` and
+`inspect-users` skills, and the Electron-to-Tauri cutover annotations. Agents stay read-only on
+PostHog, so Kaan updates saved insights by pasting the files in `queries/` (and
+`scripts/analytics/queries/` for Tauri release health, product journeys, error diagnosis,
+performance, and telemetry health).
 
-The repo is public, so this file holds no counts. The results of the 2026-11-17 run are in the
-gitignored `.user-insights/growth/analyses/2026-11-17-activation-funnel.md`.
+The repo is public, so this file holds no counts. Private run outputs stay in the gitignored
+`.user-insights/`.
 
 ## Event definitions
 
-Every query filters `environment = 'production'`, which the sync server sets on each event
-(`apps/sync-server/src/services/posthog-transform.ts`).
+Every query filters `properties.environment = 'production'`, which the sync server sets on each
+event (`apps/sync-server/src/services/posthog-transform.ts`).
 
-| Term           | Meaning                                                                                                                                                                                                                                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Install        | A PostHog person. A signed-in install merges into its account's person, so an existing account's second device is not new. Installs with telemetry off send nothing.                                                                                                                                                         |
-| `app_started`  | Sent once per launch when the telemetry runtime starts (`apps/desktop/src/main/telemetry/runtime.ts`).                                                                                                                                                                                                                       |
-| Engaged event  | Any of the 17 events in action 369611 "Desktop · Engaged use". `app_active_heartbeat` fires only while a window has focus. Since release 2026.928.1, finishing onboarding writes `general.onboardingCompleted` through the settings handler, which sends `setting_changed`, so finishing onboarding alone counts as engaged. |
-| `note_updated` | Sent by autosave, at most once per note every 5 minutes (`apps/docs/src/architecture/observability.md`). Three events mean three separate editing windows, or edits in three notes.                                                                                                                                          |
-| Activation     | At least 3 `note_updated` within 7 days of the install's first engaged event.                                                                                                                                                                                                                                                |
-| `platform`     | `darwin`, `win32`, `linux` or `ios`, set on every event. Filter desktop on `platform`, not on `$lib`: desktop events carry `$lib = 'memry-desktop'` only from September 2026.                                                                                                                                                |
-| `app_version`  | The release that sent the event. Releases look like `2026.1030.1`. Unpackaged dev and test runs report another shape, such as Electron's own version.                                                                                                                                                                        |
-| `locale`       | A person property only, so it holds the install's latest locale.                                                                                                                                                                                                                                                             |
+| Term           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installation   | In legacy `growth-review` cohort series: a PostHog `person_id` (where a signed-in second device merges into the account person). In Tauri-era queries (`scripts/analytics/queries/`): `coalesce(properties.install_hash, distinct_id)`, which stays distinct per installation even after sign-in. Label installations and sessions as such, never as people. Installations with telemetry off send nothing. |
+| `app_started`  | Sent once per launch when the desktop telemetry service starts (`crates/memry-desktop-kernel/src/telemetry/service.rs`, wired in `apps/desktop/src-tauri/src/shell/services.rs`). Tauri builds attach `launch_kind` (`fresh_install`, `upgrade`, `routine`) and batch `runtime = 'tauri'`.                                                                                                                  |
+| Engaged event  | Any of the 17 events in action 369611 "Desktop · Engaged use", excluding `setting_changed` with `setting = 'general.onboardingCompleted'`. `app_active_heartbeat` fires only while a window has focus.                                                                                                                                                                                                      |
+| `note_updated` | Throttled per-note edit signal (at most once per note every 5 minutes) plus structural note mutations (`apps/docs/src/architecture/observability.md`). Separate from durable save outcomes (`note_save_failed` / `note_save_recovered`).                                                                                                                                                                    |
+| Activation     | Historical baseline: at least 3 `note_updated` within 7 days of the installation's first engaged event. For Tauri, re-validate against meaningful completed actions in `scripts/analytics/queries/product-journeys/01-activation-and-workflows.sql` alongside D1/D7 return cohorts.                                                                                                                         |
+| `platform`     | `darwin`, `win32`, `linux` or `ios`, set on every event. Filter desktop on `platform IN ('darwin', 'win32', 'linux')` across **all** CTEs (`firsts`, `engaged`, and `writes`), not just the anchor CTE, so iOS events on merged accounts cannot leak into desktop cohorts.                                                                                                                                  |
+| `runtime`      | Optional batch envelope property (`'electron'` or `'tauri'`). Historical Electron builds omit it, so queries spanning the cutover use `coalesce(properties.runtime, 'electron')` and annotate the boundary.                                                                                                                                                                                                 |
+| `app_version`  | The release that sent the event. Packaged releases match `^\d{4}\.\d+\.\d+$` (e.g., `2026.1030.1`). Every cohort query filters out non-calendar versions so dev and VM runs never enter production cohorts.                                                                                                                                                                                                 |
+| `locale`       | A person property only, so it holds the installation's latest locale.                                                                                                                                                                                                                                                                                                                                       |
 
 ## Insights
 
-Both are SQL (HogQL) insights. Most installs never sign in, and person-based insights such as
-Lifecycle drop anonymous persons. HogQL also lets each step use the install's own 7-day window.
+All insights are SQL (HogQL). Most desktop installations never sign in, and PostHog native
+person-based insights such as Lifecycle and Weekly Retention drop anonymous persons (and label
+installations as "users"). HogQL preserves anonymous installations and lets each step use the
+installation's own window.
 
 ### Growth · Aktivasyon (haftalık kohort)
 
-- Query: `queries/activation-weekly.sql`. Columns: `cohort_week`, `new_installs`, `activated`.
+- Query: `queries/activation-weekly.sql` (saved as PostHog insight `14319419`). Columns:
+  `cohort_week`, `new_installs`, `activated`.
+- Filters: `environment = 'production'`, desktop platforms on both `firsts` and `writes`,
+  `setting = 'general.onboardingCompleted'` excluded from `firsts`, and calendar-version match
+  (`^\d{4}\.\d+\.\d+$`) so unpackaged dev/test builds stay out.
 - Display: table, newest week last. A bar chart of `new_installs` with `activated` as a second
-  series also works.
-- Description: "Her tamamlanmış kohort haftası için yeni masaüstü kurulumları ve ilk 7 günde en
-  az 3 note_updated yapanlar (aktivasyon). growth-review'daki sorguyla aynıdır; biri değişirse
-  diğeri de değişir. Sadece production ve masaüstü."
-- Agreement with the growth page: the file is `collect.js`'s `activation` query, desktop platform
-  filter included. On 2026-11-17 both returned identical rows for every complete cohort. Change
-  both together.
+  series also works. Annotate a vertical break line at the first Tauri release week.
+- Agreement with `growth-review`: keep `.agents/skills/growth-review/collect.js`'s `activation`
+  query identical to `queries/activation-weekly.sql`.
 
 ### Growth · İlk çalıştırma hunisi (platform) and (sürüm)
 
-- Queries: `queries/first-run-funnel-platform.sql` (one row per cohort week and platform) and
-  `queries/first-run-funnel-version.sql` (one row per first release and platform).
+- Queries: `queries/first-run-funnel-platform.sql` (one row per cohort week, `runtime`, and
+  `platform`) and `queries/first-run-funnel-version.sql` (one row per first release, `runtime`,
+  and `platform`).
 - Steps, each counted inside the previous one:
-  1. `started`: the install's first `app_started`. It sets the cohort week, the platform and the
-     release.
-  2. `engaged`: the first engaged event, within 7 days of that start.
-  3. `edited`: at least 1 `note_updated` within 7 days of the first engaged event.
-  4. `activated`: at least 3 `note_updated` in the same window.
-- The issue names three steps. `edited` is the "first note edit" from the issue's Why section.
-  The 2026-11-17 run showed why it matters: `engaged` passes almost every install that launches,
-  because heartbeats and the onboarding `setting_changed` count. The installs drop out between
-  `engaged` and `edited`.
-- Builds without a release version are left out. A cohort appears once every member had 21 days:
-  up to 7 days to the first engaged event, then 7 days to edit, then the rest of the week.
-- Display: table. For the platform query, a line chart of `activated` and `edited` per platform
-  also works.
-- Description (platform): "Yeni masaüstü kurulumlarının ilk günleri: ilk açılış, ilk aktif
-  kullanım (369611), ilk not düzenlemesi, aktivasyon. İlk açılışın haftasına ve platformuna göre.
-  Sürümü olmayan geliştirici ve test derlemeleri hariç. Bir kohort, üyelerinin hepsi 21 günü
-  doldurunca görünür."
-- Description (sürüm): the same text, ending with "İlk açılıştaki sürüme ve platforma göre."
+  1. `started`: the installation's first `app_started`. It sets the cohort week, `runtime`,
+     `platform`, and `app_version`.
+  2. `engaged`: the first engaged event (action 369611, excluding `setting_changed` for
+     `general.onboardingCompleted`, desktop platforms only) within 7 days of that start.
+  3. `edited`: at least 1 desktop `note_updated` within 7 days of the first engaged event.
+  4. `activated`: at least 3 desktop `note_updated` in the same window.
+- Builds without a calendar release version are left out. A cohort appears once every member had
+  21 days: up to 7 days to the first engaged event, then 7 days to edit, then the rest of the
+  week.
 
-## Dashboard
+## Dashboard & platform filter status
 
-Add the three insights below the existing tiles of "Growth · Weekly Overview" (2143655), each at
-full width. The dashboard does not copy the growth page's bucket model, Quick Ratio or forecast.
-That follows the issue's recommendation and is still Kaan's call.
+- Dashboard "Growth · Weekly Overview" (`2143655`) holds the weekly summary (`K6VSQnix`),
+  activation (`14319419`), and the first-run funnels.
+- Action `369611` ("Desktop · Engaged use") was updated on 2026-11-18 (#3462) to filter desktop
+  platforms (`darwin`, `win32`, `linux`) and exclude `setting = 'general.onboardingCompleted'`.
+- Insight `K6VSQnix` ("Growth · Weekly summary") filters desktop platforms and excludes
+  `general.onboardingCompleted` since 2026-12-03.
+- Other saved PostHog dashboards (`1694748` Desktop Usage, `1890218` Retention & Lifecycle, and
+  Reliability — Errors & Health) must use explicit `environment = 'production'` (not just
+  excluding `development`/`staging`), filter desktop vs `ios`, split by `runtime` / `app_version`,
+  and replace native Lifecycle/Retention tiles that drop anonymous installations with HogQL from
+  `scripts/analytics/queries/`.
 
-## Platform filter
+## Electron-to-Tauri cutover & local skill sync
 
-iOS TestFlight installs reach PostHog from the week of 2026-11-01 and count as new engaged
-installs from the week of 2026-11-08, where they outnumber new desktop installs. iOS installs
-rarely send `note_updated`, so without a filter the growth page would show activation falling for
-a reason unrelated to desktop.
+Because `.agents/skills/{growth-review,inspect-users}` live outside this repository (gitignored
+dotfiles symlinks), keep them synchronized with the tracked SQL whenever updating queries:
 
-Since 2026-11-17 the skills filter `properties.platform IN ('darwin', 'win32', 'linux')`:
-`.agents/skills/growth-review/collect.js` in its activation and retention queries, and
-`.agents/skills/inspect-users/collect.js` in its anonymous-install query.
-
-Since 2026-12-03 the "Growth · Weekly summary" insight (K6VSQnix), the source of growth-review's
-weekly engaged installs, filters the same desktop platforms and drops the onboarding
-`setting_changed`. Before that, its weekly numbers included iOS from the week of 2026-11-08.
-
-Action 369611 still has no platform filter. Kaan's part:
-
-1. Add a `platform` filter (`darwin`, `win32`, `linux`) to each of the 17 steps of action 369611.
-2. Save `queries/activation-weekly.sql` as the insight above.
+- `growth-review/collect.js`: match `queries/activation-weekly.sql` (add calendar-version filter
+  on `firsts` and desktop platform filter + `e.timestamp >= c.first_ts` on `writes`; add
+  calendar-version filter on `retention`).
+- `growth-review/SKILL.md`: update the stale note claiming action `369611` has no platform filter.
+- `growth-review/report.html`: replace "kişi" with "ziyaretçi" / "kurulum" in the channels lede
+  and annotate the Tauri cutover week on weekly/activation charts.
+- `inspect-users/collect.js` & `dashboard.html`: keep `WRITE` aligned with restored Tauri
+  `note_updated` / `journal_updated` signals, split `runtime` (`electron` vs `tauri`) in version
+  tables, and label D1 rows explicitly as "hesap" (accounts) rather than "kişi" (people).
 
 ## Caveats
 
-- Test runs pollute production. On 2026-10-23 and 2026-10-24, a few dozen installs of the older
-  release 2026.928.1 arrived in hourly batches, each launched about 30 times in a day, and none
-  wrote notes. They sit in the 2026-10-18 cohort of both insights, because they are packaged
-  builds. Packaged builds have no switch to turn telemetry off from the environment
-  (`computeInitialEnabled` in `runtime.ts` reads only `MEMRY_TELEMETRY_ENABLED=true`), so VM and
-  automation runs of release builds report as real users. `activation-drop.md` has the details.
-- Weekly cells per platform hold a few to a few dozen installs. Read a change over three or more
-  weeks.
-- An install that merges into an existing account person keeps that person's first events, so a
-  second device of a known account never appears as new.
+- Test traffic in historical Electron cohorts: Electron builds had no env kill switch, so
+  2026-10-23/24 batch test runs sit in the 2026-10-18 cohort (`activation-drop.md`). Tauri release
+  builds honor `MEMRY_TELEMETRY_ENABLED=false` (#5142), keeping VM and automation runs out of
+  production.
+- Weekly cells per platform hold a small number of installations. Read changes over three or more
+  weeks and avoid percentile claims on sparse samples.
+- All queries in `queries/` and `scripts/analytics/queries/` are validated by
+  `node --test scripts/analytics/release-decision.test.mjs`.
