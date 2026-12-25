@@ -11,12 +11,15 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 /// Answers one request at `path` with `status` and `response`, also returning the received
-/// `Authorization` header (if any).
+/// `Authorization` header (if any) and raw request body.
 async fn server_with_auth(
     path: &str,
     status: &'static str,
     response: &'static str,
-) -> (String, tokio::sync::oneshot::Receiver<Option<String>>) {
+) -> (
+    String,
+    tokio::sync::oneshot::Receiver<(Option<String>, String)>,
+) {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let url = format!("http://{}{path}", listener.local_addr().expect("addr"));
@@ -44,14 +47,18 @@ async fn server_with_auth(
             }
         }
         let raw = String::from_utf8_lossy(&buf);
-        let auth = raw.split_once("\r\n\r\n").and_then(|(head, _)| {
-            head.lines().find_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                name.eq_ignore_ascii_case("authorization")
-                    .then(|| value.trim().to_owned())
+        let (auth, body) = raw
+            .split_once("\r\n\r\n")
+            .map(|(head, body)| {
+                let auth = head.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("authorization")
+                        .then(|| value.trim().to_owned())
+                });
+                (auth, body.to_owned())
             })
-        });
-        let _ = tx.send(auth);
+            .unwrap_or_default();
+        let _ = tx.send((auth, body));
         let _ = socket
             .write_all(
                 format!(
@@ -151,6 +158,7 @@ fn the_feedback_email_check_is_the_server_schema() {
 fn incident() -> DiagnosticReport {
     DiagnosticReport {
         schema_version: 1,
+        runtime: None,
         install_id: "i".into(),
         session_id: "s".into(),
         app_version: "1.0.0".into(),
@@ -201,7 +209,7 @@ async fn a_refused_incident_report_names_the_status_as_electron_does() {
         refused,
         Err("Failed to send incident report (status 400)".to_owned())
     );
-    let (url, anon_auth) = server_with_auth("/diagnostics/report", "202 Accepted", "{}").await;
+    let (url, anon_req) = server_with_auth("/diagnostics/report", "202 Accepted", "{}").await;
     let sent = send_incident_report(
         NativeTransport::loopback().as_ref(),
         &url,
@@ -210,9 +218,12 @@ async fn a_refused_incident_report_names_the_status_as_electron_does() {
     )
     .await;
     assert_eq!(sent, Ok(()));
-    assert_eq!(anon_auth.await.expect("auth"), None);
+    let (anon_auth, anon_body) = anon_req.await.expect("auth");
+    assert_eq!(anon_auth, None);
+    let parsed: serde_json::Value = serde_json::from_str(&anon_body).expect("json");
+    assert_eq!(parsed["runtime"], "tauri");
 
-    let (url, token_auth) = server_with_auth("/diagnostics/report", "202 Accepted", "{}").await;
+    let (url, token_req) = server_with_auth("/diagnostics/report", "202 Accepted", "{}").await;
     let sent_authed = send_incident_report(
         NativeTransport::loopback().as_ref(),
         &url,
@@ -222,7 +233,7 @@ async fn a_refused_incident_report_names_the_status_as_electron_does() {
     .await;
     assert_eq!(sent_authed, Ok(()));
     assert_eq!(
-        token_auth.await.expect("auth").as_deref(),
+        token_req.await.expect("auth").0.as_deref(),
         Some("Bearer token")
     );
 }

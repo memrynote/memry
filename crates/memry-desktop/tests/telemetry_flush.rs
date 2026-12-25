@@ -95,6 +95,7 @@ async fn an_accepted_batch_of_fifty_leaves_the_rest_queued_and_journaled() {
     assert!(result.success && result.accepted == 50, "{result:?}");
     let body: serde_json::Value =
         serde_json::from_str(&seen.recv().await.expect("body")).expect("json");
+    assert_eq!(body["runtime"], "tauri");
     assert_eq!(body["events"].as_array().expect("events").len(), 50);
     assert_eq!(body["clientQueueDepth"], 60);
     assert_eq!(first.queue_depth(), 10);

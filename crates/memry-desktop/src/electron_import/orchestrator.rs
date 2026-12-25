@@ -28,10 +28,14 @@ pub mod marker;
 pub mod preflight;
 pub mod reimport;
 mod secrets;
+mod telemetry;
 mod vault;
 
 pub use self::deferred::{DeferredImports, migrate_vault, move_vault, wall_clock_ms};
 pub use self::error::RunError;
+pub use self::telemetry::{
+    MigrationEventDetail, MigrationMode, MigrationValidation, classify_validation,
+};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -98,6 +102,11 @@ pub struct MigrationEvent {
 /// config; the run emits nothing before the app-state phase carried Electron's opt-out into it.
 pub trait MigrationTelemetry: Send + Sync {
     fn record(&self, event: MigrationEvent);
+
+    /// Structured form carrying [`MigrationMode`], [`MigrationValidation`], and retry count.
+    fn record_detailed(&self, detail: MigrationEventDetail) {
+        self.record(detail.event);
+    }
 }
 
 pub struct ImportContext<'a> {
@@ -238,6 +247,15 @@ pub fn run_first_launch(
     // A failure sent the user back to the previous app (Q3), which may have changed its config
     // and secrets since: both phases run again.
     let after_failure = run.report.failure.take().is_some();
+    let is_retry = after_failure || run.report.app_state.is_some();
+    let mode = if input.secrets_mode == SecretsMode::SignInAgain {
+        MigrationMode::SignInRetry
+    } else if is_retry {
+        MigrationMode::Retry
+    } else {
+        MigrationMode::First
+    };
+    let retry_count = u32::from(is_retry);
     if after_failure {
         run.report.app_state = None;
     }
@@ -250,17 +268,22 @@ pub fn run_first_launch(
         &mut counts,
         started,
         after_failure,
+        mode,
+        retry_count,
     ) {
         Ok(()) => Ok(FirstLaunch::Migrated(Box::new(run.report))),
         Err(error) => {
             run.fail(&error);
             if run.report.app_state.is_some() {
-                emit(
+                emit_detailed(
                     ctx,
                     MigrationEventName::Failed,
                     started,
                     counts,
                     Some(error.check()),
+                    mode,
+                    None,
+                    retry_count,
                 );
             }
             Err(error)
@@ -268,19 +291,28 @@ pub fn run_first_launch(
     }
 }
 
-fn emit(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn emit_detailed(
     ctx: &ImportContext<'_>,
     name: MigrationEventName,
     started: Instant,
     (vaults, deferred): (usize, usize),
     error_code: Option<String>,
+    mode: MigrationMode,
+    validation: Option<MigrationValidation>,
+    retry_count: u32,
 ) {
-    ctx.telemetry.record(MigrationEvent {
-        name,
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        item_count: u32::try_from(vaults).unwrap_or(u32::MAX),
-        queue_count: u32::try_from(deferred).unwrap_or(u32::MAX),
-        error_code,
+    ctx.telemetry.record_detailed(MigrationEventDetail {
+        event: MigrationEvent {
+            name,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            item_count: u32::try_from(vaults).unwrap_or(u32::MAX),
+            queue_count: u32::try_from(deferred).unwrap_or(u32::MAX),
+            error_code,
+        },
+        mode,
+        validation,
+        retry_count,
     });
 }
 
@@ -289,6 +321,7 @@ fn electron_profile(env: &ProfileEnv) -> Result<Option<ElectronProfile>, RunErro
     Ok(locate_profile(env)?.filter(|p| p.has_config || p.has_secure_store))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn phases(
     ctx: &ImportContext<'_>,
     input: &FirstLaunchInput<'_>,
@@ -297,6 +330,8 @@ fn phases(
     counts: &mut (usize, usize),
     started: Instant,
     after_failure: bool,
+    mode: MigrationMode,
+    retry_count: u32,
 ) -> Result<(), RunError> {
     let lock = probe(profile)?;
     let config = ElectronConfig::read(profile)?;
@@ -335,7 +370,16 @@ fn phases(
         run.save()?;
     }
     ctx.crash_after("app-state");
-    emit(ctx, MigrationEventName::Started, started, *counts, None);
+    emit_detailed(
+        ctx,
+        MigrationEventName::Started,
+        started,
+        *counts,
+        None,
+        mode,
+        None,
+        retry_count,
+    );
 
     if run.report.secrets.is_none() {
         ctx.progress(Phase::Secrets, 0, 1, "secrets");
@@ -382,6 +426,8 @@ fn phases(
     ctx.crash_after("vault");
 
     ctx.progress(Phase::Finish, 0, 1, "report");
+    let validation = classify_validation(&run.report, Some(input.secrets_mode));
+    run.report.validation = Some(validation);
     run.save()?;
     ctx.crash_after("finish");
     Marker {
@@ -396,7 +442,16 @@ fn phases(
     if let Err(error) = std::fs::remove_dir_all(scratch.root()) {
         tracing::warn!(%error, "could not remove the migration scratch directory");
     }
-    emit(ctx, MigrationEventName::Completed, started, *counts, None);
+    emit_detailed(
+        ctx,
+        MigrationEventName::Completed,
+        started,
+        *counts,
+        None,
+        mode,
+        Some(validation),
+        retry_count,
+    );
     Ok(())
 }
 

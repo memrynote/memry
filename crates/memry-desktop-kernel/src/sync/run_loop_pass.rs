@@ -20,7 +20,10 @@ use crate::sync::events::{EventObserver, SyncEvent};
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::GateDecision;
 use crate::sync::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
-use crate::sync::telemetry::{ConflictTelemetry, sync_error_event};
+use crate::sync::telemetry::{
+    ConflictTelemetry, PassTelemetryMeta, failure_recovery_state, oldest_outbox_enqueued_at,
+    pass_item_count, record_run_completed, sync_error_event,
+};
 use crate::sync::triggers::{MAX_CLOCK_SKEW_MS, Trigger, rate_limit_backoff};
 
 /// What a pass task hands back.
@@ -29,15 +32,13 @@ pub(super) struct PassDone {
     trigger: Trigger,
     /// The pass opened its driver, which read the master key.
     opened: bool,
-    /// When the pass was requested: a pull's age counts from its start.
-    started: Instant,
+    meta: PassTelemetryMeta,
     /// The driver the pass ran on, or why it could not be opened.
     driver: Result<Arc<dyn SyncPasses>, SyncError>,
     report: Option<PassReport>,
     /// A failure outside the report: the first sync's (then `report` is the pass that drained
     /// the outbox after it, if one ran), or the read of whether one is owed.
     error: Option<SyncError>,
-    pending: Option<u32>,
 }
 
 /// The driver a pass runs on.
@@ -84,22 +85,32 @@ pub(super) async fn run(
         },
         Err(_) => (None, None),
     };
-    let pending = match blocking(&db, outbox::depth).await {
-        Ok(depth) => u32::try_from(depth).ok(),
+    let (pending, queue_age_ms) = match blocking(&db, |conn| {
+        Ok((outbox::depth(conn)?, oldest_outbox_enqueued_at(conn)?))
+    })
+    .await
+    {
+        Ok((depth, oldest)) => {
+            let age = oldest.map(|ts| now_ms().saturating_sub(ts).max(0) as u64);
+            (u32::try_from(depth).ok(), age)
+        }
         Err(error) => {
             tracing::warn!(%error, "could not read the outbox depth");
-            None
+            (None, None)
         }
     };
     PassDone {
         id,
         trigger,
         opened,
-        started,
+        meta: PassTelemetryMeta {
+            started,
+            pending,
+            queue_age_ms,
+        },
         driver,
         report,
         error,
-        pending,
     }
 }
 
@@ -215,7 +226,7 @@ impl Loop {
     }
 
     pub(super) async fn finished(&mut self, done: PassDone) {
-        if let Some(pending) = done.pending {
+        if let Some(pending) = done.meta.pending {
             self.pending = pending;
         }
         let driver = match done.driver {
@@ -226,6 +237,7 @@ impl Loop {
                 let category = self.category(&error);
                 self.last_error = Some((status_message(&error), category));
                 self.failed(category);
+                self.emit_fail(done.meta, done.trigger == Trigger::BodyPush, 0, category);
                 self.answer(
                     done.id,
                     TriggerSyncResult::blocked(Blocked::Failed, Some(error)),
@@ -249,15 +261,8 @@ impl Loop {
             Some(error) if error.is_cancelled() => {
                 TriggerSyncResult::blocked(Blocked::Paused, None)
             }
-            Some(error) => {
-                self.first_sync_failed(error, done.report.as_ref(), done.started, done.pending)
-            }
-            None => self.reported(
-                done.report.as_ref(),
-                done.trigger,
-                done.started,
-                done.pending,
-            ),
+            Some(error) => self.first_sync_failed(error, done.report.as_ref(), done.meta),
+            None => self.reported(done.report.as_ref(), done.trigger, done.meta),
         };
         if result.success {
             self.socket_refused = false;
@@ -296,8 +301,7 @@ impl Loop {
         &mut self,
         report: Option<&PassReport>,
         trigger: Trigger,
-        started: Instant,
-        pending: Option<u32>,
+        meta: PassTelemetryMeta,
     ) -> TriggerSyncResult {
         match report {
             // A hint the engine dropped: this device already holds its change.
@@ -306,8 +310,8 @@ impl Loop {
             }
             None => TriggerSyncResult::blocked(Blocked::Paused, None),
             Some(report) => {
-                self.took_in(report, started, pending);
-                let result = self.record(report);
+                self.took_in(report, meta.started, meta.pending);
+                let result = self.record(report, meta);
                 // Bodies the budget left due: the next pass takes them now, not at the tick.
                 if report.bodies_left && result.success {
                     self.trailing = Some(
@@ -328,17 +332,20 @@ impl Loop {
         &mut self,
         error: &SyncError,
         drained: Option<&PassReport>,
-        started: Instant,
-        pending: Option<u32>,
+        meta: PassTelemetryMeta,
     ) -> TriggerSyncResult {
         let mut error = error;
+        let items = drained.map_or(0, pass_item_count);
         if let Some(report) = drained {
-            self.took_in(report, started, pending);
+            self.took_in(report, meta.started, meta.pending);
             if let Some(failed) = report.error().filter(|failed| !failed.is_cancelled()) {
                 error = failed;
             }
         }
-        self.pass_failed(error, is_offline(error))
+        let category = self.category(error);
+        let result = self.pass_failed(error, is_offline(error));
+        self.emit_fail(meta, false, items, category);
+        result
     }
 
     /// What every pass that ran tells, whatever its outcome: queue-cleared and the pull's age.
@@ -356,12 +363,14 @@ impl Loop {
     }
 
     /// Takes in what one pass did and says how a Sync Now caller sees it.
-    fn record(&mut self, report: &PassReport) -> TriggerSyncResult {
+    fn record(&mut self, report: &PassReport, meta: PassTelemetryMeta) -> TriggerSyncResult {
         let clean = report.error().is_none();
         let online = !matches!(report.final_state, SyncState::Offline | SyncState::Refused);
+        let body_flush = report.trigger == PassTrigger::BodyFlush;
+        let items = pass_item_count(report);
         // A pass stopped at the page cap left pages on the server (`full-sync-runner.ts:482`).
         // A body flush pulled nothing, so it says nothing of the feed.
-        if report.trigger != PassTrigger::BodyFlush {
+        if !body_flush {
             self.signals
                 .set_caught_up(clean && online && !report.pull.has_more);
         }
@@ -371,7 +380,12 @@ impl Loop {
         }
         self.engine = Some(report.final_state);
         match report.error() {
-            Some(error) => self.pass_failed(error, report.final_state == SyncState::Offline),
+            Some(error) => {
+                let category = self.category(error);
+                let result = self.pass_failed(error, report.final_state == SyncState::Offline);
+                self.emit_fail(meta, body_flush, items, category);
+                result
+            }
             None if report.final_state == SyncState::Offline => {
                 TriggerSyncResult::blocked(Blocked::Offline, None)
             }
@@ -382,17 +396,28 @@ impl Loop {
                                page; nothing was pushed";
                 self.last_error = Some((message.to_owned(), SyncErrorCategory::ServerError));
                 self.back_off();
+                self.emit_fail(meta, body_flush, items, SyncErrorCategory::ServerError);
                 let mut result = TriggerSyncResult::blocked(Blocked::Failed, None);
                 result.error = Some(message.to_owned());
                 result
             }
             None => {
+                let recovered = self.failures > 0 || self.last_error.is_some();
                 self.rate_failures = 0;
                 self.blocked_until = None;
                 self.failures = 0;
                 self.backoff_until = None;
                 self.last_error = None;
                 self.last_sync_at = Some(now_ms());
+                let recovery = recovered.then_some("recovered_after_retry");
+                record_run_completed(
+                    self.telemetry.as_ref(),
+                    meta,
+                    body_flush,
+                    items,
+                    None,
+                    recovery,
+                );
                 TriggerSyncResult::ok()
             }
         }
@@ -442,6 +467,24 @@ impl Loop {
         if let Some(telemetry) = &self.telemetry {
             telemetry.track_main_event(sync_error_event(error, |m| telemetry.redact_message(m)));
         }
+    }
+
+    fn emit_fail(
+        &self,
+        meta: PassTelemetryMeta,
+        body_flush: bool,
+        items: usize,
+        category: SyncErrorCategory,
+    ) {
+        let recovery = failure_recovery_state(self.latched.is_some(), meta.pending);
+        record_run_completed(
+            self.telemetry.as_ref(),
+            meta,
+            body_flush,
+            items,
+            Some(category.as_str()),
+            recovery,
+        );
     }
 
     /// What a failed open or pass leads to: a revoked device, a session the server refused for

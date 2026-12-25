@@ -27,6 +27,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const BEARER_TIMEOUT: Duration = Duration::from_secs(2);
 const SHUTDOWN_BEARER_TIMEOUT: Duration = Duration::from_millis(200);
 pub const EVENT_QUEUE_FILE: &str = "telemetry-event-queue.json";
+pub const RUNTIME: &str = "tauri";
 
 pub type BearerFuture = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
 
@@ -175,6 +176,7 @@ pub struct Service {
 #[serde(rename_all = "camelCase")]
 struct Batch<'a> {
     schema_version: u8,
+    runtime: &'a str,
     install_id: &'a str,
     session_id: &'a str,
     app_version: &'a str,
@@ -340,6 +342,32 @@ impl Service {
         journal.save(&items);
     }
 
+    fn batch_body(
+        &self,
+        locale: &str,
+        auth_state: &str,
+        sync_state: &str,
+        events: &[TelemetryEvent],
+        depth: usize,
+    ) -> Result<String, serde_json::Error> {
+        serde_json::to_string(&Batch {
+            schema_version: 1,
+            runtime: RUNTIME,
+            install_id: &self.context.install_id,
+            session_id: &self.context.session_id,
+            app_version: &self.context.app_version,
+            build_channel: &self.context.build_channel,
+            platform: &self.context.platform,
+            arch: &self.context.arch,
+            locale,
+            timezone_offset_minutes: self.context.timezone_offset_minutes,
+            auth_state,
+            sync_state,
+            client_queue_depth: depth,
+            events,
+        })
+    }
+
     /// Ships one batch.
     pub async fn flush(&self, reason: FlushReason) -> FlushResult {
         let (locale, auth_state, sync_state) = {
@@ -348,21 +376,25 @@ impl Service {
         };
         self.queue
             .flush(reason, |events, depth| {
-                serde_json::to_string(&Batch {
-                    schema_version: 1,
-                    install_id: &self.context.install_id,
-                    session_id: &self.context.session_id,
-                    app_version: &self.context.app_version,
-                    build_channel: &self.context.build_channel,
-                    platform: &self.context.platform,
-                    arch: &self.context.arch,
-                    locale: &locale,
-                    timezone_offset_minutes: self.context.timezone_offset_minutes,
-                    auth_state,
-                    sync_state,
-                    client_queue_depth: depth,
-                    events,
-                })
+                self.batch_body(&locale, auth_state, sync_state, events, depth)
+            })
+            .await
+    }
+
+    /// Drains up to `max_batches` within `deadline` (for clean shutdown).
+    pub async fn flush_bounded(
+        &self,
+        reason: FlushReason,
+        max_batches: usize,
+        deadline: Duration,
+    ) -> FlushResult {
+        let (locale, auth_state, sync_state) = {
+            let live = self.live();
+            (live.locale.clone(), live.auth_state, live.sync_state)
+        };
+        self.queue
+            .flush_bounded(reason, max_batches, deadline, |events, depth| {
+                self.batch_body(&locale, auth_state, sync_state, events, depth)
             })
             .await
     }

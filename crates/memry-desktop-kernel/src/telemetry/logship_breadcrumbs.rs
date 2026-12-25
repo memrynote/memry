@@ -121,6 +121,15 @@ pub(super) fn normalize_fields_for_redaction(
     normalized
 }
 
+pub(super) fn bump_repeat_count(line: &mut DiagnosticLine) {
+    let fields = line.fields.get_or_insert_with(BTreeMap::new);
+    let prior = match fields.get("repeatCount") {
+        Some(FieldValue::Number(n)) => *n,
+        _ => 1.0,
+    };
+    fields.insert("repeatCount".to_owned(), FieldValue::Number(prior + 1.0));
+}
+
 pub(super) fn redact_breadcrumb(
     breadcrumb: &RawBreadcrumb,
     opts: &RedactOptions,
