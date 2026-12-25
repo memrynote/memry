@@ -221,9 +221,11 @@ pub fn profile_telemetry_opted_out(profile_dir: &Path) -> bool {
         Err(_) => return true,
     };
     match serde_json::from_slice::<serde_json::Value>(&bytes) {
-        Ok(serde_json::Value::Object(map)) => {
-            map.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
-        }
+        Ok(serde_json::Value::Object(map)) => match map.get("enabled") {
+            Some(serde_json::Value::Bool(enabled)) => !enabled,
+            None => false,
+            Some(_) => true,
+        },
         _ => true,
     }
 }

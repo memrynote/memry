@@ -147,7 +147,7 @@ fn throttler_and_save_health_tracker() {
         &service,
         "notes",
         "ipc_update",
-        "unresolved",
+        "pending_local",
         "note_write_failed",
     );
     emit_note_save_recovered(&service, "notes", "ipc_update", 14.5);
@@ -161,7 +161,7 @@ fn throttler_and_save_health_tracker() {
             .as_ref()
             .and_then(|d| d.get("recovery_state"))
             .map(String::as_str),
-        Some("unresolved")
+        Some("pending_local")
     );
     assert_eq!(queued[1].name, "note_save_recovered");
     assert_eq!(
@@ -375,6 +375,12 @@ fn electron_profile_opt_out_is_fail_closed() {
     assert!(!profile_telemetry_opted_out(dir.path()));
 
     fs::write(&path, r#"{"enabled": false}"#).unwrap();
+    assert!(profile_telemetry_opted_out(dir.path()));
+
+    fs::write(&path, r#"{"enabled": "false"}"#).unwrap();
+    assert!(profile_telemetry_opted_out(dir.path()));
+
+    fs::write(&path, r#"{"enabled": 0}"#).unwrap();
     assert!(profile_telemetry_opted_out(dir.path()));
 
     fs::write(&path, "{not valid json").unwrap();

@@ -216,7 +216,7 @@ pub async fn journal_create_entry<R: Runtime>(
                     "journal",
                     &date,
                     "ipc_update",
-                    "unresolved",
+                    "pending_local",
                     &err.code,
                 );
                 return Err(err);
@@ -319,7 +319,7 @@ fn landed<R: Runtime>(
                 "journal",
                 "journal_day",
                 "ipc_update",
-                "unresolved",
+                "pending_local",
                 &err.code,
             );
             return Err(err);

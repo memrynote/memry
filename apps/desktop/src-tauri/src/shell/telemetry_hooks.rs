@@ -143,7 +143,7 @@ pub fn note_ipc_updated<R: Runtime>(app: &AppHandle<R>, id: &str, started: Insta
 }
 
 pub fn note_ipc_failed<R: Runtime>(app: &AppHandle<R>, id: &str, code: &str) {
-    record_note_save_failed(app, "notes", id, "ipc_update", "unresolved", code);
+    record_note_save_failed(app, "notes", id, "ipc_update", "pending_local", code);
 }
 
 pub fn note_action_since<R: Runtime>(app: &AppHandle<R>, id: &str, action: &str, started: Instant) {
