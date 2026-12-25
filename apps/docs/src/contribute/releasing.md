@@ -314,19 +314,110 @@ The rehearsal repo `memrynote/memry-update-rehearsal` (public) carries the workf
 | M4b | tart `macos-monterey-base`, `v2026.4.28`                                      | blocked: the oldest tag build fails with EMFILE on macos-15 even at `ulimit -n 65536`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | L1  | `ubuntu-24.04` x64 CI job under `xvfb-run`, AppImage packed on `ubuntu-22.04` | pass (run 40388750063)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-## Post-release telemetry checks
+## Post-release decision view and checks
 
-Run these five checks at **1 hour**, **24 hours**, and **7 days** after promoting the first Tauri release:
+Run the Release Decision View checks at **1 hour**, **24 hours**, and **7 days** after promoting a desktop release. All queries live in `scripts/analytics/queries/` and use PostHog's exact `snake_case` properties (`app_version`, `error_code`, `install_hash`, `runtime`, `launch_kind`, `migration_mode`, `migration_validation`, `crash_kind`, `hang_kind`, `save_stage`, `recovery_state`).
 
-1. **Reach.** Count distinct install IDs seen on an Electron `appVersion` in the 60 days before promotion that later sent an event on the new `appVersion`, broken down by platform, alongside `app_update_installed` by `source` and `from_version`. The first Tauri launch after migrating from Electron emits no `app_update_installed` because `installId` carries over without Electron's `lastRunVersion`.
-2. **Failed installs.** Count `app_error_seen` events with `errorCode = UPDATE_INSTALL_DID_NOT_APPLY` from an Electron `appVersion` after promotion (`prior_app_version`, `target_app_version`, `source`). Define attempts as those failures plus distinct install IDs with `migration_started` in the same window. **Rollback threshold:** more than 2% of attempts in a 24-hour window with at least 50 attempts.
-3. **Crashes.** Compare `app_crashed` per platform per active install against the 4-week Electron baseline (`packages/contracts/src/telemetry-api.ts`).
-4. **WebView2 missing-runtime errors.** Check `app_error_seen` with `errorCode` `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING`. The four WebView2 outcome codes live in `crates/memry-desktop/src/updater/webview2.rs`: `WEBVIEW2_PRESENT`, `WEBVIEW2_INSTALLED`, `WEBVIEW2_INSTALL_FAILED` and `WEBVIEW2_MISSING`. WebKitGTK on Linux has no runtime outcome code; update matrix rows P9 and P10 cover it before release.
-5. **Migration outcomes.** Compare `migration_started`, `migration_completed` and `migration_failed` (`packages/contracts/src/telemetry-api.ts`). Every started install must reach `migration_completed` or `migration_failed`, and `migration_failed` must be `0` or have a filed issue.
+Render any parameterized HogQL query or evaluate a snapshot against the pause thresholds with:
 
-## Rollback
+```bash
+node scripts/analytics/release-decision.mjs list
+node scripts/analytics/release-decision.mjs render release-decision/01-adoption-and-launches --version <version> --window-hours 24
+node scripts/analytics/release-decision.mjs evaluate --input <snapshot.json>
+```
 
-Only roll back on explicit maintainer approval. Delete no release and no release asset.
+Count **installations** (`coalesce(properties.install_hash, distinct_id)`) and **sessions** (`properties.$session_id`) explicitly — never label installations or sessions as people, and never mix raw event counts with installation denominators.
+
+### Electron `v2026-12-17` vs Tauri comparability
+
+Do not ship another Electron build for comparison. Use historical Electron data only where both builds measure the same outcome, and start a fresh Tauri baseline for everything else:
+
+- **Comparable with cutover annotation**: weekly engaged installations (`action 369611`), `app_started`, landing traffic, release downloads, and D1/Paddle revenue. Always split by `runtime` (`electron` vs `tauri`), `app_version`, `platform`, and `launch_kind`, and exclude non-calendar versions (`^\d{4}\.\d+\.\d+$`).
+- **Fresh Tauri baseline required**: `migration_*` (Tauri-only), `note_save_failed` / `note_save_recovered`, `app_crashed` (`crash_kind` splits confirmed minidump vs unclean shutdown vs shutdown timeout), `app_hang_detected`, `app_launch_phase_completed` (split `launch_kind = 'upgrade'` from `'routine'`), `sync_run_completed`, `vault_opened` (`source = 'auto'` success vs picker vs failure), and `onboarding_started` (`action = 'wizard'` fires at finish in Tauri).
+- **Cutover break annotation**: `note_updated` / `journal_updated` (growth activation and anonymous `writers30`) and `app_update_installed` (Electron->Tauri reach is tracked by `install_hash` transition + `launch_kind = 'upgrade'`, not only `app_update_installed`).
+
+### Release Decision View checks
+
+1. **Adoption, reach, and failed installs** (`release-decision/01-adoption-and-launches.sql`): installations and sessions on `<version>` split by `(runtime, platform, launch_kind)`, 60-day Electron-to-Tauri reach by `install_hash`, `app_update_installed` (`source`, `from_version`), and distinct installations reporting `app_error_seen` with `error_code = 'UPDATE_INSTALL_DID_NOT_APPLY'` (`prior_app_version`, `target_app_version`, `source`).
+2. **Migration outcomes (Electron-to-Tauri cutover)** (`release-decision/02-migration-outcomes.sql`): installations split by `(platform, migration_mode)` (`first`, `retry`, `sign_in_retry`, `deferred_open`, `deferred_move`), reporting `migration_started`, `migration_completed` by `migration_validation` (`clean`, `partial`, `kept_vaults`, `dropped_rows`, `sign_in_again`), `migration_failed`, recovery after retry, `started_without_outcome_unknown`, and post-migration vault open, editor readiness, first save, and first sync (when enabled). Failures before `app-state` transfers `telemetry.json` and opted-out upgrades never emit telemetry by design and stay visible as `unknown`.
+3. **Vault open and note save reliability** (`release-decision/03-vault-and-save-reliability.sql`): startup `vault_opened` (`source = 'auto'` success vs picker vs failure) and note/journal saves (`note_updated`, `note_save_failed`, `note_save_recovered`) split by `save_stage` and `recovery_state`, separating `pending_local` and `recovered_after_retry` from `unresolved` failures.
+4. **Crashes, hangs, and WebView2** (`release-decision/04-crashes-hangs-and-webview2.sql`): installations per active `app_started` installation split by `crash_kind` (`confirmed_dump`, `unclean_shutdown`, `shutdown_timeout`, `shutdown_cleanup_failed`) and `hang_kind` (`main_thread_stall`, `renderer_unresponsive`, `recovered`), plus Windows WebView2 bootstrapper installs (`app_update_installed` with `action = 'webview2'`, `result = 'success'`) and failures (`app_error_seen` with `error_code` `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING`; `WEBVIEW2_PRESENT` intentionally emits no telemetry event). Caveat: a Windows installation whose WebView2 install fails and never later launches cannot flush queued events, so reported WebView2 failures are a lower bound.
+5. **Time to usability** (`release-decision/05-time-to-usability.sql`): `app_launch_phase_completed` (`vault_open_ready`, `window_did_finish_load`, `window_shown`, `renderer_ready`, `note_readable`) split by `launch_kind` (separating first migration from routine launches), with explicit sample counts `n` and sparse-sample suppression (`p50` requires `n >= 10`, `p95` requires `n >= 30`, `p99` requires `n >= 100`).
+6. **Sync health** (`release-decision/06-sync-health.sql`): `sync_run_completed` vs `sync_error` (`retryable`, `http_status`, `server_code`), recovery after retry, unresolved sync failures, and `sync_queue_age_ms` with sparse-sample guards.
+7. **Telemetry health check** (`telemetry-health/01-pipeline-and-canary-health.sql`): run alongside product checks to verify `app_started`/`app_active_heartbeat` canary volume, `ingest_delay_ms`, `client_queue_depth`, `exception_message_missing`, and `server_error_seen` on `/telemetry/batch`, `/telemetry/logs`, and `/diagnostics/report`. Never declare a product drop before ruling out a measurement failure.
+
+### Pause-distribution thresholds
+
+These rules match `PAUSE_THRESHOLDS` in `scripts/analytics/release-decision.mjs`. The **investigation owner** for every alert is the release maintainer (`release-maintainer`, Kaan).
+
+| Alert code                     | Metric (unit: installations unless noted)                                      | Threshold                       | Min sample (`n`) | Action                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------ | ------------------------------- | ---------------- | -------------------------------------------------------------- |
+| `FAILED_INSTALL_RATE`          | `UPDATE_INSTALL_DID_NOT_APPLY` / attempted upgrade installations (24h)         | `> 2%`                          | `50`             | Pause distribution                                             |
+| `MIGRATION_FAILED_RATE`        | Unresolved `migration_failed` (`migration_mode = 'first'`) / started           | `> 1%` or `>= 3` installations  | `20`             | Pause distribution                                             |
+| `MIGRATION_DROPOFF_RATE`       | `migration_started` with neither completed nor failed after 1h / started       | `> 5%`                          | `20`             | Pause distribution                                             |
+| `VAULT_AUTO_OPEN_FAILED_RATE`  | `vault_opened` (`source = 'auto'`, `result = 'failed'`) / attempted            | `> 2%`                          | `30`             | Pause distribution                                             |
+| `UNRESOLVED_SAVE_FAILURE_RATE` | `note_save_failed` (`recovery_state = 'unresolved'`) / saving installations    | `> 1%` or `>= 3` installations  | `30`             | Pause distribution                                             |
+| `CONFIRMED_CRASH_RATE`         | `app_crashed` (`crash_kind = 'confirmed_dump'`) / active installations         | `> 1%` or `> 2x` Tauri baseline | `50`             | Pause distribution                                             |
+| `UNCLEAN_SHUTDOWN_SPIKE`       | `app_crashed` (`unclean_shutdown`) / active installations                      | `> 2x` prior baseline           | `50`             | Investigate (pause if paired with crash dumps or failed saves) |
+| `APP_HANG_RATE`                | `app_hang_detected` (unrecovered) / active installations                       | `> 3%`                          | `50`             | Pause distribution                                             |
+| `WEBVIEW2_FAILURE_RATE`        | `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING` / Windows active installations | `> 2%` or `>= 3` installations  | `30`             | Pause distribution                                             |
+| `UNRESOLVED_SYNC_FAILURE_RATE` | Unresolved `sync_error` / syncing installations                                | `> 5%`                          | `30`             | Pause distribution                                             |
+| `ROUTINE_USABILITY_REGRESSION` | Routine `window_shown` / `note_readable` p95 (`launch_kind = 'routine'`)       | `> 5,000 ms` or `> 2x` baseline | `30` samples     | Pause distribution                                             |
+| `TELEMETRY_HEALTH_REJECTION`   | Rejected `/telemetry/batch` requests / total batches                           | `> 5%`                          | `20` batches     | Investigate pipeline before interpreting product drops         |
+| `TELEMETRY_HEALTH_BLACKOUT`    | Observed active installations / expected baseline                              | `< 50%`                         | `20` expected    | Investigate sync-server `POSTHOG_KEY` / forwarding             |
+
+### Alert response runbook
+
+For every alert, the investigation owner follows this sequence before changing distribution state:
+
+1. **Rule out measurement failure** (see [Telemetry health](#alert-telemetry-health) below).
+2. **Triage the failing operation**: run `error-diagnosis/01-failures-by-code-and-operation.sql` and inspect PostHog Logs (`service.name = 'desktop'`, `deployment.environment = 'production'`, `kind IN ('error', 'log', 'report')`, matching `app_version` and `error_code`) before the 14-day Logs retention window expires.
+3. **Decide and record**: if any `pause_distribution` threshold holds after verifying sample size and telemetry health, pause distribution immediately (below), open a blocking issue referencing the query output (without customer details or production counts in public issues), and ship a fix-forward canary.
+
+#### Telemetry health {#alert-telemetry-health}
+
+Run `telemetry-health/01-pipeline-and-canary-health.sql` and check Cloudflare Workers logs for `/telemetry/batch` (`400`, `413`, `5xx`) and `POSTHOG_KEY` delivery failures before treating a metric drop as product churn.
+
+#### Failed installs {#alert-failed-installs}
+
+Split `UPDATE_INSTALL_DID_NOT_APPLY` by `platform`, `source`, and `prior_app_version`; inspect `Updater` / `UpdateInstallMarker` logs and Windows `installer-handoff.log` / `velopack-setup.log`.
+
+#### Migration failures and drop-off {#alert-migration-failures}
+
+Group `migration_failed` by `error_code` (failing check) and `migration_mode`; verify whether retries recovered (`migration_mode = 'retry'`) and check for pre-`app-state` reports in user feedback.
+
+#### Vault open and save failures {#alert-vault-open-and-saves}
+
+Separate `save_stage` (`ipc_update`, `crdt_apply`, `writeback`, `reopen`) and verify whether `note_save_recovered` cleared the fault or `unresolved` persists across retries; check `fs_atomic` and `Vault` logs.
+
+#### Crashes and hangs {#alert-crashes-and-hangs}
+
+Separate `confirmed_dump` from `unclean_shutdown` / `shutdown_timeout` (check `SHUTDOWN_TIMEOUT_<STEP>`) and `MainThreadStall` vs `renderer_unresponsive` logs.
+
+#### WebView2 {#alert-webview2}
+
+Check Windows arch (`x64` vs `arm64`) and whether the `webview2-bootstrapper` pin or installer prerequisite failed.
+
+#### Sync health {#alert-sync-health}
+
+Filter `retryable = false` vs edge `5xx` (`server_code` absent) and inspect `sync_queue_age_ms` plus `server_error_seen`.
+
+#### Time to usability {#alert-time-to-usability}
+
+Confirm the spike is in `launch_kind = 'routine'` (not first-migration `upgrade`) and identify which phase (`vault_open_ready`, `window_did_finish_load`, `window_shown`, `renderer_ready`, `note_readable`) regressed.
+
+### Sandboxed release-decision rehearsal
+
+Before promoting the first Tauri release, complete the four `rel:telemetry-*` rows in the [Release parity checklist](/contribute/release-checklist):
+
+1. Run a sandboxed Electron upgrade and a clean Tauri install against a local or staging telemetry stub and verify distinguishable `runtime`, `launch_kind`, `migration_mode`, and `install_hash` payloads.
+2. Exercise a failed note save followed by a successful retry (`note_save_failed` + `note_save_recovered`) alongside an unresolved failure, and verify the two are distinct in `03-vault-and-save-reliability.sql`.
+3. Run an opted-out Electron upgrade (and a corrupt `telemetry.json` case) and confirm zero telemetry or diagnostic log bytes leave the device.
+4. Feed one synthetic failure snapshot from a sandboxed upgrade into `node scripts/analytics/release-decision.mjs evaluate --input <snapshot.json>`, confirm exit code `2` (`pause_distribution`), and walk the matching alert response step above.
+
+## Pausing distribution and safe recovery
+
+Only pause distribution or move `latest` on explicit maintainer approval. Delete no release and no release asset.
 
 ```bash
 gh release edit <baseline> --latest
@@ -336,8 +427,12 @@ gh workflow run publish-homebrew-cask.yml --ref main \
   -f app_version=<baseline-version>
 ```
 
-Know what rollback does and does not undo:
+Know what pausing distribution does and does not undo, and **never assume an older binary can safely open migrated data**:
 
-- Remaining Electron installs stay on `<baseline>`, and the landing download endpoint serves `<baseline>` again.
-- Installs already updated to Tauri stay on Tauri: `is_older` (`apps/desktop/src-tauri/src/updater/channel.rs`) refuses downgrades, and `VelopackBackend` keeps a downloaded update across an up-to-date check (`apps/desktop/src-tauri/src/updater/velopack_backend.rs`). Fix forward through a new canary and promotion.
-- If a defect touches vault data, affected users can reinstall `<baseline>` manually over Tauri and continue from their untouched Electron profile; unsynced edits made in Tauri do not transfer back.
+- **Stops new upgrades**: remaining un-updated installs stay on `<baseline>`, and the landing download endpoint serves `<baseline>` again.
+- **Already-updated Tauri installs stay on Tauri**: `is_older` (`apps/desktop/src-tauri/src/updater/channel.rs`) refuses automatic downgrades, and `VelopackBackend` keeps a downloaded update across an up-to-date check (`apps/desktop/src-tauri/src/updater/velopack_backend.rs`). The primary safe recovery path for already-updated installs is **fix forward** through a new canary and promotion.
+- **Known hazards of manual Electron downgrade (first Tauri cutover only)**: while first-launch migration leaves the Electron profile and `.memry/data.db` untouched ([Going back to the Electron app](/architecture/electron-migration#going-back-to-the-electron-app)), manually reinstalling Electron `<baseline>` over Tauri carries three real hazards that must be disclosed to affected users before recommending it:
+  1. **Shared sync token chain**: both apps hold the same refresh token; rotating tokens outside the server grace window revokes the device and signs both apps out (local data stays intact, user must sign in again).
+  2. **Shared markdown files vs diverged SQLite**: note `.md` files are shared between apps while tasks, inbox items, settings, and `.memry/core/` records are not read by Electron; if a defect altered vault files, back up the entire vault directory first before switching binaries.
+  3. **Returning to Tauri skips re-migration**: once `electron-import.json` exists, re-installing a fixed Tauri build will not re-import Electron-side changes made during the temporary downgrade (`take_change_notice` currently returns `false`), so unsynced edits made in Electron while downgraded will not automatically carry back into `.memry/core/`.
+- **Tauri-to-Tauri regressions**: do not instruct users to downgrade to an older Tauri binary whose SQLite/vault format may predate an additive schema migration. Pause distribution, advise affected users to keep a copy of their vault folder (and avoid deleting `.memry/core/`), and ship a fix-forward canary.

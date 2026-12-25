@@ -1,0 +1,63 @@
+-- report: performance
+-- query: desktop-performance-summary
+-- unit: measurement events (sample_count) and distinct installations (coalesce(properties.install_hash, distinct_id))
+-- denominator: valid numeric samples per (runtime, app_version, platform, launch_kind, metric_name)
+-- comparability: fresh Tauri baseline; separates first migration (launch_kind = 'upgrade') from
+--   routine launches (launch_kind = 'routine') and fresh installs. Always emits sample_count and
+--   suppresses p50 (< {{min_n_p50}}), p95 (< {{min_n_p95}}), and p99 (< {{min_n_p99}}) on sparse samples.
+--
+-- Parameters:
+--   {{lookback_days}}  default 14
+--   {{min_n_p50}}      default 10
+--   {{min_n_p95}}      default 30
+--   {{min_n_p99}}      default 100
+WITH
+  samples AS (
+    SELECT
+      coalesce(properties.runtime, 'electron') AS runtime,
+      properties.app_version AS app_version,
+      properties.platform AS platform,
+      coalesce(properties.launch_kind, 'routine') AS launch_kind,
+      coalesce(properties.install_hash, distinct_id) AS install_key,
+      multiIf(
+        event = 'app_launch_phase_completed', concat('launch_', coalesce(properties.action, 'phase'), '_ms'),
+        event = 'note_opened', 'note_open_ms',
+        event = 'note_updated', 'note_save_ms',
+        event = 'search_performed', 'search_latency_ms',
+        event = 'sync_run_completed' AND properties.sync_queue_age_ms IS NOT NULL, 'sync_queue_age_ms',
+        event = 'app_hang_detected', concat('hang_', coalesce(properties.hang_kind, 'unknown'), '_ms'),
+        event = 'app_memory_sampled', 'memory_rss_mb',
+        'other'
+      ) AS metric_name,
+      multiIf(
+        event = 'app_memory_sampled', toFloatOrNull(toString(properties.memory_rss_mb)),
+        event = 'sync_run_completed' AND properties.sync_queue_age_ms IS NOT NULL, toFloatOrNull(toString(properties.sync_queue_age_ms)),
+        toFloatOrNull(toString(properties.duration_ms))
+      ) AS metric_value
+    FROM events
+    WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
+      AND properties.environment = 'production'
+      AND properties.platform IN ('darwin', 'win32', 'linux')
+      AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
+      AND event IN (
+        'app_launch_phase_completed', 'note_opened', 'note_updated',
+        'search_performed', 'sync_run_completed', 'app_hang_detected', 'app_memory_sampled'
+      )
+  )
+SELECT
+  runtime,
+  app_version,
+  platform,
+  launch_kind,
+  metric_name,
+  count() AS sample_count,
+  uniq(install_key) AS installations,
+  if(count() >= {{min_n_p50}}, round(quantile(0.50)(metric_value), 1), NULL) AS p50,
+  if(count() >= {{min_n_p95}}, round(quantile(0.95)(metric_value), 1), NULL) AS p95,
+  if(count() >= {{min_n_p99}}, round(quantile(0.99)(metric_value), 1), NULL) AS p99
+FROM samples
+WHERE metric_name != 'other'
+  AND metric_value IS NOT NULL
+  AND metric_value >= 0
+GROUP BY runtime, app_version, platform, launch_kind, metric_name
+ORDER BY app_version DESC, platform, runtime, launch_kind, metric_name

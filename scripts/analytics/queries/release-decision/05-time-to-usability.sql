@@ -1,0 +1,34 @@
+-- report: release-decision
+-- query: time-to-usability
+-- unit: launch phase events (n = sample_count) and distinct installations (coalesce(properties.install_hash, distinct_id))
+-- denominator: launch samples per (runtime, app_version, platform, launch_kind, phase)
+-- comparability: fresh Tauri baseline; separates first migration (launch_kind = 'upgrade') from
+--   fresh_install and routine launches. Suppresses p50 when n < {{min_n_p50}}, p95 when n < {{min_n_p95}},
+--   and p99 when n < {{min_n_p99}} to avoid percentile claims on sparse data.
+--
+-- Parameters:
+--   {{target_version}}  e.g. 2026.1225.1
+--   {{window_hours}}    e.g. 24
+--   {{min_n_p50}}       default 10
+--   {{min_n_p95}}       default 30
+--   {{min_n_p99}}       default 100
+SELECT
+  coalesce(properties.runtime, 'electron') AS runtime,
+  properties.platform AS platform,
+  coalesce(properties.launch_kind, 'unknown') AS launch_kind,
+  properties.action AS phase,
+  count() AS sample_count,
+  uniq(coalesce(properties.install_hash, distinct_id)) AS installations,
+  if(count() >= {{min_n_p50}}, round(quantile(0.50)(toFloat(properties.duration_ms))), NULL) AS p50_ms,
+  if(count() >= {{min_n_p95}}, round(quantile(0.95)(toFloat(properties.duration_ms))), NULL) AS p95_ms,
+  if(count() >= {{min_n_p99}}, round(quantile(0.99)(toFloat(properties.duration_ms))), NULL) AS p99_ms
+FROM events
+WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
+  AND properties.environment = 'production'
+  AND properties.platform IN ('darwin', 'win32', 'linux')
+  AND properties.app_version = '{{target_version}}'
+  AND event = 'app_launch_phase_completed'
+  AND properties.action IN ('vault_open_ready', 'window_did_finish_load', 'window_shown', 'renderer_ready', 'note_readable')
+  AND properties.duration_ms IS NOT NULL
+GROUP BY runtime, platform, launch_kind, phase
+ORDER BY platform, runtime, launch_kind, phase
