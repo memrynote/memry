@@ -1,8 +1,23 @@
-import type { TelemetryBatch, TelemetryEvent } from '@memry/contracts/telemetry-api'
+import {
+  isAllowedTelemetryDimensionKey,
+  type TelemetryBatch,
+  type TelemetryEvent
+} from '@memry/contracts/telemetry-api'
 import { redactText } from '@memry/contracts/redact'
 
+import { createLogger } from '../lib/logger'
+import { uuidv5 } from '../lib/uuid-v5'
 import type { SyncEntitlementStatus, SyncPlan } from './entitlements'
 import type { PostHogEvent } from './posthog'
+
+const logger = createLogger('PostHogTransform')
+
+// Fixed UUIDv4 namespace for deriving deterministic `$exception` UUIDv5
+// deduplication IDs from the originating `TelemetryEvent.id`.
+const EXCEPTION_UUID_NAMESPACE = '8b5c6e40-2f8a-4e8d-9d4e-7b6a5c4d3e2f'
+
+export const exceptionEventUuid = (eventId: string): string =>
+  uuidv5(EXCEPTION_UUID_NAMESPACE, eventId)
 
 // Pure transform: today's anonymous-by-design TelemetryBatch → PostHog-native
 // events. Kept free of I/O so the golden tests can pin every mapping. The live
@@ -32,6 +47,8 @@ export interface TransformContext {
    */
   plan?: SyncPlan
   planStatus?: SyncEntitlementStatus
+  /** Server receive timestamp in ms, used to compute `ingest_delay_ms`. */
+  receivedAtMs?: number
 }
 
 // THE ONE-WAY DOOR. `hashTelemetryId` returns exactly 64 lowercase hex chars.
@@ -69,6 +86,7 @@ export const personProperties = (
   sync_state: batch.syncState,
   timezone_offset_minutes: batch.timezoneOffsetMinutes,
   environment: ctx.environment,
+  ...(batch.runtime ? { runtime: batch.runtime } : {}),
   // Spread, not an unconditional key: writing `plan: undefined` on the ~119 of
   // every 120 batches that do not resolve it would send `$set: {plan: null}`
   // and wipe the person property set by the session's first batch.
@@ -112,8 +130,30 @@ const METRIC_KEYS = [
   ['resultCount', 'result_count'],
   ['retryCount', 'retry_count'],
   ['activeSeconds', 'active_seconds'],
-  ['value', 'value']
+  ['value', 'value'],
+  ['memoryRssMb', 'memory_rss_mb'],
+  ['syncQueueAgeMs', 'sync_queue_age_ms'],
+  ['suppressedCount', 'suppressed_count']
 ] as const
+
+const copyAllowlistedDimensions = (
+  target: Record<string, unknown>,
+  event: TelemetryEvent
+): void => {
+  if (!event.dimensions) return
+  for (const [key, value] of Object.entries(event.dimensions)) {
+    if (!isAllowedTelemetryDimensionKey(key)) {
+      logger.warn('Dropped non-allowlisted telemetry dimension key', {
+        metric: 'telemetry_health',
+        outcome: 'dimension_stripped',
+        eventName: event.name,
+        key
+      })
+      continue
+    }
+    target[key] = value
+  }
+}
 
 export const productEvent = (
   batch: TelemetryBatch,
@@ -122,21 +162,19 @@ export const productEvent = (
 ): PostHogEvent => {
   const properties: Record<string, unknown> = {}
 
-  // Client-supplied dimensions MUST be written first. TelemetryDimensionsSchema
-  // (packages/contracts/src/telemetry-api.ts) validates dimension VALUES with
-  // SAFE_DIMENSION_VALUE but does not allowlist dimension KEYS, so a client can
-  // send a dimension named e.g. "environment" or "session_id". Every
-  // server-derived assignment below this point must run AFTER this loop so it
+  // Client-supplied dimensions MUST be written first and filtered against the
+  // allowlist. Every server-derived assignment below runs AFTER this call so it
   // unconditionally overwrites any colliding key — trusted values must always
-  // win over client input. Do not "tidy" this by moving the loop back to the
-  // end; that reintroduces a client-spoofable environment/session_id/$set.
-  if (event.dimensions) {
-    for (const [key, value] of Object.entries(event.dimensions)) properties[key] = value
-  }
+  // win over client input. Do not "tidy" this by moving it to the end.
+  copyAllowlistedDimensions(properties, event)
 
   properties.surface = event.surface
   properties.action = event.action
   properties.environment = ctx.environment
+  // Always carry the opaque install hash as an event property even when the
+  // batch is signed in (`distinct_id = accountHash`), so installation-level
+  // counts and denominators remain exact across multi-device accounts (#7981).
+  properties.install_hash = ctx.installHash
   properties.session_id = batch.sessionId
   // PostHog's own session key, tracking the batch's session id (a UUID from
   // randomUUID in the desktop telemetry runtime). Without it every desktop event
@@ -161,6 +199,16 @@ export const productEvent = (
   properties.platform = batch.platform
   properties.app_version = batch.appVersion
   properties.build_channel = batch.buildChannel
+  if (batch.runtime) properties.runtime = batch.runtime
+  if (typeof batch.clientQueueDepth === 'number') {
+    properties.client_queue_depth = batch.clientQueueDepth
+  }
+
+  const occurredAtMs = Date.parse(event.occurredAt)
+  if (Number.isFinite(occurredAtMs)) {
+    const receivedAtMs = ctx.receivedAtMs ?? Date.now()
+    properties.ingest_delay_ms = Math.max(0, Math.round(receivedAtMs - occurredAtMs))
+  }
 
   // `anonymous | signed_in | signed_out`. An EVENT property as well as a person
   // one for the same reason as platform above: the person property answers
@@ -200,7 +248,8 @@ export const productEvent = (
     event: EVENT_NAME_OVERRIDES[event.name] ?? event.name,
     distinct_id: resolveDistinctId(ctx),
     properties,
-    timestamp: event.occurredAt
+    timestamp: event.occurredAt,
+    uuid: event.id
   }
 }
 
@@ -312,11 +361,13 @@ export const parseStackFrames = (stack: string): RawFrame[] => {
 }
 
 // Desktop versions are calendar-shaped ("2026.821.2"). Numeric segment compare;
-// an unparseable version is treated as current so a future format change fails
-// open (forward the event) rather than silently dropping telemetry.
+// an unparseable version or the untagged dev placeholder ("0.0.0") is treated as
+// current so dev/E2E builds and future format changes fail open (forward the
+// event) rather than silently dropping telemetry.
 const parseVersion = (value: string): number[] | null => {
   const parts = value.split('.').map((part) => Number(part))
   if (parts.length === 0 || parts.some((part) => !Number.isFinite(part) || part < 0)) return null
+  if (parts.every((part) => part === 0)) return null
   return parts
 }
 
@@ -416,53 +467,73 @@ export const exceptionEvent = (
   const frames = parseStackFrames(event.error?.stack ?? '')
   const stacktraceFrames = frames.length > 0 ? frames : parseStackFrames(componentStack)
 
+  const properties: Record<string, unknown> = {}
+  copyAllowlistedDimensions(properties, event)
+
+  properties.$exception_list = [
+    {
+      type,
+      value,
+      mechanism: { handled: true, synthetic: false },
+      // Omitted entirely when nothing parsed. An empty `frames: []` would
+      // claim we resolved a stack and found none — utility-process crashes
+      // and log-derived errors genuinely have no JS stack to report.
+      ...(stacktraceFrames.length > 0
+        ? { stacktrace: { type: 'raw', frames: stacktraceFrames } }
+        : {})
+    }
+  ]
+  properties.$exception_level = 'error'
+  // The `value || type` fallback above is silent by design, which made a
+  // reporting site that ships no message look identical to a failure that
+  // genuinely has none — four of the top ten issues were titled after their
+  // own error code and nobody could tell why (#1989). This flag is what a
+  // dashboard counts to catch the next instrumentation hole.
+  if (!message) properties.exception_message_missing = true
+  // Kept raw alongside the frames: for a React error the component tree is
+  // the fastest read during triage, and flattening it into frames would lose
+  // the nesting.
+  if (componentStack) properties.$exception_component_stack = redactText(componentStack, {})
+  // Unlike `type`, the fingerprint must NOT fall back to event.name: that would
+  // collapse every distinct error without an errorCode into one Error Tracking
+  // issue (all grouped under e.g. "app_error_seen"), defeating the pinning this
+  // comment block exists to justify. Omit the key when there is no errorCode,
+  // and equally when the code is only a generic constructor name
+  // (NON_DISCRIMINATING_ERROR_CODES), so PostHog falls back to its own
+  // pattern-hash grouping instead. Do not "simplify" this back to an
+  // unconditional assignment.
+  if (isGroupableErrorCode(event.errorCode)) properties.$exception_fingerprint = event.errorCode
+
+  properties.$session_id = batch.sessionId
+  properties.$lib = posthogLib(batch)
+  properties.$lib_version = batch.appVersion
+  properties.install_hash = ctx.installHash
+  properties.surface = event.surface
+  properties.action = event.action
+  properties.app_version = batch.appVersion
+  properties.build_channel = batch.buildChannel
+  properties.platform = batch.platform
+  properties.auth_state = batch.authState
+  properties.environment = ctx.environment
+  if (batch.runtime) properties.runtime = batch.runtime
+  if (event.source) properties.source = event.source
+  if (event.result) properties.result = event.result
+  if (event.errorCode) properties.error_code = event.errorCode
+  if (event.failure) {
+    if (typeof event.failure.httpStatus === 'number') {
+      properties.http_status = event.failure.httpStatus
+    }
+    if (event.failure.serverCode) properties.server_code = event.failure.serverCode
+    if (typeof event.failure.retryable === 'boolean') {
+      properties.retryable = event.failure.retryable
+    }
+  }
+
   return {
     event: '$exception',
     distinct_id: resolveDistinctId(ctx),
-    properties: {
-      $exception_list: [
-        {
-          type,
-          value,
-          mechanism: { handled: true, synthetic: false },
-          // Omitted entirely when nothing parsed. An empty `frames: []` would
-          // claim we resolved a stack and found none — utility-process crashes
-          // and log-derived errors genuinely have no JS stack to report.
-          ...(stacktraceFrames.length > 0
-            ? { stacktrace: { type: 'raw', frames: stacktraceFrames } }
-            : {})
-        }
-      ],
-      $exception_level: 'error',
-      // The `value || type` fallback above is silent by design, which made a
-      // reporting site that ships no message look identical to a failure that
-      // genuinely has none — four of the top ten issues were titled after their
-      // own error code and nobody could tell why (#1989). This flag is what a
-      // dashboard counts to catch the next instrumentation hole.
-      ...(message ? {} : { exception_message_missing: true }),
-      // Kept raw alongside the frames: for a React error the component tree is
-      // the fastest read during triage, and flattening it into frames would lose
-      // the nesting.
-      ...(componentStack ? { $exception_component_stack: redactText(componentStack, {}) } : {}),
-      // Unlike `type`, the fingerprint must NOT fall back to event.name: that would
-      // collapse every distinct error without an errorCode into one Error Tracking
-      // issue (all grouped under e.g. "app_error_seen"), defeating the pinning this
-      // comment block exists to justify. Omit the key when there is no errorCode,
-      // and equally when the code is only a generic constructor name
-      // (NON_DISCRIMINATING_ERROR_CODES), so PostHog falls back to its own
-      // pattern-hash grouping instead. Do not "simplify" this back to an
-      // unconditional assignment.
-      ...(isGroupableErrorCode(event.errorCode) ? { $exception_fingerprint: event.errorCode } : {}),
-      $session_id: batch.sessionId,
-      $lib: posthogLib(batch),
-      $lib_version: batch.appVersion,
-      surface: event.surface,
-      action: event.action,
-      app_version: batch.appVersion,
-      build_channel: batch.buildChannel,
-      platform: batch.platform,
-      environment: ctx.environment
-    },
-    timestamp: event.occurredAt
+    properties,
+    timestamp: event.occurredAt,
+    uuid: exceptionEventUuid(event.id)
   }
 }

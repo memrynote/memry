@@ -93,7 +93,15 @@ export const TelemetryEventNameSchema = z.enum([
   'migration_completed',
   'migration_failed',
   'lens_scan_completed',
-  'lens_ocr_completed'
+  'lens_ocr_completed',
+  // Epic #7981: desktop save reliability, hang detection, device pairing, and memory sampling.
+  'note_save_failed',
+  'note_save_recovered',
+  'app_hang_detected',
+  'device_pairing_started',
+  'device_pairing_completed',
+  'device_pairing_failed',
+  'app_memory_sampled'
 ])
 
 export const TelemetrySurfaceSchema = z.enum([
@@ -125,6 +133,11 @@ export const TelemetrySyncStateSchema = z.enum(['disabled', 'enabled', 'unknown'
 // `ios` is the native iOS shell. Same DEPLOY ORDER as the event names above: a
 // server without it rejects every iOS batch with a 400.
 export const TelemetryPlatformSchema = z.enum(['darwin', 'win32', 'linux', 'ios'])
+// Additive desktop shell identifier (`electron` vs `tauri`). Omitted by older
+// desktop builds and iOS; older servers strip unknown keys safely.
+export const TelemetryRuntimeSchema = z.enum(['electron', 'tauri'])
+
+export const MAX_TELEMETRY_DIMENSIONS = 4
 
 const SAFE_DIMENSION_VALUE = /^(?!.*@)(?!.*:\/\/)(?!.*[/\\]).{1,64}$/
 const UUID_SHAPED_VALUE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
@@ -158,8 +171,8 @@ export const SafeDimensionKeySchema = SafeDimensionValueSchema.refine(
 
 export const TelemetryDimensionsSchema = z
   .record(SafeDimensionKeySchema, SafeDimensionValueSchema)
-  .refine((dimensions) => Object.keys(dimensions).length <= 1, {
-    message: 'Telemetry events support at most one dimension'
+  .refine((dimensions) => Object.keys(dimensions).length <= MAX_TELEMETRY_DIMENSIONS, {
+    message: `Telemetry events support at most ${MAX_TELEMETRY_DIMENSIONS} dimensions`
   })
 
 /**
@@ -180,15 +193,23 @@ export const TelemetryDimensionsSchema = z
 export const TELEMETRY_DIMENSION_KEYS = [
   'capture_type',
   'changed_fields',
+  'crash_kind',
   'decision',
   'filed_action',
   'format',
   'from_version',
+  'hang_kind',
   'itemType',
+  'launch_kind',
   'log_action',
+  'migration_mode',
+  'migration_validation',
   'note_bucket',
+  'pairing_step',
   'prior_app_version',
+  'recovery_state',
   'result_bucket',
+  'save_stage',
   'setting',
   'size_bucket',
   'skip_reason',
@@ -203,31 +224,41 @@ export type TelemetryDimensionKey = (typeof TELEMETRY_DIMENSION_KEYS)[number]
 
 const ALLOWED_DIMENSION_KEYS: ReadonlySet<string> = new Set(TELEMETRY_DIMENSION_KEYS)
 
+export const isAllowedTelemetryDimensionKey = (key: string): key is TelemetryDimensionKey =>
+  ALLOWED_DIMENSION_KEYS.has(key)
+
 /**
- * Reduce a caller-supplied dimensions bag to what is allowed to ship: at most
- * one entry, whose key is in the allowlist above and whose value still passes
- * the safe-value shape.
+ * Reduce a caller-supplied dimensions bag to what is allowed to ship: up to
+ * `MAX_TELEMETRY_DIMENSIONS` entries, whose keys are in the allowlist above and
+ * whose values still pass the safe-value shape. Keys are evaluated in sorted
+ * order so TypeScript and Rust (`BTreeMap`) select the exact same subset when
+ * more than `MAX_TELEMETRY_DIMENSIONS` valid keys are supplied.
  *
  * Drops rather than rejects. Telemetry must never break a feature, and losing
  * one dimension is always preferable to either shipping user content or
- * discarding the whole event (a batch containing one bad event is rejected
- * wholesale by the sync-server, which would cost every other event in it).
+ * discarding the whole event.
  *
  * Deliberately NOT folded into `TelemetryDimensionsSchema`: the sync-server
  * validates `/telemetry/batch` with that schema, so narrowing it would make a
  * newly deployed server 400 entire batches coming from already-shipped desktop
- * builds. The allowlist is enforced on the client, where the data still is.
+ * builds. The allowlist is enforced on the client, and unknown keys are
+ * stripped server-side during PostHog transform.
  */
 export const sanitizeTelemetryDimensions = (
   dimensions: Record<string, string> | undefined
 ): Record<string, string> | undefined => {
   if (!dimensions) return undefined
-  for (const [key, value] of Object.entries(dimensions)) {
+  const safe: Record<string, string> = {}
+  let count = 0
+  for (const key of Object.keys(dimensions).toSorted()) {
     if (!ALLOWED_DIMENSION_KEYS.has(key)) continue
+    const value = dimensions[key]
     if (!SafeDimensionValueSchema.safeParse(value).success) continue
-    return { [key]: value }
+    safe[key] = value
+    count += 1
+    if (count >= MAX_TELEMETRY_DIMENSIONS) break
   }
-  return undefined
+  return count > 0 ? safe : undefined
 }
 
 export const TelemetryMetricsSchema = z.object({
@@ -238,7 +269,10 @@ export const TelemetryMetricsSchema = z.object({
   resultCount: z.number().nonnegative().optional(),
   retryCount: z.number().nonnegative().optional(),
   activeSeconds: z.number().nonnegative().optional(),
-  value: z.number().optional()
+  value: z.number().optional(),
+  memoryRssMb: z.number().nonnegative().optional(),
+  syncQueueAgeMs: z.number().nonnegative().optional(),
+  suppressedCount: z.number().nonnegative().optional()
 })
 
 export const TelemetryErrorDetailSchema = z.object({
@@ -331,19 +365,29 @@ export const TelemetryEventSchema = z.object({
   failure: TelemetryFailureDetailSchema.optional()
 })
 
-export const TelemetryBatchSchema = z.object({
+const telemetryBatchEnvelopeFields = {
   schemaVersion: z.literal(1),
   installId: z.uuid(),
   sessionId: z.uuid(),
   appVersion: z.string().min(1).max(32),
   buildChannel: TelemetryBuildChannelSchema,
   platform: TelemetryPlatformSchema,
+  runtime: TelemetryRuntimeSchema.optional(),
   arch: z.string().min(1).max(32),
   locale: z.string().min(2).max(16),
   timezoneOffsetMinutes: z.number().int().min(-840).max(840),
   authState: TelemetryAuthStateSchema,
   syncState: TelemetrySyncStateSchema,
-  clientQueueDepth: z.number().int().min(0).max(1000).optional(),
+  clientQueueDepth: z.number().int().min(0).max(1000).optional()
+}
+
+export const TelemetryBatchEnvelopeSchema = z.object({
+  ...telemetryBatchEnvelopeFields,
+  events: z.array(z.unknown()).min(1).max(100)
+})
+
+export const TelemetryBatchSchema = z.object({
+  ...telemetryBatchEnvelopeFields,
   events: z.array(TelemetryEventSchema).min(1).max(100)
 })
 
@@ -354,10 +398,12 @@ export type TelemetryBuildChannel = z.infer<typeof TelemetryBuildChannelSchema>
 export type TelemetryAuthState = z.infer<typeof TelemetryAuthStateSchema>
 export type TelemetrySyncState = z.infer<typeof TelemetrySyncStateSchema>
 export type TelemetryPlatform = z.infer<typeof TelemetryPlatformSchema>
+export type TelemetryRuntime = z.infer<typeof TelemetryRuntimeSchema>
 export type TelemetryMetrics = z.infer<typeof TelemetryMetricsSchema>
 export type TelemetryErrorDetail = z.infer<typeof TelemetryErrorDetailSchema>
 export type TelemetryFailureDetail = z.infer<typeof TelemetryFailureDetailSchema>
 export type TelemetryEvent = z.infer<typeof TelemetryEventSchema>
+export type TelemetryBatchEnvelope = z.infer<typeof TelemetryBatchEnvelopeSchema>
 export type TelemetryBatch = z.infer<typeof TelemetryBatchSchema>
 
 /**

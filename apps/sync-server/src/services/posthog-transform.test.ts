@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type {
   TelemetryBatch,
@@ -8,6 +8,7 @@ import type {
 
 import {
   exceptionEvent,
+  exceptionEventUuid,
   identifyEvent,
   isLegacyMutationDropNoise,
   personProperties,
@@ -154,7 +155,11 @@ describe('identifyEvent', () => {
   })
 })
 
-const ctx = { installHash: 'hash', environment: 'production' }
+const ctx = {
+  installHash: 'hash',
+  environment: 'production',
+  receivedAtMs: Date.parse('2026-07-22T10:00:05.000Z')
+}
 
 const eventFixture = (overrides = {}) => ({
   id: '33333333-3333-4333-8333-333333333333',
@@ -314,13 +319,26 @@ describe('productEvent', () => {
     expect(result.properties.session_id).toBe('99999999-9999-4999-8999-999999999999')
   })
 
-  it('still flattens a non-colliding dimension onto properties', () => {
+  it('still flattens a non-colliding dimension onto properties and strips non-allowlisted keys', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const result = productEvent(
-      batchFixture(),
-      eventFixture({ dimensions: { log_action: 'gpu_gone' } }),
-      ctx
+      batchFixture({ runtime: 'tauri', clientQueueDepth: 7 }),
+      eventFixture({
+        dimensions: { log_action: 'gpu_gone', page_title: 'Sensitive Title' }
+      }),
+      { ...ctx, accountHash: ACCOUNT_HASH }
     )
     expect(result.properties.log_action).toBe('gpu_gone')
+    expect(result.properties).not.toHaveProperty('page_title')
+    expect(result.properties.install_hash).toBe('hash')
+    expect(result.distinct_id).toBe(ACCOUNT_HASH)
+    expect(result.properties.runtime).toBe('tauri')
+    expect(result.properties.client_queue_depth).toBe(7)
+    expect(result.properties.ingest_delay_ms).toBe(5000)
+    expect(result.uuid).toBe('33333333-3333-4333-8333-333333333333')
+    expect(warnSpy).toHaveBeenCalled()
+    expect(String(warnSpy.mock.calls[0][0])).not.toContain('Sensitive Title')
+    warnSpy.mockRestore()
   })
 })
 
@@ -351,11 +369,18 @@ const maximalMetrics: Required<TelemetryMetrics> = {
   resultCount: 11,
   retryCount: 2,
   activeSeconds: 90,
-  value: 5
+  value: 5,
+  memoryRssMb: 256,
+  syncQueueAgeMs: 1200,
+  suppressedCount: 4
 }
 
 const maximalBatch = (): TelemetryBatch => {
-  const batch: Required<TelemetryBatch> = { ...batchFixture(), clientQueueDepth: 4 }
+  const batch: Required<TelemetryBatch> = {
+    ...batchFixture(),
+    runtime: 'tauri',
+    clientQueueDepth: 4
+  }
   return batch
 }
 
@@ -391,6 +416,7 @@ describe('productEvent trusted-key collisions', () => {
         'surface',
         'action',
         'environment',
+        'install_hash',
         'session_id',
         '$session_id',
         '$lib',
@@ -399,6 +425,9 @@ describe('productEvent trusted-key collisions', () => {
         'platform',
         'app_version',
         'build_channel',
+        'runtime',
+        'client_queue_depth',
+        'ingest_delay_ms',
         'auth_state',
         'object_type',
         'source',
@@ -412,6 +441,9 @@ describe('productEvent trusted-key collisions', () => {
         'retry_count',
         'active_seconds',
         'value',
+        'memory_rss_mb',
+        'sync_queue_age_ms',
+        'suppressed_count',
         'http_status',
         'server_code',
         'retryable'
@@ -861,6 +893,45 @@ describe('exceptionEvent', () => {
     )
     expect(result?.properties.$exception_fingerprint).toBe('SYNC_TIMEOUT')
   })
+
+  it('derives deterministic UUIDv5 dedup id and enriches $exception properties including install_hash', () => {
+    const event = eventFixture({
+      name: 'sync_error',
+      surface: 'sync',
+      action: 'push_failed',
+      source: 'push',
+      result: 'failed',
+      errorCode: 'server_error',
+      dimensions: { transport: 'record', prior_app_version: '2026.1217.1' },
+      failure: { httpStatus: 503, serverCode: 'INTERNAL_ERROR', retryable: true },
+      error: { message: 'push failed' }
+    })
+    const result = exceptionEvent(
+      batchFixture({ runtime: 'tauri', authState: 'signed_in' }),
+      event,
+      {
+        ...ctx,
+        accountHash: ACCOUNT_HASH
+      }
+    )
+
+    expect(result?.distinct_id).toBe(ACCOUNT_HASH)
+    expect(result?.uuid).toBe(exceptionEventUuid(event.id))
+    expect(result?.uuid).not.toBe(event.id)
+    expect(result?.properties).toMatchObject({
+      install_hash: 'hash',
+      runtime: 'tauri',
+      auth_state: 'signed_in',
+      source: 'push',
+      result: 'failed',
+      error_code: 'server_error',
+      http_status: 503,
+      server_code: 'INTERNAL_ERROR',
+      retryable: true,
+      transport: 'record',
+      prior_app_version: '2026.1217.1'
+    })
+  })
 })
 
 describe('isLegacyMutationDropNoise', () => {
@@ -893,7 +964,10 @@ describe('isLegacyMutationDropNoise', () => {
     expect(isLegacyMutationDropNoise(batch, dropEvent({ name: 'app_error_seen' }))).toBe(false)
   })
 
-  it('fails open on an unparseable version', () => {
+  it('fails open on an unparseable version or untagged 0.0.0 dev build', () => {
     expect(isLegacyMutationDropNoise(batchFixture({ appVersion: 'dev' }), dropEvent())).toBe(false)
+    expect(isLegacyMutationDropNoise(batchFixture({ appVersion: '0.0.0' }), dropEvent())).toBe(
+      false
+    )
   })
 })

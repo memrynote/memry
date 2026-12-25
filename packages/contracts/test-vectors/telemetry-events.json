@@ -91,7 +91,14 @@
     "migration_completed",
     "migration_failed",
     "lens_scan_completed",
-    "lens_ocr_completed"
+    "lens_ocr_completed",
+    "note_save_failed",
+    "note_save_recovered",
+    "app_hang_detected",
+    "device_pairing_started",
+    "device_pairing_completed",
+    "device_pairing_failed",
+    "app_memory_sampled"
   ],
   "surfaces": [
     "app",
@@ -123,15 +130,23 @@
   "dimensionKeys": [
     "capture_type",
     "changed_fields",
+    "crash_kind",
     "decision",
     "filed_action",
     "format",
     "from_version",
+    "hang_kind",
     "itemType",
+    "launch_kind",
     "log_action",
+    "migration_mode",
+    "migration_validation",
     "note_bucket",
+    "pairing_step",
     "prior_app_version",
+    "recovery_state",
     "result_bucket",
+    "save_stage",
     "setting",
     "size_bucket",
     "skip_reason",
@@ -444,6 +459,47 @@
     },
     {
       "input": {
+        "launch_kind": "upgrade",
+        "migration_mode": "first",
+        "prior_app_version": "2026.1217.1"
+      },
+      "expected": {
+        "launch_kind": "upgrade",
+        "migration_mode": "first",
+        "prior_app_version": "2026.1217.1"
+      }
+    },
+    {
+      "input": {
+        "crash_kind": "confirmed_dump",
+        "hang_kind": "main_thread_stall",
+        "launch_kind": "routine",
+        "recovery_state": "recovered_after_retry",
+        "save_stage": "writeback"
+      },
+      "expected": {
+        "crash_kind": "confirmed_dump",
+        "hang_kind": "main_thread_stall",
+        "launch_kind": "routine",
+        "recovery_state": "recovered_after_retry"
+      }
+    },
+    {
+      "input": {
+        "a_unknown": "skip",
+        "migration_mode": "deferred_open",
+        "migration_validation": "partial",
+        "recovery_state": "pending_local",
+        "save_stage": "bad/path"
+      },
+      "expected": {
+        "migration_mode": "deferred_open",
+        "migration_validation": "partial",
+        "recovery_state": "pending_local"
+      }
+    },
+    {
+      "input": {
         "capture_type": "ok"
       },
       "expected": {
@@ -456,6 +512,14 @@
       },
       "expected": {
         "changed_fields": "ok"
+      }
+    },
+    {
+      "input": {
+        "crash_kind": "ok"
+      },
+      "expected": {
+        "crash_kind": "ok"
       }
     },
     {
@@ -492,10 +556,26 @@
     },
     {
       "input": {
+        "hang_kind": "ok"
+      },
+      "expected": {
+        "hang_kind": "ok"
+      }
+    },
+    {
+      "input": {
         "itemType": "ok"
       },
       "expected": {
         "itemType": "ok"
+      }
+    },
+    {
+      "input": {
+        "launch_kind": "ok"
+      },
+      "expected": {
+        "launch_kind": "ok"
       }
     },
     {
@@ -508,10 +588,34 @@
     },
     {
       "input": {
+        "migration_mode": "ok"
+      },
+      "expected": {
+        "migration_mode": "ok"
+      }
+    },
+    {
+      "input": {
+        "migration_validation": "ok"
+      },
+      "expected": {
+        "migration_validation": "ok"
+      }
+    },
+    {
+      "input": {
         "note_bucket": "ok"
       },
       "expected": {
         "note_bucket": "ok"
+      }
+    },
+    {
+      "input": {
+        "pairing_step": "ok"
+      },
+      "expected": {
+        "pairing_step": "ok"
       }
     },
     {
@@ -524,10 +628,26 @@
     },
     {
       "input": {
+        "recovery_state": "ok"
+      },
+      "expected": {
+        "recovery_state": "ok"
+      }
+    },
+    {
+      "input": {
         "result_bucket": "ok"
       },
       "expected": {
         "result_bucket": "ok"
+      }
+    },
+    {
+      "input": {
+        "save_stage": "ok"
+      },
+      "expected": {
+        "save_stage": "ok"
       }
     },
     {
@@ -608,6 +728,12 @@
     },
     {
       "input": {
+        "crash_kind": "a/b"
+      },
+      "expected": null
+    },
+    {
+      "input": {
         "decision": "a/b"
       },
       "expected": null
@@ -621,12 +747,6 @@
     {
       "input": {
         "format": "a/b"
-      },
-      "expected": null
-    },
-    {
-      "input": {
-        "from_version": "a/b"
       },
       "expected": null
     }

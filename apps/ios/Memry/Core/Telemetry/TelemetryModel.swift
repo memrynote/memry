@@ -73,6 +73,13 @@ enum TelemetryEventName: String, Codable, Sendable {
     case canvasDeleted = "canvas_deleted"
     case lensScanCompleted = "lens_scan_completed"
     case lensOcrCompleted = "lens_ocr_completed"
+    case noteSaveFailed = "note_save_failed"
+    case noteSaveRecovered = "note_save_recovered"
+    case appHangDetected = "app_hang_detected"
+    case devicePairingStarted = "device_pairing_started"
+    case devicePairingCompleted = "device_pairing_completed"
+    case devicePairingFailed = "device_pairing_failed"
+    case appMemorySampled = "app_memory_sampled"
 }
 
 enum TelemetrySurface: String, Codable, Sendable {
@@ -89,14 +96,22 @@ enum TelemetryResult: String, Codable, Sendable {
 enum TelemetryDimensionKey: String, Codable, Sendable {
     case captureType = "capture_type"
     case changedFields = "changed_fields"
+    case crashKind = "crash_kind"
     case decision
     case filedAction = "filed_action"
     case format
     case fromVersion = "from_version"
+    case hangKind = "hang_kind"
     case itemType
+    case launchKind = "launch_kind"
+    case migrationMode = "migration_mode"
+    case migrationValidation = "migration_validation"
     case noteBucket = "note_bucket"
+    case pairingStep = "pairing_step"
     case priorAppVersion = "prior_app_version"
+    case recoveryState = "recovery_state"
     case resultBucket = "result_bucket"
+    case saveStage = "save_stage"
     case setting
     case sizeBucket = "size_bucket"
     case skipReason = "skip_reason"
@@ -114,6 +129,9 @@ struct TelemetryMetrics: Codable, Sendable, Equatable {
     var retryCount: Double?
     var activeSeconds: Double?
     var value: Double?
+    var memoryRssMb: Double?
+    var syncQueueAgeMs: Double?
+    var suppressedCount: Double?
 }
 
 /// `TelemetryFailureDetailSchema`: bounded facts about a failed request.

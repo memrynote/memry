@@ -203,7 +203,20 @@ const LINES: Array<{ message: string; fields?: Record<string, unknown> }> = [
   { message: 'x', fields: { signerDeviceId: 'dev', noteId: 5, taskId: true } },
   { message: 'x', fields: { big: 12345678901, neg: -5, zero: 0 } },
   { message: 'x', fields: { count: 'text', durationMs: true } },
-  { message: `Bearer ${JWT}`, fields: { text: `password=abc ${HEX40}` } }
+  { message: `Bearer ${JWT}`, fields: { text: `password=abc ${HEX40}` } },
+  {
+    message: 'x',
+    fields: {
+      userId: 'user-42',
+      user_id: 'user-43',
+      accountId: 'acct-99',
+      account_id: 'acct-100',
+      note_id: 'n-123',
+      vault_id: 'v-456',
+      device_id: 'd-789',
+      signer_device_id: 'sd-001'
+    }
+  }
 ]
 
 const SENSITIVE: string[] = [

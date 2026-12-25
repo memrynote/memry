@@ -67,7 +67,10 @@ const MAX_BODY_BYTES_API = 1 * 1024 * 1024
 // envelope needs headroom above that, or those route checks are unreachable.
 const MAX_BODY_BYTES_SYNC = 8 * 1024 * 1024
 const MAX_BODY_BYTES_BLOB = 10 * 1024 * 1024
-const MAX_BODY_BYTES_TELEMETRY = 128 * 1024
+// Raised from 128 KiB to 512 KiB so valid 50-event error batches with stack
+// traces, 50-line diagnostic log batches, and 200-line incident reports do not
+// fail with 413 (which desktop ShipQueue treats as a permanent drop).
+const MAX_BODY_BYTES_TELEMETRY = 512 * 1024
 
 // A body over the cap dies HERE, before any route runs. For `/sync/crdt/*` that
 // meant the route's own `snapshot_rejected` / `updates_rejected` event — the one
@@ -95,8 +98,17 @@ const logOversizedCrdtBody = (path: string, observedBytes: number): void => {
   })
 }
 
-const bodyLimitError = (path: string, observedBytes: number) => {
+const bodyLimitError = (path: string, observedBytes: number, maxBodyBytes: number) => {
   logOversizedCrdtBody(path, observedBytes)
+  if (path.startsWith('/telemetry/') || path.startsWith('/diagnostics/')) {
+    logger.warn('Telemetry payload exceeded body size limit', {
+      metric: 'telemetry_health',
+      outcome: 'body_too_large',
+      path,
+      observedBytes,
+      maxBodyBytes
+    })
+  }
   throw new AppError(ErrorCodes.VALIDATION_BODY_TOO_LARGE, 'Request body too large', 413)
 }
 
@@ -160,13 +172,13 @@ app.use('*', async (c, next) => {
 
   const contentLength = c.req.header('Content-Length')
   if (contentLength && Number(contentLength) > maxBodyBytes) {
-    bodyLimitError(c.req.path, Number(contentLength))
+    bodyLimitError(c.req.path, Number(contentLength), maxBodyBytes)
   }
 
   if (!METHOD_WITHOUT_BODY.has(c.req.method)) {
     const { withinLimit, observedBytes } = await isBodyWithinLimit(c.req.raw, maxBodyBytes)
     if (!withinLimit) {
-      bodyLimitError(c.req.path, observedBytes)
+      bodyLimitError(c.req.path, observedBytes, maxBodyBytes)
     }
   }
 
@@ -201,7 +213,8 @@ app.use('*', async (c, next) => {
     'PADDLE_WEBHOOK_SECRET',
     'PADDLE_CHECKOUT_TOKEN_SECRET',
     'PADDLE_API_KEY',
-    'TELEMETRY_HMAC_KEY'
+    'TELEMETRY_HMAC_KEY',
+    'POSTHOG_KEY'
   ] as const
 
   for (const key of requiredSecrets) {

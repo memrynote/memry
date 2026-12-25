@@ -17,7 +17,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use super::config::TelemetryConfig;
-use super::events::{TelemetryEvent, sanitize_dimensions, sanitize_failure};
+use super::events::TelemetryEvent;
 use super::journal::Journal;
 use super::ship_queue::{QUEUE_LIMIT, ShipQueue};
 use super::time::{iso, now_ms};
@@ -374,17 +374,16 @@ fn is_urgent_event(event: &TelemetryEvent) -> bool {
             && (event.error.is_some() || event.error_code.is_some()))
 }
 
-/// `event` as it may queue, or `None` when the server would reject it. Dimensions and failure
-/// detail are sanitized here, because the server rejects a whole batch for one bad event.
+/// `event` as it may queue, or `None` when the server would reject it. Optional fields are
+/// sanitized here so one malformed field never costs the event or poisons a batch.
 fn admit(mut event: TelemetryEvent) -> Option<TelemetryEvent> {
     if !event.is_known() {
         tracing::warn!(
             scope = "Telemetry",
-            "dropping a telemetry event with an unknown name, surface or result"
+            "dropping a telemetry event that fails contract invariants"
         );
         return None;
     }
-    event.dimensions = sanitize_dimensions(event.dimensions.as_ref());
-    event.failure = sanitize_failure(event.failure.as_ref());
+    event.sanitize();
     Some(event)
 }
