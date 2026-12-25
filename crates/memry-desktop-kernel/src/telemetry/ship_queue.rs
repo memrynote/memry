@@ -38,6 +38,7 @@ pub struct ShipQueue<T> {
     /// double-send the same batch.
     flush_lock: tokio::sync::Mutex<()>,
     sender: Sender,
+    same_batch: fn(&T, &T) -> bool,
 }
 
 impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
@@ -63,7 +64,13 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
             }),
             flush_lock: tokio::sync::Mutex::new(()),
             sender,
+            same_batch: |_, _| true,
         }
+    }
+
+    pub(super) fn group_by(mut self, same_batch: fn(&T, &T) -> bool) -> Self {
+        self.same_batch = same_batch;
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner<T>> {
@@ -207,7 +214,12 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
             if !inner.enabled || inner.items.is_empty() {
                 return FlushResult::idle();
             }
-            let limit = inner.items.len().min(BATCH_LIMIT);
+            let limit = inner
+                .items
+                .iter()
+                .take(BATCH_LIMIT)
+                .take_while(|item| (self.same_batch)(&inner.items[0], item))
+                .count();
             match build_capped_batch(
                 &inner.items[..limit],
                 inner.items.len(),
@@ -219,20 +231,36 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
             }
         };
         match self.sender.post_with_reason(text, reason).await {
-            Ok(status) if (200..300).contains(&status) => {
+            Ok(response) if (200..300).contains(&response.status) => {
+                // A partial 202 is terminal. Replaying it would resend accepted items.
                 self.drop_sent(size, start);
-                tracing::info!(
-                    scope = "Telemetry",
-                    "batch accepted: {size} items (HTTP {status})"
-                );
+                #[derive(serde::Deserialize)]
+                struct Receipt {
+                    accepted: usize,
+                    #[serde(default)]
+                    rejected: usize,
+                }
+                let accepted = if response.body.is_empty() {
+                    size // Legacy empty 2xx response.
+                } else {
+                    match serde_json::from_slice::<Receipt>(&response.body) {
+                        Ok(r) if r.accepted.checked_add(r.rejected) == Some(size) => r.accepted,
+                        _ => return FlushResult::failed(size, "invalid telemetry receipt".into()),
+                    }
+                };
+                let rejected = size - accepted;
+                if rejected > 0 {
+                    tracing::warn!(scope = "Telemetry", accepted, rejected, "partial batch");
+                }
                 FlushResult {
-                    success: true,
+                    success: rejected == 0,
                     attempted: size,
-                    accepted: size,
-                    error: None,
+                    accepted,
+                    error: (rejected > 0).then(|| format!("{rejected} rejected")),
                 }
             }
-            Ok(status) => {
+            Ok(response) => {
+                let status = response.status;
                 let permanent = (400..500).contains(&status) && status != 429;
                 if permanent {
                     self.drop_sent(size, start);

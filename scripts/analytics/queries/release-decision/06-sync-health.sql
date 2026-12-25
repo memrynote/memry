@@ -21,7 +21,8 @@ WITH
       event,
       properties.result AS result,
       properties.retryable AS retryable,
-      properties.recovery_state AS recovery_state,
+      event = 'sync_run_completed' AND properties.source = 'full' AND properties.result = 'success' AS successful_pass,
+      event = 'sync_error' OR properties.result = 'failed' AS failed_pass,
       toFloatOrNull(toString(properties.sync_queue_age_ms)) AS queue_age_ms,
       timestamp
     FROM events
@@ -36,12 +37,12 @@ WITH
       runtime,
       platform,
       install_key,
-      countIf(event = 'sync_run_completed' AND result = 'success') > 0 AS had_success,
-      countIf(event = 'sync_error') > 0 AS had_error,
+      countIf(successful_pass) > 0 AS had_success,
+      countIf(failed_pass) > 0 AS had_error,
       countIf(event = 'sync_error' AND retryable = false) > 0 AS had_non_retryable_error,
-      maxIf(timestamp, event = 'sync_run_completed' AND result = 'success') AS last_success_at,
-      maxIf(timestamp, event = 'sync_error') AS last_error_at,
-      uniqIf(session_id, event = 'sync_error') AS error_sessions
+      maxIf(timestamp, successful_pass) AS last_success_at,
+      maxIf(timestamp, failed_pass) AS last_error_at,
+      uniqIf(session_id, failed_pass) AS error_sessions
     FROM scoped
     GROUP BY runtime, platform, install_key
   ),

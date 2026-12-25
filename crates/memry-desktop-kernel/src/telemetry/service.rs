@@ -12,8 +12,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use memry_core::seams::transport::{HttpRequest, Transport};
-use serde::Serialize;
+use memry_core::seams::transport::{HttpRequest, HttpResponse, Transport};
+use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use super::config::TelemetryConfig;
@@ -36,7 +36,7 @@ pub trait BearerProvider: Send + Sync {
 }
 
 /// What is true of this launch, sent with every batch.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Context {
     pub install_id: String,
     pub session_id: String,
@@ -115,12 +115,18 @@ impl Sender {
 
     /// POSTs `body` as JSON and returns the status code.
     pub async fn post(&self, body: String) -> Result<u16, String> {
-        self.post_with_reason(body, FlushReason::Manual).await
+        self.post_with_reason(body, FlushReason::Manual)
+            .await
+            .map(|response| response.status)
     }
 
     /// POSTs `body` as JSON with an optional bearer token bounded by `reason`, returning the
-    /// HTTP status code. A slow or unavailable bearer falls back to anonymous delivery.
-    pub async fn post_with_reason(&self, body: String, reason: FlushReason) -> Result<u16, String> {
+    /// receipt. A slow or unavailable bearer falls back to anonymous delivery.
+    pub(super) async fn post_with_reason(
+        &self,
+        body: String,
+        reason: FlushReason,
+    ) -> Result<HttpResponse, String> {
         let mut headers =
             HashMap::from([("content-type".to_owned(), "application/json".to_owned())]);
         let provider = self
@@ -150,7 +156,6 @@ impl Sender {
         self.transport
             .send(request)
             .await
-            .map(|response| response.status)
             .map_err(|error| error.to_string())
     }
 }
@@ -162,12 +167,40 @@ struct Live {
     locale: String,
 }
 
+// Flatten the item so previous journal readers can still restore it. Legacy entries and
+// pre-service WebView2 failures have no capture context and use the sending launch.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Captured<T> {
+    pub item_context: Option<Context>,
+    auth: Option<String>,
+    sync: Option<String>,
+    #[serde(flatten)]
+    pub item: T,
+}
+
+impl<T> Captured<T> {
+    pub fn new(item: T, context: Option<Context>) -> Self {
+        Self {
+            item_context: context,
+            auth: None,
+            sync: None,
+            item,
+        }
+    }
+
+    pub fn same_batch(&self, other: &Self) -> bool {
+        self.item_context == other.item_context
+            && self.auth == other.auth
+            && self.sync == other.sync
+    }
+}
+
 pub struct Service {
     pub(super) salt: String,
     pub(super) vault_root: Mutex<Option<String>>,
     config: TelemetryConfig,
     context: Context,
-    queue: ShipQueue<TelemetryEvent>,
+    queue: ShipQueue<Captured<TelemetryEvent>>,
     live: Mutex<Live>,
     urgent_flush: Arc<Notify>,
 }
@@ -188,10 +221,18 @@ struct Batch<'a> {
     auth_state: &'a str,
     sync_state: &'a str,
     client_queue_depth: usize,
-    events: &'a [TelemetryEvent],
+    events: Vec<&'a TelemetryEvent>,
 }
 
 impl Service {
+    /// A process-local failure number, never derived from a vault, date or note identifier.
+    /// Save events carry it as metrics.value, scoped to the captured session and save stage.
+    pub fn next_save_episode() -> u32 {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+
     /// Restores what the previous process left in the journal (only when enabled; a disabled
     /// install removes it).
     pub fn start(data_dir: &Path, context: Context, sender: Sender, enabled: bool) -> Self {
@@ -202,7 +243,8 @@ impl Service {
             vault_root: Mutex::new(None),
             config,
             context,
-            queue: ShipQueue::restore(data_dir.join(EVENT_QUEUE_FILE), sender, enabled),
+            queue: ShipQueue::restore(data_dir.join(EVENT_QUEUE_FILE), sender, enabled)
+                .group_by(Captured::same_batch),
             live: Mutex::new(Live {
                 auth_state: "anonymous",
                 sync_state: "unknown",
@@ -230,7 +272,11 @@ impl Service {
 
     /// A copy of the queue, oldest first.
     pub fn queued(&self) -> Vec<TelemetryEvent> {
-        self.queue.items()
+        self.queue
+            .items()
+            .into_iter()
+            .map(|entry| entry.item)
+            .collect()
     }
 
     /// The open vault's root, collapsed to `<vault>` in reported text.
@@ -288,7 +334,17 @@ impl Service {
     pub fn track(&self, event: TelemetryEvent) {
         if let Some(event) = admit(event) {
             let urgent = self.queue.is_enabled() && is_urgent_event(&event);
-            self.queue.push(event);
+            let live = self.live();
+            let mut context = self.context.clone();
+            context.locale.clone_from(&live.locale);
+            let entry = Captured {
+                item: event,
+                item_context: Some(context),
+                auth: Some(live.auth_state.into()),
+                sync: Some(live.sync_state.into()),
+            };
+            drop(live);
+            self.queue.push(entry);
             if urgent {
                 self.urgent_flush.notify_one();
             }
@@ -336,48 +392,41 @@ impl Service {
             return;
         }
         let mut journal = Journal::new(data_dir.join(EVENT_QUEUE_FILE));
-        let mut items: Vec<TelemetryEvent> = journal.load();
-        items.push(event);
+        let mut items: Vec<Captured<TelemetryEvent>> = journal.load();
+        items.push(Captured::new(event, None));
         items.drain(..items.len().saturating_sub(QUEUE_LIMIT));
         journal.save(&items);
     }
 
     fn batch_body(
         &self,
-        locale: &str,
-        auth_state: &str,
-        sync_state: &str,
-        events: &[TelemetryEvent],
+        events: &[Captured<TelemetryEvent>],
         depth: usize,
     ) -> Result<String, serde_json::Error> {
+        let first = &events[0];
+        let context = first.item_context.as_ref().unwrap_or(&self.context);
         serde_json::to_string(&Batch {
             schema_version: 1,
             runtime: RUNTIME,
-            install_id: &self.context.install_id,
-            session_id: &self.context.session_id,
-            app_version: &self.context.app_version,
-            build_channel: &self.context.build_channel,
-            platform: &self.context.platform,
-            arch: &self.context.arch,
-            locale,
-            timezone_offset_minutes: self.context.timezone_offset_minutes,
-            auth_state,
-            sync_state,
+            install_id: &context.install_id,
+            session_id: &context.session_id,
+            app_version: &context.app_version,
+            build_channel: &context.build_channel,
+            platform: &context.platform,
+            arch: &context.arch,
+            locale: &context.locale,
+            timezone_offset_minutes: context.timezone_offset_minutes,
+            auth_state: first.auth.as_deref().unwrap_or("anonymous"),
+            sync_state: first.sync.as_deref().unwrap_or("unknown"),
             client_queue_depth: depth,
-            events,
+            events: events.iter().map(|entry| &entry.item).collect(),
         })
     }
 
     /// Ships one batch.
     pub async fn flush(&self, reason: FlushReason) -> FlushResult {
-        let (locale, auth_state, sync_state) = {
-            let live = self.live();
-            (live.locale.clone(), live.auth_state, live.sync_state)
-        };
         self.queue
-            .flush(reason, |events, depth| {
-                self.batch_body(&locale, auth_state, sync_state, events, depth)
-            })
+            .flush(reason, |events, depth| self.batch_body(events, depth))
             .await
     }
 
@@ -388,13 +437,9 @@ impl Service {
         max_batches: usize,
         deadline: Duration,
     ) -> FlushResult {
-        let (locale, auth_state, sync_state) = {
-            let live = self.live();
-            (live.locale.clone(), live.auth_state, live.sync_state)
-        };
         self.queue
             .flush_bounded(reason, max_batches, deadline, |events, depth| {
-                self.batch_body(&locale, auth_state, sync_state, events, depth)
+                self.batch_body(events, depth)
             })
             .await
     }

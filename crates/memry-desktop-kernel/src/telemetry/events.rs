@@ -93,6 +93,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "migration_failed",
     "lens_scan_completed",
     "lens_ocr_completed",
+    "note_save_outcome",
     "note_save_failed",
     "note_save_recovered",
     "app_hang_detected",

@@ -153,19 +153,25 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
   const tRef = useRef(t)
   // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
   tRef.current = t
-  const failedSaveNoteIdsRef = useRef(new Set<string>())
+  const failedSaveEpisodes = useRef(new Map<string, number>())
   const trackSaveFailed = useCallback(
     (id: string, error: unknown, refusal?: NoteUpdateResponse, closed = false) => {
       const action = SURFACES[surface]
-      trackRendererError(action, error)
-      if (!closed) failedSaveNoteIdsRef.current.add(id)
+      const code = refusal?.code ?? toErrorCode(error)
+      trackRendererError(action, Object.assign(new Error('Note save failed'), { code }))
+      // Windows share a session, not a counter. Never derive this number from a note ID.
+      const value =
+        failedSaveEpisodes.current.get(id) ?? crypto.getRandomValues(new Uint32Array(1))[0]
+      if (closed) failedSaveEpisodes.current.delete(id)
+      else failedSaveEpisodes.current.set(id, value)
       void trackTelemetry('note_save_failed', {
         surface: 'notes',
         action: 'save_failed',
         objectType: 'note',
         source: action,
         result: 'failed',
-        errorCode: refusal?.code ?? toErrorCode(error),
+        errorCode: code,
+        metrics: { value },
         dimensions: {
           save_stage: 'ipc_update',
           recovery_state: closed ? 'unresolved' : 'pending_local'
@@ -176,10 +182,13 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
   )
   const trackSaveRecovered = useCallback(
     (id: string) => {
-      if (!failedSaveNoteIdsRef.current.delete(id)) return
+      const value = failedSaveEpisodes.current.get(id)
+      if (value === undefined) return
+      failedSaveEpisodes.current.delete(id)
       void trackTelemetry('note_save_recovered', {
         surface: 'notes',
         action: 'save_recovered',
+        metrics: { value },
         objectType: 'note',
         source: SURFACES[surface],
         result: 'success',
@@ -193,7 +202,11 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
   )
   const notSaved = useCallback(
     (id: string, error: unknown, refusal?: NoteUpdateResponse, closed = false) => {
-      log.error('The note was not saved:', { surface, noteId: id, error, closed })
+      log.error('The note was not saved', {
+        surface,
+        closed,
+        errorCode: refusal?.code ?? toErrorCode(error)
+      })
       trackSaveFailed(id, error, refusal, closed)
       // A refusal that says why the note cannot be written is shown as that. The reply of a
       // `note_excluded` refusal carries its text (`errors:note.excluded`, #4098).
@@ -590,7 +603,7 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
                 onSavedRef.current?.()
               })
             } catch (err) {
-              log.error('Failed to save note, trying again:', err)
+              log.error('Failed to save note, trying again', { errorCode: toErrorCode(err) })
               trackSaveFailed(noteId, err, undefined, false)
               // Unless newer typing has its own save, or the note's lifecycle has flushed.
               const unsaved = pendingMarkdownRef.current === markdown

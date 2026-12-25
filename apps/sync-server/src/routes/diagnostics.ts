@@ -33,13 +33,10 @@ diagnostics.post('/report', async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = DiagnosticReportSchema.safeParse(body)
   if (!parsed.success) {
-    // Same privacy convention as /telemetry/batch: log path + zod code only, never values.
     logger.warn('Invalid diagnostic report', {
       metric: 'telemetry_health',
       outcome: 'report_rejected',
-      issues: parsed.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      issues: parsed.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid diagnostic report', 400)
   }
@@ -74,11 +71,10 @@ diagnostics.post('/report', async (c) => {
       // safeWaitUntil only guards the synchronous waitUntil() call, not this
       // promise — hashTelemetryId throws when TELEMETRY_HMAC_KEY is missing/
       // empty, which would otherwise surface as an unhandled rejection.
-      .catch((error: unknown) => {
+      .catch(() => {
         logger.warn('Diagnostic report capture failed', {
           metric: 'telemetry_health',
-          outcome: 'report_capture_failed',
-          error: error instanceof Error ? error.message : String(error)
+          outcome: 'report_capture_failed'
         })
       })
   )

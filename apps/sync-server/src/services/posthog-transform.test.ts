@@ -429,6 +429,7 @@ describe('productEvent trusted-key collisions', () => {
         'client_queue_depth',
         'ingest_delay_ms',
         'auth_state',
+        'sync_state',
         'object_type',
         'source',
         'result',

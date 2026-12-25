@@ -22,6 +22,7 @@ export const ALLOWED_EVENTS = new Set([
   'note_opened',
   'note_updated',
   'note_deleted',
+  'note_save_outcome',
   'note_save_failed',
   'note_save_recovered',
   'journal_opened',

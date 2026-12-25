@@ -134,13 +134,7 @@ async fn apply<R: Runtime>(
             Ok(()) => {
                 if is_local_edit {
                     let duration_ms = telemetry_hooks::elapsed_ms(started);
-                    telemetry_hooks::record_note_save_succeeded(
-                        &app_handle,
-                        "notes",
-                        &meta.note_id,
-                        "crdt_apply",
-                        duration_ms,
-                    );
+                    // Applying a CRDT update is an edit. Only the write-back knows if it persisted.
                     telemetry_hooks::track_note_updated(
                         &app_handle,
                         &meta.note_id,
@@ -154,15 +148,17 @@ async fn apply<R: Runtime>(
             }
             Err(error) => {
                 let err = CommandError::from_core(&error);
-                if is_local_edit {
-                    telemetry_hooks::record_note_save_failed(
-                        &app_handle,
+                if is_local_edit
+                    && let Some(service) = crate::shell::services::telemetry(&app_handle)
+                {
+                    let mut event = memry_desktop::telemetry::Service::event(
+                        "app_error_seen",
                         "notes",
-                        &meta.note_id,
                         "crdt_apply",
-                        "pending_local",
-                        &err.code,
                     );
+                    event.error_code = Some(err.code.clone());
+                    event.result = Some("failed".into());
+                    service.track_main_event(event);
                 }
                 Err(err)
             }

@@ -80,7 +80,8 @@ describe('POST /telemetry/batch', () => {
     expect(body).toEqual({ accepted: 1, rejected: 0 })
   })
 
-  it('validates events individually: forwards valid events, logs rejected paths, and returns accepted + rejected counts', async () => {
+  // #7981: both the strip warning and the validation error can contain client keys.
+  it('validates events individually without copying dimension names into logs or events', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchSpy)
@@ -96,8 +97,13 @@ describe('POST /telemetry/batch', () => {
         ...sampleBatch,
         runtime: 'tauri',
         events: [
-          sampleEvent,
-          { ...sampleEvent, id: 'not-a-uuid', action: 'opened/secret' },
+          { ...sampleEvent, dimensions: { SyntheticTitleCanary: 'ok' } },
+          {
+            ...sampleEvent,
+            id: 'not-a-uuid',
+            action: 'opened/secret',
+            dimensions: { SyntheticTitleCanary: 'not/valid' }
+          },
           {
             ...sampleEvent,
             id: '550e8400-e29b-41d4-a716-446655440099',
@@ -118,6 +124,8 @@ describe('POST /telemetry/batch', () => {
     const logged = warnSpy.mock.calls.map((call) => String(call[0])).join('\n')
     expect(logged).toContain('events.1.id')
     expect(logged).not.toContain('opened/secret')
+    expect(logged).toContain('dimension_stripped')
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('SyntheticTitleCanary')
 
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled())
     const captureCall = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/batch/'))
@@ -126,7 +134,13 @@ describe('POST /telemetry/batch', () => {
       'app_started',
       'note_save_recovered'
     ])
+    expect(JSON.stringify(body)).not.toContain('SyntheticTitleCanary')
     expect(body.batch[0].uuid).toBe(VALID_EVENT_ID)
+    expect(body.batch[0].properties).toMatchObject({
+      $session_id: VALID_SESSION_ID,
+      install_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      ingest_delay_ms: expect.any(Number)
+    })
     expect(body.batch[1].properties.runtime).toBe('tauri')
     warnSpy.mockRestore()
   })

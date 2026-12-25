@@ -17,11 +17,16 @@ pub type TelemetrySlot = Arc<RwLock<Option<Arc<Service>>>>;
 #[derive(Clone, Default)]
 pub(crate) struct WriteBackTelemetry {
     slot: Option<TelemetrySlot>,
+    // One worker per vault. Keep the note key here, not in the outgoing event.
+    failures: BTreeMap<String, (u32, bool)>,
 }
 
 impl WriteBackTelemetry {
     pub(crate) fn new(slot: Option<TelemetrySlot>) -> Self {
-        Self { slot }
+        Self {
+            slot,
+            failures: BTreeMap::new(),
+        }
     }
 
     fn service(&self) -> Option<Arc<Service>> {
@@ -33,25 +38,31 @@ impl WriteBackTelemetry {
     }
 
     pub(crate) fn record_outcome(
-        &self,
+        &mut self,
+        note_id: &str,
         outcome: &Outcome,
         took: Duration,
         attempts: u32,
         retry_scheduled: bool,
-        was_failing: bool,
-        recovered: bool,
     ) {
-        let Some(service) = self.service() else {
+        let Some(service) = self.service().filter(|s| s.enabled()) else {
+            self.failures.clear();
             return;
         };
-        if let Some(event) = outcome_event(
-            outcome,
-            took,
-            attempts,
-            retry_scheduled,
-            was_failing,
-            recovered,
-        ) {
+        let prior = self.failures.get(note_id).copied();
+        let persisted = matches!(outcome, Outcome::Wrote { .. } | Outcome::Unchanged);
+        if let Some(mut event) = outcome_event(outcome, took, attempts, retry_scheduled, prior) {
+            let episode = if persisted {
+                self.failures.remove(note_id).map(|(number, _)| number)
+            } else if event.name == "note_save_failed" {
+                let number = prior.map_or_else(Service::next_save_episode, |(number, _)| number);
+                self.failures
+                    .insert(note_id.to_owned(), (number, retry_scheduled));
+                Some(number)
+            } else {
+                None
+            };
+            event.metrics.get_or_insert_default().value = episode.map(f64::from);
             service.track_main_event(event);
         }
     }
@@ -63,28 +74,20 @@ pub(super) fn log_outcome(scope: &str, note_id: &str, outcome: &Outcome, retryin
         Outcome::Wrote { .. } | Outcome::Unchanged => {
             tracing::debug!(scope, note_id, outcome = ?outcome);
         }
-        Outcome::Kept(Keep::Forked(fork)) => {
-            tracing::error!(
-                scope,
-                note_id,
-                fork = ?fork,
-                "the note's body forked, so its file was kept"
-            );
+        Outcome::Kept(Keep::Forked(_)) => {
+            tracing::error!(scope, "the note's body forked, so its file was kept");
         }
-        Outcome::Kept(keep) => {
-            tracing::info!(scope, note_id, keep = ?keep, "the file was kept");
-        }
+        Outcome::Kept(_) => tracing::info!(scope, "the file was kept"),
         Outcome::Failed(reason) if retrying => {
             tracing::debug!(scope, note_id, "the write-back retry failed: {reason}");
         }
-        Outcome::Failed(reason) | Outcome::Broken(reason) => {
-            tracing::error!(scope, note_id, "the write-back failed: {reason}");
+        Outcome::Failed(_) | Outcome::Broken(_) => {
+            tracing::error!(scope, "the write-back failed");
         }
-        Outcome::FrontmatterUnreadable(reason) => {
+        Outcome::FrontmatterUnreadable(_) => {
             tracing::warn!(
                 scope,
-                note_id,
-                "the file's frontmatter does not parse, so it is kept: {reason}"
+                "the file's frontmatter does not parse, so it is kept"
             );
         }
     }
@@ -95,10 +98,27 @@ fn outcome_event(
     took: Duration,
     attempts: u32,
     retry_scheduled: bool,
-    was_failing: bool,
-    recovered: bool,
+    prior: Option<(u32, bool)>,
 ) -> Option<TelemetryEvent> {
-    if recovered && matches!(outcome, Outcome::Wrote { .. } | Outcome::Unchanged) {
+    if matches!(outcome, Outcome::Kept(_))
+        || (prior.is_none() && matches!(outcome, Outcome::Wrote { .. }))
+    {
+        let withheld = matches!(outcome, Outcome::Kept(_));
+        let mut event = Service::event(
+            "note_save_outcome",
+            "notes",
+            if withheld { "withheld" } else { "persisted" },
+        );
+        event.source = Some("writeback".into());
+        event.result = Some(if withheld { "skipped" } else { "success" }.into());
+        event.dimensions = Some(BTreeMap::from([("save_stage".into(), "writeback".into())]));
+        event.metrics = Some(Metrics {
+            duration_ms: Some(took.as_secs_f64() * 1000.0),
+            ..Metrics::default()
+        });
+        return Some(event);
+    }
+    if prior.is_some() && matches!(outcome, Outcome::Wrote { .. } | Outcome::Unchanged) {
         let mut event = Service::event("note_save_recovered", "notes", "writeback_recovered");
         event.object_type = Some("note".to_owned());
         event.source = Some("writeback".to_owned());
@@ -118,15 +138,14 @@ fn outcome_event(
         return Some(event);
     }
 
+    if prior.is_some_and(|(_, pending)| !pending || retry_scheduled) {
+        return None;
+    }
     let (error_code, recovery_state) = match outcome {
-        Outcome::Failed(_) if retry_scheduled && !was_failing => {
-            ("WRITEBACK_WRITE_FAILED", "pending_local")
-        }
+        Outcome::Failed(_) if retry_scheduled => ("WRITEBACK_WRITE_FAILED", "pending_local"),
         Outcome::Failed(_) if !retry_scheduled => ("WRITEBACK_WRITE_FAILED", "unresolved"),
-        Outcome::Broken(_) if !was_failing => ("WRITEBACK_BROKEN", "unresolved"),
-        Outcome::FrontmatterUnreadable(_) if !was_failing => {
-            ("WRITEBACK_FRONTMATTER_UNREADABLE", "unresolved")
-        }
+        Outcome::Broken(_) => ("WRITEBACK_BROKEN", "unresolved"),
+        Outcome::FrontmatterUnreadable(_) => ("WRITEBACK_FRONTMATTER_UNREADABLE", "unresolved"),
         _ => return None,
     };
 
@@ -194,6 +213,52 @@ mod tests {
         }
 
         fn edited(&self, _note_id: &str) {}
+    }
+
+    #[test]
+    fn writeback_reports_withheld_and_persisted_without_claiming_a_failure_recovered() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = test_service(&dir);
+        let slot = Arc::new(RwLock::new(Some(service.clone())));
+        let runner = ScriptedRunner {
+            outcomes: Mutex::new(VecDeque::from([
+                Outcome::Broken("canary".into()),
+                Outcome::Kept(Keep::FileChanged),
+                Outcome::Wrote {
+                    hash: "abc".into(),
+                    version_kept: false,
+                    replaced_outside: false,
+                },
+                Outcome::Unchanged,
+            ])),
+        };
+        let (tx, _rx) = broadcast::channel(8);
+        let wb = WriteBack::start_with_telemetry_and_retry(
+            runner,
+            tx,
+            Duration::from_secs(1),
+            Some(slot),
+        )
+        .unwrap();
+        for key in ["first", "first", "second", "first"] {
+            wb.schedule(key);
+            assert!(wb.flush(Duration::from_secs(2)));
+        }
+        let events = service.queued();
+        assert_eq!(
+            events
+                .iter()
+                .map(|e| (e.name.as_str(), e.result.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                ("note_save_failed", Some("failed")),
+                ("note_save_outcome", Some("skipped")),
+                ("note_save_outcome", Some("success")),
+                ("note_save_recovered", Some("success")),
+            ]
+        );
+        let episode = events[0].metrics.as_ref().unwrap().value.unwrap();
+        assert_eq!(events[3].metrics.as_ref().unwrap().value, Some(episode));
     }
 
     #[test]

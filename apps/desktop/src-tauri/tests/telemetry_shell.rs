@@ -51,7 +51,48 @@ use memry_tauri::shell::telemetry_runtime::{
 use memry_tauri::shell::vault_boot;
 use memry_tauri::shutdown::flush_telemetry_queues;
 use tauri::Manager;
-use tauri::test::mock_app;
+use tauri::test::{MockRuntime, mock_app};
+use tauri_specta::{ErrorHandlingMode, collect_commands};
+
+#[test]
+fn a_journal_write_recovers_only_in_the_same_vault_and_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = test_service(dir.path());
+    let open = || {
+        let commands = tauri_specta::Builder::<MockRuntime>::new()
+            .error_handling(ErrorHandlingMode::Throw)
+            .commands(collect_commands![
+                memry_tauri::commands::journal::journal_update_entry::<MockRuntime>
+            ]);
+        let app = crate::support::Mocked::open(&[], commands);
+        app.webview.manage(service.clone());
+        app
+    };
+    let first = open();
+    let second = open();
+    let write = |app: &crate::support::Mocked, date: &str| {
+        app.invoke(
+            "journal_update_entry",
+            serde_json::json!({"input":{"date":date,"content":"Synthetic"}}),
+        )
+    };
+    let blocked = first.vault.join("journal/2025-03-10.md");
+    std::fs::create_dir_all(&blocked).unwrap();
+    write(&first, "2025-03-10").unwrap_err();
+    std::fs::remove_dir(&blocked).unwrap();
+    write(&first, "2025-03-11").unwrap();
+    write(&second, "2025-03-10").unwrap();
+    let count = |name: &str| service.queued().iter().filter(|e| e.name == name).count();
+    assert_eq!(count("note_save_failed"), 1);
+    assert_eq!(count("note_save_recovered"), 0);
+    write(&first, "2025-03-10").unwrap();
+    assert_eq!(count("note_save_recovered"), 1);
+    assert!(
+        !serde_json::to_string(&service.queued())
+            .unwrap()
+            .contains("2025-03-10")
+    );
+}
 
 fn test_service(dir: &Path) -> Arc<Service> {
     let context = Context {
@@ -106,13 +147,18 @@ fn vault_boot_auto_open_and_failure_telemetry() {
 
     let dir = tempfile::tempdir().unwrap();
     let service = test_service(dir.path());
-    emit_auto_open_failed(&service, "vault_corrupt", "index unreadable");
+    emit_auto_open_failed(
+        &service,
+        &memry_desktop::session::SessionError::Corrupt {
+            path: "/Volumes/CanaryVault7981/data.db".into(),
+        },
+    );
     let queued = service.queued();
     assert_eq!(queued.len(), 2);
     assert_eq!(queued[0].name, "vault_opened");
     assert_eq!(queued[0].source.as_deref(), Some("auto"));
     assert_eq!(queued[0].result.as_deref(), Some("failed"));
-    assert_eq!(queued[0].error_code.as_deref(), Some("vault_corrupt"));
+    assert_eq!(queued[0].error_code.as_deref(), Some("storage_corrupt"));
     assert_eq!(
         queued[0]
             .dimensions
@@ -125,6 +171,15 @@ fn vault_boot_auto_open_and_failure_telemetry() {
     assert_eq!(queued[1].surface, "app");
     assert_eq!(queued[1].source.as_deref(), Some("vault"));
     assert_eq!(queued[1].action, "auto_open");
+    assert!(
+        !serde_json::to_string(&queued)
+            .unwrap()
+            .contains("CanaryVault7981")
+    );
+    assert_eq!(
+        queued[1].error.as_ref().unwrap().message.as_deref(),
+        Some("Automatic vault open failed")
+    );
 
     let target = PathBuf::from("/tmp/memry-remote-vault");
     mark_remote_download(&target);
@@ -149,10 +204,10 @@ fn throttler_and_save_health_tracker() {
     ));
 
     let mut health = SaveHealthTracker::default();
-    assert!(!health.mark_succeeded("n1", "ipc_update"));
-    health.mark_failed("n1", "ipc_update");
-    assert!(health.mark_succeeded("n1", "ipc_update"));
-    assert!(!health.mark_succeeded("n1", "ipc_update"));
+    assert_eq!(health.mark_succeeded("n1", "ipc_update"), None);
+    let episode = health.mark_failed("n1", "ipc_update");
+    assert_eq!(health.mark_succeeded("n1", "ipc_update"), Some(episode));
+    assert_eq!(health.mark_succeeded("n1", "ipc_update"), None);
 
     let dir = tempfile::tempdir().unwrap();
     let service = test_service(dir.path());
@@ -162,8 +217,9 @@ fn throttler_and_save_health_tracker() {
         "ipc_update",
         "pending_local",
         "note_write_failed",
+        episode,
     );
-    emit_note_save_recovered(&service, "notes", "ipc_update", 14.5);
+    emit_note_save_recovered(&service, "notes", "ipc_update", 14.5, episode);
     let queued = service.queued();
     assert_eq!(queued.len(), 2);
     assert_eq!(queued[0].name, "note_save_failed");

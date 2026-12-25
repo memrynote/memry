@@ -186,7 +186,7 @@ The build channel is the environment the build was compiled for (`development`, 
 `production`, `crates/memry-desktop-kernel/src/config.rs`). A non-production build can be switched with
 `MEMRY_ENV` at launch; a production build ignores it. A telemetry choice the user has already
 saved always wins over the channel default (`RuntimeConfig::telemetry_enabled`), and
-`MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run.
+`MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run. Unreadable or malformed preferences fail closed. Repair preserves the damaged input and stores both product telemetry and automatic diagnostics as disabled. Initializing an installation ID or version is not consent.
 
 The iOS app reports through the same `/telemetry/batch` endpoint with `platform: 'ios'`. The
 sync-server labels those events `$lib = memry-ios` (desktop is `memry-desktop`), so PostHog can
@@ -275,10 +275,7 @@ site cannot opt out by skipping a helper. The renderer wrapper
 belong in a dimension — send a metric instead (a count, a duration, or a bucket label such as
 `result_bucket`).
 
-The allowlist is deliberately **not** part of `TelemetryDimensionsSchema`. The sync-server
-validates `/telemetry/batch` with that schema and rejects a whole batch on one bad event, so
-narrowing it would make a newly deployed server 400 batches sent by already-shipped desktop
-builds. The allowlist is enforced on the client, where the data still is.
+The allowlist is deliberately **not** part of `TelemetryDimensionsSchema`. Accept old clients' envelopes and strip unknown keys without logging the keys or values. Deploy the accepting server contract before clients emit new event names.
 
 #### Failure detail on a failed request
 
@@ -400,7 +397,7 @@ always keeps at least 2 s of the shared budget (`CLOSE_VAULT_RESERVE`). See
 | App lifecycle   | `app_started`, `app_backgrounded`, `app_active_heartbeat`, `app_update_installed`, `deep_link_opened` (coarse target only — `open`, `billing_start`, `billing_complete`, `billing`, `oauth`, `pair`, `unknown`; never the URL)                                                                                                                |
 | Onboarding      | `onboarding_started`, `onboarding_completed`                                                                                                                                                                                                                                                                                                  |
 | Vault           | `vault_created`, `vault_opened`                                                                                                                                                                                                                                                                                                               |
-| Notes           | `note_created`, `note_opened`, `note_updated`, `note_deleted`, `note_imported`, `note_exported`, `note_save_failed`, `note_save_recovered` (`save_stage`, `recovery_state`)                                                                                                                                                                   |
+| Notes           | `note_created`, `note_opened`, `note_updated`, `note_deleted`, `note_imported`, `note_exported`, `note_save_outcome`, `note_save_failed`, `note_save_recovered` (`save_stage`, `recovery_state`)                                                                                                                                              |
 | Journal         | `journal_opened`, `journal_updated`                                                                                                                                                                                                                                                                                                           |
 | Tasks           | `task_created`, `task_completed`, `task_reopened`, `task_updated`, `task_deleted`                                                                                                                                                                                                                                                             |
 | Projects        | `project_created`, `project_opened`, `project_updated`, `project_archived`, `project_deleted`, `project_item_linked`                                                                                                                                                                                                                          |
@@ -439,9 +436,7 @@ Filter on `action` to keep the two apart.
 
 ### Sync runs
 
-The desktop sync loop reports failures, not runs. `sync_run_completed` is in the event contract,
-but the desktop does not send it, so a desktop chart of finished runs or of latency samples has
-no data.
+Tauri reports `sync_run_completed` for sync passes. Count only `result=success` as recovery after an earlier error. Sample queue age only when present. A missing run is not a successful sync. Historical builds without the event cannot supply a latency baseline.
 
 A sync pass that fails sends `sync_error` (`sync_error_event` in
 `crates/memry-desktop-kernel/src/sync/telemetry.rs`, called from
@@ -507,8 +502,7 @@ line for that failure may never reach the disk, but the marker survives to the n
 the process that wrote a marker removes it. A marker write failure is logged at `warn` and never
 fails the launch; a read-only disk only loses detection.
 
-The overrunning step rides in the `errorCode` rather than in a dimension, because an event ships
-at most one dimension and that slot already carries `prior_app_version`. The step name is
+The overrunning step stays in `errorCode` for compatibility. Use `crash_kind` to separate a confirmed dump from a marker-only unclean exit or shutdown failure. The step name is
 upper-cased with `-` turned into `_` (`close-vault` becomes `SHUTDOWN_TIMEOUT_CLOSE_VAULT`). The
 `SHUTDOWN_TIMEOUT` prefix is kept so a query written against the old code still matches.
 
@@ -597,8 +591,7 @@ Rules the mirror follows:
   queue, and a launch that starts with telemetry disabled deletes the mirror instead of restoring
   it.
 
-Restored events keep their own `occurredAt`; the batch envelope is stamped with the session that
-ships them, so an event resurrected from a dead session is attributed to the launch that sent it.
+New journal entries retain capture context, including session and version. A flush stops at the next context boundary. Legacy entries and events queued before the service exists have no such context and use the sending launch. A response lost after ingestion can cause a retry; deduplicate by event UUID, not timestamp.
 
 ### Native Crash Dumps
 
@@ -854,8 +847,7 @@ this: its `ip` config option does nothing.
 Each `/telemetry/batch` payload (up to `512 KiB`) validates its envelope first, then validates each
 event individually. When the envelope is valid and at least one event passes schema validation, the
 server accepts and forwards the valid events and returns `202` with `{ accepted, rejected }`,
-logging only the failing Zod field paths and issue codes for rejected events (never raw field
-values). Only an invalid envelope or a batch with zero valid events returns `400 VALIDATION_ERROR`.
+logging bounded categories and counts, never client-supplied field names or values. The client records partial acceptance as a failed flush with the accepted count and retires the entire acknowledged batch. A 202 confirms Worker acceptance, not downstream PostHog delivery. Only an invalid envelope or a batch with zero valid events returns `400 VALIDATION_ERROR`.
 Server-side errors on `/telemetry/batch`, `/telemetry/logs`, and `/diagnostics/report` normalize to
 those exact paths in `server_error_seen` so ingestion health can be monitored independently of
 product charts.
@@ -1106,8 +1098,7 @@ different failure in another. The key set is bounded to 1,000 entries: past the 
 window has elapsed are swept, and if nothing has expired the oldest-inserted keys are dropped.
 Dropping a key only forfeits its throttle; the next failure for it is reported rather than lost.
 
-The telemetry sink (`crates/memry-desktop-kernel/src/telemetry/sink.rs`) logs the failure at `warn` with
-its command, kind, code and message (the log pipeline redacts the message before it ships), and
+The desktop `ShellFailureSink` (`apps/desktop/src-tauri/src/shell/telemetry_runtime.rs`) logs the command, kind, code and suppressed repeat count at `warn`, without the error text, and
 sends a warn-level `app_log_recorded` event with `source: ipc`, the command name as the log
 action, and the code as `errorCode`. The message never goes into the event, because it can carry
 note-derived text. A command failure is therefore never an `app_error_seen` exception.
@@ -1359,6 +1350,21 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   evidence within that window and attach sanitized summaries to the tracking GitHub issue before
   expiry.
 
+## Desktop coverage audit
+
+The release checks below use the same path: shell or renderer → `Service::track` → event journal → `/telemetry/batch` → `productEvent` → `scripts/analytics/queries/`. Count each `install_hash` once per cohort and each `$session_id` once per launch. Never join to customer records. Keep older `distinct_id` fallback series separate: an account can represent multiple devices. Only compare historical events with equivalent triggers.
+
+| Priority          | Trigger and owner                             | Outcome, denominator and blind spots                                                                                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release blocker   | Startup restore (`vault_boot.rs`)             | Query 03 separates `auto` success and coded failure per attempted installation. Picker and manual opens are not automatic attempts. A ready timestamp is not a successful open.                                                                                                                                 |
+| Release blocker   | Electron import (`orchestrator/telemetry.rs`) | Query 02 follows the first observed start through retries. Count only later milestones. A missing pre-consent start, a deferred import and a missing outcome are not evidence of success.                                                                                                                       |
+| Release blocker   | Note IPC, journal and vault writeback         | Query 03 counts installations with at least one persisted or failed write. `note_updated` is an edit signal (ordinary edits throttled per note for five minutes); moves, renames and CRDT application do not confirm persistence. `note_save_outcome` separates success from a withheld write.                  |
+| Release blocker   | Failed save and retry                         | Match a later `note_save_recovered` by installation, session, surface, source, stage and numeric episode (`value`). Local keys such as vault/day never ship. Keep pending, unresolved and recovered counts separate; one installation can have all three. A restart cannot establish recovery of the same edit. |
+| Release blocker   | Crash marker, dump and hang watchdogs         | Query 04 counts outstanding hangs by session and kind before rolling up to active installations. An unclean exit is not a confirmed crash. No restart means no marker report.                                                                                                                                   |
+| Pre-release check | Sync passes and IPC failures                  | Query 06 uses installations with observed sync runs or errors. Check queue age and later success. Error diagnosis groups command codes and operations; throttled counts are lower bounds. Missing recovery evidence is unknown.                                                                                 |
+| Pre-release check | Renderer readiness and responsiveness         | Query 05 joins launch kind by installation and session. Use restored-note readiness, not window reveal. Performance reports count measured samples. Main-process RSS excludes WebView and sidecar memory.                                                                                                       |
+| Follow-up         | Product journeys and retention                | Cohort by first observed start. Measure a later note open after persistence, not proof that it was the same note. Compare activity with independent start and heartbeat signals. Silence alone cannot distinguish churn, opt-out and broken delivery.                                                           |
+
 ## Analytics Query Pack & Release Decision View
 
 Versioned HogQL queries for release decisions and ongoing reporting live in
@@ -1428,8 +1434,7 @@ requests (no sign-in required), are rate-limited per user/IP, Zod-validated, and
 | `POST /telemetry/logs`     | Path A (`kind=log`)    | 120 req / 60s | `DiagnosticLogBatchSchema` — 1–50 redacted log lines                                                    |
 | `POST /diagnostics/report` | Path B (`kind=report`) | 10 req / hour | `DiagnosticReportSchema` — ≤200 redacted lines + a redacted device/sync snapshot + the triggering error |
 
-A malformed payload is rejected with `400 VALIDATION_ERROR` (only the Zod path + issue code is
-logged, never values, same convention as `/telemetry/batch`). A valid payload returns `202`. In
+A malformed payload is rejected with `400 VALIDATION_ERROR`. Log only bounded validation categories and counts. A valid payload returns `202`. In
 `development`, an unset `POSTHOG_KEY` makes `pushPostHogLogs` a silent no-op so local dev builds
 never error-spam; in non-development environments (`staging` and `production`), `POSTHOG_KEY` is
 enforced in `requiredSecrets` so a missing key fails loudly instead of silently blacking out

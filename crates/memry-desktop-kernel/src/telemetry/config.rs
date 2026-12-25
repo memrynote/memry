@@ -62,7 +62,7 @@ impl TelemetryConfig {
 
     /// The base a write merges over. A missing file is empty. A file that cannot be read is
     /// `None`, so the write is skipped and the opt-out, install id and salt survive. A file that
-    /// is not a JSON object is moved aside to `telemetry.json.bad-<ms>` first, so its bytes survive.
+    /// is not a JSON object is copied aside to `telemetry.json.bad-<ms>` first, so its bytes survive.
     fn read_for_write(&self) -> Option<Map<String, Value>> {
         let raw = match fs::read(&self.path) {
             Ok(raw) => raw,
@@ -83,21 +83,23 @@ impl TelemetryConfig {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_millis());
         let bad = PathBuf::from(format!("{}.bad-{millis}", self.path.display()));
-        if let Err(error) = fs::rename(&self.path, &bad) {
+        if let Err(error) = fs::write(&bad, raw) {
             tracing::error!(
                 scope = "TelemetryConfig",
                 path = %self.path.display(),
-                "telemetry config is damaged and could not be moved aside; not writing: {error}"
+                "telemetry config backup failed; not writing: {error}"
             );
             return None;
         }
         tracing::warn!(
             scope = "TelemetryConfig",
-            from = %self.path.display(),
-            to = %bad.display(),
-            "telemetry config is damaged; moved aside and starting empty"
+            "telemetry config is damaged; backed up and disabled automatic reporting"
         );
-        Some(Map::new())
+        // Keep the corrupt file in place until the atomic replacement succeeds.
+        Some(Map::from_iter([
+            ("enabled".into(), Value::Bool(false)),
+            ("autoSendDiagnostics".into(), Value::Bool(false)),
+        ]))
     }
 
     /// Merges `updates` over what is on disk (read, merge, write to a sibling, rename).
@@ -269,6 +271,17 @@ mod tests {
         assert!(config.read().is_empty());
         assert_eq!(config.enabled(), Some(false));
         assert!(!config.auto_send_diagnostics());
+
+        let id = config.install_id();
+        config.diagnostics_salt();
+        config.set_last_run_version("1.0.0");
+        let restart = TelemetryConfig::new(dir.path());
+        assert_eq!(restart.install_id(), id);
+        assert_eq!(restart.enabled(), Some(false));
+        assert!(!restart.auto_send_diagnostics());
+        restart.set_enabled(true);
+        assert_eq!(restart.enabled(), Some(true));
+        assert!(!restart.auto_send_diagnostics());
 
         fs::write(dir.path().join(FILE_NAME), "[]").expect("non-object");
         assert_eq!(config.enabled(), Some(false));

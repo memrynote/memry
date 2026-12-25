@@ -145,9 +145,7 @@ const copyAllowlistedDimensions = (
     if (!isAllowedTelemetryDimensionKey(key)) {
       logger.warn('Dropped non-allowlisted telemetry dimension key', {
         metric: 'telemetry_health',
-        outcome: 'dimension_stripped',
-        eventName: event.name,
-        key
+        outcome: 'dimension_stripped'
       })
       continue
     }
@@ -217,6 +215,7 @@ export const productEvent = (
   // stays person-only — it is resolved once per session, so as an event
   // property it would be null on almost every row.
   properties.auth_state = batch.authState
+  properties.sync_state = batch.syncState
 
   if (event.objectType) properties.object_type = event.objectType
   if (event.source) properties.source = event.source

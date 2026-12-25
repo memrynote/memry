@@ -23,6 +23,10 @@ WITH
       coalesce(properties.error_code, properties.$exception_fingerprint, 'UNSPECIFIED') AS error_code,
       coalesce(properties.recovery_state, 'unspecified') AS recovery_state,
       properties.retryable AS retryable,
+      multiIf(event = 'note_save_failed' AND properties.value IS NOT NULL,
+        concat('save:', properties.$session_id, ':', properties.save_stage, ':', toString(properties.value)),
+        event = 'migration_failed' AND properties.migration_mode IN ('first','retry','sign_in_retry'), 'upgrade',
+        event IN ('sync_error', 'sync_run_completed'), 'sync', NULL) AS recovery_key,
       timestamp
     FROM events
     WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
@@ -31,13 +35,18 @@ WITH
       AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
       AND (
         event IN ('app_error_seen', 'sync_error', 'note_save_failed', 'migration_failed', 'device_pairing_failed', '$exception')
+        OR (event = 'sync_run_completed' AND properties.result = 'failed')
         OR (event = 'app_log_recorded' AND (properties.action = 'error' OR properties.source = 'ipc'))
       )
   ),
   recoveries AS (
     SELECT
       coalesce(properties.install_hash, distinct_id) AS install_key,
-      coalesce(properties.surface, 'unknown') AS surface,
+      properties.platform AS platform, properties.app_version AS app_version,
+      multiIf(event = 'note_save_recovered' AND properties.value IS NOT NULL,
+        concat('save:', properties.$session_id, ':', properties.save_stage, ':', toString(properties.value)),
+        event = 'migration_completed' AND properties.migration_mode IN ('first','retry','sign_in_retry'), 'upgrade',
+        event = 'sync_run_completed' AND properties.source = 'full', 'sync', NULL) AS recovery_key,
       max(timestamp) AS last_recovery_ts
     FROM events
     WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
@@ -45,7 +54,7 @@ WITH
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND event IN ('note_save_recovered', 'migration_completed', 'sync_run_completed')
       AND coalesce(properties.result, 'success') = 'success'
-    GROUP BY install_key, surface
+    GROUP BY install_key, platform, app_version, recovery_key
   )
 SELECT
   f.runtime AS runtime,
@@ -62,19 +71,18 @@ SELECT
   round(count() / greatest(uniq(f.install_key), 1), 2) AS events_per_installation,
   uniqIf(
     f.install_key,
-    f.recovery_state = 'recovered_after_retry'
-      OR (r.last_recovery_ts IS NOT NULL AND r.last_recovery_ts > f.timestamp)
+    r.last_recovery_ts IS NOT NULL AND r.last_recovery_ts > f.timestamp
   ) AS retry_recovered_installations,
   uniqIf(
     f.install_key,
-    f.recovery_state = 'unresolved'
-      OR (
-        f.recovery_state != 'recovered_after_retry'
-        AND (r.last_recovery_ts IS NULL OR r.last_recovery_ts <= f.timestamp)
-      )
+    f.recovery_key IS NOT NULL AND f.recovery_state != 'pending_local'
+      AND (r.last_recovery_ts IS NULL OR r.last_recovery_ts <= f.timestamp)
   ) AS unresolved_installations,
+  uniqIf(f.install_key, f.recovery_state = 'pending_local' AND (r.last_recovery_ts IS NULL OR r.last_recovery_ts <= f.timestamp)) AS pending_local_installations,
+  uniqIf(f.install_key, f.recovery_key IS NULL) AS recovery_unknown_installations,
   countIf(f.retryable = false) AS non_retryable_events
 FROM raw_failures f
-LEFT JOIN recoveries r ON r.install_key = f.install_key AND r.surface = f.surface
-GROUP BY runtime, platform, event_name, surface, operation, error_code
+LEFT JOIN recoveries r ON r.install_key = f.install_key AND r.platform = f.platform
+  AND r.app_version = f.app_version AND r.recovery_key = f.recovery_key
+GROUP BY runtime, f.platform, event_name, surface, operation, error_code
 ORDER BY affected_installations DESC, total_events DESC

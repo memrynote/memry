@@ -262,7 +262,10 @@ describe('telemetry capture server & real contract validation', () => {
     assert.equal(snapshot.reliability.saveAttemptedInstallations, 1)
     assert.equal(snapshot.reliability.saveRecoveredInstallations, 1)
     assert.equal(snapshot.reliability.saveUnresolvedInstallations, 0)
-    assert.equal(evaluateReleaseDecision(snapshot).decision, 'continue')
+    const result = evaluateReleaseDecision(snapshot)
+    assert.equal(result.decision, 'investigate')
+    assert.ok(result.unavailable.includes('telemetryHealth'))
+    assert.deepEqual(result.alerts, [])
   })
 })
 

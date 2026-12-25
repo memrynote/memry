@@ -1,8 +1,7 @@
 // Live sandboxed Tauri binary runner for `--binary <path>` mode of `rehearse-telemetry.mjs` (#7981).
 //
-// Probes non-production isolation first (refusing any build whose sync server is not
-// `CLOSED_PORT`), then drives isolated synthetic clean, Electron upgrade, opted-out,
-// and corrupt `telemetry.json` profiles against ephemeral loopback capture servers.
+// Only a development E2E binary with the pre-service isolation guard is eligible.
+// Each launch has its own control file, mock Electron store and file-backed credentials.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -12,15 +11,28 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  rmdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { CLOSED_PORT, runtimeConfig, staysOffline } from './rehearse-first-launch.mjs'
-import { hashInstallId, startTelemetryCaptureServer } from './telemetry-capture.mjs'
+import { createClient } from '../../apps/desktop/scripts/lib/webdriver-client.mjs'
+import { evaluateReleaseDecision } from '../analytics/release-decision.mjs'
+import { controlFilePath } from '../launch-bench-e2e.mjs'
+import { runtimeConfig } from './rehearse-first-launch.mjs'
+import {
+  buildReleaseDecisionSnapshot,
+  hashInstallId,
+  startTelemetryCaptureServer
+} from './telemetry-capture.mjs'
+
+const ISOLATION = 'memry-isolated-e2e-telemetry-v1'
 
 const NO_UPDATE_CHECK = { autoCheck: false, autoDownload: false }
 const HEX_64_PATTERN = /^[0-9a-f]{64}$/
@@ -34,8 +46,29 @@ function readLogs(dir) {
     .join('\n')
 }
 
-function spawnSandboxedApp(binary, env) {
-  const child = spawn(binary, [], { env, stdio: 'ignore' })
+async function spawnSandboxedApp(binary, env) {
+  const socket = createServer()
+  await new Promise((resolve, reject) =>
+    socket.once('error', reject).listen(0, '127.0.0.1', resolve)
+  )
+  const port = socket.address().port
+  await new Promise((resolve) => socket.close(resolve))
+  const file = controlFilePath(env.TMPDIR, port)
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(
+    file,
+    JSON.stringify({
+      appDataDir: env.MEMRY_APP_DATA_DIR,
+      logDir: env.MEMRY_TEST_LOG_DIR,
+      device: env.MEMRY_DEVICE,
+      syncServerUrl: env.SYNC_SERVER_URL
+    }),
+    { flag: 'wx', mode: 0o600 }
+  )
+  const child = spawn(binary, [], {
+    env: { ...env, TAURI_WEBDRIVER_PORT: String(port) },
+    stdio: 'ignore'
+  })
   const exited = new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) resolve()
     child.once('exit', resolve)
@@ -48,6 +81,8 @@ function spawnSandboxedApp(binary, env) {
     clearTimeout(timer)
   }
   return {
+    port,
+    baseUrl: env.SYNC_SERVER_URL,
     exited: () => child.exitCode !== null || child.signalCode !== null,
     stop
   }
@@ -58,11 +93,8 @@ async function waitForSafeOfflineConfig(logDir, app, timeoutSeconds) {
   for (;;) {
     const config = runtimeConfig(readLogs(logDir))
     if (config) {
-      if (!staysOffline(config)) {
-        throw new Error(
-          `Refusing binary: sync server is ${config.syncServer} (${config.env}); use a non-production build`
-        )
-      }
+      if (config.env !== 'development' || config.syncServer !== app.baseUrl)
+        throw new Error('Runtime isolation mismatch')
       return config
     }
     if (app.exited() || Date.now() > deadline) {
@@ -74,21 +106,28 @@ async function waitForSafeOfflineConfig(logDir, app, timeoutSeconds) {
 
 export function buildLiveEnv({ appData, profile, logs, telemetryEndpoint, telemetryEnabled }) {
   const env = {
-    ...process.env,
+    PATH: process.env.PATH,
+    HOME: appData,
+    TMPDIR: appData,
+    TEMP: appData,
+    TMP: appData,
+    MEMRY_E2E: '1',
+    MEMRY_TELEMETRY_REHEARSAL: ISOLATION,
+    MEMRY_DEVICE: `rehearsal-${randomUUID()}`,
+    MEMRY_TEST_ELECTRON_SAFE_STORAGE: randomUUID(),
     MEMRY_APP_DATA_DIR: appData,
     MEMRY_ELECTRON_PROFILE_DIR: profile,
     MEMRY_TEST_LOG_DIR: logs,
-    SYNC_SERVER_URL: CLOSED_PORT,
-    TELEMETRY_ENDPOINT: telemetryEndpoint,
-    MEMRY_FORCE_VAULT_PICKER: '1'
+    SYNC_SERVER_URL: new URL(telemetryEndpoint).origin,
+    TELEMETRY_ENDPOINT: telemetryEndpoint
   }
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/telemetry\/batch$/.test(telemetryEndpoint))
+    throw new Error('Expected loopback capture endpoint')
   if (telemetryEnabled !== undefined) {
     env.MEMRY_TELEMETRY_ENABLED = telemetryEnabled ? 'true' : 'false'
   } else {
     delete env.MEMRY_TELEMETRY_ENABLED
   }
-  delete env.MEMRY_DEVICE
-  delete env.MEMRY_ENV
   return env
 }
 
@@ -116,6 +155,36 @@ function seedSyntheticElectronProfile({
   canaryNoteTitle
 }) {
   mkdirSync(profileDir, { recursive: true })
+  const vaultUuid = randomUUID()
+  const metadata = path.join(vaultDir, '.memry')
+  mkdirSync(metadata, { recursive: true })
+  // A loose Markdown folder is not an Electron installation. Replay the shipped fixture schema.
+  for (const kind of ['data', 'index']) {
+    const schema = path.resolve(
+      import.meta.dirname,
+      '../../crates/memry-desktop/tests/fixtures/electron-schema',
+      `drizzle-${kind}`
+    )
+    const { entries } = JSON.parse(readFileSync(path.join(schema, 'meta/_journal.json'), 'utf8'))
+    const db = new DatabaseSync(path.join(metadata, `${kind}.db`))
+    try {
+      db.exec(
+        'CREATE TABLE __drizzle_migrations (id SERIAL PRIMARY KEY, hash text, created_at numeric)'
+      )
+      const record = db.prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)')
+      for (const { tag, when } of entries) {
+        db.exec(readFileSync(path.join(schema, `${tag}.sql`), 'utf8'))
+        record.run(tag, when)
+      }
+      if (kind === 'data') {
+        db.prepare(
+          'INSERT INTO vault_metadata (id, vault_uuid, created_at, updated_at) VALUES (?, ?, ?, ?)'
+        ).run('singleton', vaultUuid, 1, 1)
+      }
+    } finally {
+      db.close()
+    }
+  }
   mkdirSync(path.join(vaultDir, 'notes'), { recursive: true })
   writeFileSync(
     path.join(vaultDir, 'notes', 'welcome.md'),
@@ -126,7 +195,7 @@ function seedSyntheticElectronProfile({
     JSON.stringify(
       {
         currentVault: vaultDir,
-        vaults: [{ path: vaultDir, name: 'RehearsalVault', vaultUuid: randomUUID() }],
+        vaults: [{ path: vaultDir, name: 'RehearsalVault', vaultUuid }],
         updater: NO_UPDATE_CHECK
       },
       null,
@@ -251,7 +320,78 @@ export function evaluateLiveScenario1({ cleanState, upgradeState, expectedUpgrad
   }
 }
 
-export async function runLiveScenarios1And2({
+async function observeFlush(app, dirs, timeoutSeconds, expectImport) {
+  await waitForSafeOfflineConfig(dirs.logs, app, timeoutSeconds)
+  const deadline = Date.now() + timeoutSeconds * 1000
+  if (expectImport) {
+    while (!existsSync(path.join(dirs.appData, 'electron-import.json'))) {
+      if (app.exited() || Date.now() > deadline) throw new Error('Electron import not observed')
+      await sleep(250)
+    }
+  }
+  // The normal event timer is 30 seconds. Never accept silence from an exited app.
+  await sleep(35_000)
+  if (app.exited()) throw new Error('App exited before flush observation completed')
+  if (expectImport && !existsSync(path.join(dirs.appData, 'e2e-secure-store.json'))) {
+    throw new Error('No isolated credential store after import')
+  }
+}
+
+async function exerciseWrite(app, vault, capture, retry) {
+  const client = createClient(`http://127.0.0.1:${app.port}`, AbortSignal.timeout(30_000))
+  const session = await client.newSession()
+  const invoke = (command, args = {}) =>
+    client.executeAsync(
+      session,
+      `
+    const [cmd, args, done] = arguments
+    window.__TAURI__.core.invoke(cmd, args).then(v => done({ok: true, value: v}), () => done({ok: false}))`,
+      [command, args]
+    )
+  const status = await invoke('vault_get_status')
+  if (!status.value?.isOpen || realpathSync(status.value.path) !== realpathSync(vault))
+    throw new Error('Synthetic vault not open')
+  if (retry) {
+    const listed = await invoke('notes_list', { options: { limit: 50 } })
+    const id = listed.value?.notes?.find((note) => note.path === 'notes/welcome.md')?.id
+    if (!id) throw new Error('Imported note missing from the index')
+    const content = 'Synthetic persisted content'
+    const edited = await invoke('notes_update', { input: { id, content } })
+    const reopened = await invoke('notes_get', { id })
+    if (
+      !edited.ok ||
+      !reopened.value?.content?.includes(content) ||
+      !readFileSync(path.join(vault, 'notes/welcome.md'), 'utf8').includes(content)
+    ) {
+      throw new Error('Edited note did not survive a reread')
+    }
+  }
+  const input = { date: '2025-03-10', content: 'Synthetic persisted content' }
+  const destination = path.join(vault, 'journal', `${input.date}.md`)
+  mkdirSync(path.dirname(destination), { recursive: true })
+  mkdirSync(destination)
+  const failed = await invoke('journal_update_entry', { input })
+  rmdirSync(destination)
+  if (failed.ok) throw new Error('Blocked journal write unexpectedly succeeded')
+  await invoke('telemetry_flush')
+  const rows = capture.state.deduplicatedRecords
+  if (
+    !rows.some(
+      (r) => r.event === 'note_save_failed' && r.properties.recovery_state === 'unresolved'
+    )
+  )
+    throw new Error('Write failure was not delivered')
+  const before = rows.slice()
+  if (retry) {
+    const saved = await invoke('journal_update_entry', { input })
+    if (!saved.ok || !readFileSync(destination, 'utf8').includes(input.content))
+      throw new Error('Retry did not persist')
+    await invoke('telemetry_flush')
+  }
+  return before
+}
+
+export async function runLiveScenarios({
   binary,
   priorVersion,
   hmacKey,
@@ -262,29 +402,19 @@ export async function runLiveScenarios1And2({
   if (!existsSync(resolvedBinary)) {
     throw new Error(`--binary not found: ${resolvedBinary}`)
   }
-  const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'memry-telemetry-live-'))
+  if (!lstatSync(resolvedBinary).isFile()) throw new Error('Expected a regular executable')
+  const executable = readFileSync(resolvedBinary)
+  if (
+    ![ISOLATION, 'e2e-secure-store.json', 'MEMRY_TEST_ELECTRON_SAFE_STORAGE'].every((marker) =>
+      executable.includes(marker)
+    )
+  ) {
+    throw new Error('Missing development E2E isolation guard; refusing to launch')
+  }
+  if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 35)
+    throw new Error('Require at least one full flush interval')
+  const tmpRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'memry-telemetry-live-')))
   try {
-    const probe = {
-      appData: path.join(tmpRoot, 'probe', 'data'),
-      profile: path.join(tmpRoot, 'probe', 'profile'),
-      logs: path.join(tmpRoot, 'probe', 'logs')
-    }
-    mkdirSync(probe.appData, { recursive: true })
-    mkdirSync(probe.profile, { recursive: true })
-    writeFileSync(
-      path.join(probe.appData, 'memry-config.json'),
-      JSON.stringify({ updater: NO_UPDATE_CHECK })
-    )
-    const probeApp = spawnSandboxedApp(
-      resolvedBinary,
-      buildLiveEnv({ ...probe, telemetryEndpoint: CLOSED_PORT, telemetryEnabled: false })
-    )
-    try {
-      await waitForSafeOfflineConfig(probe.logs, probeApp, Math.min(timeoutSeconds, 60))
-    } finally {
-      await probeApp.stop()
-    }
-
     const cleanVault = path.join(tmpRoot, 's1-clean', 'vault')
     const upgradeVault = path.join(tmpRoot, 's1-upgrade', 'vault')
     const cleanCapture = await startTelemetryCaptureServer({
@@ -298,7 +428,11 @@ export async function runLiveScenarios1And2({
       hmacKey,
       environment: 'development',
       vaultPaths: [upgradeVault],
-      forbiddenStrings: [canaryNoteTitle],
+      forbiddenStrings: [
+        canaryNoteTitle,
+        'Synthetic persisted content',
+        'Synthetic rehearsal note body'
+      ],
       requireRuntime: true
     })
     try {
@@ -314,7 +448,7 @@ export async function runLiveScenarios1And2({
         JSON.stringify({ updater: NO_UPDATE_CHECK })
       )
 
-      const cleanApp = spawnSandboxedApp(
+      const cleanApp = await spawnSandboxedApp(
         resolvedBinary,
         buildLiveEnv({
           ...cleanDirs,
@@ -323,11 +457,7 @@ export async function runLiveScenarios1And2({
         })
       )
       try {
-        await waitForSafeOfflineConfig(cleanDirs.logs, cleanApp, Math.min(timeoutSeconds, 60))
-        const waitDeadline = Date.now() + Math.min(timeoutSeconds, 20) * 1000
-        while (cleanCapture.state.rawBatches.length === 0 && Date.now() < waitDeadline) {
-          await sleep(300)
-        }
+        await observeFlush(cleanApp, cleanDirs, timeoutSeconds, false)
       } finally {
         await cleanApp.stop()
       }
@@ -347,7 +477,7 @@ export async function runLiveScenarios1And2({
         telemetryJsonContent: { enabled: true, installId: upgradeInstallId }
       })
 
-      const upgradeApp = spawnSandboxedApp(
+      const upgradeApp = await spawnSandboxedApp(
         resolvedBinary,
         buildLiveEnv({
           ...upgradeDirs,
@@ -355,16 +485,10 @@ export async function runLiveScenarios1And2({
           telemetryEnabled: true
         })
       )
+      let failures
       try {
-        await waitForSafeOfflineConfig(upgradeDirs.logs, upgradeApp, Math.min(timeoutSeconds, 60))
-        const waitDeadline = Date.now() + Math.min(timeoutSeconds, 30) * 1000
-        const markerFile = path.join(upgradeDirs.appData, 'electron-import.json')
-        while (
-          (!existsSync(markerFile) || upgradeCapture.state.rawBatches.length === 0) &&
-          Date.now() < waitDeadline
-        ) {
-          await sleep(300)
-        }
+        await observeFlush(upgradeApp, upgradeDirs, timeoutSeconds, true)
+        failures = await exerciseWrite(upgradeApp, upgradeVault, upgradeCapture, true)
       } finally {
         await upgradeApp.stop()
       }
@@ -375,6 +499,131 @@ export async function runLiveScenarios1And2({
         expectedUpgradeInstallHash: hashInstallId(hmacKey, upgradeInstallId)
       })
 
+      const recovered = upgradeCapture.snapshot().reliability
+      const delivered = upgradeCapture.state.deduplicatedRecords
+      const verified =
+        delivered.some(
+          (r) =>
+            r.event === 'vault_opened' &&
+            r.properties.source === 'auto' &&
+            r.properties.result === 'success'
+        ) &&
+        delivered.some((r) => r.event === 'note_updated' && r.properties.source === 'ipc_update') &&
+        delivered.some(
+          (r) =>
+            r.event === 'note_save_outcome' &&
+            r.properties.surface === 'notes' &&
+            r.properties.result === 'success'
+        )
+      scenario1.checks.push({
+        name: 'Imported vault auto-opened; edited note persisted, reopened and delivered',
+        ok: verified
+      })
+      scenario1.passed &&= verified
+      scenario1.evidence.observedVersion = delivered.find(
+        (r) => r.event === 'app_started'
+      )?.properties.app_version
+      scenario1.evidence.validation = delivered.find(
+        (r) => r.event === 'migration_completed'
+      )?.properties.migration_validation
+
+      // Damage only the disposable, stopped upgrade. Inspect both downstream records as well as the raw POST.
+      // These TS modules need the resolver installed by telemetry-capture.
+      const { dataDbPath, damageDatabase } =
+        await import('../../apps/desktop/e2e/harness/damage.ts')
+      const { exceptionEvent } =
+        await import('../../apps/sync-server/src/services/posthog-transform.ts')
+      const { desktopErrorRecord } =
+        await import('../../apps/sync-server/src/services/posthog-logs.ts')
+      damageDatabase(dataDbPath(upgradeVault))
+      const reopen = await spawnSandboxedApp(
+        resolvedBinary,
+        buildLiveEnv({
+          ...upgradeDirs,
+          telemetryEndpoint: upgradeCapture.batchUrl,
+          telemetryEnabled: true
+        })
+      )
+      try {
+        await observeFlush(reopen, upgradeDirs, timeoutSeconds, true)
+      } finally {
+        await reopen.stop()
+      }
+      const safeReopen =
+        upgradeCapture.state.rawBatches.some((batch) =>
+          batch.events.some((event) => {
+            if (
+              event.name !== 'app_error_seen' ||
+              event.action !== 'auto_open' ||
+              event.errorCode !== 'storage_corrupt'
+            )
+              return false
+            const installHash = hashInstallId(hmacKey, batch.installId)
+            const exception = exceptionEvent(batch, event, {
+              installHash,
+              environment: 'development'
+            })
+            const log = desktopErrorRecord(batch, event, installHash)
+            const serialized = JSON.stringify([exception, log])
+            return (
+              exception?.event === '$exception' &&
+              log.line.message === 'Automatic vault open failed' &&
+              !serialized.includes(upgradeVault) &&
+              !serialized.includes(canaryNoteTitle)
+            )
+          })
+        ) && upgradeCapture.state.violations.length === 0
+      scenario1.checks.push({
+        name: 'Corrupt reopen emitted a coded exception and diagnostic log without vault content',
+        ok: safeReopen
+      })
+      scenario1.passed &&= safeReopen
+      scenario1.evidence.violations =
+        cleanCapture.state.violations.length + upgradeCapture.state.violations.length
+      // Three independent upgrades reach the absolute-count alert without multiplying a single event.
+      for (let i = 0; i < 2; i++) {
+        const root = path.join(tmpRoot, `alert-${i}`)
+        const vault = path.join(root, 'vault')
+        const dirs = {
+          appData: path.join(root, 'data'),
+          profile: path.join(root, 'profile'),
+          logs: path.join(root, 'logs')
+        }
+        mkdirSync(dirs.appData, { recursive: true })
+        seedSyntheticElectronProfile({
+          profileDir: dirs.profile,
+          vaultDir: vault,
+          priorVersion,
+          canaryNoteTitle,
+          telemetryJsonContent: { enabled: true }
+        })
+        const capture = await startTelemetryCaptureServer({
+          hmacKey,
+          environment: 'development',
+          vaultPaths: [vault],
+          forbiddenStrings: [canaryNoteTitle]
+        })
+        const app = await spawnSandboxedApp(
+          resolvedBinary,
+          buildLiveEnv({ ...dirs, telemetryEndpoint: capture.batchUrl, telemetryEnabled: true })
+        )
+        try {
+          await observeFlush(app, dirs, timeoutSeconds, true)
+          const rows = await exerciseWrite(app, vault, capture, false)
+          if (
+            capture.state.violations.length ||
+            !rows.some((r) => r.event === 'migration_completed')
+          )
+            throw new Error('Invalid upgrade capture')
+          failures.push(...rows)
+        } finally {
+          await app.stop()
+          await capture.close()
+        }
+      }
+      const alert = evaluateReleaseDecision(buildReleaseDecisionSnapshot(failures)).alerts.find(
+        (a) => a.code === 'UNRESOLVED_SAVE_FAILURE_RATE'
+      )
       const rec2 = makeCheckRecorder()
       const optOutCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: true })
       const corruptCapture = await startTelemetryCaptureServer({ hmacKey, requireRuntime: true })
@@ -392,7 +641,7 @@ export async function runLiveScenarios1And2({
           canaryNoteTitle,
           telemetryJsonContent: { enabled: false, installId: randomUUID() }
         })
-        const optOutApp = spawnSandboxedApp(
+        const optOutApp = await spawnSandboxedApp(
           resolvedBinary,
           buildLiveEnv({
             ...optOutDirs,
@@ -401,8 +650,7 @@ export async function runLiveScenarios1And2({
           })
         )
         try {
-          await waitForSafeOfflineConfig(optOutDirs.logs, optOutApp, Math.min(timeoutSeconds, 60))
-          await sleep(3000)
+          await observeFlush(optOutApp, optOutDirs, timeoutSeconds, true)
         } finally {
           await optOutApp.stop()
         }
@@ -420,18 +668,17 @@ export async function runLiveScenarios1And2({
           canaryNoteTitle,
           telemetryJsonContent: '{"enabled":false,"installId":"torn-json'
         })
-        const corruptApp = spawnSandboxedApp(
-          resolvedBinary,
-          buildCorruptProfileLiveEnv({
-            ...corruptDirs,
-            telemetryEndpoint: corruptCapture.batchUrl
-          })
-        )
-        try {
-          await waitForSafeOfflineConfig(corruptDirs.logs, corruptApp, Math.min(timeoutSeconds, 60))
-          await sleep(3000)
-        } finally {
-          await corruptApp.stop()
+        const corruptEnv = buildCorruptProfileLiveEnv({
+          ...corruptDirs,
+          telemetryEndpoint: corruptCapture.batchUrl
+        })
+        for (let launch = 0; launch < 2; launch++) {
+          const corruptApp = await spawnSandboxedApp(resolvedBinary, corruptEnv)
+          try {
+            await observeFlush(corruptApp, corruptDirs, timeoutSeconds, true)
+          } finally {
+            await corruptApp.stop()
+          }
         }
 
         rec2.check(
@@ -457,6 +704,24 @@ export async function runLiveScenarios1And2({
               corruptRequests: corruptCapture.state.requests.length,
               corruptBytes: corruptCapture.state.totalBytes
             }
+          },
+          {
+            id: 'rel:telemetry-save-recovery',
+            name: 'Blocked journal write and persisted retry',
+            mode: 'live',
+            checks: [],
+            passed:
+              recovered?.saveRecoveredInstallations === 1 &&
+              recovered.saveUnresolvedInstallations === 0,
+            evidence: recovered
+          },
+          {
+            id: 'rel:telemetry-alert-rehearsal',
+            name: 'Three blocked upgrade writes before retry',
+            mode: 'live',
+            checks: [],
+            passed: alert?.severity === 'pause_distribution' && alert.affectedInstallations === 3,
+            evidence: alert
           }
         ]
       } finally {

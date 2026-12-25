@@ -97,7 +97,7 @@ describe('useNoteBody telemetry', () => {
       success: false,
       note: null,
       code: 'disk_full',
-      error: 'No space left'
+      error: 'Disk full: /private/CanaryTitle.md'
     }
     const succeeded: NoteUpdateResponse = {
       success: true,
@@ -120,7 +120,12 @@ describe('useNoteBody telemetry', () => {
       await vi.advanceTimersByTimeAsync(1100)
     })
 
-    expect(trackRendererErrorMock).toHaveBeenCalledWith('note_page_save', 'No space left')
+    expect(trackRendererErrorMock).toHaveBeenCalledWith(
+      'note_page_save',
+      expect.objectContaining({ code: 'disk_full', message: 'Note save failed' })
+    )
+    const episode = trackTelemetryMock.mock.calls[0]?.[1]?.metrics?.value
+    expect(episode).toEqual(expect.any(Number))
     expect(trackTelemetryMock).toHaveBeenCalledWith(
       'note_save_failed',
       expect.objectContaining({
@@ -148,6 +153,7 @@ describe('useNoteBody telemetry', () => {
       expect.objectContaining({
         surface: 'notes',
         action: 'save_recovered',
+        metrics: { value: episode },
         source: 'note_page_save',
         result: 'success',
         dimensions: {

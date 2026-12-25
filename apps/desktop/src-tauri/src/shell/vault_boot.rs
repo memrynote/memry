@@ -426,12 +426,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         StartupOutcome::Picker => {}
         StartupOutcome::Failed { path, error } => {
             if let Some(service) = services::telemetry(app) {
-                let mapped = CommandError::from_core(&error);
-                telemetry_runtime::emit_auto_open_failed(
-                    &service,
-                    &mapped.code,
-                    &error.to_string(),
-                );
+                telemetry_runtime::emit_auto_open_failed(&service, &error);
             }
             // The picker shows either way; a damaged database is offered repair below.
             if matches!(error, memry_desktop::session::SessionError::Corrupt { .. }) {
@@ -462,7 +457,7 @@ fn offer_startup_repair(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             session.open(&path, OpenSource::Startup)
         });
         if let Err(error) = outcome {
-            tracing::warn!(path = %path.display(), %error, "the vault stays closed; the picker shows");
+            tracing::warn!(code = %CommandError::from_core(&error).code, "the vault stays closed; the picker shows");
         }
     });
     Ok(())

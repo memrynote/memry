@@ -27,7 +27,7 @@ import {
   hashInstallId,
   startTelemetryCaptureServer
 } from './telemetry-capture.mjs'
-import { runLiveScenarios1And2 } from './telemetry-live-runner.mjs'
+import { runLiveScenarios } from './telemetry-live-runner.mjs'
 
 const RELEASE_DECISION_SCRIPT = path.resolve(
   import.meta.dirname,
@@ -435,7 +435,7 @@ async function runScenario3SaveRecovery({ version, hmacKey }) {
     for (let i = 0; i < 32; i += 1) {
       await postBatch(capture.batchUrl, version, [
         makeEvent({
-          name: 'note_updated',
+          name: 'note_save_outcome',
           occurredAt: ts(i * 10),
           surface: 'notes',
           action: 'save',
@@ -479,7 +479,7 @@ async function runScenario3SaveRecovery({ version, hmacKey }) {
     )
     rec.check(
       'recovered save retries do NOT trip unresolved save pause alert',
-      recoveredEval.decision === 'continue' && recoveredEval.alerts.length === 0
+      recoveredEval.decision === 'investigate' && recoveredEval.alerts.length === 0
     )
 
     await postBatch(capture.batchUrl, version, [
@@ -594,7 +594,7 @@ async function runScenario4AlertRehearsal({ version, hmacKey }) {
               metrics: { retryCount: 2 }
             })
           : makeEvent({
-              name: 'note_updated',
+              name: 'note_save_outcome',
               occurredAt: ts(1000 + i * 10),
               surface: 'notes',
               action: 'save',
@@ -677,17 +677,13 @@ export async function runTelemetryRehearsal(options = {}) {
   const timeoutSeconds = options.timeoutSeconds ?? 90
 
   const scenarios = binary
-    ? [
-        ...(await runLiveScenarios1And2({
-          binary,
-          priorVersion,
-          hmacKey,
-          timeoutSeconds,
-          canaryNoteTitle: SYNTHETIC_CANARY_NOTE_TITLE
-        })),
-        await runScenario3SaveRecovery({ version, hmacKey }),
-        await runScenario4AlertRehearsal({ version, hmacKey })
-      ]
+    ? await runLiveScenarios({
+        binary,
+        priorVersion,
+        hmacKey,
+        timeoutSeconds,
+        canaryNoteTitle: SYNTHETIC_CANARY_NOTE_TITLE
+      })
     : [
         await runScenario1Contract({ version, priorVersion, hmacKey }),
         await runScenario2Contract({ version, priorVersion, hmacKey }),
@@ -698,7 +694,7 @@ export async function runTelemetryRehearsal(options = {}) {
   return {
     schemaVersion: 1,
     mode: binary ? 'live' : 'contract',
-    version,
+    version: binary ? scenarios[0].evidence.observedVersion : version,
     priorVersion,
     passed: scenarios.every((s) => s.passed),
     scenarios

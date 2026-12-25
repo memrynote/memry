@@ -7,6 +7,8 @@ import { registerHooks } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { SPARSE_SAMPLE_DEFAULTS } from '../analytics/release-decision.mjs'
+
 export const MAX_TELEMETRY_BODY_BYTES = 512 * 1024
 export const DEFAULT_REHEARSAL_HMAC_KEY = 'memry-rehearsal-hmac-key-not-a-prod-secret'
 
@@ -79,23 +81,7 @@ const SAFE_TOKEN_PATH_PATTERNS = [
   /^trigger\.(source|errorCode)$/
 ]
 
-const EVENT_NAME_OVERRIDES = {
-  page_viewed: '$pageview'
-}
-
-const METRIC_KEYS = [
-  ['durationMs', 'duration_ms'],
-  ['itemCount', 'item_count'],
-  ['byteCount', 'byte_count'],
-  ['queueCount', 'queue_count'],
-  ['resultCount', 'result_count'],
-  ['retryCount', 'retry_count'],
-  ['activeSeconds', 'active_seconds'],
-  ['value', 'value'],
-  ['memoryRssMb', 'memory_rss_mb'],
-  ['syncQueueAgeMs', 'sync_queue_age_ms'],
-  ['suppressedCount', 'suppressed_count']
-]
+const { productEvent } = await import('../../apps/sync-server/src/services/posthog-transform.ts')
 
 export function hashInstallId(hmacKey, installId) {
   if (typeof hmacKey !== 'string' || hmacKey.length === 0) {
@@ -117,7 +103,8 @@ const isSafeTokenPath = (fieldPath) =>
 export function inspectPrivacyInvariants(kind, payload, options = {}) {
   const { vaultPaths = [], forbiddenStrings = [], requireRuntime = true } = options
   const violations = []
-  const add = (rule, fieldPath) => violations.push({ rule, path: fieldPath })
+  // Field names can contain the same private text as values.
+  const add = (rule) => violations.push({ rule, path: kind })
 
   const normalizedVaultPaths = vaultPaths.filter((p) => typeof p === 'string' && p.length > 0)
   const normalizedForbidden = forbiddenStrings
@@ -193,6 +180,7 @@ export function inspectPrivacyInvariants(kind, payload, options = {}) {
     }
     if (value && typeof value === 'object') {
       for (const [key, nested] of Object.entries(value)) {
+        walk(key, '')
         const nextPath = fieldPath ? `${fieldPath}.${key}` : key
         walk(nested, nextPath)
       }
@@ -212,69 +200,8 @@ export function transformBatchToPostHogRecords(batch, options = {}) {
   const environment = options.environment ?? 'production'
   const receivedAtMs = options.receivedAtMs ?? Date.now()
   const installHash = hashInstallId(hmacKey, batch.installId)
-  const lib = batch.platform === 'ios' ? 'memry-ios' : 'memry-desktop'
-
-  return batch.events.map((event) => {
-    const properties = {}
-
-    if (event.dimensions) {
-      for (const [key, value] of Object.entries(event.dimensions)) {
-        if (isAllowedTelemetryDimensionKey(key)) {
-          properties[key] = value
-        }
-      }
-    }
-
-    properties.surface = event.surface
-    properties.action = event.action
-    properties.environment = environment
-    properties.install_hash = installHash
-    properties.session_id = batch.sessionId
-    properties.$session_id = batch.sessionId
-    properties.$lib = lib
-    properties.$lib_version = batch.appVersion
-    properties.platform = batch.platform
-    properties.app_version = batch.appVersion
-    properties.build_channel = batch.buildChannel
-    if (batch.runtime) properties.runtime = batch.runtime
-    if (typeof batch.clientQueueDepth === 'number') {
-      properties.client_queue_depth = batch.clientQueueDepth
-    }
-
-    const occurredAtMs = Date.parse(event.occurredAt)
-    if (Number.isFinite(occurredAtMs)) {
-      properties.ingest_delay_ms = Math.max(0, Math.round(receivedAtMs - occurredAtMs))
-    }
-
-    properties.auth_state = batch.authState
-    if (event.objectType) properties.object_type = event.objectType
-    if (event.source) properties.source = event.source
-    if (event.result) properties.result = event.result
-    if (event.errorCode) properties.error_code = event.errorCode
-
-    for (const [from, to] of METRIC_KEYS) {
-      const value = event.metrics?.[from]
-      if (typeof value === 'number') properties[to] = value
-    }
-
-    if (event.failure) {
-      if (typeof event.failure.httpStatus === 'number') {
-        properties.http_status = event.failure.httpStatus
-      }
-      if (event.failure.serverCode) properties.server_code = event.failure.serverCode
-      if (typeof event.failure.retryable === 'boolean') {
-        properties.retryable = event.failure.retryable
-      }
-    }
-
-    return {
-      event: EVENT_NAME_OVERRIDES[event.name] ?? event.name,
-      distinct_id: installHash,
-      properties,
-      timestamp: event.occurredAt,
-      uuid: event.id
-    }
-  })
+  const context = { installHash, environment, receivedAtMs }
+  return batch.events.map((event) => productEvent(batch, event, context))
 }
 
 export function deduplicatePostHogRecords(records) {
@@ -318,14 +245,22 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
       })
     : unique
 
+  const launchKinds = new Map()
+  for (const { event, properties: p, distinct_id } of scoped) {
+    if (event === 'app_started' && (p.$session_id ?? p.session_id)) {
+      launchKinds.set(
+        JSON.stringify([p.install_hash ?? distinct_id, p.$session_id ?? p.session_id]),
+        p.launch_kind
+      )
+    }
+  }
   const activeInstalls = new Set()
   const windowsActiveInstalls = new Set()
   const attemptedInstallInstalls = new Set()
   const failedInstallInstalls = new Set()
 
   const firstMigStarted = new Set()
-  const firstMigCompleted = new Set()
-  const firstMigFailed = new Set()
+  const migrations = new Map()
 
   const autoOpenAttempted = new Set()
   const autoOpenFailed = new Set()
@@ -333,7 +268,7 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
 
   const confirmedCrashInstalls = new Set()
   const uncleanShutdownInstalls = new Set()
-  const hangInstalls = new Set()
+  const hangs = new Map()
   const webview2FailedInstalls = new Set()
 
   const syncStateByInstall = new Map()
@@ -343,11 +278,7 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
   const ensureSaveState = (key) => {
     let state = saveStateByInstall.get(key)
     if (!state) {
-      state = {
-        hadSaveFailure: false,
-        recoveredAfterRetry: false,
-        hadUnresolvedFailure: false
-      }
+      state = { outstanding: new Map(), recovered: false, persisted: false, withheld: false }
       saveStateByInstall.set(key, state)
     }
     return state
@@ -362,10 +293,14 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
     return state
   }
 
-  for (const record of scoped) {
+  for (const record of scoped.toSorted(
+    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)
+  )) {
     const props = record.properties ?? {}
     const installKey = props.install_hash ?? record.distinct_id
-    const tsMs = Date.parse(record.timestamp ?? '') || 0
+    const tsMs = Date.parse(record.timestamp ?? '')
+    if (!installKey || !Number.isFinite(tsMs) || props.platform === 'ios') continue
+    const session = props.$session_id ?? props.session_id
 
     if (record.event === 'app_started') {
       activeInstalls.add(installKey)
@@ -380,15 +315,54 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
       attemptedInstallInstalls.add(installKey)
     }
 
-    if (record.event === 'app_error_seen' && props.error_code === 'UPDATE_INSTALL_DID_NOT_APPLY') {
+    if (
+      record.event === 'app_error_seen' &&
+      props.error_code === 'UPDATE_INSTALL_DID_NOT_APPLY' &&
+      (!targetVersion || props.target_app_version === targetVersion)
+    ) {
       attemptedInstallInstalls.add(installKey)
       failedInstallInstalls.add(installKey)
     }
 
-    if (props.migration_mode === 'first') {
-      if (record.event === 'migration_started') firstMigStarted.add(installKey)
-      if (record.event === 'migration_completed') firstMigCompleted.add(installKey)
-      if (record.event === 'migration_failed') firstMigFailed.add(installKey)
+    if (['first', 'retry', 'sign_in_retry'].includes(props.migration_mode)) {
+      if (record.event === 'migration_started' && props.migration_mode === 'first') {
+        firstMigStarted.add(installKey)
+        migrations.set(installKey, { failed: false })
+      }
+      const attempt = migrations.get(installKey)
+      if (attempt && record.event === 'migration_failed') {
+        attempt.failed = true
+        delete attempt.completedAt
+      }
+      if (attempt && record.event === 'migration_completed') {
+        attempt.completedAt = tsMs
+        attempt.validation = props.migration_validation
+        attempt.syncEnabled = false
+        attempt.saveAttempted = false
+        attempt.opened = false
+        attempt.saved = false
+        attempt.ready = false
+        attempt.firstSync = undefined
+      }
+    }
+    const upgrade = migrations.get(installKey)
+    if (upgrade?.completedAt < tsMs) {
+      if (record.event === 'vault_opened' && props.source === 'auto' && props.result === 'success')
+        upgrade.opened = true
+      if (record.event === 'app_launch_phase_completed' && props.action === 'note_readable')
+        upgrade.ready = true
+      if (
+        ['note_save_outcome', 'note_save_failed', 'note_save_recovered'].includes(record.event) &&
+        props.result !== 'skipped'
+      ) {
+        upgrade.saveAttempted = true
+        if (record.event !== 'note_save_failed' && props.result === 'success') upgrade.saved = true
+      }
+      if (props.sync_state === 'enabled') {
+        upgrade.syncEnabled = true
+        if (record.event === 'sync_run_completed' && props.source === 'full')
+          upgrade.firstSync ??= props.result === 'success'
+      }
     }
 
     if (record.event === 'vault_opened' && props.source === 'auto') {
@@ -396,23 +370,23 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
       if (props.result === 'failed') autoOpenFailed.add(installKey)
     }
 
-    if (
-      record.event === 'note_updated' ||
-      record.event === 'note_save_failed' ||
-      record.event === 'note_save_recovered'
-    ) {
-      const saveState = ensureSaveState(installKey)
+    if (['note_save_outcome', 'note_save_failed', 'note_save_recovered'].includes(record.event)) {
+      const state = ensureSaveState(installKey)
+      const episode = JSON.stringify([
+        session,
+        props.surface,
+        props.source,
+        props.save_stage,
+        props.value
+      ])
       if (record.event === 'note_save_failed') {
-        saveState.hadSaveFailure = true
-        if (props.recovery_state === 'recovered_after_retry') {
-          saveState.recoveredAfterRetry = true
-        }
-        if (props.recovery_state === 'unresolved') {
-          saveState.hadUnresolvedFailure = true
-        }
-      }
-      if (record.event === 'note_save_recovered') {
-        saveState.recoveredAfterRetry = true
+        state.outstanding.set(episode, props.recovery_state)
+      } else if (props.result === 'skipped') {
+        state.withheld = true
+      } else if (props.result === 'success') {
+        state.persisted = true
+        if (record.event === 'note_save_recovered' && state.outstanding.delete(episode))
+          state.recovered = true
       }
     }
 
@@ -422,8 +396,10 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
       if (crashKind === 'unclean_shutdown') uncleanShutdownInstalls.add(installKey)
     }
 
-    if (record.event === 'app_hang_detected' && props.action !== 'recovered') {
-      hangInstalls.add(installKey)
+    if (record.event === 'app_hang_detected') {
+      const key = JSON.stringify([installKey, session, props.hang_kind])
+      if (props.action === 'recovered') hangs.delete(key)
+      else hangs.set(key, installKey)
     }
 
     if (
@@ -435,11 +411,15 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
 
     if (record.event === 'sync_run_completed' || record.event === 'sync_error') {
       const syncState = ensureSyncState(installKey)
-      if (record.event === 'sync_run_completed' && props.result === 'success') {
+      if (
+        record.event === 'sync_run_completed' &&
+        props.source === 'full' &&
+        props.result === 'success'
+      ) {
         syncState.hadSuccess = true
         if (tsMs > syncState.lastSuccessMs) syncState.lastSuccessMs = tsMs
       }
-      if (record.event === 'sync_error') {
+      if (record.event === 'sync_error' || props.result === 'failed') {
         syncState.hadError = true
         if (tsMs > syncState.lastErrorMs) syncState.lastErrorMs = tsMs
       }
@@ -447,8 +427,8 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
 
     if (
       record.event === 'app_launch_phase_completed' &&
-      props.launch_kind === 'routine' &&
-      (props.action === 'window_shown' || props.action === 'note_readable') &&
+      (launchKinds.get(JSON.stringify([installKey, session])) ?? props.launch_kind) === 'routine' &&
+      props.action === 'note_readable' &&
       typeof props.duration_ms === 'number'
     ) {
       routineUsabilityDurations.push(props.duration_ms)
@@ -456,23 +436,12 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
     }
   }
 
-  let firstUnresolvedFailed = 0
-  for (const id of firstMigFailed) {
-    if (!firstMigCompleted.has(id)) firstUnresolvedFailed += 1
-  }
-  let firstStartedWithoutOutcome = 0
-  for (const id of firstMigStarted) {
-    if (!firstMigCompleted.has(id) && !firstMigFailed.has(id)) firstStartedWithoutOutcome += 1
-  }
-
-  let saveRecoveredInstallations = 0
-  let saveUnresolvedInstallations = 0
-  for (const state of saveStateByInstall.values()) {
-    if (state.hadSaveFailure && state.recoveredAfterRetry) saveRecoveredInstallations += 1
-    if (state.hadUnresolvedFailure || (state.hadSaveFailure && !state.recoveredAfterRetry)) {
-      saveUnresolvedInstallations += 1
-    }
-  }
+  const attempts = [...migrations.values()]
+  const completed = attempts.filter((a) => a.completedAt !== undefined)
+  const saves = [...saveStateByInstall.values()]
+  const outstanding = (status) =>
+    saves.filter((s) => [...s.outstanding.values()].includes(status)).length
+  const hangInstalls = new Set([...hangs.values()].filter((key) => activeInstalls.has(key)))
 
   let unresolvedSyncErrors = 0
   for (const state of syncStateByInstall.values()) {
@@ -500,8 +469,20 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
   if (firstMigStarted.size > 0) {
     snapshot.migration = {
       firstStartedInstallations: firstMigStarted.size,
-      firstUnresolvedFailedInstallations: firstUnresolvedFailed,
-      firstStartedWithoutOutcomeInstallations: firstStartedWithoutOutcome
+      firstUnresolvedFailedInstallations: attempts.filter(
+        (a) => a.failed && a.completedAt === undefined
+      ).length,
+      firstStartedWithoutOutcomeInstallations: attempts.filter(
+        (a) => !a.failed && a.completedAt === undefined
+      ).length,
+      recoveredInstallations: completed.filter((a) => a.failed).length,
+      validatedCleanInstallations: completed.filter((a) => a.validation === 'clean').length,
+      postMigrationSaveAttempted: completed.filter((a) => a.saveAttempted).length,
+      postMigrationSyncEnabledInstallations: completed.filter((a) => a.syncEnabled).length,
+      postMigrationVaultOpened: completed.filter((a) => a.opened).length,
+      postMigrationEditorReady: completed.filter((a) => a.ready).length,
+      postMigrationSavedNote: completed.filter((a) => a.saved).length,
+      postMigrationFirstSyncSucceeded: completed.filter((a) => a.firstSync).length
     }
   }
 
@@ -515,9 +496,13 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
         : {}),
       ...(saveStateByInstall.size > 0
         ? {
-            saveAttemptedInstallations: saveStateByInstall.size,
-            saveRecoveredInstallations,
-            saveUnresolvedInstallations
+            saveAttemptedInstallations: saves.filter((s) => s.persisted || s.outstanding.size)
+              .length,
+            saveSucceededInstallations: saves.filter((s) => s.persisted).length,
+            saveWithheldInstallations: saves.filter((s) => s.withheld).length,
+            savePendingInstallations: outstanding('pending_local'),
+            saveRecoveredInstallations: saves.filter((s) => s.recovered).length,
+            saveUnresolvedInstallations: outstanding('unresolved')
           }
         : {})
     }
@@ -554,7 +539,8 @@ export function buildReleaseDecisionSnapshot(records, options = {}) {
     snapshot.performance = {
       routineUsabilitySampleCount: sorted.length,
       routineUsabilityInstallations: routineUsabilityInstalls.size,
-      routineUsabilityP95Ms: quantile(sorted, 0.95)
+      routineUsabilityP95Ms:
+        sorted.length >= SPARSE_SAMPLE_DEFAULTS.min_n_p95 ? quantile(sorted, 0.95) : undefined
     }
   }
 
@@ -695,7 +681,7 @@ export async function startTelemetryCaptureServer(options = {}) {
         entry.status = 400
         entry.violations = parsed.error.issues.map((issue) => ({
           rule: `schema:${issue.code}`,
-          path: issue.path.join('.') || '(root)'
+          path: 'batch'
         }))
         state.violations.push(...entry.violations)
         state.rejectedBatches += 1
@@ -703,7 +689,7 @@ export async function startTelemetryCaptureServer(options = {}) {
         sendJson(res, 400, { error: 'VALIDATION_ERROR', issues: entry.violations })
         return
       }
-      const privacyViolations = inspectPrivacyInvariants('batch', parsed.data, privacyOptions)
+      const privacyViolations = inspectPrivacyInvariants('batch', parsedJson, privacyOptions)
       if (privacyViolations.length > 0) {
         entry.status = 422
         entry.violations = privacyViolations
@@ -741,14 +727,14 @@ export async function startTelemetryCaptureServer(options = {}) {
         entry.status = 400
         entry.violations = parsed.error.issues.map((issue) => ({
           rule: `schema:${issue.code}`,
-          path: issue.path.join('.') || '(root)'
+          path: 'logs'
         }))
         state.violations.push(...entry.violations)
         state.requests.push(entry)
         sendJson(res, 400, { error: 'VALIDATION_ERROR', issues: entry.violations })
         return
       }
-      const privacyViolations = inspectPrivacyInvariants('logs', parsed.data, privacyOptions)
+      const privacyViolations = inspectPrivacyInvariants('logs', parsedJson, privacyOptions)
       if (privacyViolations.length > 0) {
         entry.status = 422
         entry.violations = privacyViolations
@@ -770,14 +756,14 @@ export async function startTelemetryCaptureServer(options = {}) {
         entry.status = 400
         entry.violations = parsed.error.issues.map((issue) => ({
           rule: `schema:${issue.code}`,
-          path: issue.path.join('.') || '(root)'
+          path: 'report'
         }))
         state.violations.push(...entry.violations)
         state.requests.push(entry)
         sendJson(res, 400, { error: 'VALIDATION_ERROR', issues: entry.violations })
         return
       }
-      const privacyViolations = inspectPrivacyInvariants('report', parsed.data, privacyOptions)
+      const privacyViolations = inspectPrivacyInvariants('report', parsedJson, privacyOptions)
       if (privacyViolations.length > 0) {
         entry.status = 422
         entry.violations = privacyViolations

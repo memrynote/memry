@@ -19,7 +19,7 @@ WITH
       properties.$session_id AS session_id,
       coalesce(properties.runtime, 'electron') AS runtime,
       properties.platform AS platform,
-      event,
+      event, timestamp,
       properties.action AS action,
       properties.result AS result,
       properties.crash_kind AS crash_kind,
@@ -31,21 +31,34 @@ WITH
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND properties.app_version = '{{target_version}}'
       AND event IN ('app_started', 'app_crashed', 'app_hang_detected', 'app_error_seen', 'app_update_installed')
+  ),
+  per_session AS (
+    SELECT runtime, platform, install_key, session_id, hang_kind,
+      maxIf(timestamp, action != 'recovered') AS detected_at,
+      maxIf(timestamp, action = 'recovered') AS recovered_at
+    FROM scoped WHERE event = 'app_hang_detected'
+    GROUP BY runtime, platform, install_key, session_id, hang_kind
+  ),
+  outstanding AS (
+    SELECT runtime, platform, install_key, max(detected_at >= recovered_at AND detected_at > 0) AS hung
+    FROM per_session GROUP BY runtime, platform, install_key
   )
 SELECT
   runtime,
   platform,
-  uniqIf(install_key, event = 'app_started') AS active_installations,
+  uniqExactIf(install_key, event = 'app_started') AS active_installations,
+  uniqExactIf(install_key, event = 'app_started' AND platform = 'win32') AS windows_active_installations,
+  uniqExactIf(install_key, event = 'app_started' AND hung = 1) AS outstanding_hang_installations,
   uniqIf(session_id, event = 'app_started') AS active_sessions,
   uniqIf(install_key, event = 'app_crashed' AND crash_kind = 'confirmed_dump') AS confirmed_crash_installations,
   countIf(event = 'app_crashed' AND crash_kind = 'confirmed_dump') AS confirmed_crash_events,
   uniqIf(install_key, event = 'app_crashed' AND coalesce(crash_kind, 'unclean_shutdown') = 'unclean_shutdown') AS unclean_shutdown_installations,
   uniqIf(install_key, event = 'app_crashed' AND crash_kind IN ('shutdown_timeout', 'shutdown_cleanup_failed')) AS shutdown_failure_installations,
-  uniqIf(install_key, event = 'app_hang_detected' AND hang_kind = 'main_thread_stall') AS main_thread_stall_installations,
+  uniqIf(install_key, event = 'app_hang_detected' AND hang_kind = 'main_thread_stall' AND action != 'recovered') AS main_thread_stall_installations,
   uniqIf(install_key, event = 'app_hang_detected' AND hang_kind = 'renderer_unresponsive' AND action != 'recovered') AS renderer_unresponsive_installations,
   uniqIf(install_key, event = 'app_hang_detected' AND action = 'recovered') AS hang_recovered_installations,
   uniqIf(install_key, event = 'app_error_seen' AND error_code IN ('WEBVIEW2_INSTALL_FAILED', 'WEBVIEW2_MISSING')) AS webview2_failed_installations,
   uniqIf(install_key, event = 'app_update_installed' AND action = 'webview2' AND result = 'success') AS webview2_installed_installations
-FROM scoped
+FROM scoped LEFT JOIN outstanding USING (runtime, platform, install_key)
 GROUP BY runtime, platform
 ORDER BY platform, runtime

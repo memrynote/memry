@@ -51,15 +51,10 @@ telemetry.post('/batch', async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsedEnvelope = TelemetryBatchEnvelopeSchema.safeParse(body)
   if (!parsedEnvelope.success) {
-    // Surface which fields failed (path + zod code only — never the values, which
-    // may hold the raw identifiers the schema is designed to reject) so the 400 is
-    // diagnosable in logs instead of an opaque VALIDATION_ERROR.
     logger.warn('Invalid telemetry payload', {
       metric: 'telemetry_health',
       outcome: 'envelope_rejected',
-      issues: parsedEnvelope.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      issues: parsedEnvelope.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid telemetry payload', 400)
   }
@@ -77,8 +72,10 @@ telemetry.post('/batch', async (c) => {
       rejectedCount += 1
       for (const issue of parsedEvent.error.issues) {
         if (rejectedIssues.length >= 10) break
-        const fieldPath = issue.path.length > 0 ? `.${issue.path.join('.')}` : ''
-        rejectedIssues.push(`events.${i}${fieldPath}:${issue.code}`)
+        // Nested Zod paths can include arbitrary client-supplied record keys.
+        const field =
+          issue.path[0] === 'id' ? 'id' : issue.path[0] === 'action' ? 'action' : 'other'
+        rejectedIssues.push(`events.${i}.${field}:${issue.code}`)
       }
     }
   }
@@ -89,9 +86,6 @@ telemetry.post('/batch', async (c) => {
       outcome: validEvents.length === 0 ? 'batch_rejected' : 'events_rejected',
       accepted: validEvents.length,
       rejected: rejectedCount,
-      appVersion: envelope.appVersion,
-      platform: envelope.platform,
-      ...(envelope.runtime ? { runtime: envelope.runtime } : {}),
       issues: rejectedIssues
     })
   }
@@ -235,9 +229,7 @@ telemetry.post('/logs', async (c) => {
     logger.warn('Invalid diagnostic log batch', {
       metric: 'telemetry_health',
       outcome: 'logs_rejected',
-      issues: parsed.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      issues: parsed.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid diagnostic log batch', 400)
   }
@@ -272,11 +264,10 @@ telemetry.post('/logs', async (c) => {
       // safeWaitUntil only guards the synchronous waitUntil() call, not this
       // promise — hashTelemetryId throws when TELEMETRY_HMAC_KEY is missing/
       // empty, which would otherwise surface as an unhandled rejection.
-      .catch((error: unknown) => {
+      .catch(() => {
         logger.warn('Diagnostic log capture failed', {
           metric: 'telemetry_health',
-          outcome: 'logs_capture_failed',
-          error: error instanceof Error ? error.message : String(error)
+          outcome: 'logs_capture_failed'
         })
       })
   )

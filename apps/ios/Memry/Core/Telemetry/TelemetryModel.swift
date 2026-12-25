@@ -73,6 +73,7 @@ enum TelemetryEventName: String, Codable, Sendable {
     case canvasDeleted = "canvas_deleted"
     case lensScanCompleted = "lens_scan_completed"
     case lensOcrCompleted = "lens_ocr_completed"
+    case noteSaveOutcome = "note_save_outcome"
     case noteSaveFailed = "note_save_failed"
     case noteSaveRecovered = "note_save_recovered"
     case appHangDetected = "app_hang_detected"

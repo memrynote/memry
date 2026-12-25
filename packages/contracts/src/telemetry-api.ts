@@ -95,6 +95,7 @@ export const TelemetryEventNameSchema = z.enum([
   'lens_scan_completed',
   'lens_ocr_completed',
   // Epic #7981: desktop save reliability, hang detection, device pairing, and memory sampling.
+  'note_save_outcome',
   'note_save_failed',
   'note_save_recovered',
   'app_hang_detected',

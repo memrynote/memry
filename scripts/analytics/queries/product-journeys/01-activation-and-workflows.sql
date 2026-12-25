@@ -15,11 +15,10 @@ WITH
       min(timestamp) AS first_ts,
       argMin(properties.platform, timestamp) AS platform,
       argMin(properties.app_version, timestamp) AS first_version,
-      coalesce(argMin(properties.runtime, timestamp), 'electron') AS runtime,
-      coalesce(argMin(properties.launch_kind, timestamp), 'unknown') AS launch_kind
+      argMin(coalesce(properties.runtime, 'electron'), timestamp) AS runtime,
+      argMin(coalesce(properties.launch_kind, 'unknown'), timestamp) AS launch_kind
     FROM events
-    WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
-      AND properties.environment = 'production'
+    WHERE properties.environment = 'production'
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
       AND event = 'app_started'
@@ -35,18 +34,30 @@ WITH
       runtime,
       launch_kind
     FROM starts
-    WHERE toStartOfWeek(first_ts, 0) <= toStartOfWeek(now(), 0) - INTERVAL 2 WEEK
+    WHERE first_ts >= now() - INTERVAL {{lookback_days}} DAY
+      AND toStartOfWeek(first_ts, 0) <= toStartOfWeek(now(), 0) - INTERVAL 2 WEEK
+  ),
+  searches AS (
+    SELECT c.install_key AS install_key,
+      e.properties.$session_id AS session_key,
+      minIf(e.timestamp, e.event = 'search_performed' AND e.properties.result = 'success') AS searched_at,
+      maxIf(e.timestamp, e.event = 'search_result_opened') AS opened_at
+    FROM events e INNER JOIN cohort c ON coalesce(e.properties.install_hash, e.distinct_id) = c.install_key
+    WHERE e.timestamp >= c.first_ts AND e.timestamp < c.first_ts + INTERVAL 7 DAY
+      AND e.properties.environment = 'production' AND e.properties.platform IN ('darwin', 'win32', 'linux')
+      AND e.event IN ('search_performed','search_result_opened') AND e.properties.$session_id IS NOT NULL
+    GROUP BY c.install_key, e.properties.$session_id
   ),
   actions AS (
     SELECT
-      coalesce(e.properties.install_hash, e.distinct_id) AS install_key,
+      c.install_key AS install_key,
       countIf(e.event = 'onboarding_completed') > 0 AS completed_onboarding,
       countIf(e.event = 'vault_opened' AND e.properties.result = 'success') > 0 AS opened_vault,
       countIf(e.event = 'note_updated') AS note_updates_7d,
-      minIf(toDate(e.timestamp), e.event IN ('note_created', 'note_updated')) AS first_note_day,
+      minIf(toDate(e.timestamp), e.event IN ('note_save_outcome','note_save_recovered') AND e.properties.result = 'success' AND e.properties.surface = 'notes') AS first_note_day,
       maxIf(toDate(e.timestamp), e.event = 'note_opened') AS last_note_open_day,
       countIf(e.event = 'search_performed') > 0 AS searched,
-      countIf(e.event = 'search_result_opened') > 0 AS opened_search_result,
+      max(s.searched_at > 0 AND s.opened_at > s.searched_at) AS opened_search_result,
       countIf(e.event = 'journal_opened') > 0 AS opened_journal,
       countIf(e.event = 'journal_updated') > 0 AS updated_journal,
       countIf(e.event = 'task_created') > 0 AS created_task,
@@ -57,15 +68,17 @@ WITH
       countIf(e.event = 'device_pairing_completed' AND e.properties.result = 'success') > 0 AS completed_pairing,
       countIf(e.event = 'device_pairing_failed') > 0 AS failed_pairing,
       countIf(
-        e.event IN ('note_updated', 'journal_updated', 'task_completed', 'inbox_filed', 'search_result_opened')
-      ) >= 3 AS activated_meaningful_3
+        e.event IN ('task_completed', 'inbox_filed', 'search_result_opened') OR
+        (e.event IN ('note_save_outcome', 'note_save_recovered') AND e.properties.result = 'success')
+      ) > 0 AS activated_meaningful
     FROM events e
     INNER JOIN cohort c ON coalesce(e.properties.install_hash, e.distinct_id) = c.install_key
+    LEFT JOIN searches s ON s.install_key = c.install_key AND s.session_key = e.properties.$session_id
     WHERE e.timestamp >= c.first_ts
       AND e.timestamp < c.first_ts + INTERVAL 7 DAY
       AND e.properties.environment = 'production'
       AND e.properties.platform IN ('darwin', 'win32', 'linux')
-    GROUP BY install_key
+    GROUP BY c.install_key
   )
 SELECT
   c.cohort_week AS cohort_week,
@@ -77,8 +90,8 @@ SELECT
   countIf(a.completed_onboarding) AS onboarding_completed_installations,
   countIf(a.opened_vault) AS vault_opened_installations,
   countIf(a.note_updates_7d >= 3) AS legacy_3_note_updates_installations,
-  countIf(a.activated_meaningful_3) AS meaningful_activated_installations,
-  countIf(a.first_note_day > toDate('1970-01-01') AND a.last_note_open_day > a.first_note_day) AS returned_to_saved_note_installations,
+  countIf(a.activated_meaningful) AS meaningful_activated_installations,
+  countIf(a.first_note_day > toDate('1970-01-01') AND a.last_note_open_day > a.first_note_day) AS later_note_open_after_save_installations,
   countIf(a.searched) AS search_installations,
   countIf(a.searched AND a.opened_search_result) AS search_opened_result_installations,
   countIf(a.opened_journal) AS journal_opened_installations,

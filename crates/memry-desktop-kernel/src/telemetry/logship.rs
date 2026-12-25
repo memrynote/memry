@@ -25,7 +25,9 @@ use super::logship_breadcrumbs::{
     BREADCRUMB_MS, BREADCRUMB_SCOPES, MAX_FIELD_KEY_LEN, RawBreadcrumb, bump_repeat_count,
     normalize_fields_for_redaction, prune_breadcrumbs, redact_breadcrumb, to_field_map,
 };
-use super::service::{BearerProvider, Context, FlushReason, FlushResult, RUNTIME, Sender};
+use super::service::{
+    BearerProvider, Captured, Context, FlushReason, FlushResult, RUNTIME, Sender,
+};
 use super::ship_queue::ShipQueue;
 use super::time::{iso, now_ms};
 use crate::redact::{RedactOptions, cap, is_safe_token, redact_log_line, salted_hash};
@@ -152,7 +154,7 @@ pub struct LogShip {
     salt: String,
     errors_only: bool,
     ships: bool,
-    queue: ShipQueue<DiagnosticLine>,
+    queue: ShipQueue<Captured<DiagnosticLine>>,
     ring: Mutex<Ring>,
     vault_root: Mutex<Option<String>>,
     urgent_flush: Arc<Notify>,
@@ -191,7 +193,8 @@ impl LogShip {
             salt: deps.salt,
             errors_only: deps.level.as_deref() == Some("error"),
             ships: deps.ships,
-            queue: ShipQueue::restore(deps.queue_path, deps.sender, queue_enabled),
+            queue: ShipQueue::restore(deps.queue_path, deps.sender, queue_enabled)
+                .group_by(Captured::same_batch),
             ring: Mutex::new(Ring {
                 lines: VecDeque::new(),
                 breadcrumbs: VecDeque::new(),
@@ -276,17 +279,21 @@ impl LogShip {
         self.queue.depth()
     }
 
-    fn batch_payload(&self, lines: &[DiagnosticLine]) -> Result<String, serde_json::Error> {
+    fn batch_payload(
+        &self,
+        lines: &[Captured<DiagnosticLine>],
+    ) -> Result<String, serde_json::Error> {
+        let context = lines[0].item_context.as_ref().unwrap_or(&self.context);
         serde_json::to_string(&serde_json::json!({
             "schemaVersion": 1,
             "runtime": RUNTIME,
-            "installId": self.context.install_id,
-            "sessionId": self.context.session_id,
-            "appVersion": self.context.app_version,
-            "buildChannel": self.context.build_channel,
-            "platform": self.context.platform,
-            "arch": self.context.arch,
-            "lines": lines,
+            "installId": context.install_id,
+            "sessionId": context.session_id,
+            "appVersion": context.app_version,
+            "buildChannel": context.build_channel,
+            "platform": context.platform,
+            "arch": context.arch,
+            "lines": lines.iter().map(|entry| &entry.item).collect::<Vec<_>>(),
         }))
     }
 
@@ -384,8 +391,8 @@ impl LogShip {
             }
             drop(ring);
             self.queue.update_queued(|queued| {
-                if queued.seq == seq {
-                    bump_repeat_count(queued);
+                if queued.item.seq == seq {
+                    bump_repeat_count(&mut queued.item);
                     true
                 } else {
                     false
@@ -445,14 +452,16 @@ impl LogShip {
 
         if *level == Level::ERROR {
             for breadcrumb in &promoted {
-                self.queue.push(redact_breadcrumb(breadcrumb, &opts));
+                self.queue.push(Captured::new(
+                    redact_breadcrumb(breadcrumb, &opts),
+                    Some(self.context.clone()),
+                ));
             }
-            self.queue.push(line);
-            if self.queue.is_enabled() {
-                self.urgent_flush.notify_one();
-            }
-        } else {
-            self.queue.push(line);
+        }
+        self.queue
+            .push(Captured::new(line, Some(self.context.clone())));
+        if *level == Level::ERROR && self.queue.is_enabled() {
+            self.urgent_flush.notify_one();
         }
     }
 }

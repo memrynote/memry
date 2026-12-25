@@ -12,17 +12,26 @@
 --   {{min_n_p95}}      default 30
 --   {{min_n_p99}}      default 100
 WITH
+  launches AS (
+    SELECT properties.install_hash AS installation, properties.$session_id AS session_key,
+      argMin(properties.launch_kind, timestamp) AS kind
+    FROM events
+    WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
+      AND properties.environment = 'production' AND properties.platform IN ('darwin', 'win32', 'linux')
+      AND event = 'app_started'
+    GROUP BY installation, session_key
+  ),
   samples AS (
     SELECT
       coalesce(properties.runtime, 'electron') AS runtime,
       properties.app_version AS app_version,
       properties.platform AS platform,
-      coalesce(properties.launch_kind, 'routine') AS launch_kind,
+      coalesce(l.kind, properties.launch_kind, 'unknown') AS launch_kind,
       coalesce(properties.install_hash, distinct_id) AS install_key,
       multiIf(
         event = 'app_launch_phase_completed', concat('launch_', coalesce(properties.action, 'phase'), '_ms'),
         event = 'note_opened', 'note_open_ms',
-        event = 'note_updated', 'note_save_ms',
+        event IN ('note_save_outcome','note_save_recovered') AND properties.result = 'success', concat('save_', properties.save_stage, '_ms'),
         event = 'search_performed', 'search_latency_ms',
         event = 'sync_run_completed' AND properties.sync_queue_age_ms IS NOT NULL, 'sync_queue_age_ms',
         event = 'app_hang_detected', concat('hang_', coalesce(properties.hang_kind, 'unknown'), '_ms'),
@@ -34,13 +43,13 @@ WITH
         event = 'sync_run_completed' AND properties.sync_queue_age_ms IS NOT NULL, toFloatOrNull(toString(properties.sync_queue_age_ms)),
         toFloatOrNull(toString(properties.duration_ms))
       ) AS metric_value
-    FROM events
+    FROM events e LEFT JOIN launches l ON e.properties.install_hash = l.installation AND e.properties.$session_id = l.session_key
     WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
       AND properties.environment = 'production'
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
       AND event IN (
-        'app_launch_phase_completed', 'note_opened', 'note_updated',
+        'app_launch_phase_completed', 'note_opened', 'note_save_outcome', 'note_save_recovered',
         'search_performed', 'sync_run_completed', 'app_hang_detected', 'app_memory_sampled'
       )
   )

@@ -180,8 +180,7 @@ impl FailureSink for ShellFailureSink {
             kind = error.kind,
             code = error.code,
             suppressedCount = suppressed,
-            "command failed: {}",
-            error.message
+            "command failed"
         );
         let metrics = (suppressed > 0).then(|| Metrics {
             suppressed_count: Some(f64::from(suppressed)),
@@ -223,8 +222,8 @@ pub fn take_remote_download(opened_path: &str) -> bool {
 
 /// Emits both `vault_opened` (`source = "auto"`, `result = "failed"`, `save_stage = "reopen"`)
 /// and `app_error_seen` (`vault/auto_open`) when startup vault restore fails.
-pub fn emit_auto_open_failed(service: &Service, error_code: &str, message: &str) {
-    let safe_code = to_safe_token(error_code, "vault_open_failed");
+pub fn emit_auto_open_failed(service: &Service, error: &memry_desktop::session::SessionError) {
+    let safe_code = crate::commands::error::CommandError::from_core(error).code;
     let mut event = Service::event("vault_opened", "vault", "opened");
     event.source = Some("auto".to_owned());
     event.result = Some("failed".to_owned());
@@ -237,6 +236,6 @@ pub fn emit_auto_open_failed(service: &Service, error_code: &str, message: &str)
     service.track_main_error(
         "vault",
         "auto_open",
-        &TelemetryFailure::new(Some(&safe_code), message),
+        &TelemetryFailure::new(Some(&safe_code), "Automatic vault open failed"),
     );
 }

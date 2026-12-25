@@ -339,12 +339,16 @@ Do not ship another Electron build for comparison. Use historical Electron data 
 ### Release Decision View checks
 
 1. **Adoption, reach, and failed installs** (`release-decision/01-adoption-and-launches.sql`): installations and sessions on `<version>` split by `(runtime, platform, launch_kind)`, 60-day Electron-to-Tauri reach by `install_hash`, `app_update_installed` (`source`, `from_version`), and distinct installations reporting `app_error_seen` with `error_code = 'UPDATE_INSTALL_DID_NOT_APPLY'` (`prior_app_version`, `target_app_version`, `source`).
-2. **Migration outcomes (Electron-to-Tauri cutover)** (`release-decision/02-migration-outcomes.sql`): installations split by `(platform, migration_mode)` (`first`, `retry`, `sign_in_retry`, `deferred_open`, `deferred_move`), reporting `migration_started`, `migration_completed` by `migration_validation` (`clean`, `partial`, `kept_vaults`, `dropped_rows`, `sign_in_again`), `migration_failed`, recovery after retry, `started_without_outcome_unknown`, and post-migration vault open, editor readiness, first save, and first sync (when enabled). Failures before `app-state` transfers `telemetry.json` and opted-out upgrades never emit telemetry by design and stay visible as `unknown`.
-3. **Vault open and note save reliability** (`release-decision/03-vault-and-save-reliability.sql`): startup `vault_opened` (`source = 'auto'` success vs picker vs failure) and note/journal saves (`note_updated`, `note_save_failed`, `note_save_recovered`) split by `save_stage` and `recovery_state`, separating `pending_local` and `recovered_after_retry` from `unresolved` failures.
+2. **Migration outcomes (Electron-to-Tauri cutover)** (`release-decision/02-migration-outcomes.sql`): start with `first` installations by platform. Follow `retry` and `sign_in_retry` in order. Exclude deferred imports. Check clean vs partial validation, unresolved failures, recovery, starts without outcomes and milestones after completion (automatic open, editor ready, persistence when attempted, first sync when enabled). Pre-window starts, failures before preference transfer and opted-out upgrades have no measurable denominator.
+3. **Vault open and note save reliability** (`release-decision/03-vault-and-save-reliability.sql`): startup `vault_opened` (`source = 'auto'` success vs picker vs failure) and note/journal persistence (`note_save_outcome`, `note_save_failed`, `note_save_recovered`). Exclude skipped writes and edits from successful saves. Match failures before counting installations; recovery of one write does not clear another.
 4. **Crashes, hangs, and WebView2** (`release-decision/04-crashes-hangs-and-webview2.sql`): installations per active `app_started` installation split by `crash_kind` (`confirmed_dump`, `unclean_shutdown`, `shutdown_timeout`, `shutdown_cleanup_failed`) and `hang_kind` (`main_thread_stall`, `renderer_unresponsive`, `recovered`), plus Windows WebView2 bootstrapper installs (`app_update_installed` with `action = 'webview2'`, `result = 'success'`) and failures (`app_error_seen` with `error_code` `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING`; `WEBVIEW2_PRESENT` intentionally emits no telemetry event). Caveat: a Windows installation whose WebView2 install fails and never later launches cannot flush queued events, so reported WebView2 failures are a lower bound.
 5. **Time to usability** (`release-decision/05-time-to-usability.sql`): `app_launch_phase_completed` (`vault_open_ready`, `window_did_finish_load`, `window_shown`, `renderer_ready`, `note_readable`) split by `launch_kind` (separating first migration from routine launches), with explicit sample counts `n` and sparse-sample suppression (`p50` requires `n >= 10`, `p95` requires `n >= 30`, `p99` requires `n >= 100`).
 6. **Sync health** (`release-decision/06-sync-health.sql`): `sync_run_completed` vs `sync_error` (`retryable`, `http_status`, `server_code`), recovery after retry, unresolved sync failures, and `sync_queue_age_ms` with sparse-sample guards.
 7. **Telemetry health check** (`telemetry-health/01-pipeline-and-canary-health.sql`): run alongside product checks to verify `app_started`/`app_active_heartbeat` canary volume, `ingest_delay_ms`, `client_queue_depth`, `exception_message_missing`, and `server_error_seen` on `/telemetry/batch`, `/telemetry/logs`, and `/diagnostics/report`. Never declare a product drop before ruling out a measurement failure.
+
+Evaluate **one platform, version and window at a time**. Supply `version` and `windowHours` with one SQL result row each under `installs`, `migration`, `reliability`, `stability`, `performance` and `sync` (queries 01–06 in that order, except `performance` is 05). Do not sum installation counts across launch kinds. Use `routine` / `note_readable` for performance. Add comparable prior `baseline_confirmed_crash_rate`, `baseline_unclean_shutdown_rate` and `baseline_routine_usability_p95_ms` to their respective rows. Rates are fractions.
+
+Supply `telemetryHealth` independently: `total_batches` and `rejected_batches` from Worker request counts, `observed_active_installations` and `expected_active_installations` from matching canary windows. PostHog cannot count requests it never received. Do not substitute zero for a missing measurement. Run `node scripts/analytics/release-decision.mjs evaluate --input <snapshot.json>`. Exit 0 means continue, 1 means investigate (including missing or sparse evidence), 2 means pause. A valid pause takes priority over missing data.
 
 ### Pause-distribution thresholds
 
@@ -362,7 +366,7 @@ These rules match `PAUSE_THRESHOLDS` in `scripts/analytics/release-decision.mjs`
 | `APP_HANG_RATE`                | `app_hang_detected` (unrecovered) / active installations                       | `> 3%`                          | `50`             | Pause distribution                                             |
 | `WEBVIEW2_FAILURE_RATE`        | `WEBVIEW2_INSTALL_FAILED` or `WEBVIEW2_MISSING` / Windows active installations | `> 2%` or `>= 3` installations  | `30`             | Pause distribution                                             |
 | `UNRESOLVED_SYNC_FAILURE_RATE` | Unresolved `sync_error` / syncing installations                                | `> 5%`                          | `30`             | Pause distribution                                             |
-| `ROUTINE_USABILITY_REGRESSION` | Routine `window_shown` / `note_readable` p95 (`launch_kind = 'routine'`)       | `> 5,000 ms` or `> 2x` baseline | `30` samples     | Pause distribution                                             |
+| `ROUTINE_USABILITY_REGRESSION` | Routine `note_readable` p95 (`launch_kind = 'routine'`)                        | `> 5,000 ms` or `> 2x` baseline | `30` samples     | Pause distribution                                             |
 | `TELEMETRY_HEALTH_REJECTION`   | Rejected `/telemetry/batch` requests / total batches                           | `> 5%`                          | `20` batches     | Investigate pipeline before interpreting product drops         |
 | `TELEMETRY_HEALTH_BLACKOUT`    | Observed active installations / expected baseline                              | `< 50%`                         | `20` expected    | Investigate sync-server `POSTHOG_KEY` / forwarding             |
 
@@ -388,7 +392,7 @@ Group `migration_failed` by `error_code` (failing check) and `migration_mode`; v
 
 #### Vault open and save failures {#alert-vault-open-and-saves}
 
-Separate `save_stage` (`ipc_update`, `crdt_apply`, `writeback`, `reopen`) and verify whether `note_save_recovered` cleared the fault or `unresolved` persists across retries; check `fs_atomic` and `Vault` logs.
+Separate IPC saves from writeback and failed reopen. Check the matching episode for a later recovery, inspect `fs_atomic` and `Vault` logs, and preserve pending local edits. A CRDT edit or a rename cannot clear a writeback fault.
 
 #### Crashes and hangs {#alert-crashes-and-hangs}
 
@@ -407,6 +411,10 @@ Filter `retryable = false` vs edge `5xx` (`server_code` absent) and inspect `syn
 Confirm the spike is in `launch_kind = 'routine'` (not first-migration `upgrade`) and identify which phase (`vault_open_ready`, `window_did_finish_load`, `window_shown`, `renderer_ready`, `note_readable`) regressed.
 
 ### Sandboxed release-decision rehearsal
+
+Deploy and verify the backward-compatible sync-server contracts **before** distributing desktop events with new names. Verify mixed old and new client batches, the partial rejection count, downstream product and exception records, and diagnostic logs. Do not infer PostHog delivery from a 202.
+
+For local development proof, build with `MEMRY_ENV=development pnpm --filter @memry/desktop build:e2e` and run `node scripts/rehearsal/rehearse-telemetry.mjs --binary crates/target/debug/MemryNote --format json` on macOS. Use only a trusted, isolated development E2E build with mock Electron keys and file-backed credentials. Never point the runner at a real profile or a signed release. Without `--binary` the run is synthetic. Neither run verifies a signed artifact or a deployed PostHog pipeline.
 
 Before promoting the first Tauri release, complete the four `rel:telemetry-*` rows in the [Release parity checklist](/contribute/release-checklist):
 

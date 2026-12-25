@@ -12,6 +12,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 async fn server(status: &'static str) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    server_reply(status, "").await
+}
+
+async fn server_reply(
+    status: &'static str,
+    reply: &'static str,
+) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let url = format!(
         "http://{}/telemetry/batch",
@@ -46,13 +53,49 @@ async fn server(status: &'static str) -> (String, tokio::sync::mpsc::UnboundedRe
             }
             let _ = socket
                 .write_all(
-                    format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len())
                         .as_bytes(),
                 )
                 .await;
         }
     });
     (url, rx)
+}
+
+#[tokio::test]
+async fn offline_restart_keeps_capture_context_and_retires_partial_acknowledgements() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = service(&dir, "http://127.0.0.1:1/x", true);
+    track(&first, 2);
+    assert!(!first.flush(FlushReason::Interval).await.success);
+    let mut context = first.context().clone();
+    drop(first);
+    context.session_id = "next".into();
+    context.app_version = "2.0.0".into();
+    let (url, mut seen) = server_reply("202 Accepted", r#"{"accepted":1,"rejected":1}"#).await;
+    let next = Service::start(
+        dir.path(),
+        context,
+        Sender::new(
+            url,
+            memry_desktop::seams::transport::NativeTransport::loopback(),
+        ),
+        true,
+    );
+    track(&next, 1);
+    let result = next.flush(FlushReason::Manual).await;
+    let body: serde_json::Value = serde_json::from_str(&seen.recv().await.unwrap()).unwrap();
+    assert_eq!(body["sessionId"], "s");
+    assert_eq!(body["appVersion"], "1.0.0");
+    assert_eq!((result.attempted, result.accepted), (2, 1));
+    assert!(!result.success);
+    assert_eq!(next.queue_depth(), 1);
+    drop(next);
+    let (url, mut seen) = server("204 No Content").await;
+    let last = service(&dir, &url, true);
+    assert_eq!(last.flush(FlushReason::Manual).await.accepted, 1);
+    let body: serde_json::Value = serde_json::from_str(&seen.recv().await.unwrap()).unwrap();
+    assert_eq!(body["sessionId"], "next");
 }
 
 fn service(dir: impl AsRef<Path>, url: &str, enabled: bool) -> Service {

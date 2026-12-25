@@ -7,7 +7,8 @@
 //   node scripts/analytics/release-decision.mjs evaluate --input <snapshot.json> [--format json|markdown]
 //
 // Exit codes for `evaluate`:
-//   0  decision is `continue` or `investigate`
+//   0  decision is `continue`
+//   1  investigate (including invalid or unavailable measurements)
 //   2  decision is `pause_distribution`
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -211,16 +212,139 @@ export function renderQuery(queryId, params = {}, queriesDir = QUERIES_DIR) {
 
 const pct = (rate) => `${(rate * 100).toFixed(2)}%`
 
+// One row per report for the chosen version/window and cohort. Never sum distinct
+// installations across overlapping launch kinds, or average per-platform percentiles.
+const columns = {
+  telemetryHealth: {
+    totalBatches: 'total_batches',
+    rejectedBatches: 'rejected_batches',
+    expectedActiveInstallations: 'expected_active_installations',
+    observedActiveInstallations: 'observed_active_installations'
+  },
+  installs: {
+    attemptedInstallations: 'attempted_installations',
+    failedInstallations: 'failed_install_installations'
+  },
+  migration: {
+    firstStartedInstallations: 'started_installations',
+    firstUnresolvedFailedInstallations: 'unresolved_failed_installations',
+    firstStartedWithoutOutcomeInstallations: 'started_without_outcome_unknown'
+  },
+  reliability: {
+    autoOpenAttemptedInstallations: 'auto_open_sample_installations',
+    autoOpenFailedInstallations: 'auto_open_failed_installations',
+    saveAttemptedInstallations: 'save_sample_installations',
+    saveUnresolvedInstallations: 'save_unresolved_installations',
+    saveRecoveredInstallations: 'save_recovered_installations'
+  },
+  stability: {
+    activeInstallations: 'active_installations',
+    confirmedCrashInstallations: 'confirmed_crash_installations',
+    uncleanShutdownInstallations: 'unclean_shutdown_installations',
+    hangInstallations: 'outstanding_hang_installations',
+    windowsActiveInstallations: 'windows_active_installations',
+    webview2FailedInstallations: 'webview2_failed_installations',
+    baselineConfirmedCrashRate: 'baseline_confirmed_crash_rate',
+    baselineUncleanShutdownRate: 'baseline_unclean_shutdown_rate'
+  },
+  sync: {
+    syncingInstallations: 'syncing_installations',
+    unresolvedErrorInstallations: 'unresolved_sync_error_installations'
+  },
+  performance: {
+    routineUsabilitySampleCount: 'sample_count',
+    routineUsabilityP95Ms: 'p95_ms',
+    routineUsabilityInstallations: 'installations',
+    baselineRoutineUsabilityP95Ms: 'baseline_routine_usability_p95_ms'
+  }
+}
+
+function normalizeSnapshot(input) {
+  const unavailable = []
+  const snapshot = {}
+  const platforms = new Set()
+  if (typeof input?.version === 'string' && SAFE_VERSION.test(input.version))
+    snapshot.version = input.version
+  else unavailable.push('version')
+  if (Number.isSafeInteger(input?.windowHours) && input.windowHours > 0)
+    snapshot.windowHours = input.windowHours
+  else unavailable.push('windowHours')
+  for (const [group, mapping] of Object.entries(columns)) {
+    const row = input?.[group] ?? (group === 'reliability' ? input : null)
+    const mapped = {}
+    snapshot[group] = mapped
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      unavailable.push(group)
+      continue
+    }
+    if (row.platform !== undefined) platforms.add(row.platform)
+    if (
+      (row.app_version !== undefined && row.app_version !== snapshot.version) ||
+      (row.runtime !== undefined && row.runtime !== 'tauri') ||
+      (group === 'performance' &&
+        ((row.phase && row.phase !== 'note_readable') ||
+          (row.launch_kind && row.launch_kind !== 'routine'))) ||
+      (group === 'migration' && row.migration_mode && row.migration_mode !== 'first')
+    ) {
+      unavailable.push(group)
+      continue
+    }
+    for (const [key, column] of Object.entries(mapping)) {
+      const value = Object.hasOwn(row, key) ? row[key] : row[column]
+      const valid =
+        key.endsWith('Ms') || key.endsWith('Rate')
+          ? Number.isFinite(value)
+          : Number.isSafeInteger(value)
+      if (
+        !valid ||
+        value < 0 ||
+        (key.endsWith('Rate') && value > 1) ||
+        (Object.hasOwn(row, key) && Object.hasOwn(row, column))
+      ) {
+        unavailable.push(`${group}.${key}`)
+      } else mapped[key] = value
+    }
+  }
+  if (
+    !(
+      snapshot.telemetryHealth.expectedActiveInstallations >=
+      PAUSE_THRESHOLDS.telemetryVolumeDropRatio.minExpected
+    )
+  )
+    unavailable.push('telemetry baseline')
+  if (platforms.size > 1 || [...platforms].some((p) => !['darwin', 'linux', 'win32'].includes(p)))
+    unavailable.push('platform')
+  const { reliability, stability, performance } = snapshot
+  if (reliability.saveRecoveredInstallations > reliability.saveAttemptedInstallations)
+    unavailable.push('recovered saves')
+  if (performance.routineUsabilityInstallations > performance.routineUsabilitySampleCount)
+    unavailable.push('usability installations')
+  if (
+    stability.windowsActiveInstallations > stability.activeInstallations ||
+    stability.uncleanShutdownInstallations > stability.activeInstallations
+  )
+    unavailable.push('active installations')
+  const nonWindows = ['darwin', 'linux'].includes(input?.stability?.platform)
+  if (nonWindows && (stability.windowsActiveInstallations || stability.webview2FailedInstallations))
+    unavailable.push('Windows cohort')
+  return { snapshot, unavailable, nonWindows }
+}
+
 /**
  * Evaluate a Release Decision snapshot (synthetic or pulled from PostHog queries)
  * against PAUSE_THRESHOLDS. All counts are installations (never people) or launch samples.
  */
-export function evaluateReleaseDecision(snapshot) {
+export function evaluateReleaseDecision(input) {
+  const { snapshot, unavailable, nonWindows } = normalizeSnapshot(input)
   const alerts = []
   const insufficientSample = []
 
   const checkRate = ({ rule, metric, affected, sample, unknownGap, detail }) => {
     if (sample === undefined || affected === undefined) return
+    if (affected > sample) {
+      unavailable.push(metric)
+      return
+    }
     const rate = sample > 0 ? affected / sample : 0
     const absoluteTrip =
       typeof rule.minAbsoluteCount === 'number' && affected >= rule.minAbsoluteCount
@@ -337,7 +461,7 @@ export function evaluateReleaseDecision(snapshot) {
       sample: rel.saveAttemptedInstallations,
       detail:
         rel.saveRecoveredInstallations !== undefined
-          ? `Recovered after retry (excluded from unresolved pause): ${rel.saveRecoveredInstallations} installations.`
+          ? `Recovered at least one episode (other episodes may still be unresolved): ${rel.saveRecoveredInstallations} installations.`
           : undefined
     })
   }
@@ -416,6 +540,7 @@ export function evaluateReleaseDecision(snapshot) {
   }
 
   if (
+    !nonWindows &&
     stab.windowsActiveInstallations !== undefined &&
     stab.webview2FailedInstallations !== undefined
   ) {
@@ -476,12 +601,17 @@ export function evaluateReleaseDecision(snapshot) {
   }
 
   const hasPause = alerts.some((a) => a.severity === 'pause_distribution')
-  const decision = hasPause ? 'pause_distribution' : alerts.length > 0 ? 'investigate' : 'continue'
+  const decision = hasPause
+    ? 'pause_distribution'
+    : alerts.length || unavailable.length || insufficientSample.length
+      ? 'investigate'
+      : 'continue'
 
   return {
     version: snapshot.version ?? 'unknown',
     windowHours: snapshot.windowHours ?? 24,
     decision,
+    unavailable,
     alerts,
     insufficientSample
   }
@@ -493,6 +623,7 @@ export function formatReleaseDecisionReport(result) {
     '',
     `- Verdict: \`${result.decision}\``,
     `- Alerts: ${result.alerts.length}`,
+    `- Missing or invalid measurements: ${result.unavailable.join(', ') || 'none'}`,
     `- Sparse-sample checks skipped: ${result.insufficientSample.length}`
   ]
   if (result.alerts.length > 0) {
@@ -572,7 +703,8 @@ function main(argv) {
     } else {
       process.stdout.write(formatReleaseDecisionReport(result))
     }
-    if (result.decision === 'pause_distribution') process.exitCode = 2
+    if (result.decision !== 'continue')
+      process.exitCode = result.decision === 'pause_distribution' ? 2 : 1
     return
   }
 

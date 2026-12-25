@@ -127,6 +127,34 @@ describe('evaluateReleaseDecision', () => {
     assert.deepEqual(result.insufficientSample, [])
   })
 
+  it('evaluates one platform without requiring Windows samples on macOS or combining mismatched reports', () => {
+    const stability = {
+      ...healthySnapshot.stability,
+      platform: 'darwin',
+      windowsActiveInstallations: 0
+    }
+    const mac = { ...healthySnapshot, stability }
+    assert.equal(evaluateReleaseDecision(mac).decision, 'continue')
+    assert.equal(
+      evaluateReleaseDecision({ ...mac, sync: { ...mac.sync, platform: 'linux' } }).decision,
+      'investigate'
+    )
+    assert.equal(
+      evaluateReleaseDecision({
+        ...mac,
+        reliability: { ...mac.reliability, saveRecoveredInstallations: 121 }
+      }).decision,
+      'investigate'
+    )
+    assert.equal(
+      evaluateReleaseDecision({
+        ...mac,
+        performance: { ...mac.performance, routineUsabilityInstallations: 100 }
+      }).decision,
+      'investigate'
+    )
+  })
+
   it('distinguishes a failed save followed by successful retry from an unresolved save failure', () => {
     const recoveredOnly = evaluateReleaseDecision({
       ...healthySnapshot,
@@ -167,7 +195,8 @@ describe('evaluateReleaseDecision', () => {
         baselineRoutineUsabilityP95Ms: 1200
       }
     })
-    assert.equal(sparse.decision, 'continue')
+    assert.equal(sparse.decision, 'investigate')
+    assert.ok(sparse.unavailable.includes('telemetryHealth'))
     assert.deepEqual(sparse.alerts, [])
     assert.deepEqual(
       sparse.insufficientSample.map((s) => s.code),

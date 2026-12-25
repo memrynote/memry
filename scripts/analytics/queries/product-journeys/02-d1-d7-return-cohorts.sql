@@ -21,7 +21,7 @@ WITH
       event,
       properties.setting AS setting
     FROM events
-    WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
+    WHERE (event = 'app_started' OR timestamp >= now() - INTERVAL {{lookback_days}} DAY)
       AND properties.environment = 'production'
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND match(coalesce(properties.app_version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
@@ -47,8 +47,8 @@ WITH
       groupUniqArrayIf(day, event NOT IN ('app_started', 'app_active_heartbeat')) AS product_action_days
     FROM scoped
     GROUP BY install_key
-    HAVING cohort_day > toDate('1970-01-01')
-      AND cohort_day <= toDate(now()) - INTERVAL 1 DAY
+    HAVING cohort_day >= toDate(now()) - INTERVAL {{lookback_days}} DAY
+      AND cohort_day < toDate(now()) - INTERVAL 1 DAY
   )
 SELECT
   cohort_day,
@@ -59,9 +59,9 @@ SELECT
   count() AS cohort_installations,
   countIf(has(alive_days, cohort_day + INTERVAL 1 DAY)) AS d1_alive_installations,
   countIf(has(product_action_days, cohort_day + INTERVAL 1 DAY)) AS d1_product_action_installations,
-  countIf(cohort_day <= toDate(now()) - INTERVAL 7 DAY) AS d7_eligible_installations,
-  countIf(cohort_day <= toDate(now()) - INTERVAL 7 DAY AND has(alive_days, cohort_day + INTERVAL 7 DAY)) AS d7_alive_installations,
-  countIf(cohort_day <= toDate(now()) - INTERVAL 7 DAY AND has(product_action_days, cohort_day + INTERVAL 7 DAY)) AS d7_product_action_installations
+  countIf(cohort_day < toDate(now()) - INTERVAL 7 DAY) AS d7_eligible_installations,
+  countIf(cohort_day < toDate(now()) - INTERVAL 7 DAY AND has(alive_days, cohort_day + INTERVAL 7 DAY)) AS d7_alive_installations,
+  countIf(cohort_day < toDate(now()) - INTERVAL 7 DAY AND has(product_action_days, cohort_day + INTERVAL 7 DAY)) AS d7_product_action_installations
 FROM per_install
 GROUP BY cohort_day, runtime, first_version, platform, launch_kind
 ORDER BY cohort_day, runtime, platform, first_version, launch_kind

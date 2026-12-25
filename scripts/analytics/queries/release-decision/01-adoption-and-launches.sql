@@ -48,6 +48,16 @@ WITH
           AND properties.target_app_version = '{{target_version}}'
         )
       )
+  ),
+  attempts AS (
+    SELECT platform, runtime,
+      uniqExact(install_key) AS attempted_installations,
+      uniqExactIf(install_key, event = 'app_error_seen') AS failed_install_installations
+    FROM target_launches
+    WHERE (event = 'app_error_seen' AND error_code = 'UPDATE_INSTALL_DID_NOT_APPLY' AND target_app_version = '{{target_version}}')
+      OR (event = 'app_started' AND launch_kind = 'upgrade')
+      OR (event = 'app_update_installed' AND action IN ('installed','migrated'))
+    GROUP BY platform, runtime
   )
 SELECT
   t.runtime AS runtime,
@@ -57,9 +67,11 @@ SELECT
   uniqIf(t.session_id, t.app_version = '{{target_version}}' AND t.event = 'app_started') AS sessions,
   uniqIf(t.install_key, t.app_version = '{{target_version}}' AND coalesce(p.install_key, '') != '') AS reached_from_electron_60d,
   uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_update_installed' AND t.action IN ('installed', 'migrated')) AS update_installed_installations,
-  uniqIf(t.install_key, t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_installations,
+  max(a.attempted_installations) AS attempted_installations,
+  max(a.failed_install_installations) AS failed_install_installations,
   countIf(t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_events
 FROM target_launches t
 LEFT JOIN prior_electron p ON p.install_key = t.install_key
-GROUP BY runtime, platform, launch_kind
+LEFT JOIN attempts a ON a.platform = t.platform AND a.runtime = t.runtime
+GROUP BY t.runtime, t.platform, t.launch_kind
 ORDER BY platform, runtime, launch_kind

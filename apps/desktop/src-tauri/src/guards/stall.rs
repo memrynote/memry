@@ -76,10 +76,21 @@ fn watch(app: &AppHandle<Wry>, detector: &Arc<Mutex<StallDetector>>, origin: Ins
             // The event loop is gone: the app is exiting.
             return;
         }
-        let report = detector
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .poll(elapsed());
+        let (recovery, report) = {
+            let mut detector = detector.lock().unwrap_or_else(PoisonError::into_inner);
+            (detector.take_recovery(), detector.poll(elapsed()))
+        };
+        if let Some(recovery) = recovery
+            && let Some(service) = crate::shell::services::telemetry(app)
+        {
+            crate::shell::telemetry_runtime::emit_hang_detected(
+                &service,
+                "recovered",
+                "main_thread_stall",
+                recovery.duration_ms,
+                Some(recovery.count),
+            );
+        }
         if let Some(report) = report {
             let phase = launch_timeline::global()
                 .latest()

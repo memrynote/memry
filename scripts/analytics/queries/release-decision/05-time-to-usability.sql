@@ -12,17 +12,26 @@
 --   {{min_n_p50}}       default 10
 --   {{min_n_p95}}       default 30
 --   {{min_n_p99}}       default 100
+WITH launches AS (
+  SELECT properties.install_hash AS installation, properties.$session_id AS session_key,
+    argMin(properties.launch_kind, timestamp) AS kind
+  FROM events
+  WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
+    AND properties.environment = 'production' AND properties.platform IN ('darwin', 'win32', 'linux')
+    AND properties.app_version = '{{target_version}}' AND event = 'app_started'
+  GROUP BY installation, session_key
+)
 SELECT
   coalesce(properties.runtime, 'electron') AS runtime,
   properties.platform AS platform,
-  coalesce(properties.launch_kind, 'unknown') AS launch_kind,
+  coalesce(l.kind, properties.launch_kind, 'unknown') AS launch_kind,
   properties.action AS phase,
   count() AS sample_count,
   uniq(coalesce(properties.install_hash, distinct_id)) AS installations,
   if(count() >= {{min_n_p50}}, round(quantile(0.50)(toFloat(properties.duration_ms))), NULL) AS p50_ms,
   if(count() >= {{min_n_p95}}, round(quantile(0.95)(toFloat(properties.duration_ms))), NULL) AS p95_ms,
   if(count() >= {{min_n_p99}}, round(quantile(0.99)(toFloat(properties.duration_ms))), NULL) AS p99_ms
-FROM events
+FROM events e LEFT JOIN launches l ON e.properties.install_hash = l.installation AND e.properties.$session_id = l.session_key
 WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
   AND properties.environment = 'production'
   AND properties.platform IN ('darwin', 'win32', 'linux')

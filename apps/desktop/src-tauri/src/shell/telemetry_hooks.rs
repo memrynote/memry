@@ -3,7 +3,7 @@
 //! `task_updated`, `voice_recording_completed`, `transcription_completed`, `canvas_*`,
 //! `agent_chat_*`, `tag_created`, `device_pairing_*`, and failed `search_performed`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -60,19 +60,22 @@ impl Throttler {
 /// `note_save_recovered` (`recovery_state = "recovered_after_retry"`).
 #[derive(Default)]
 pub struct SaveHealthTracker {
-    failing: HashSet<(String, String)>,
+    failing: HashMap<(String, String), u32>,
 }
 
 impl SaveHealthTracker {
-    pub fn mark_failed(&mut self, note_id: &str, stage: &str) {
+    pub fn mark_failed(&mut self, note_id: &str, stage: &str) -> u32 {
         if self.failing.len() >= MAX_FAILED_SAVES {
             self.failing.clear();
         }
-        self.failing.insert((note_id.to_owned(), stage.to_owned()));
+        *self
+            .failing
+            .entry((note_id.to_owned(), stage.to_owned()))
+            .or_insert_with(Service::next_save_episode)
     }
 
-    /// Clears a prior failure for `(note_id, stage)` and returns `true` when it recovered.
-    pub fn mark_succeeded(&mut self, note_id: &str, stage: &str) -> bool {
+    /// Only the matching local write can close an episode.
+    pub fn mark_succeeded(&mut self, note_id: &str, stage: &str) -> Option<u32> {
         self.failing.remove(&(note_id.to_owned(), stage.to_owned()))
     }
 }
@@ -158,14 +161,21 @@ pub fn record_note_save_failed<R: Runtime>(
     recovery_state: &str,
     error_code: &str,
 ) {
-    SAVE_HEALTH
+    let Some(service) = telemetry(app).filter(|s| s.enabled()) else {
+        return;
+    };
+    let episode = SAVE_HEALTH
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .mark_failed(note_id, stage);
-    let Some(service) = telemetry(app) else {
-        return;
-    };
-    emit_note_save_failed(&service, surface, stage, recovery_state, error_code);
+    emit_note_save_failed(
+        &service,
+        surface,
+        stage,
+        recovery_state,
+        error_code,
+        episode,
+    );
 }
 
 pub fn emit_note_save_failed(
@@ -174,8 +184,13 @@ pub fn emit_note_save_failed(
     stage: &str,
     recovery_state: &str,
     error_code: &str,
+    episode: u32,
 ) {
     let mut event = Service::event("note_save_failed", surface, "save_failed");
+    event.metrics = Some(Metrics {
+        value: Some(episode.into()),
+        ..Metrics::default()
+    });
     event.object_type = Some(if surface == "journal" {
         "journal".to_owned()
     } else {
@@ -202,16 +217,31 @@ pub fn record_note_save_succeeded<R: Runtime>(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .mark_succeeded(note_id, stage);
-    if !recovered {
-        return;
-    }
     let Some(service) = telemetry(app) else {
         return;
     };
-    emit_note_save_recovered(&service, surface, stage, duration_ms);
+    if let Some(episode) = recovered {
+        emit_note_save_recovered(&service, surface, stage, duration_ms, episode);
+    } else {
+        let mut event = Service::event("note_save_outcome", surface, "persisted");
+        event.source = Some(stage.into());
+        event.result = Some("success".into());
+        event.dimensions = Some(BTreeMap::from([("save_stage".into(), stage.into())]));
+        event.metrics = Some(Metrics {
+            duration_ms: Some(duration_ms),
+            ..Metrics::default()
+        });
+        service.track_main_event(event);
+    }
 }
 
-pub fn emit_note_save_recovered(service: &Service, surface: &str, stage: &str, duration_ms: f64) {
+pub fn emit_note_save_recovered(
+    service: &Service,
+    surface: &str,
+    stage: &str,
+    duration_ms: f64,
+    episode: u32,
+) {
     let mut event = Service::event("note_save_recovered", surface, "save_recovered");
     event.object_type = Some(if surface == "journal" {
         "journal".to_owned()
@@ -228,6 +258,7 @@ pub fn emit_note_save_recovered(service: &Service, surface: &str, stage: &str, d
         ),
     ]));
     event.metrics = Some(Metrics {
+        value: Some(episode.into()),
         duration_ms: Some(duration_ms),
         ..Metrics::default()
     });

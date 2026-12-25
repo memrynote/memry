@@ -233,7 +233,7 @@ impl WriteBack {
                 .name("vault-writeback".into())
                 .spawn(move || {
                     let _closed = Closed(&shared);
-                    work(&shared, &runner, &failures, &telemetry);
+                    work(&shared, &runner, &failures, telemetry);
                 })?
         };
         Ok(Self {
@@ -386,7 +386,7 @@ fn work(
     shared: &Shared,
     runner: &impl Runner,
     failures: &broadcast::Sender<WriteBackFailed>,
-    telemetry: &WriteBackTelemetry,
+    mut telemetry: WriteBackTelemetry,
 ) {
     let mut queue = shared.lock();
     loop {
@@ -437,7 +437,7 @@ fn work(
                     finished,
                     took: finished - started,
                 };
-                let (tell, attempts, retry_scheduled, was_failing, recovered) = {
+                let (tell, attempts, retry_scheduled) = {
                     let mut queue = shared.lock();
                     queue.cost.insert(note_id.clone(), cost);
                     #[cfg(feature = "e2e")]
@@ -462,20 +462,18 @@ fn work(
                         _ => None,
                     };
                     let prior_failures = queue.retries.get(&note_id).map_or(0, |retry| retry.1);
-                    let was_failing = queue.failing.contains(&note_id);
                     // A failed read or write may succeed later (a full disk, a file held open),
                     // so it is retried for a while; a pass that cannot finish, or a frontmatter
                     // that does not parse, waits for a change and the note's next schedule.
                     let retry = match &outcome {
-                        Outcome::Failed(reason) => {
+                        Outcome::Failed(_) => {
                             let failed = prior_failures + 1;
                             let delay = retry_after(queue.first_retry, failed);
                             if delay.is_none() {
                                 tracing::warn!(
                                     scope = SCOPE,
-                                    note_id,
                                     failed,
-                                    "the write-back gave up retrying the failed write: {reason}"
+                                    "the write-back gave up retrying the failed write"
                                 );
                             }
                             delay.map(|delay| (finished + delay, failed))
@@ -497,28 +495,22 @@ fn work(
                     if edited && (failure.is_some() || waits) {
                         queue.edited.insert(note_id.clone());
                     }
-                    let (tell, recovered) = match failure {
-                        Some(reason) if queue.failing.insert(note_id.clone()) => {
-                            (Some(reason), false)
+                    let tell = match failure {
+                        Some(reason) if queue.failing.insert(note_id.clone()) => Some(reason),
+                        Some(_) => None,
+                        None => {
+                            queue.failing.remove(&note_id);
+                            None
                         }
-                        Some(_) => (None, false),
-                        None => (None, queue.failing.remove(&note_id)),
                     };
                     let attempts = if failure.is_some() {
                         prior_failures + 1
                     } else {
                         prior_failures
                     };
-                    (tell, attempts, retry_scheduled, was_failing, recovered)
+                    (tell, attempts, retry_scheduled)
                 };
-                telemetry.record_outcome(
-                    &outcome,
-                    cost.took,
-                    attempts,
-                    retry_scheduled,
-                    was_failing,
-                    recovered,
-                );
+                telemetry.record_outcome(&note_id, &outcome, cost.took, attempts, retry_scheduled);
                 if edited && matches!(outcome, Outcome::Wrote { .. }) {
                     runner.edited(&note_id);
                 }
