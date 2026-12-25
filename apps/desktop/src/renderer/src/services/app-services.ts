@@ -80,7 +80,7 @@ export const diagnosticsApi = {
     }
     // The wire type is looser than the contract (plain strings); Rust builds it from the same
     // schema, and a mismatch surfaces here as a failed preview rather than a bad report.
-    const parsed = DiagnosticReportSchema.safeParse(preview.report)
+    const parsed = DiagnosticReportSchema.safeParse({ ...preview.report, runtime: 'tauri' })
     return parsed.success
       ? { success: true, report: parsed.data }
       : { success: false, error: 'report did not match the diagnostics contract' }
@@ -88,7 +88,8 @@ export const diagnosticsApi = {
   sendReport: async (
     report: DiagnosticReport
   ): Promise<{ success: true; incidentId: string } | { success: false; error: string }> => {
-    const sent = await commands.diagnosticsSendReport(report)
+    const payload: DiagnosticReport = { ...report, runtime: report.runtime ?? 'tauri' }
+    const sent = await commands.diagnosticsSendReport(payload)
     return sent.success && sent.incidentId !== null
       ? { success: true, incidentId: sent.incidentId }
       : { success: false, error: sent.error ?? 'report not sent' }

@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use memry_desktop::editor::{Deliver, EditorHost, Subscriber, read_only_name};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use crate::binary;
+use crate::shell::telemetry_hooks;
 
 /// Whether this install's edits reach disk (`crdt:get-health`). Pulled by the renderer: the
 /// verdict lands while the window loads, before anything listens.
@@ -124,9 +126,47 @@ async fn apply<R: Runtime>(
     let update = binary::raw_body(request)?.to_vec();
     let host = host(app)?;
     let label = window.label().to_owned();
+    let app_handle = app.clone();
+    let is_local_edit = command == "crdt_apply_update";
     blocking(command, move || {
-        host.apply_update(&meta.note_id, &update, &label)
-            .map_err(|error| CommandError::from_core(&error))
+        let started = Instant::now();
+        match host.apply_update(&meta.note_id, &update, &label) {
+            Ok(()) => {
+                if is_local_edit {
+                    let duration_ms = telemetry_hooks::elapsed_ms(started);
+                    telemetry_hooks::record_note_save_succeeded(
+                        &app_handle,
+                        "notes",
+                        &meta.note_id,
+                        "crdt_apply",
+                        duration_ms,
+                    );
+                    telemetry_hooks::track_note_updated(
+                        &app_handle,
+                        &meta.note_id,
+                        "updated",
+                        Some("editor_body"),
+                        duration_ms,
+                        true,
+                    );
+                }
+                Ok(())
+            }
+            Err(error) => {
+                let err = CommandError::from_core(&error);
+                if is_local_edit {
+                    telemetry_hooks::record_note_save_failed(
+                        &app_handle,
+                        "notes",
+                        &meta.note_id,
+                        "crdt_apply",
+                        "pending_local",
+                        &err.code,
+                    );
+                }
+                Err(err)
+            }
+        }
     })
     .await
 }

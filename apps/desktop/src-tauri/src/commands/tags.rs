@@ -34,6 +34,7 @@ use crate::events::{
     NoteTagsChangedEvent, TagCategoriesChangedEvent, TagColorUpdatedEvent, TagNoteAction,
     TagNotesChangedEvent, TagRenamedEvent, TagsProgressEvent, broadcast,
 };
+use crate::shell::telemetry_hooks;
 
 /// The open vault, or the localized "no vault is open".
 pub(super) fn open_vault<R: Runtime>(app: &AppHandle<R>) -> Result<OpenVault, CommandError> {
@@ -206,10 +207,17 @@ pub async fn tags_update_color(
     color: String,
 ) -> Result<(), CommandError> {
     blocking("tags_update_color", move || {
+        let created = open_vault(&app)
+            .ok()
+            .and_then(|open| tags::gone(&open, &tag).ok())
+            .unwrap_or(false);
         hub(&app)?
             .set_color(&tag, &color)
             .map_err(|error| CommandError::from_core(&error))?;
         announce(&app, Written::Color { tag, color });
+        if created {
+            telemetry_hooks::track_tag_created(&app);
+        }
         Ok(())
     })
     .await

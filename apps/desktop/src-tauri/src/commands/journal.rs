@@ -7,6 +7,7 @@
 //! calendar's refetch on the event reads the saved counts (`shell::journal_events::measure`).
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use memry_desktop::journal::JournalEntryView;
 use memry_desktop::journal::append_blocks::AppendBlocksToDayInput;
@@ -34,7 +35,7 @@ use super::{blocking, notes};
 use crate::events::{
     JournalEntryCreatedEvent, JournalEntryDeletedEvent, JournalEntryUpdatedEvent, broadcast,
 };
-use crate::shell::journal_events;
+use crate::shell::{journal_events, telemetry_hooks};
 
 /// `CreateEntryInputSchema`.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
@@ -202,9 +203,34 @@ pub async fn journal_create_entry<R: Runtime>(
             tags: input.tags.unwrap_or_default(),
             properties: input.properties.unwrap_or_default(),
         };
+        let started = Instant::now();
+        let date = day.date.clone();
         let entry = notes::service(&app)?.create_day(&open, day);
         announce_followed(&app, &open.path, &before);
-        let entry = entry.map_err(|error| settings_or_failed(&app, &error, Refused::JournalDay))?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                let err = settings_or_failed(&app, &error, Refused::JournalDay);
+                telemetry_hooks::record_note_save_failed(
+                    &app,
+                    "journal",
+                    &date,
+                    "ipc_update",
+                    "unresolved",
+                    &err.code,
+                );
+                return Err(err);
+            }
+        };
+        let duration_ms = telemetry_hooks::elapsed_ms(started);
+        telemetry_hooks::record_note_save_succeeded(
+            &app,
+            "journal",
+            &entry.date,
+            "ipc_update",
+            duration_ms,
+        );
+        telemetry_hooks::track_journal_updated(&app, &entry.date, duration_ms);
         journal_events::measure(&app, &entry.id, &entry.date);
         announce(&app, Landed::Created(&entry));
         Ok(entry)
@@ -278,12 +304,36 @@ fn landed<R: Runtime>(
     rewrites_file: bool,
     update: impl FnOnce() -> Result<DayUpdated, NotesError>,
 ) -> Result<DayUpdated, CommandError> {
+    let started = Instant::now();
     let before = vault_settings(Some(&open.path));
     let updated = update();
     if updated.is_err() {
         announce_followed(app, &open.path, &before);
     }
-    let updated = updated.map_err(|error| settings_or_failed(app, &error, Refused::JournalDay))?;
+    let updated = match updated {
+        Ok(updated) => updated,
+        Err(error) => {
+            let err = settings_or_failed(app, &error, Refused::JournalDay);
+            telemetry_hooks::record_note_save_failed(
+                app,
+                "journal",
+                "journal_day",
+                "ipc_update",
+                "unresolved",
+                &err.code,
+            );
+            return Err(err);
+        }
+    };
+    let duration_ms = telemetry_hooks::elapsed_ms(started);
+    telemetry_hooks::record_note_save_succeeded(
+        app,
+        "journal",
+        "journal_day",
+        "ipc_update",
+        duration_ms,
+    );
+    telemetry_hooks::track_journal_updated(app, &updated.entry.date, duration_ms);
     told(app, open, &before, rewrites_file, &updated);
     Ok(updated)
 }

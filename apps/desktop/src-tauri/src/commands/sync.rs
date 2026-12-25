@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
-use super::error::{CommandError, ErrorKind, log_failure};
+use super::error::{CommandError, ErrorKind, log_failure, log_soft_failure};
 use crate::shell::services;
 
 fn storage<E: CoreError>(command: &'static str) -> impl Fn(E) -> CommandError {
@@ -53,7 +53,26 @@ pub async fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_trigger<R: Runtime>(app: AppHandle<R>) -> TriggerSyncResult {
-    ops::trigger(&session(&app)).await
+    let result = ops::trigger(&session(&app)).await;
+    if !result.success {
+        use memry_desktop::sync::result::SyncNowBlockedReason as Reason;
+        let (kind, code) = match result.reason {
+            Some(Reason::Offline) => (ErrorKind::Transport, "sync_offline"),
+            Some(Reason::SignedOut) => (ErrorKind::Invalid, "sync_signed_out"),
+            Some(Reason::Busy) => (ErrorKind::Invalid, "sync_busy"),
+            Some(Reason::Paused) => (ErrorKind::Invalid, "sync_paused"),
+            Some(Reason::Failed) => (ErrorKind::Sync, "sync_failed"),
+            Some(Reason::Unavailable) => (ErrorKind::Sync, "sync_unavailable"),
+            None => (ErrorKind::Sync, "sync_trigger_failed"),
+        };
+        log_soft_failure(
+            "sync_trigger",
+            kind,
+            code,
+            result.error.as_deref().unwrap_or("sync trigger failed"),
+        );
+    }
+    result
 }
 
 /// `sync:pause`.
@@ -192,11 +211,9 @@ pub async fn sync_get_note_sync_state<R: Runtime>(
     input: GetNoteSyncStateInput,
 ) -> Result<Option<NoteSyncState>, CommandError> {
     if input.note_id.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::Invalid,
-            "invalid_input",
-            "noteId is required",
-        ));
+        let error = CommandError::new(ErrorKind::Invalid, "invalid_input", "noteId is required");
+        log_failure("sync_get_note_sync_state", &error);
+        return Err(error);
     }
     blocking("sync_get_note_sync_state", move || {
         let session = session(&app);
@@ -238,11 +255,9 @@ pub async fn sync_update_synced_setting<R: Runtime>(
     input: UpdateSyncedSettingInput,
 ) -> Result<UpdateSyncedSettingResult, CommandError> {
     if input.field_path.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::Invalid,
-            "invalid_input",
-            "fieldPath is required",
-        ));
+        let error = CommandError::new(ErrorKind::Invalid, "invalid_input", "fieldPath is required");
+        log_failure("sync_update_synced_setting", &error);
+        return Err(error);
     }
     let settings = app.state::<SettingsService>().inner().clone();
     let session = session(&app);
@@ -252,6 +267,12 @@ pub async fn sync_update_synced_setting<R: Runtime>(
     })
     .await?;
     let Some(change) = change else {
+        log_soft_failure(
+            "sync_update_synced_setting",
+            ErrorKind::Invalid,
+            "settings_not_initialized",
+            "errors:sync.settingsNotInitialized",
+        );
         return Ok(UpdateSyncedSettingResult {
             success: false,
             error: Some("errors:sync.settingsNotInitialized".to_owned()),
@@ -282,11 +303,9 @@ pub async fn sync_download_note_files<R: Runtime>(
     input: DownloadNoteFilesInput,
 ) -> Result<DownloadNoteFilesResult, CommandError> {
     if input.note_id.is_empty() {
-        return Err(CommandError::new(
-            ErrorKind::Invalid,
-            "invalid_input",
-            "noteId is required",
-        ));
+        let error = CommandError::new(ErrorKind::Invalid, "invalid_input", "noteId is required");
+        log_failure("sync_download_note_files", &error);
+        return Err(error);
     }
     let Some(open) = session(&app).current() else {
         return Ok(DownloadNoteFilesResult {
@@ -312,12 +331,24 @@ pub async fn sync_download_note_files<R: Runtime>(
     })
     .await?;
     let sync = AttachmentSync::of_vault(&open.path);
-    Ok(download_note_files(
+    let result = download_note_files(
         &open.vault.db_handle(),
         &open.path,
         &input.note_id,
         auto_download,
         sync.as_ref(),
     )
-    .await)
+    .await;
+    if !result.success {
+        log_soft_failure(
+            "sync_download_note_files",
+            ErrorKind::Sync,
+            "download_note_files_failed",
+            result
+                .error
+                .as_deref()
+                .unwrap_or("attachment download failed"),
+        );
+    }
+    Ok(result)
 }
