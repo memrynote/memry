@@ -1429,9 +1429,11 @@ requests (no sign-in required), are rate-limited per user/IP, Zod-validated, and
 | `POST /diagnostics/report` | Path B (`kind=report`) | 10 req / hour | `DiagnosticReportSchema` — ≤200 redacted lines + a redacted device/sync snapshot + the triggering error |
 
 A malformed payload is rejected with `400 VALIDATION_ERROR` (only the Zod path + issue code is
-logged, never values, same convention as `/telemetry/batch`). A valid payload always gets `202`,
-including when `POSTHOG_KEY` is unset — the push inside `pushPostHogLogs` is a silent no-op in
-that case, so a dev build never error-spams.
+logged, never values, same convention as `/telemetry/batch`). A valid payload returns `202`. In
+`development`, an unset `POSTHOG_KEY` makes `pushPostHogLogs` a silent no-op so local dev builds
+never error-spam; in non-development environments (`staging` and `production`), `POSTHOG_KEY` is
+enforced in `requiredSecrets` so a missing key fails loudly instead of silently blacking out
+telemetry.
 
 Both `/telemetry/logs` and `/diagnostics/report` attribute to an account when the desktop attaches
 its optional verified bearer via `AccountBearerProvider` (see [Account identity](#account-identity))

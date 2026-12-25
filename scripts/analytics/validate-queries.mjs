@@ -216,6 +216,20 @@ export function validateHogqlQuery(
     errors.push("Query includes 'setting_changed' without excluding general.onboardingCompleted")
   }
 
+  // Guard against HogQL join_use_nulls=1 pitfall (comparing nullable LEFT JOIN keys directly to '').
+  if (/\bLEFT\s+JOIN\b/i.test(body) && /\b[a-z]\.install_key\s*(!?=)\s*''/.test(body)) {
+    errors.push(
+      "Nullable LEFT JOIN install_key compared directly to ''; use coalesce(..., '') or IS [NOT] NULL"
+    )
+  }
+
+  // Guard against querying WebView2 success outcomes via error_code (Present emits nothing; Installed emits app_update_installed action='webview2').
+  if (/error_code\s+IN\s*\([^)]*WEBVIEW2_(?:PRESENT|INSTALLED)/i.test(body)) {
+    errors.push(
+      "WEBVIEW2_PRESENT emits no event and WEBVIEW2_INSTALLED emits app_update_installed (action='webview2'), not error_code"
+    )
+  }
+
   // Verify literal event names referenced via `event = '...'` or `event IN (...)`.
   for (const match of body.matchAll(/\bevent\s*=\s*'([^']+)'/g)) {
     if (!ALLOWED_EVENTS.has(match[1])) {

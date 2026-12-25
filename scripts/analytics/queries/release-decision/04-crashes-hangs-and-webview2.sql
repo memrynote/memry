@@ -4,8 +4,10 @@
 -- denominator: active desktop installations with app_started on target_version and platform
 -- comparability: fresh Tauri baseline separating confirmed_dump vs unclean_shutdown vs
 --   shutdown_timeout vs shutdown_cleanup_failed and app_hang_detected (main_thread_stall vs
---   renderer_unresponsive). Note: WEBVIEW2_INSTALL_FAILED/WEBVIEW2_MISSING only flush if the
---   installation later launches successfully; never-relaunching Windows installs remain unknown.
+--   renderer_unresponsive). WebView2 notes: WEBVIEW2_PRESENT intentionally emits no telemetry
+--   event (`webview2.rs`), WEBVIEW2_INSTALLED emits `app_update_installed` (`action = 'webview2'`,
+--   `result = 'success'`, no `error_code`), and WEBVIEW2_INSTALL_FAILED / WEBVIEW2_MISSING only
+--   flush if the installation later launches successfully; never-relaunching installs remain unknown.
 --
 -- Parameters:
 --   {{target_version}}  e.g. 2026.1225.1
@@ -19,6 +21,7 @@ WITH
       properties.platform AS platform,
       event,
       properties.action AS action,
+      properties.result AS result,
       properties.crash_kind AS crash_kind,
       properties.hang_kind AS hang_kind,
       properties.error_code AS error_code
@@ -27,7 +30,7 @@ WITH
       AND properties.environment = 'production'
       AND properties.platform IN ('darwin', 'win32', 'linux')
       AND properties.app_version = '{{target_version}}'
-      AND event IN ('app_started', 'app_crashed', 'app_hang_detected', 'app_error_seen', 'app_log_recorded')
+      AND event IN ('app_started', 'app_crashed', 'app_hang_detected', 'app_error_seen', 'app_update_installed')
   )
 SELECT
   runtime,
@@ -42,7 +45,7 @@ SELECT
   uniqIf(install_key, event = 'app_hang_detected' AND hang_kind = 'renderer_unresponsive' AND action != 'recovered') AS renderer_unresponsive_installations,
   uniqIf(install_key, event = 'app_hang_detected' AND action = 'recovered') AS hang_recovered_installations,
   uniqIf(install_key, event = 'app_error_seen' AND error_code IN ('WEBVIEW2_INSTALL_FAILED', 'WEBVIEW2_MISSING')) AS webview2_failed_installations,
-  uniqIf(install_key, event IN ('app_log_recorded', 'app_error_seen') AND error_code IN ('WEBVIEW2_PRESENT', 'WEBVIEW2_INSTALLED')) AS webview2_ok_installations
+  uniqIf(install_key, event = 'app_update_installed' AND action = 'webview2' AND result = 'success') AS webview2_installed_installations
 FROM scoped
 GROUP BY runtime, platform
 ORDER BY platform, runtime

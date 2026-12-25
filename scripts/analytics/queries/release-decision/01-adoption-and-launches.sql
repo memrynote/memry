@@ -30,6 +30,7 @@ WITH
       properties.platform AS platform,
       coalesce(properties.launch_kind, 'unknown') AS launch_kind,
       event,
+      properties.action AS action,
       properties.source AS source,
       properties.from_version AS from_version,
       properties.error_code AS error_code,
@@ -54,8 +55,8 @@ SELECT
   t.launch_kind AS launch_kind,
   uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_started') AS active_installations,
   uniqIf(t.session_id, t.app_version = '{{target_version}}' AND t.event = 'app_started') AS sessions,
-  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND p.install_key != '') AS reached_from_electron_60d,
-  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_update_installed') AS update_installed_installations,
+  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND coalesce(p.install_key, '') != '') AS reached_from_electron_60d,
+  uniqIf(t.install_key, t.app_version = '{{target_version}}' AND t.event = 'app_update_installed' AND t.action IN ('installed', 'migrated')) AS update_installed_installations,
   uniqIf(t.install_key, t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_installations,
   countIf(t.event = 'app_error_seen' AND t.error_code = 'UPDATE_INSTALL_DID_NOT_APPLY') AS failed_install_events
 FROM target_launches t

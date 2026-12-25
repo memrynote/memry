@@ -28,7 +28,7 @@ WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
   AND properties.platform IN ('darwin', 'win32', 'linux')
   AND properties.app_version = '{{target_version}}'
   AND event = 'app_launch_phase_completed'
-  AND properties.action IN ('vault_open_ready', 'window_shown', 'renderer_ready', 'note_readable')
+  AND properties.action IN ('vault_open_ready', 'window_did_finish_load', 'window_shown', 'renderer_ready', 'note_readable')
   AND properties.duration_ms IS NOT NULL
 GROUP BY runtime, platform, launch_kind, phase
 ORDER BY platform, runtime, launch_kind, phase
