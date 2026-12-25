@@ -5,9 +5,11 @@ import { test } from 'node:test'
 import {
   CLOSED_PORT,
   appKeychainItems,
+  offlineEnv,
   rewriteProfile,
   runtimeConfig,
-  staysOffline
+  staysOffline,
+  validateLoopbackTelemetryEndpoint
 } from './rehearse-first-launch.mjs'
 
 const profile = path.join('/', 'Users', 'k', 'Library', 'Application Support', 'memrynote')
@@ -136,4 +138,32 @@ test('only a build that is not production and syncs to the closed port stays off
   assert.equal(staysOffline({ env: 'production', syncServer: CLOSED_PORT }), false)
   assert.equal(staysOffline({ env: 'staging', syncServer: 'https://staging.example' }), false)
   assert.equal(staysOffline({ env: 'development', syncServer: `${CLOSED_PORT}0` }), false)
+})
+
+test('opt-in telemetry endpoint stays loopback-only and defaults stay strictly offline', () => {
+  const dirs = { appData: '/tmp/a', profile: '/tmp/p', logs: '/tmp/l' }
+  const defaultEnv = offlineEnv(dirs)
+  assert.equal(defaultEnv.SYNC_SERVER_URL, CLOSED_PORT)
+  assert.equal(defaultEnv.TELEMETRY_ENDPOINT, CLOSED_PORT)
+  assert.equal(defaultEnv.MEMRY_TELEMETRY_ENABLED, 'false')
+
+  const localUrl = 'http://127.0.0.1:43123/telemetry/batch'
+  const optInEnv = offlineEnv(dirs, { telemetryEndpoint: localUrl })
+  assert.equal(optInEnv.SYNC_SERVER_URL, CLOSED_PORT)
+  assert.equal(optInEnv.TELEMETRY_ENDPOINT, localUrl)
+  assert.equal(optInEnv.MEMRY_TELEMETRY_ENABLED, 'true')
+
+  assert.equal(
+    validateLoopbackTelemetryEndpoint('http://localhost:8787/telemetry/batch'),
+    'http://localhost:8787/telemetry/batch'
+  )
+  assert.throws(
+    () => validateLoopbackTelemetryEndpoint('https://sync.memrynote.com/telemetry/batch'),
+    /loopback http/
+  )
+  assert.throws(
+    () => validateLoopbackTelemetryEndpoint('https://127.0.0.1:43123/telemetry/batch'),
+    /loopback http/
+  )
+  assert.throws(() => validateLoopbackTelemetryEndpoint('not-a-url'), /valid loopback/)
 })
