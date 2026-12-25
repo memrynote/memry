@@ -12,7 +12,7 @@ use memry_desktop::telemetry::events::{Metrics, to_safe_token};
 use memry_desktop::telemetry::time::now_ms;
 use tauri::{AppHandle, Manager, Runtime};
 
-/// Electron parity: 5-minute per-entity window (`apps/desktop/src/main/telemetry/throttle.ts`).
+/// 5-minute per-entity throttle window (matching the prior desktop telemetry cadence).
 pub const ENTITY_THROTTLE_MS: u64 = 5 * 60 * 1000;
 const MAX_THROTTLE_KEYS: usize = 1000;
 const MAX_FAILED_SAVES: usize = 500;
