@@ -21,11 +21,13 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     heading: 'Product',
     links: [
       { label: 'All features', to: '/features' },
-      { label: 'Inbox', to: '/features/inbox' },
       { label: 'Notes', to: '/features/notes' },
-      { label: 'Plan', to: '/features/tasks' },
+      { label: 'Inbox', to: '/features/inbox' },
+      { label: 'Tasks', to: '/features/tasks' },
       { label: 'Journal', to: '/features/journal' },
-      { label: 'Agent', to: '/features/ai-agent' }
+      { label: 'Calendar', to: '/features/calendar' },
+      { label: 'AI Agent', to: '/features/ai-agent' },
+      { label: 'Web Clipper', to: '/features/web-clipper' }
     ]
   },
   {
@@ -33,22 +35,34 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Download', to: '/download' },
       { label: 'Pricing', to: '/pricing' },
+      { label: 'CLI', to: '/cli' },
+      { label: 'iOS Beta', to: '/ios-beta' },
       { label: 'Changelog', to: '/changelog' },
+      { label: 'Roadmap', to: '/roadmap' },
       { label: 'Docs', href: DOCS_URL, external: true }
     ]
   },
   {
-    heading: 'Founder',
+    heading: 'Resources',
     links: [
-      { label: 'Kaan on X', href: TWITTER_DEV_URL, external: true },
-      { label: 'Feedback', href: REDDIT_URL, external: true }
+      { label: 'Security', to: '/security' },
+      { label: 'Encrypted notes', to: '/encrypted-notes-app' },
+      { label: 'Compare apps', to: '/compare' },
+      { label: 'Use cases', to: '/use-cases' },
+      { label: 'Blog', to: '/blog' },
+      { label: 'FAQ', to: '/faq' },
+      { label: 'About', to: '/about' }
     ]
   },
   {
-    heading: 'Legal',
+    heading: 'Account & Legal',
     links: [
+      { label: 'Log in', to: '/login' },
+      { label: 'Kaan on X', href: TWITTER_DEV_URL, external: true },
+      { label: 'Feedback', href: REDDIT_URL, external: true },
       { label: 'Terms', to: '/terms' },
-      { label: 'Privacy', to: '/privacy' }
+      { label: 'Privacy', to: '/privacy' },
+      { label: 'Refunds', to: '/refund' }
     ]
   }
 ]
@@ -69,10 +83,9 @@ export function V2Footer() {
         className="v2-footer-dots pointer-events-none absolute inset-0 z-[2]"
       />
 
-      {/* Top content container: brand + AskAi, 5 columns, and copyright divider */}
       <div className="relative z-10 mx-auto w-full max-w-[1176px] px-5 pt-16 sm:px-6 lg:pt-20">
         <div className="flex w-full flex-col gap-10 lg:flex-row lg:justify-between lg:gap-8">
-          <div className="flex flex-col lg:w-[260px] lg:shrink-0">
+          <div className="flex flex-col lg:w-[250px] lg:shrink-0">
             <Link
               to="/v2"
               className="group inline-flex w-fit items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
@@ -93,7 +106,7 @@ export function V2Footer() {
 
           <div className="grid grid-cols-2 gap-x-7 gap-y-9 lg:flex lg:flex-1 lg:justify-between lg:gap-6">
             {FOOTER_COLUMNS.map((col) => (
-              <div key={col.heading} className="flex flex-col gap-3 lg:w-[132px] lg:shrink-0">
+              <div key={col.heading} className="flex flex-col gap-3 lg:shrink-0">
                 <h3 className={HEADING_CLASS}>{col.heading}</h3>
                 {col.links.map((item) =>
                   item.external ? (
@@ -115,7 +128,7 @@ export function V2Footer() {
               </div>
             ))}
 
-            <div className="col-span-2 flex flex-col gap-3.5 lg:col-span-1 lg:w-[168px] lg:shrink-0">
+            <div className="col-span-2 flex flex-col gap-3.5 lg:col-span-1 lg:shrink-0">
               <h3 className={HEADING_CLASS}>Connect</h3>
               <SocialLinks variant="v2" />
             </div>
@@ -141,7 +154,6 @@ export function V2Footer() {
         </div>
       </div>
 
-      {/* Bottom faded wordmark (z-[1], beneath footer dots at z-[2]) + overscroll node constellation (z-[3]) */}
       <V2FooterNodeEasterEgg />
     </footer>
   )
