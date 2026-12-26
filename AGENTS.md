@@ -84,7 +84,7 @@ Renderer and main ship in one build, so an IPC contract change updates both side
 - Regenerate generated outputs, never hand-edit them. These pairs move together in one change:
   - `packages/contracts`, preload APIs, or main IPC handlers: run `pnpm ipc:generate`, then `pnpm ipc:check`.
   - A format covered by conformance vectors: regenerate that vector class ([crates guide](crates/AGENTS.md#conformance)).
-  - The UniFFI API of `crates/memry-core`: run `crates/memry-core/build-xcframework.sh` and commit the regenerated Swift bindings. CI rebuilds them and fails on any difference.
+  - The UniFFI API of `crates/memry-core`: run `crates/memry-core/build-xcframework.sh` and `crates/memry-core/build-android.sh --bindings-only`, and commit the regenerated Swift and Kotlin bindings. CI rebuilds both and fails on any difference.
   - `packages/article-extract/src`: run `node scripts/generate-ios-article-extract.mjs` and commit the regenerated `apps/ios/Memry/Resources/article-extract.js`.
 
 ## Dependencies

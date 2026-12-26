@@ -90,7 +90,8 @@ const HISTORY_TREES = [
   'crates/**',
   'apps/ios/**',
   'packages/contracts/**',
-  'packages/swift/**'
+  'packages/swift/**',
+  'packages/kotlin/**'
 ].map(globRegex)
 const COMMENT_LINE = /^(\/\/|\/\*|\*|#(?!\[)|<!--|--)/
 
