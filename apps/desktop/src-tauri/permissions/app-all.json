@@ -588,6 +588,7 @@
           "tasks_update",
           "telemetry_flush",
           "telemetry_get_settings",
+          "telemetry_note_visible",
           "telemetry_set_auto_send_diagnostics",
           "telemetry_set_enabled",
           "telemetry_track",

@@ -10,6 +10,7 @@ pub mod events;
 pub mod flush_loop;
 pub mod ios_beta;
 pub mod journal;
+mod journeys;
 pub mod lifecycle;
 pub mod logship;
 mod logship_breadcrumbs;

@@ -1204,6 +1204,7 @@ export const commands = {
 	tagsUpdateIcon: (tag: string, icon: string | null) => __TAURI_INVOKE<null>("tags_update_icon", { tag, icon }),
 	telemetryFlush: () => __TAURI_INVOKE<TelemetryFlushResult>("telemetry_flush"),
 	telemetryGetSettings: () => __TAURI_INVOKE<TelemetrySettings>("telemetry_get_settings"),
+	telemetryNoteVisible: (id: string, activatedAt: number) => __TAURI_INVOKE<null>("telemetry_note_visible", { id, activatedAt }),
 	telemetrySetAutoSendDiagnostics: (enabled: boolean) => __TAURI_INVOKE<null>("telemetry_set_auto_send_diagnostics", { enabled }),
 	telemetrySetEnabled: (enabled: boolean) => __TAURI_INVOKE<null>("telemetry_set_enabled", { enabled }),
 	telemetryTrack: (event: TelemetryEvent) => __TAURI_INVOKE<null>("telemetry_track", { event }),

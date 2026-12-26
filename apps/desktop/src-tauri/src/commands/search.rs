@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use memry_desktop::embedding::service::EmbeddingService;
 use memry_desktop::search::view::{
-    AddReasonInput, QuickSearchResponse, SearchReason, SearchResponse, SearchStats,
+    AddReasonInput, ContentType, QuickSearchResponse, SearchReason, SearchResponse, SearchStats,
 };
 use memry_desktop::search::{self, AddError, Invalid, SearchQueryInput, Searcher, Semantic};
 use memry_desktop::session::{OpenVault, Session};
@@ -136,10 +136,17 @@ pub async fn search_add_reason<R: Runtime>(
 ) -> Result<SearchReason, CommandError> {
     blocking("search_add_reason", move || {
         let vault = open_vault(&app)?;
-        search::add_reason(&vault, input).map_err(|error| match error {
+        let reason = search::add_reason(&vault, input).map_err(|error| match error {
             AddError::Invalid(error) => invalid(error),
             AddError::Storage(error) => CommandError::from_core(&error),
-        })
+        })?;
+        if let Some(service) = telemetry(&app) {
+            service.search_selection(
+                &vault.vault_id,
+                (reason.item_type == ContentType::Note).then_some(reason.item_id.as_str()),
+            );
+        }
+        Ok(reason)
     })
     .await
 }
