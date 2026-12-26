@@ -106,9 +106,10 @@ export interface CategoryBlockProps {
   hasFieldsLabel?: string
   getScrollElement?: () => HTMLElement | null
   activeDragTag?: string | null
+  layoutOffset?: number
   onTagOpen: (tag: string) => void
-  onRename?: (name: string) => void
-  onDelete?: () => void
+  onRename?: (id: string, name: string) => void
+  onDelete?: (id: string) => void
 }
 
 interface CategoryBlockHeaderProps {
@@ -116,8 +117,8 @@ interface CategoryBlockHeaderProps {
   name: string
   tagCount: number
   dragHandleProps?: React.ButtonHTMLAttributes<HTMLButtonElement>
-  onRename?: (name: string) => void
-  onDelete?: () => void
+  onRename?: (id: string, name: string) => void
+  onDelete?: (id: string) => void
 }
 
 function CategoryBlockHeader({
@@ -147,8 +148,8 @@ function CategoryBlockHeader({
 
   const commitRename = (): void => {
     const trimmed = draftName.trim()
-    if (trimmed) {
-      onRename?.(trimmed)
+    if (trimmed && id !== null) {
+      onRename?.(id, trimmed)
     }
     setIsRenaming(false)
   }
@@ -169,7 +170,7 @@ function CategoryBlockHeader({
   }
 
   const handleConfirmDelete = (): void => {
-    onDelete?.()
+    if (id !== null) onDelete?.(id)
     setIsDeleteOpen(false)
   }
 
@@ -269,6 +270,7 @@ function StaticCategoryBlock({
   schemaSnapshot,
   hasFieldsLabel,
   getScrollElement,
+  layoutOffset,
   onTagOpen,
   onRename,
   onDelete
@@ -305,6 +307,7 @@ function StaticCategoryBlock({
             schemaSnapshot={schemaSnapshot}
             hasFieldsLabel={hasFieldsLabel}
             getScrollElement={getScrollElement}
+            layoutOffset={layoutOffset}
           />
         )}
       </div>
@@ -321,6 +324,7 @@ function SortableCategoryBlock({
   hasFieldsLabel,
   getScrollElement,
   activeDragTag,
+  layoutOffset,
   onTagOpen,
   onRename,
   onDelete
@@ -396,6 +400,7 @@ function SortableCategoryBlock({
               hasFieldsLabel={hasFieldsLabel}
               getScrollElement={getScrollElement}
               activeDragTag={activeDragTag}
+              layoutOffset={layoutOffset}
             />
           )}
         </div>

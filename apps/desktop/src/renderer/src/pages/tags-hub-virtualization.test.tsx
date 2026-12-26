@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { DragEndEvent } from '@dnd-kit/core'
 import type * as CoreModule from '@dnd-kit/core'
 import { TagsHubPage } from './tags-hub'
-import { packTagRows } from '@/components/tags-hub/virtualized-tag-chips'
+import { TagChipGrid, packTagRows } from '@/components/tags-hub/virtualized-tag-chips'
 import type { HubCategory, HubTag } from '@/hooks/use-tag-categories'
 
 function makeTag(name: string, count = 1, sortOrder = 0): HubTag {
@@ -229,6 +229,124 @@ describe('TagsHubPage scaling and virtualization', () => {
       const rows = packTagRows(tags, width)
       const flattened = rows.flat().map((t) => t.tag)
       expect(flattened).toEqual(tags.map((t) => t.tag))
+    }
+  })
+
+  it('cancels a pending search debounce timer when an external persistedQuery change arrives', async () => {
+    vi.useFakeTimers()
+    try {
+      setHubData([{ id: 'cat-1', name: 'Work', sortOrder: 0, tags: [makeTag('meetings', 3)] }], [])
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const { rerender } = render(<TagsHubPage />)
+      mocks.dispatch.mockClear()
+
+      const input = screen.getByRole('textbox', { name: /search/i })
+      await user.type(input, 'stale')
+      expect(input).toHaveValue('stale')
+      expect(mocks.dispatch).not.toHaveBeenCalled()
+
+      // Simulate an external tab view-state update arriving before the 200ms debounce fires.
+      mocks.getTab.mockReturnValue({ id: 'tab-1', viewState: { tagsHubQuery: 'external' } })
+      rerender(<TagsHubPage />)
+      expect(input).toHaveValue('external')
+
+      await act(async () => {
+        vi.advanceTimersByTime(400)
+      })
+
+      expect(input).toHaveValue('external')
+      expect(mocks.dispatch).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('re-measures scrollMargin when layoutOffset shifts or viewport sibling content resizes', () => {
+    const observed = new Set<Element>()
+    const observers: Array<{ cb: ResizeObserverCallback; instance: ResizeObserver }> = []
+    const origResizeObserver = globalThis.ResizeObserver
+    class MockResizeObserver implements ResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        observers.push({ cb, instance: this })
+      }
+      observe(target: Element): void {
+        observed.add(target)
+      }
+      unobserve(target: Element): void {
+        observed.delete(target)
+      }
+      disconnect(): void {
+        observed.clear()
+      }
+    }
+    globalThis.ResizeObserver = MockResizeObserver
+
+    try {
+      const viewport = document.createElement('div')
+      const viewportContent = document.createElement('div')
+      viewport.appendChild(viewportContent)
+      Object.defineProperty(viewport, 'clientWidth', { value: 960, configurable: true })
+      Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true })
+      const makeRect = (top: number, height: number): DOMRect => ({
+        top,
+        bottom: top + height,
+        left: 0,
+        right: 960,
+        width: 960,
+        height,
+        x: 0,
+        y: top,
+        toJSON: () => ({})
+      })
+      viewport.getBoundingClientRect = () => makeRect(0, 400)
+
+      let currentTop = 100
+      const tags = Array.from({ length: 150 }, (_, i) => makeTag(`t-${i}`, i + 1, i))
+      const getScrollElement = () => viewport
+
+      const { container, rerender } = render(
+        <TagChipGrid
+          tags={tags}
+          categoryId="cat-1"
+          sortable={false}
+          onTagOpen={vi.fn()}
+          hasFieldsLabel="Has fields"
+          getScrollElement={getScrollElement}
+          layoutOffset={100}
+        />,
+        { container: viewportContent }
+      )
+
+      const gridRoot = container.firstElementChild as HTMLElement
+      gridRoot.getBoundingClientRect = () => makeRect(currentTop, 600)
+
+      // Trigger layoutOffset update (parent virtual section moved down to 320px).
+      currentTop = 320
+      rerender(
+        <TagChipGrid
+          tags={tags}
+          categoryId="cat-1"
+          sortable={false}
+          onTagOpen={vi.fn()}
+          hasFieldsLabel="Has fields"
+          getScrollElement={getScrollElement}
+          layoutOffset={320}
+        />
+      )
+
+      // Viewport content wrapper must be observed so sibling height changes above trigger re-measure.
+      expect(observed.has(viewportContent)).toBe(true)
+
+      // Simulate sibling resize above shifting gridRoot down to 900px (beyond 400px viewport).
+      currentTop = 900
+      act(() => {
+        for (const entry of observers) entry.cb([], entry.instance)
+      })
+      const renderedAfterShift = container.querySelectorAll('button[title]').length
+      // With scrollMargin=900 and scrollTop=0 (viewport 0..400), only overscan rows remain mounted.
+      expect(renderedAfterShift).toBeLessThan(80)
+    } finally {
+      globalThis.ResizeObserver = origResizeObserver
     }
   })
 })

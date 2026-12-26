@@ -1,4 +1,13 @@
-import { memo, useMemo, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
+import {
+  memo,
+  useId,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState
+} from 'react'
 import {
   GRAPH_LAYOUT_GLOBAL_KEY,
   GRAPH_VIEW_STATE_DEFAULTS,
@@ -347,6 +356,8 @@ const GraphAccessibleNodeList = memo(function GraphAccessibleNodeList({
   searchQuery: string
 }): React.JSX.Element {
   const { t } = useT('graph')
+  const { t: tNotes } = useT('notes')
+  const summaryId = useId()
 
   const entityTypeLabels = useMemo(
     () => ({
@@ -360,30 +371,53 @@ const GraphAccessibleNodeList = memo(function GraphAccessibleNodeList({
     [t]
   )
 
-  const visibleNodes = useMemo(() => {
+  const { visibleNodes, totalMatches } = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
     if (!needle) {
-      return nodes.length <= ACCESSIBLE_NODE_LIST_CAP
-        ? nodes
-        : nodes.slice(0, ACCESSIBLE_NODE_LIST_CAP)
-    }
-    const matched: GraphNode[] = []
-    for (const node of nodes) {
-      if (node.label.toLowerCase().includes(needle)) {
-        matched.push(node)
-        if (matched.length >= ACCESSIBLE_NODE_LIST_CAP) break
+      return {
+        visibleNodes:
+          nodes.length <= ACCESSIBLE_NODE_LIST_CAP
+            ? nodes
+            : nodes.slice(0, ACCESSIBLE_NODE_LIST_CAP),
+        totalMatches: nodes.length
       }
     }
-    return matched
+    const matched: GraphNode[] = []
+    let count = 0
+    for (const node of nodes) {
+      if (node.label.toLowerCase().includes(needle)) {
+        count += 1
+        if (matched.length < ACCESSIBLE_NODE_LIST_CAP) {
+          matched.push(node)
+        }
+      }
+    }
+    return { visibleNodes: matched, totalMatches: count }
   }, [nodes, searchQuery])
 
+  const isTruncated = totalMatches > visibleNodes.length
+  const truncatedSummary = isTruncated
+    ? tNotes('page.itemsCountFiltered', { shown: visibleNodes.length, total: totalMatches })
+    : null
+
   return (
-    <ul className="sr-only" aria-label={t('page.nodes-list-label')}>
-      {visibleNodes.map((node) => {
-        const type = isEntityLabelKey(node.type) ? entityTypeLabels[node.type] : node.type
-        return <li key={node.id}>{t('page.node-list-item', { label: node.label, type })}</li>
-      })}
-    </ul>
+    <>
+      {truncatedSummary && (
+        <p id={summaryId} className="sr-only">
+          {truncatedSummary}
+        </p>
+      )}
+      <ul
+        className="sr-only"
+        aria-label={t('page.nodes-list-label')}
+        aria-describedby={isTruncated ? summaryId : undefined}
+      >
+        {visibleNodes.map((node) => {
+          const type = isEntityLabelKey(node.type) ? entityTypeLabels[node.type] : node.type
+          return <li key={node.id}>{t('page.node-list-item', { label: node.label, type })}</li>
+        })}
+      </ul>
+    </>
   )
 })
 

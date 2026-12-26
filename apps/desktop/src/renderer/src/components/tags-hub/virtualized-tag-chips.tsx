@@ -96,6 +96,8 @@ export interface TagChipGridProps {
   hasFieldsLabel?: string
   getScrollElement?: () => HTMLElement | null
   activeDragTag?: string | null
+  /** Parent virtualizer offset; triggers `scrollMargin` re-measurement when a nested section shifts. */
+  layoutOffset?: number
 }
 
 function VirtualizedTagChipGrid({
@@ -106,7 +108,8 @@ function VirtualizedTagChipGrid({
   schemaSnapshot,
   hasFieldsLabel,
   getScrollElement,
-  activeDragTag
+  activeDragTag,
+  layoutOffset
 }: TagChipGridProps & { getScrollElement: () => HTMLElement | null }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = useState(() => {
@@ -138,15 +141,19 @@ function VirtualizedTagChipGrid({
 
   useLayoutEffect(() => {
     measureLayout()
-  }, [measureLayout])
+  }, [measureLayout, layoutOffset])
 
   useEffect(() => {
     const container = containerRef.current
     if (!container || typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(() => measureLayout())
-    observer.observe(container)
+    const targets = new Set<Element>([container])
+    if (container.parentElement) targets.add(container.parentElement)
+    const viewportContent = getScrollElement()?.firstElementChild
+    if (viewportContent) targets.add(viewportContent)
+    for (const target of targets) observer.observe(target)
     return () => observer.disconnect()
-  }, [measureLayout])
+  }, [measureLayout, getScrollElement])
 
   const rows = useMemo(
     () => packTagRows(tags, containerWidth, schemaSnapshot),
@@ -204,7 +211,8 @@ function VirtualizedTagChipGrid({
             }}
           >
             {row.map((tag) => {
-              const hasFields = tagHasFields(schemaSnapshot, tag.tag)
+              const hasFields =
+                hasFieldsLabel !== undefined ? tagHasFields(schemaSnapshot, tag.tag) : undefined
               return sortable ? (
                 <TagChipItem
                   key={tag.tag}
@@ -239,7 +247,8 @@ export function TagChipGrid({
   schemaSnapshot,
   hasFieldsLabel,
   getScrollElement,
-  activeDragTag
+  activeDragTag,
+  layoutOffset
 }: TagChipGridProps): React.JSX.Element {
   if (tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && getScrollElement) {
     return (
@@ -252,6 +261,7 @@ export function TagChipGrid({
         hasFieldsLabel={hasFieldsLabel}
         getScrollElement={getScrollElement}
         activeDragTag={activeDragTag}
+        layoutOffset={layoutOffset}
       />
     )
   }

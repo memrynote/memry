@@ -236,7 +236,9 @@ describe('GraphPage i18n', () => {
         name: 'Knowledge graph with 1 node and 1 connection: 1 note.'
       })
     ).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Graph nodes' })).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Graph nodes' })
+    expect(list).toBeInTheDocument()
+    expect(list).not.toHaveAttribute('aria-describedby')
   })
 
   describe('accessible node list scaling', () => {
@@ -274,9 +276,10 @@ describe('GraphPage i18n', () => {
       const items = list.querySelectorAll('li')
       expect(items.length).toBeGreaterThan(0)
       expect(items.length).toBeLessThanOrEqual(50)
+      expect(list).toHaveAccessibleDescription('50 of 2,000 items')
     })
 
-    it('surfaces matching nodes beyond the cap when graph search is active', () => {
+    it('surfaces matching nodes beyond the cap when graph search is active and reports truncated match count', () => {
       const filters = { ...defaultFilterState, searchQuery: 'needle' }
       graphHookMocks.useGraphData.mockReturnValue({
         data: graphData({ nodes: buildNodes(2000), edges: [] }),
@@ -295,11 +298,39 @@ describe('GraphPage i18n', () => {
         applyView: vi.fn()
       })
 
-      renderPage()
+      const { rerender } = render(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
 
       const list = screen.getByRole('list', { name: 'Graph nodes' })
       expect(list.querySelectorAll('li')).toHaveLength(1)
       expect(list).toHaveTextContent('Deep Needle Note (note)')
+      expect(list).not.toHaveAttribute('aria-describedby')
+
+      // Broad search matching > 50 nodes reports shown-vs-total matched count.
+      const broadFilters = { ...defaultFilterState, searchQuery: 'note 1' }
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters: broadFilters },
+        activeViewId: null,
+        filterState: broadFilters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      const broadList = screen.getByRole('list', { name: 'Graph nodes' })
+      expect(broadList.querySelectorAll('li')).toHaveLength(50)
+      expect(broadList).toHaveAccessibleDescription('50 of 1,110 items')
     })
 
     it('does not re-translate all nodes when toggling a graph filter', () => {

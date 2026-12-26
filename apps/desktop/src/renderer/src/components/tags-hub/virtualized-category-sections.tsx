@@ -69,9 +69,13 @@ export function VirtualizedCategorySections({
     const container = containerRef.current
     if (!container || typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(() => measureMargin())
-    observer.observe(container)
+    const targets = new Set<Element>([container])
+    if (container.parentElement) targets.add(container.parentElement)
+    const viewportContent = getScrollElement()?.firstElementChild
+    if (viewportContent) targets.add(viewportContent)
+    for (const target of targets) observer.observe(target)
     return () => observer.disconnect()
-  }, [measureMargin])
+  }, [measureMargin, getScrollElement])
 
   const pinnedIndex = useMemo(() => {
     if (activeDragCategoryId !== null) {
@@ -153,11 +157,10 @@ export function VirtualizedCategorySections({
               hasFieldsLabel={hasFieldsLabel}
               getScrollElement={getScrollElement}
               activeDragTag={activeDragTag}
+              layoutOffset={virtualItem.start}
               onTagOpen={onTagOpen}
-              onRename={
-                sectionId !== null ? (newName) => onRenameCategory(sectionId, newName) : undefined
-              }
-              onDelete={sectionId !== null ? () => onDeleteCategory(sectionId) : undefined}
+              onRename={sectionId !== null ? onRenameCategory : undefined}
+              onDelete={sectionId !== null ? onDeleteCategory : undefined}
             />
           </div>
         )

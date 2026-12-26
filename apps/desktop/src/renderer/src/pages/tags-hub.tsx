@@ -1,5 +1,13 @@
 import * as React from 'react'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useReducedMotionConfig } from 'motion/react'
 import {
@@ -182,12 +190,28 @@ export function TagsHubPage(): React.JSX.Element {
   })
   const [query, setQueryLocal] = useState(persistedQuery)
   const [syncedPersistedQuery, setSyncedPersistedQuery] = useState(persistedQuery)
+  const [lastFlushedQuery, setLastFlushedQuery] = useState<string | null>(null)
+  const [externalSyncEpoch, setExternalSyncEpoch] = useState(0)
   if (syncedPersistedQuery !== persistedQuery) {
     setSyncedPersistedQuery(persistedQuery)
-    setQueryLocal(persistedQuery)
+    if (persistedQuery === lastFlushedQuery) {
+      setLastFlushedQuery(null)
+    } else {
+      setLastFlushedQuery(null)
+      setQueryLocal(persistedQuery)
+      setExternalSyncEpoch((epoch) => epoch + 1)
+    }
   }
   const pendingQueryRef = useRef<string | null>(null)
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useLayoutEffect(() => {
+    if (externalSyncEpoch === 0) return
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = null
+    }
+    pendingQueryRef.current = null
+  }, [externalSyncEpoch])
   const setQuery = useCallback(
     (next: string): void => {
       setQueryLocal(next)
@@ -195,9 +219,11 @@ export function TagsHubPage(): React.JSX.Element {
       if (persistTimerRef.current) clearTimeout(persistTimerRef.current)
       persistTimerRef.current = setTimeout(() => {
         persistTimerRef.current = null
-        if (pendingQueryRef.current !== null) {
-          setPersistedQuery(pendingQueryRef.current)
-          pendingQueryRef.current = null
+        const pending = pendingQueryRef.current
+        pendingQueryRef.current = null
+        if (pending !== null) {
+          setLastFlushedQuery(pending)
+          setPersistedQuery(pending)
         }
       }, SEARCH_PERSIST_DEBOUNCE_MS)
     },
@@ -205,9 +231,14 @@ export function TagsHubPage(): React.JSX.Element {
   )
   useEffect(
     () => () => {
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current)
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current)
+        persistTimerRef.current = null
+      }
       // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent -- unmount flush of a debounced tab-state write: the ref holds the query string, not a DOM node
-      if (pendingQueryRef.current !== null) setPersistedQuery(pendingQueryRef.current)
+      const pending = pendingQueryRef.current
+      pendingQueryRef.current = null
+      if (pending !== null) setPersistedQuery(pending)
     },
     [setPersistedQuery]
   )
@@ -655,8 +686,8 @@ export function TagsHubPage(): React.JSX.Element {
                         getScrollElement={getScrollViewport}
                         activeDragTag={activeDragTag}
                         onTagOpen={handleTagOpen}
-                        onRename={(newName) => handleRenameCategory(category.id, newName)}
-                        onDelete={() => handleDeleteCategory(category.id)}
+                        onRename={handleRenameCategory}
+                        onDelete={handleDeleteCategory}
                       />
                     ))}
                   </SortableContext>
@@ -687,8 +718,8 @@ export function TagsHubPage(): React.JSX.Element {
                       hasFieldsLabel={hasFieldsLabel}
                       getScrollElement={getScrollViewport}
                       onTagOpen={handleTagOpen}
-                      onRename={(newName) => handleRenameCategory(category.id, newName)}
-                      onDelete={() => handleDeleteCategory(category.id)}
+                      onRename={handleRenameCategory}
+                      onDelete={handleDeleteCategory}
                     />
                   ))}
                   {filteredUncategorized.length > 0 && (
