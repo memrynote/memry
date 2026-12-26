@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Din vecka i korthet",
+    "subtitle": "Visa möten bredvid dina uppgifter.",
+    "compactTitle": "Anslut en kalender",
+    "compactSubtitle": "Se möten här medan du skriver.",
+    "dismiss": "Inte nu",
+    "apple": "Apple Kalender",
+    "appleHint": "Tillåt endast läsåtkomst på denna Mac",
+    "googleHint": "Logga in med Google",
+    "caldavHint": "Logga in på kalenderservern",
+    "ics": "Kalenderlänk (ICS)",
+    "icsHint": "Prenumerera via en skrivskyddad kalenderlänk"
+  },
   "view": {
     "day": "Dag",
     "week": "Vecka",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Använd den här kalendern"
   },
   "connect-prompt": {
-    "pill": "Anslut Google",
     "aria": "Anslut Google Calendar",
     "title": "Slutför anslutningen till Google Calendar",
     "body": "Anslut ditt Google-konto för att göra mer med din kalender:",

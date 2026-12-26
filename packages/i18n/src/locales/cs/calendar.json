@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Týden na první pohled",
+    "subtitle": "Zobrazte schůzky vedle úkolů.",
+    "compactTitle": "Připojit kalendář",
+    "compactSubtitle": "Při psaní tu uvidíte schůzky.",
+    "dismiss": "Teď ne",
+    "apple": "Kalendář Apple",
+    "appleHint": "Povolit na tomto Macu jen čtení",
+    "googleHint": "Přihlásit se přes Google",
+    "caldavHint": "Přihlásit se k serveru kalendáře",
+    "ics": "Odkaz na kalendář (ICS)",
+    "icsHint": "Odebírat kalendář jen pro čtení přes URL"
+  },
   "view": {
     "day": "Den",
     "week": "Týden",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Použít tento kalendář"
   },
   "connect-prompt": {
-    "pill": "Připojit Google",
     "aria": "Připojit Google Calendar",
     "title": "Dokončit připojení ke Google Calendar",
     "body": "Připojte svůj účet Google a získejte z kalendáře více:",

@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Heti áttekintés",
+    "subtitle": "A találkozók a feladatok mellett jelennek meg.",
+    "compactTitle": "Naptár csatlakoztatása",
+    "compactSubtitle": "Írás közben itt láthatod a találkozóidat.",
+    "dismiss": "Most nem",
+    "apple": "Apple Naptár",
+    "appleHint": "Csak olvasási hozzáférés ezen a Macen",
+    "googleHint": "Bejelentkezés Google-fiókkal",
+    "caldavHint": "Bejelentkezés a naptárszerverre",
+    "ics": "Naptárhivatkozás (ICS)",
+    "icsHint": "Feliratkozás csak olvasható naptárra URL-lel"
+  },
   "view": {
     "day": "Nap",
     "week": "Hét",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Naptár használata"
   },
   "connect-prompt": {
-    "pill": "Google csatlakoztatása",
     "aria": "Google Calendar csatlakoztatása",
     "title": "A Google Calendar csatlakoztatásának befejezése",
     "body": "Csatlakoztassa Google-fiókját, hogy többet hozzon ki a naptárából:",

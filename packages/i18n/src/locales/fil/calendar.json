@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Ang linggo mo sa isang tingin",
+    "subtitle": "Ipakita ang mga meeting katabi ng mga gawain mo.",
+    "compactTitle": "Ikonekta ang kalendaryo",
+    "compactSubtitle": "Makikita rito ang mga meeting habang nagsusulat ka.",
+    "dismiss": "Hindi ngayon",
+    "apple": "Apple Calendar",
+    "appleHint": "Payagang magbasa lang sa Mac na ito",
+    "googleHint": "Mag-sign in gamit ang Google",
+    "caldavHint": "Mag-sign in sa server ng kalendaryo",
+    "ics": "Link ng kalendaryo (ICS)",
+    "icsHint": "Mag-subscribe gamit ang read-only na URL"
+  },
   "view": {
     "day": "Araw",
     "week": "Linggo",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Gamitin ang kalendaryong ito"
   },
   "connect-prompt": {
-    "pill": "Ikonekta ang Google",
     "aria": "Ikonekta ang Google Calendar",
     "title": "Tapusin ang pagkonekta sa Google Calendar",
     "body": "Ikonekta ang iyong Google account para mas mapakinabangan ang iyong kalendaryo:",
