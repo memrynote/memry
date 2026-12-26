@@ -1,12 +1,7 @@
 import { PACK_LIST_MAX_PACKS_PER_VAULT } from '@memry/contracts/sync-api'
 
 import { createLogger } from '../lib/logger'
-import {
-  openPack,
-  type PackEntryPlan,
-  type PackEntryPlanMeta,
-  type PackKindName
-} from './pack-format'
+import { openPack, type PackEntryPlan, type PackKindName } from './pack-format'
 import {
   ALWAYS,
   advanceWatermark,
@@ -22,7 +17,7 @@ import {
 } from './pack-index-write'
 import { roomForPack, roomGuard } from './pack-list'
 import { isSelectedRecordVersion, recordRowShedInPlace } from './pack-record-selection'
-import { loadSnapshotMeta, snapshotSlot, snapshotsLive } from './pack-snapshot-selection'
+import { snapshotSlot, snapshotsLive } from './pack-snapshot-selection'
 import {
   fitBeside,
   readCollidingPack,
@@ -290,23 +285,13 @@ export const listRange = async (
   const packId = crypto.randomUUID()
   const packKey = packObjectKey(scope, kind, minSortValue, maxSortValue, packId)
 
-  // Snapshot freshness metadata is read BEFORE any byte fetch. Order matters:
-  // if a push lands mid-build it can now only make the fetched BYTES newer
-  // than the advertised meta — a client comparing revisions under-trusts the
-  // pack and falls back to the item GET (safe direction). The old bytes-first
-  // order could advertise NEWER meta than the packed bytes, defeating the
-  // client's freshness check entirely. Looked up in one batched pass,
-  // best-effort: a missed lookup leaves meta empty and the client falls back
-  // to the item GET.
-  let metaBySourceKey: Map<string, PackEntryPlanMeta> | null = null
-  if (kind === 'crdt_snapshot') {
-    metaBySourceKey = await loadSnapshotMeta(
-      db,
-      scope,
-      candidates.map((candidate) => candidate.sourceKey)
-    )
-  }
-
+  // Snapshot freshness metadata (`candidate.snapshot`) was read in
+  // snapshotSelectionQuery / snapshotRemainderQuery strictly BEFORE any R2
+  // byte fetch. Order matters: if a push lands mid-build it can only make the
+  // fetched BYTES newer than the advertised meta — a client comparing
+  // revisions under-trusts the pack and falls back to the item GET (safe
+  // direction).
+  //
   // Plans carry everything known pre-fetch. Declared sizes come from D1 rows,
   // so openPack sizes its ONE buffer exactly here — before a single byte is
   // fetched — making peak memory knowable: buffer + one transient entry.
@@ -318,8 +303,7 @@ export const listRange = async (
       sortKey: candidate.sortKey,
       sizeBytes: candidate.sizeBytes
     }
-    const meta =
-      candidate.record?.meta ?? candidate.update ?? metaBySourceKey?.get(candidate.sourceKey)
+    const meta = candidate.record?.meta ?? candidate.snapshot ?? candidate.update
     if (meta) plan.meta = meta
     return plan
   })
@@ -581,10 +565,10 @@ export const compactVault = async (
     // the minimum fill (pack-sizing.ts), so pushes cannot list tiny packs. A kind
     // whose build listed a pack rolls up once more, so the message ends with the
     // kind at or under its bound (§8.14). Budget, of 1000 subrequests: three
-    // rollups 3 x 72 = 216, two builds ~269 + ~262, two more rollups 2 x 72 = 144,
+    // rollups 3 x 72 = 216, two builds ~262 + ~262, two more rollups 2 x 72 = 144,
     // two replaced-object deletions 2 x 4 = 8, four purge rewrites at worst
     // 4 x 10 + 1 = 41 (a GET, two attempts of a live read, PUT, batch and
-    // unlisted delete, and a kind reset): ~940.
+    // unlisted delete, and a kind reset): ~933.
     for (const kind of PACKED_KINDS.filter((k) => k !== 'crdt_update')) {
       const result = await compactOneRange(db, storage, scope, kind)
       results.push(result)
