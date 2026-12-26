@@ -25,6 +25,7 @@ final class EditorFocusMemory {
         let noteId: String
         let blockId: String
         weak var source: BlockField?
+        weak var page: UIScrollView?
         let pageHeight: CGFloat?
         let selection: NSRange
         /// Every write queued before the block left, its own typing last:
@@ -88,9 +89,10 @@ extension EditorSession {
     /// until that turn ends.
     func editingEnded(_ field: BlockField, selection: NSRange) {
         guard let noteId else { return }
+        let page = Self.page(holding: field.textView)
         endedCaret = EditorFocusMemory.Caret(
             noteId: noteId, blockId: field.blockId, source: field,
-            pageHeight: Self.page(holding: field.textView)?.bounds.height,
+            page: page, pageHeight: page?.bounds.height,
             selection: selection, writes: tail, left: focusMemory.now()
         )
         DispatchQueue.main.async { [weak self, weak field] in
@@ -132,7 +134,9 @@ extension EditorSession {
         guard let noteId, let caret = focusMemory.caret(in: noteId),
               caret.blockId == field.blockId, !restoringFocus
         else { return }
+        // The lazy stack can recreate the row without replacing the page.
         let returningRow = caret.source === field
+            || (caret.page != nil && caret.page === Self.page(holding: field.textView))
         restoringFocus = true
         enqueue { [weak self, weak field] in
             await caret.writes?.value
@@ -145,18 +149,19 @@ extension EditorSession {
                   self.focusedBlockId == nil, !window.holdsCaret
             else { return }
             let textView = field.textView
+            let length = textView.textStorage.length
             // The pager can shrink before keyboardWillShow. Only reopen
             // the keyboard for a recycled row if we can first move its
             // caret inside the smaller viewport that evicted it (#7851).
             if returningRow {
                 guard let height = caret.pageHeight, let page = Self.page(holding: textView),
-                      page.bounds.height > height, let end = textView.selectedTextRange?.end
+                      page.bounds.height > height,
+                      let end = textView.position(from: textView.beginningOfDocument, offset: min(NSMaxRange(caret.selection), length))
                 else { return }
                 let line = textView.convert(textView.caretRect(for: end), to: page)
                 guard Self.keepVisible(line, in: page, above: page.bounds.minY + height) else { return }
             }
             textView.becomeFirstResponder()
-            let length = textView.textStorage.length
             let location = min(caret.selection.location, length)
             textView.selectedRange = NSRange(location: location, length: min(caret.selection.length, length - location))
             // The page may draw the landed typing after this turn: its render

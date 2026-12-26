@@ -55,13 +55,13 @@ extension KeyWindowSuites {
         }
 
         /// The block's text view, drawn into the window.
-        private func draw(_ text: String, in session: EditorSession) -> BlockField {
+        private func draw(_ text: String, in session: EditorSession, on page: UIView? = nil) -> BlockField {
             let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
             let field = BlockField(block: paragraph(text), session: session, style: style, alignment: .natural)
             field.textView.delegate = field
             field.textView.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
             field.render()
-            window.rootViewController?.view.addSubview(field.textView)
+            (page ?? window.rootViewController?.view)?.addSubview(field.textView)
             return field
         }
 
@@ -128,25 +128,29 @@ extension KeyWindowSuites {
             _ = model
         }
 
-        @Test func a_row_evicted_before_keyboard_notification_can_resume_inside_the_smaller_page() async throws {
+        @Test(arguments: [false, true])
+        func a_row_evicted_before_keyboard_notification_can_resume_inside_the_smaller_page(recreated: Bool) async throws {
             let (model, session) = page("note-1", LandingEditor(), EditorFocusMemory())
             let scroll = UIScrollView(frame: window.bounds)
             scroll.contentSize = CGSize(width: 400, height: 800)
             window.rootViewController?.view.addSubview(scroll)
             defer { scroll.removeFromSuperview() }
-            let field = draw("hello", in: session)
-            let row = field.textView
-            scroll.addSubview(row)
-            row.frame.origin.y = 300
-            #expect(row.becomeFirstResponder())
+            let field = draw("hello", in: session, on: scroll)
+            field.textView.frame.origin.y = 300
+            #expect(field.textView.becomeFirstResponder())
+            field.textView.selectedRange = NSRange(location: 2, length: 0)
 
             scroll.frame.size.height = 200
-            row.removeFromSuperview()
+            field.textView.removeFromSuperview()
             scroll.frame.size.height = 400
-            scroll.addSubview(row)
+            let returned = recreated ? draw("hello", in: session, on: scroll) : field
+            if !recreated { scroll.addSubview(returned.textView) }
+            let row = returned.textView
+            row.frame.origin.y = 300
             await session.tail?.value
 
             #expect(row.isFirstResponder)
+            #expect(row.selectedRange == NSRange(location: 2, length: 0))
             let caret = try #require(row.selectedTextRange?.end)
             let line = row.convert(row.caretRect(for: caret), to: scroll)
             #expect(line.maxY <= scroll.bounds.minY + 200)
