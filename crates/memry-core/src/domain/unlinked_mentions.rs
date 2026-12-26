@@ -24,7 +24,6 @@ use crate::api::search::BacklinkOrder;
 use crate::domain::journal_ops::links;
 use crate::domain::notes::failed;
 use crate::domain::notes::names::{js_trim, parse_stored};
-use crate::domain::tags;
 
 pub const MIN_MENTION_NAME_LENGTH: usize = 3;
 
@@ -54,62 +53,177 @@ fn is_word_char(c: Option<char>) -> bool {
     c.is_some_and(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// Inline stack representation of one character folded with `tags::fold`
+/// (single scalar: `İ` -> `i`, `ς` -> `σ`, else `c.to_lowercase()`, max 12 UTF-8 bytes).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FoldedChar {
+    bytes: [u8; 16],
+    len: u8,
+}
+
+impl FoldedChar {
+    #[inline]
+    fn of(c: char) -> Self {
+        let mut bytes = [0u8; 16];
+        if c.is_ascii() {
+            bytes[0] = (c as u8).to_ascii_lowercase();
+            return Self { bytes, len: 1 };
+        }
+        match c {
+            '\u{0130}' => {
+                bytes[0] = b'i';
+                Self { bytes, len: 1 }
+            }
+            '\u{03C2}' => {
+                let s = '\u{03C3}'.encode_utf8(&mut bytes);
+                let len = s.len() as u8;
+                Self { bytes, len }
+            }
+            _ => {
+                let mut len = 0usize;
+                for lc in c.to_lowercase() {
+                    let encoded = lc.encode_utf8(&mut bytes[len..]);
+                    len += encoded.len();
+                }
+                Self {
+                    bytes,
+                    len: len as u8,
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn as_str(&self) -> &str {
+        // Safety: `bytes[..len]` was written exclusively via ASCII or `char::encode_utf8`.
+        std::str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("valid utf-8")
+    }
+}
+
+struct CompiledName {
+    chars: Vec<FoldedChar>,
+}
+
+/// Matches the longest compiled name starting at byte `start` in `text`,
+/// returning `(end_byte, last_char_is_word)`.
+#[inline]
+fn match_name_at(text: &str, start: usize, names: &[CompiledName]) -> Option<(usize, bool)> {
+    let slice = &text[start..];
+    for name in names {
+        let mut iter = slice.char_indices();
+        let mut matched = true;
+        let mut last_char = None;
+        let mut end_rel = 0usize;
+        for &want in &name.chars {
+            let Some((rel, ch)) = iter.next() else {
+                matched = false;
+                break;
+            };
+            if FoldedChar::of(ch) != want {
+                matched = false;
+                break;
+            }
+            last_char = Some(ch);
+            end_rel = rel + ch.len_utf8();
+        }
+        if matched {
+            let next_char = iter.next().map(|(_, ch)| ch);
+            if !is_word_char(next_char) {
+                return Some((start + end_rel, is_word_char(last_char)));
+            }
+        }
+    }
+    None
+}
+
 /// Every whole-word mention of `names` in `text`, in order.
 ///
-/// Costs O(text length × total name length): each position tries every name, longest first,
-/// as the reference's alternation does. A target has a title and a few aliases, so this stays
-/// linear in practice.
+/// Single-pass streaming scan over `text` with zero per-character heap
+/// allocations and a first-byte dispatch filter; at any candidate boundary the
+/// longest matching name wins, matching the reference alternation.
 pub fn find_plain_mentions(text: &str, names: &[String]) -> Vec<PlainMention> {
     let mut seen = HashSet::new();
-    let mut folded: Vec<Vec<String>> = Vec::new();
+    let mut compiled: Vec<CompiledName> = Vec::new();
+    let mut concat_buf = String::new();
     for name in names {
-        let chars: Vec<String> = js_trim(name)
-            .chars()
-            .map(|c| tags::fold(c.encode_utf8(&mut [0; 4])))
-            .collect();
-        if chars.len() < MIN_MENTION_NAME_LENGTH || !seen.insert(chars.concat()) {
+        let trimmed = js_trim(name);
+        let chars: Vec<FoldedChar> = trimmed.chars().map(FoldedChar::of).collect();
+        if chars.len() < MIN_MENTION_NAME_LENGTH {
             continue;
         }
-        folded.push(chars);
+        concat_buf.clear();
+        for fc in &chars {
+            concat_buf.push_str(fc.as_str());
+        }
+        if !seen.insert(concat_buf.clone()) {
+            continue;
+        }
+        compiled.push(CompiledName { chars });
     }
-    if folded.is_empty() {
+    if compiled.is_empty() {
         return Vec::new();
     }
-    folded.sort_by_key(|chars| std::cmp::Reverse(chars.len()));
+    compiled.sort_by_key(|name| std::cmp::Reverse(name.chars.len()));
 
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let folded_text: Vec<String> = chars
-        .iter()
-        .map(|(_, c)| tags::fold(c.encode_utf8(&mut [0; 4])))
-        .collect();
-    let offset = |at: usize| chars.get(at).map_or(text.len(), |(byte, _)| *byte);
-    let char_at = |at: usize| chars.get(at).map(|(_, c)| *c);
+    let mut first_ascii = [false; 128];
+    let mut has_non_ascii_first = false;
+    for name in &compiled {
+        let first = name.chars[0];
+        if first.len == 1 && first.bytes[0] < 128 {
+            first_ascii[usize::from(first.bytes[0])] = true;
+        } else {
+            has_non_ascii_first = true;
+        }
+    }
 
+    let bytes = text.as_bytes();
+    let len = bytes.len();
     let mut out = Vec::new();
-    let mut at = 0;
-    while at < chars.len() {
-        let preceded = at > 0 && is_word_char(char_at(at - 1));
-        let name = (!preceded)
-            .then(|| {
-                folded.iter().find(|name| {
-                    name.iter()
-                        .enumerate()
-                        .all(|(k, c)| folded_text.get(at + k) == Some(c))
-                        && !is_word_char(char_at(at + name.len()))
-                })
-            })
-            .flatten();
-        let Some(name) = name else {
-            at += 1;
-            continue;
-        };
-        let (start, end) = (offset(at), offset(at + name.len()));
-        out.push(PlainMention {
-            start,
-            end,
-            text: text[start..end].to_owned(),
-        });
-        at += name.len();
+    let mut prev_is_word = false;
+    let mut i = 0usize;
+
+    while i < len {
+        let b = bytes[i];
+        if b < 128 {
+            if !prev_is_word
+                && first_ascii[usize::from(b.to_ascii_lowercase())]
+                && let Some((end, last_is_word)) = match_name_at(text, i, &compiled)
+            {
+                out.push(PlainMention {
+                    start: i,
+                    end,
+                    text: text[i..end].to_owned(),
+                });
+                prev_is_word = last_is_word;
+                i = end;
+                continue;
+            }
+            prev_is_word = b.is_ascii_alphanumeric() || b == b'_';
+            i += 1;
+        } else {
+            let ch = text[i..].chars().next().expect("valid utf-8 boundary");
+            let clen = ch.len_utf8();
+            if !prev_is_word {
+                let fc = FoldedChar::of(ch);
+                let can_start = if fc.len == 1 && fc.bytes[0] < 128 {
+                    first_ascii[usize::from(fc.bytes[0])]
+                } else {
+                    has_non_ascii_first
+                };
+                if can_start && let Some((end, last_is_word)) = match_name_at(text, i, &compiled) {
+                    out.push(PlainMention {
+                        start: i,
+                        end,
+                        text: text[i..end].to_owned(),
+                    });
+                    prev_is_word = last_is_word;
+                    i = end;
+                    continue;
+                }
+            }
+            prev_is_word = ch.is_alphanumeric() || ch == '_';
+            i += clen;
+        }
     }
     out
 }

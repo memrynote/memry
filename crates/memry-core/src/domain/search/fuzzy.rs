@@ -30,6 +30,9 @@ pub(super) fn rank<'a>(
         .enumerate()
         .filter(|(_, title)| !title.is_empty())
         .filter_map(|(at, title)| {
+            if query.bitflags & title_bitflags(title) != query.bitflags {
+                return None;
+            }
             let mut target = Target::new(title);
             if query.bitflags & target.bitflags != query.bitflags {
                 return None;
@@ -66,6 +69,56 @@ fn denormalize(normalized: f64) -> f64 {
     }
 }
 
+/// Zero-allocation sound superset of [`LowerInfo::bitflags`] for fast
+/// rejection before constructing [`Target`].
+fn title_bitflags(text: &str) -> u32 {
+    let mut bitflags = 0u32;
+    if text.is_ascii() {
+        for &b in text.as_bytes() {
+            if b == b' ' {
+                continue;
+            }
+            let b = b.to_ascii_lowercase();
+            let bit = match b {
+                b'a'..=b'z' => u32::from(b - b'a'),
+                b'0'..=b'9' => 26,
+                _ => 30,
+            };
+            bitflags |= 1 << bit;
+        }
+        return bitflags;
+    }
+    let mut mark_char = |c: char| {
+        for lc in c.to_lowercase() {
+            let mut buf = [0u16; 2];
+            for code in lc.encode_utf16(&mut buf).iter().copied() {
+                if code == 32 {
+                    continue;
+                }
+                let bit = match code {
+                    97..=122 => u32::from(code - 97),
+                    48..=57 => 26,
+                    0..=127 => 30,
+                    _ => 31,
+                };
+                bitflags |= 1 << bit;
+            }
+        }
+    };
+    for c in text.chars() {
+        if matches!(c, '\u{C0}'..='\u{24F}' | '\u{1E00}'..='\u{1EFF}' | '\u{212A}'..='\u{212B}') {
+            for d in c.nfd() {
+                if !('\u{300}'..='\u{36F}').contains(&d) {
+                    mark_char(d);
+                }
+            }
+        } else if !('\u{300}'..='\u{36F}').contains(&c) {
+            mark_char(c);
+        }
+    }
+    bitflags
+}
+
 /// fuzzysort's `remove_accents`: Latin-script characters decomposed, then
 /// every U+0300..U+036F mark dropped, so `ş` reads as `s` and a Japanese mark
 /// stays. The ranges are the Latin characters that have a canonical
@@ -99,7 +152,10 @@ struct LowerInfo {
 
 impl LowerInfo {
     fn new(text: &str) -> Self {
-        let text = remove_accents(text);
+        Self::from_clean(&remove_accents(text))
+    }
+
+    fn from_clean(text: &str) -> Self {
         let lower = utf16(&text.to_lowercase());
         let codes: Vec<u16> = lower
             .iter()
@@ -238,9 +294,10 @@ struct Target {
 
 impl Target {
     fn new(title: &str) -> Self {
-        let info = LowerInfo::new(title);
+        let clean = remove_accents(title);
+        let info = LowerInfo::from_clean(&clean);
         Self {
-            next_beginning: next_beginning_indexes(&utf16(&remove_accents(title))),
+            next_beginning: next_beginning_indexes(&utf16(&clean)),
             codes: info.codes,
             lower: info.lower,
             bitflags: info.bitflags,
@@ -423,133 +480,5 @@ fn index_of(haystack: &[u16], needle: &[u16], from: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const TITLES: [&str; 15] = [
-        "Password list",
-        "Meeting notes personal",
-        "Şifre notları",
-        "Grocery",
-        "Rotate credentials",
-        "Café résumé",
-        "Passport renewal",
-        "Weekly meeting agenda",
-        "passwords",
-        "Notes on Pass Word",
-        "Personal assistant swords overview",
-        "PassWordManager",
-        "naïve café notes",
-        "Kişisel şifreler",
-        "",
-    ];
-
-    /// Desktop's answers: fuzzysort 3.1.0's `go(query, TITLES.map(t => ({title: t})),
-    /// {key: 'title', threshold: 0.3, limit: 20})`, title and `score` pasted
-    /// from `/tmp/ship-epic-4314/4319/fixture.cjs`.
-    const DESKTOP: [(&str, &[(&str, f64)]); 14] = [
-        (
-            "pasword",
-            &[
-                ("PassWordManager", 0.7398571145107795),
-                ("Notes on Pass Word", 0.684557999428046),
-                ("Personal assistant swords overview", 0.6359934333110061),
-                ("passwords", 0.3525520327014226),
-                ("Password list", 0.35254116555072385),
-            ],
-        ),
-        ("passwrod", &[]),
-        (
-            "meetng",
-            &[
-                ("Meeting notes personal", 0.3498827007576675),
-                ("Weekly meeting agenda", 0.32047904561039625),
-            ],
-        ),
-        ("creds", &[("Rotate credentials", 0.309671712178955)]),
-        (
-            "şifr",
-            &[
-                ("Şifre notları", 0.8584434212346949),
-                ("Kişisel şifreler", 0.8388595946971493),
-            ],
-        ),
-        ("cafe resume", &[("Café résumé", 1.0)]),
-        (
-            "meeting notes",
-            &[("Meeting notes personal", 0.8586661898520123)],
-        ),
-        (
-            "pass",
-            &[
-                ("passwords", 0.8948476302878543),
-                ("Password list", 0.8584434212346949),
-                ("PassWordManager", 0.8451952462509957),
-                ("Passport renewal", 0.8393540150190916),
-                ("Notes on Pass Word", 0.8283411858958392),
-                ("Personal assistant swords overview", 0.6799777018068718),
-            ],
-        ),
-        (
-            "word list",
-            &[
-                ("Password list", 0.7050801695634273),
-                ("Personal assistant swords overview", 0.3422393509558359),
-            ],
-        ),
-        (
-            "notes",
-            &[
-                ("naïve café notes", 0.8448943332683237),
-                ("Notes on Pass Word", 0.8340700581624063),
-                ("Meeting notes personal", 0.815500039125134),
-            ],
-        ),
-        // "Personal assistant swords overview" scores 0.2747 here, under the
-        // threshold.
-        ("naive", &[("naïve café notes", 0.8453272712812543)]),
-        (
-            "sifre",
-            &[
-                ("Şifre notları", 0.8661785547133217),
-                ("Kişisel şifreler", 0.8450979685513827),
-            ],
-        ),
-        (
-            "p",
-            &[
-                ("passwords", 0.8199483535594311),
-                ("Password list", 0.7916697313914934),
-                ("PassWordManager", 0.780812663853934),
-                ("Passport renewal", 0.7759433138095349),
-                ("Personal assistant swords overview", 0.7203328365130806),
-                ("Notes on Pass Word", 0.7199092882726241),
-                ("Meeting notes personal", 0.6785949297674901),
-            ],
-        ),
-        ("   ", &[]),
-    ];
-
-    #[test]
-    fn every_query_ranks_the_titles_desktop_ranks_with_its_scores() {
-        for (query, expected) in DESKTOP {
-            let ranked = rank(query, TITLES, 20);
-            let titles: Vec<&str> = ranked.iter().map(|&(at, _)| TITLES[at]).collect();
-            let wanted: Vec<&str> = expected.iter().map(|&(title, _)| title).collect();
-            assert_eq!(titles, wanted, "{query:?}");
-            for (&(_, score), &(title, desktop)) in ranked.iter().zip(expected) {
-                assert!(
-                    (score - desktop).abs() < 1e-9,
-                    "{query:?} {title}: {score} vs desktop {desktop}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_limit_keeps_the_best() {
-        let ranked = rank("pass", TITLES, 2);
-        let titles: Vec<&str> = ranked.iter().map(|&(at, _)| TITLES[at]).collect();
-        assert_eq!(titles, ["passwords", "Password list"]);
-    }
-}
+#[path = "fuzzy_tests.rs"]
+mod tests;
