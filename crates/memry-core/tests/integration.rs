@@ -169,6 +169,8 @@ mod calendar_google_memry;
 mod calendar_google_pull;
 #[path = "calendar_ical_vectors.rs"]
 mod calendar_ical_vectors;
+#[path = "calendar_projection_perf_guards.rs"]
+mod calendar_projection_perf_guards;
 #[path = "calendar_provider_push.rs"]
 mod calendar_provider_push;
 #[path = "calendar_schema.rs"]
