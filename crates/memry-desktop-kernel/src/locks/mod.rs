@@ -248,7 +248,7 @@ impl<'a> Locks<'a> {
 pub fn register(session: &Session) {
     session.on_open(
         "vault-lock-guard",
-        OpenStage::LockGuard,
+        OpenStage::Local,
         Arc::new(|open| {
             let locks = Locks::of(open);
             locks.adopt_copied_identities();

@@ -29,6 +29,7 @@ use memry_desktop::readwise::importer::ReadwiseImporter;
 use memry_desktop::readwise::slot::ReadwiseSlot;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::inbox_jobs::InboxJobs;
+use memry_desktop::session::OpenVault;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::Service;
@@ -38,15 +39,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
-use super::blocking;
 use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind};
 use super::import_sources::onenote_auth;
 use super::inbox::{announce_and_sync, opened};
 use super::journal::{Landed, announce};
-use super::notes::{open_vault, service};
+use super::notes::service;
 use super::notes_import::grants;
 use super::tasks::announce_events;
+use super::{VaultWrite, blocking};
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
 use crate::shell::{dialogs, journal_events, services};
 use crate::startup::{self, Stage};
@@ -205,8 +206,7 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
 
 /// The open vault's sink and activity log. Every task write and reminder is announced as the
 /// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]).
-fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
-    let open = open_vault(app)?;
+fn target<R: Runtime>(app: &AppHandle<R>, open: OpenVault) -> Result<RunTarget, CommandError> {
     let notes = service(app)?;
     let store = app
         .try_state::<Arc<DeviceIdentityStore>>()
@@ -338,23 +338,24 @@ pub async fn import_pick_files(
 #[specta::specta]
 pub async fn import_start<R: Runtime>(
     app: AppHandle<R>,
-    input: ImportStartInput,
+    input: VaultWrite<ImportStartInput>,
 ) -> Result<ImportSummary, CommandError> {
-    if input.import_id.is_empty() {
+    if input.payload.import_id.is_empty() {
         return Err(invalid("importId"));
     }
-    if input.importer_id.is_empty() {
+    if input.payload.importer_id.is_empty() {
         return Err(invalid("importerId"));
     }
-    if input.source_paths.iter().any(String::is_empty) {
+    if input.payload.source_paths.iter().any(String::is_empty) {
         return Err(invalid("sourcePaths"));
     }
     let runner = runner(&app)?;
-    let target = blocking("import_start", {
-        let app = app.clone();
-        move || target(&app)
-    })
-    .await?;
+    let (target, input) = input
+        .run(&app, "import_start", {
+            let app = app.clone();
+            move |open, input| Ok((target(&app, open)?, input))
+        })
+        .await?;
     // A call the runner would refuse before reading takes no pick: no open vault (above), an
     // unknown importer or a run of this id in flight.
     if runner.registry().get(&input.importer_id).is_none() {

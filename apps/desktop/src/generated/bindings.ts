@@ -440,7 +440,7 @@ export const commands = {
 	 *  Electron's envelope carried it. A path the import picker did not return refuses the call with
 	 *  `import_path_refused`, and nothing is read.
 	 */
-	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
+	importStart: (input: VaultWrite<ImportStartInput>) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**
 	 *  `import:apple-notes:check-unlock`: how many locked notes the password opens
 	 *  (`checkNotesUnlock`). The password is used for this check and dropped.
@@ -1030,7 +1030,7 @@ export const commands = {
 	 *  embedding model's load backoff and, when it was off, starts a catch-up pass of the embedding
 	 *  projectors; turning it off stops the model (ai-settings.ts:72-74, :105-119).
 	 */
-	settingsSetAi: (patch: AiSettingsPatch) => __TAURI_INVOKE<null>("settings_set_ai", { patch }),
+	settingsSetAi: (patch: VaultWrite<AiSettingsPatch>) => __TAURI_INVOKE<null>("settings_set_ai", { patch }),
 	/**
 	 *  Writes the fields a provider's group declares; the rest of `updates` is dropped. An unknown
 	 *  provider rejects with `Unsupported calendar provider: <id>`, a wrong type with
@@ -1041,7 +1041,7 @@ export const commands = {
 	 *  Merges `patch` into a group. A value the group refuses rejects with `settings_invalid_value`
 	 *  and nothing is written.
 	 */
-	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
+	settingsSetGroup: (group: string, patch: VaultWrite<Value>) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
 	/**  Updates the `reminders` settings group for the open vault and broadcasts `settings-changed`. */
 	settingsSetReminderSettings: (patch: ReminderSettingsPatch) => __TAURI_INVOKE<null>("settings_set_reminder_settings", { patch }),
@@ -8999,6 +8999,14 @@ export type VaultStatus = {
  *  it subscribes, because events before that are not replayed.
  */
 export type VaultStatusChangedEvent = VaultStatus;
+
+/**
+ *  The wizard targets the vault it opened, even across a retry. Strip the destination
+ *  before handing the payload to settings or the importer.
+ */
+export type VaultWrite<T> = {
+	expectedVaultPath?: string | null,
+} & T;
 
 /**
  *  `SnapshotDetail`: the version and what a restore puts in the note, which the panel previews:

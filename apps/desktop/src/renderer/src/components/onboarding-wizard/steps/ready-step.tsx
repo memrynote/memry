@@ -24,7 +24,7 @@ const log = createLogger('Onboarding:Ready')
 const K = 'onboardingWizard.ready'
 
 function folderPath(folder: FolderChoice): string {
-  if (folder.kind === 'existing') return folder.path
+  if (folder.kind !== 'new') return folder.path
   const sep = folder.parent.includes('\\') ? '\\' : '/'
   return folder.parent.endsWith(sep)
     ? `${folder.parent}${folder.name}`
@@ -169,7 +169,7 @@ const LINK =
 export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
   const { t } = useT('common')
   const { draft } = state
-  const [existingVault, setExistingVault] = useState(false)
+  const existingVault = draft.folder && draft.folder.kind !== 'new' && draft.folder.existingVault
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -194,7 +194,6 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
       const { path } = await linkingService.pickVaultFolder()
       if (!path) return
       if (mode === 'parent') {
-        setExistingVault(false)
         dispatch({
           type: 'update',
           patch: {
@@ -203,8 +202,11 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
         })
         return
       }
-      setExistingVault(await commands.onboardingIsMemryVault(path))
-      dispatch({ type: 'update', patch: { folder: { kind: 'existing', path } } })
+      const isVault = await commands.onboardingIsMemryVault(path)
+      dispatch({
+        type: 'update',
+        patch: { folder: { kind: 'existing', path, existingVault: isVault } }
+      })
     } catch (err) {
       log.warn('Picking a folder failed', err)
       setError(t(`${K}.failed`))
@@ -214,12 +216,16 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
   const open = async (): Promise<void> => {
     setOpening(true)
     setError(null)
-    const result = await applyNewUser(draft, existingVault, t).catch((err: unknown) => {
-      log.error('Applying onboarding failed', err)
-      return { ok: false as const }
+    const result = await applyNewUser(draft, t).catch(() => {
+      log.error('Applying onboarding failed')
+      return { kind: 'open-failed' as const }
     })
-    if (!result.ok) {
-      setOpening(false)
+    if (result.kind === 'complete') return
+    setOpening(false)
+    if (result.kind === 'opened') {
+      dispatch({ type: 'update', patch: { folder: result } })
+      setError(t('inbox:sticky.saveFailed'))
+    } else {
       setError(t(`${K}.failed`))
     }
   }
@@ -281,6 +287,7 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
             <span className="pt-px">
               <Switch
                 aria-label={t(`${K}.metrics`)}
+                disabled={opening}
                 checked={draft.telemetry}
                 onCheckedChange={(telemetry) => dispatch({ type: 'update', patch: { telemetry } })}
               />
@@ -292,7 +299,13 @@ export function ReadyStep({ state, dispatch }: StepProps): React.JSX.Element {
       </div>
       <div className="flex flex-col items-center gap-3.5 pt-[22px]">
         <ContinueButton
-          label={opening ? t(`${K}.opening`) : t(`${K}.open`)}
+          label={
+            opening
+              ? t(`${K}.opening`)
+              : draft.folder?.kind === 'opened'
+                ? t('button.retry')
+                : t(`${K}.open`)
+          }
           loading={opening}
           disabled={!draft.folder || opening}
           onClick={() => void open()}

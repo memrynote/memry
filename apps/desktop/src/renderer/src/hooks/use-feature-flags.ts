@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { onSettingsChanged, settingsService } from '@/services/settings-service'
+import { useCallback } from 'react'
+import { settingsService } from '@/services/settings-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import { mergeSettingsPatch } from '@/lib/settings-patch'
+import { useVaultSettings } from './use-vault-settings'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import {
   FEATURES_SETTINGS_DEFAULTS,
@@ -18,61 +18,34 @@ interface UseFeatureFlagsReturn {
 }
 
 export function useFeatureFlags(): UseFeatureFlagsReturn {
-  const [flags, setFlags] = useState<FeaturesSettings>(FEATURES_SETTINGS_DEFAULTS)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  // Writes that land while the initial fetch is in flight; the fetch result is a
-  // snapshot read before those writes, so they must win over it.
-  const overridesRef = useRef<Partial<FeaturesSettings>>({})
+  const {
+    settings: flags,
+    isLoading,
+    error,
+    setError,
+    applyPatch
+  } = useVaultSettings('features', FEATURES_SETTINGS_DEFAULTS, settingsService.getFeaturesSettings)
 
-  useEffect(() => {
-    let mounted = true
-    const load = async (): Promise<void> => {
+  const setFlag = useCallback(
+    async (feature: FeatureKey, value: boolean): Promise<boolean> => {
+      const updates = { [feature]: value } as Partial<FeaturesSettings>
       try {
-        const result = await settingsService.getFeaturesSettings()
-        if (mounted) setFlags({ ...result, ...overridesRef.current })
+        const result = await settingsService.setFeaturesSettings(updates)
+        if (result.success) {
+          applyPatch(updates)
+          return true
+        }
+        trackRendererError('feature_flag_toggle', result.error ?? 'Update failed')
+        setError(result.error ?? 'Update failed')
+        return false
       } catch (err) {
-        if (mounted) setError(extractErrorMessage(err))
-      } finally {
-        if (mounted) setIsLoading(false)
+        trackRendererError('feature_flag_toggle', err)
+        setError(extractErrorMessage(err))
+        return false
       }
-    }
-    void load()
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = onSettingsChanged((event) => {
-      if (event.key === 'features') {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
-        const value = event.value as Partial<FeaturesSettings>
-        overridesRef.current = { ...overridesRef.current, ...value }
-        setFlags((prev) => mergeSettingsPatch(prev, value))
-      }
-    })
-    return unsubscribe
-  }, [])
-
-  const setFlag = useCallback(async (feature: FeatureKey, value: boolean): Promise<boolean> => {
-    const updates = { [feature]: value } as Partial<FeaturesSettings>
-    try {
-      const result = await settingsService.setFeaturesSettings(updates)
-      if (result.success) {
-        overridesRef.current = { ...overridesRef.current, ...updates }
-        setFlags((prev) => ({ ...prev, ...updates }))
-        return true
-      }
-      trackRendererError('feature_flag_toggle', result.error ?? 'Update failed')
-      setError(result.error ?? 'Update failed')
-      return false
-    } catch (err) {
-      trackRendererError('feature_flag_toggle', err)
-      setError(extractErrorMessage(err))
-      return false
-    }
-  }, [])
+    },
+    [applyPatch, setError]
+  )
 
   const isEnabled = useCallback((feature: FeatureKey) => flags[feature], [flags])
 
