@@ -152,6 +152,17 @@ enum TaskDueBucket: String, CaseIterable, Sendable {
     }
 }
 
+/// Precomputed destinations for VoiceOver move-up / move-down actions on a
+/// top-level row, resolved in O(1) instead of scanning `section.rows` per row.
+struct TaskRowMoveTargets: Equatable, Sendable {
+    /// Offset of this row in `section.rows`.
+    let index: Int
+    /// Destination index in `section.rows` to move up one top-level slot, or `nil` if already first.
+    let upDestination: Int?
+    /// Destination index in `section.rows` to move down one top-level slot, or `nil` if already last.
+    let downDestination: Int?
+}
+
 /// One List row of the flattened list: a group's header (`row == nil`) or a
 /// task row under it. Headers are rows rather than `Section` headers so that
 /// one `onMove` sees every destination, including another group: a List moves
@@ -161,17 +172,37 @@ struct TaskListFlatItem: Identifiable, Equatable {
     let section: Int
     let row: TaskListRow?
     let sectionId: String
+    /// Precomputed VoiceOver move targets for top-level rows; `nil` for headers and subtasks.
+    let moveTargets: TaskRowMoveTargets?
 
     var id: String { row.map { "row:\($0.id)" } ?? "header:\(sectionId)" }
 
     /// The sections in list order: each titled section's header, then its rows.
     static func items(_ sections: [TaskListSection]) -> [TaskListFlatItem] {
-        sections.enumerated().flatMap { index, section in
-            let header = section.title == nil
-                ? []
-                : [TaskListFlatItem(section: index, row: nil, sectionId: section.id)]
-            return header + section.rows.map { TaskListFlatItem(section: index, row: $0, sectionId: section.id) }
+        let capacity = sections.reduce(0) { $0 + ($1.title == nil ? 0 : 1) + $1.rows.count }
+        var result: [TaskListFlatItem] = []
+        result.reserveCapacity(capacity)
+        for (sectionIndex, section) in sections.enumerated() {
+            if section.title != nil {
+                result.append(TaskListFlatItem(
+                    section: sectionIndex, row: nil, sectionId: section.id, moveTargets: nil
+                ))
+            }
+            var topPlace = 0
+            for row in section.rows {
+                let targets: TaskRowMoveTargets?
+                if row.depth == 0 {
+                    targets = section.moveTargets(topPlace: topPlace)
+                    topPlace += 1
+                } else {
+                    targets = nil
+                }
+                result.append(TaskListFlatItem(
+                    section: sectionIndex, row: row, sectionId: section.id, moveTargets: targets
+                ))
+            }
         }
+        return result
     }
 }
 

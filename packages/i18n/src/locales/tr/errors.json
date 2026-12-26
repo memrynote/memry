@@ -170,12 +170,12 @@
     "linkCodeInactive": "Bu bağlama kodu artık geçerli değil. Kullanıldı, iptal edildi ya da yerine daha yeni bir kod geldi. Diğer cihazında yeni bir kod göster ve onu tara.",
     "recoveryPhraseMismatch": "Kurtarma ifadesi eşleşmiyor. Lütfen tekrar deneyin.",
     "cannotRemoveCurrentDevice": "Geçerli cihaz kaldırılamaz",
-    "initiateOAuthFailed": "OAuth başlatılamadı",
+    "initiateOAuthFailed": "Google ile giriş başlatılamadı. Tekrar deneyin veya e-postayla giriş yapın.",
     "retryOAuthFailed": "Giriş tarayıcısı yeniden açılamadı. Girişi baştan başlatın.",
     "oauthExpired": "Girişin süresi doldu. Lütfen tekrar deneyin.",
     "oauthInvalidResponse": "Geçerli bir giriş bağlantısı alınamadı. Lütfen tekrar deneyin.",
     "oauthCancelled": "Google ile giriş iptal edildi. Lütfen tekrar deneyin.",
-    "setupFirstDeviceOAuthFailed": "İlk cihaz OAuth ile kurulamadı"
+    "setupFirstDeviceOAuthFailed": "Google ile giriş tamamlanamadı. Tekrar deneyin veya e-postayla giriş yapın."
   },
   "bookmark": {
     "alreadyBookmarked": "Öğe zaten yer imlerinde",

@@ -170,12 +170,12 @@
     "linkCodeInactive": "Tento propojovací kód už není aktivní. Byl použit, zrušen nebo nahrazen novějším. Zobrazte na druhém zařízení nový kód a naskenujte ho.",
     "recoveryPhraseMismatch": "Fráze pro obnovení nesouhlasí. Zkuste to prosím znovu.",
     "cannotRemoveCurrentDevice": "Aktuální zařízení nelze odebrat",
-    "initiateOAuthFailed": "Nepodařilo se zahájit OAuth",
+    "initiateOAuthFailed": "Přihlášení přes Google se nepodařilo zahájit. Zkuste to znovu nebo použijte e-mail.",
     "retryOAuthFailed": "Prohlížeč pro přihlášení se nepodařilo znovu otevřít. Spusťte přihlášení znovu.",
     "oauthExpired": "Platnost přihlášení vypršela. Zkuste to prosím znovu.",
     "oauthInvalidResponse": "Nepodařilo se získat platný odkaz pro přihlášení. Zkuste to prosím znovu.",
     "oauthCancelled": "Přihlášení přes Google bylo zrušeno. Zkuste to prosím znovu.",
-    "setupFirstDeviceOAuthFailed": "Nepodařilo se nastavit první zařízení přes OAuth"
+    "setupFirstDeviceOAuthFailed": "Přihlášení přes Google se nepodařilo dokončit. Zkuste to znovu nebo použijte e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Položka už je v záložkách",

@@ -170,12 +170,12 @@
     "linkCodeInactive": "Kode penautan itu tidak aktif lagi. Kode itu sudah dipakai, dibatalkan, atau diganti dengan yang lebih baru. Tampilkan kode baru di perangkat lainmu, lalu pindai.",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak cocok. Silakan coba lagi.",
     "cannotRemoveCurrentDevice": "Tidak dapat menghapus perangkat saat ini",
-    "initiateOAuthFailed": "Gagal memulai OAuth",
+    "initiateOAuthFailed": "Tidak dapat memulai proses masuk dengan Google. Coba lagi atau masuk dengan email.",
     "retryOAuthFailed": "Tidak dapat membuka kembali browser untuk masuk. Mulai proses masuk lagi.",
     "oauthExpired": "Sesi masuk telah kedaluwarsa. Silakan coba lagi.",
     "oauthInvalidResponse": "Tidak dapat memperoleh tautan masuk yang valid. Silakan coba lagi.",
     "oauthCancelled": "Proses masuk dengan Google dibatalkan. Silakan coba lagi.",
-    "setupFirstDeviceOAuthFailed": "Gagal menyiapkan perangkat pertama melalui OAuth"
+    "setupFirstDeviceOAuthFailed": "Tidak dapat menyelesaikan proses masuk dengan Google. Coba lagi atau masuk dengan email."
   },
   "bookmark": {
     "alreadyBookmarked": "Item sudah dimarkahi",

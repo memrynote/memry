@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use memry_core::domain::note_list::ListedNote;
+use memry_core::domain::note_stats::{FiledNoteTagRow, header_tags};
 use memry_core::markdown::frontmatter::{
-    YamlMap, YamlValue, is_js_whitespace, iso_string, js_trim, number_to_string,
-    parse_markdown_note,
+    YamlMap, YamlValue, gray_matter_data, is_js_whitespace, iso_string, js_trim, number_to_string,
+    parse_markdown_note, split_frontmatter_block,
 };
 use memry_desktop::notes::frontmatter::{to_json, user_properties};
 use memry_desktop::shell::file_open::OpenError;
@@ -19,6 +20,52 @@ use serde_json::{Map, Value, json};
 
 use crate::CliError;
 use crate::folders::node_error;
+
+/// Reads only the frontmatter `tags` list of the note file at `path` using the same
+/// [`header_tags`] parser that populates `index.db` `note_stats`, skipping body parsing,
+/// `user_properties`, `word_count`, and the 12 `strip_markup` regexes.
+pub fn frontmatter_tags(root: &Path, path: &str) -> Result<Vec<String>, CliError> {
+    let raw = read_raw(root, path)?;
+    let split = split_frontmatter_block(&raw);
+    let Some(block) = split.block else {
+        return Ok(Vec::new());
+    };
+    let parsed = gray_matter_data(block).map_err(|error| CliError(error.to_string()))?;
+    Ok(match &parsed {
+        YamlValue::Map(map) => header_tags(map),
+        _ => Vec::new(),
+    })
+}
+
+/// One item of `tags notes`: the fields `tags notes` prints, without computing unused
+/// `properties` or `snippet` (the 12 `strip_markup` regexes). Uses [`header_tags`] so
+/// `tags` matches both indexed `note_stats` and unindexed disk fallback.
+pub fn tag_note_item(root: &Path, row: &FiledNoteTagRow) -> Result<Value, CliError> {
+    let raw = read_raw(root, &row.path)?;
+    let split = split_frontmatter_block(&raw);
+    let note_tags = match split.block {
+        Some(block) => {
+            match gray_matter_data(block).map_err(|error| CliError(error.to_string()))? {
+                YamlValue::Map(map) => header_tags(&map),
+                _ => Vec::new(),
+            }
+        }
+        None => Vec::new(),
+    };
+    let date = |ms: Option<i64>| ms.map_or(Value::Null, |ms| Value::String(iso_string(ms)));
+    Ok(json!({
+        "id": row.id,
+        "path": row.path,
+        "title": row.title,
+        "created": date(row.created_at),
+        "modified": date(row.modified_at),
+        "tags": note_tags,
+        "wordCount": word_count(split.body),
+        "isPinned": false,
+        "pinnedAt": null,
+        "emoji": row.emoji,
+    }))
+}
 
 /// `readNote`: the body after the frontmatter, the `tags` list of the frontmatter, its user
 /// properties, the row's dates as ISO text, and the body's word count and snippet.

@@ -65,6 +65,8 @@ mod status_list;
 mod statuses;
 mod write;
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::errors::StorageError;
@@ -269,6 +271,38 @@ pub(crate) fn all_statuses(conn: &Connection) -> Result<Vec<Status>, StorageErro
         .map_err(failed)?;
     let rows = statement.query_map([], read_status).map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// Every live project's status columns, grouped by `project_id` in `position` order.
+pub fn statuses_by_project(
+    conn: &Connection,
+    include_archived: bool,
+) -> Result<HashMap<String, Vec<Status>>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT s.id, s.project_id, s.name, s.color, s.position, COALESCE(s.is_default, 0),
+                    COALESCE(s.is_done, 0), s.created_at
+               FROM project_statuses s
+               JOIN projects p ON p.id = s.project_id
+              WHERE p.deleted_at IS NULL
+                AND (?1 = 1 OR p.archived_at IS NULL)
+                AND s.deleted_at IS NULL
+              ORDER BY s.project_id, s.position, s.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![i64::from(include_archived)], read_status)
+        .map_err(failed)?;
+
+    let mut grouped: HashMap<String, Vec<Status>> = HashMap::new();
+    for row in rows {
+        let status = row.map_err(failed)?;
+        grouped
+            .entry(status.project_id.clone())
+            .or_default()
+            .push(status);
+    }
+    Ok(grouped)
 }
 
 /// The status in `target` a task moved there from `source` lands on.

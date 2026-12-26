@@ -3,6 +3,7 @@ import { useT } from '@memry/i18n/renderer'
 import { StatusIcon } from '@/components/tasks/status-icon'
 import { priorityConfig } from '@/data/task-model'
 import { CalendarDays, ChevronDown, Flag, Plus } from '@/lib/icons'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import { CalendarTaskStatus } from './calendar-task-status'
 import { ChipBar, eventBarVars, taskBarVars } from './timeline-chip'
@@ -33,12 +34,16 @@ export type DayFormatter = (date: string) => string
 export function useDayFormatter(today: string): DayFormatter {
   const { i18n } = useT('calendar')
   const thisYear = today.slice(0, 4)
-  const short = new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' })
-  const long = new Intl.DateTimeFormat(i18n.language, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  })
+  const short = getCachedDateTimeFormat(
+    i18n.language,
+    { month: 'short', day: 'numeric' },
+    'day=numeric&month=short'
+  )
+  const long = getCachedDateTimeFormat(
+    i18n.language,
+    { month: 'short', day: 'numeric', year: 'numeric' },
+    'day=numeric&month=short&year=numeric'
+  )
   return (date) => (date.startsWith(thisYear) ? short : long).format(parseLocalDate(date))
 }
 

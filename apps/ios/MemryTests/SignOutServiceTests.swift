@@ -370,6 +370,41 @@ extension KeyWindowSuites {
             #expect(!wipe.isComplete)
             #expect(!FileManager.default.fileExists(atPath: group.folder.path))
         }
+
+        @Test("sign-out and revocation clear the shared decoded image thumbnail cache")
+        func signOutAndRevocationClearImageThumbnailCache() async throws {
+            let group = try TemporaryGroup()
+            // Stored outside `group.folder` so the file still exists on disk after
+            // wipe; this proves the RAM cache itself was purged, not just stat().
+            let file = FileManager.default.temporaryDirectory
+                .appendingPathComponent("t159-thumb-cache-\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let png = try #require(
+                Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+            )
+            try png.write(to: file)
+
+            _ = try #require(await ImageThumbnailCache.shared.load(url: file, maxPixelSize: 132))
+            #expect(ImageThumbnailCache.shared.cached(url: file, maxPixelSize: 132) != nil)
+
+            let log = OrderLog()
+            let service = SignOutService(
+                session: ScriptedSession(log: log),
+                content: ScriptedContent(log: log),
+                executor: executor(),
+                widgets: group.store
+            )
+            _ = try await service.signOut()
+            #expect(FileManager.default.fileExists(atPath: file.path))
+            #expect(ImageThumbnailCache.shared.cached(url: file, maxPixelSize: 132) == nil)
+
+            _ = try #require(await ImageThumbnailCache.shared.load(url: file, maxPixelSize: 132))
+            #expect(ImageThumbnailCache.shared.cached(url: file, maxPixelSize: 132) != nil)
+
+            _ = try await service.markRevoked()
+            #expect(FileManager.default.fileExists(atPath: file.path))
+            #expect(ImageThumbnailCache.shared.cached(url: file, maxPixelSize: 132) == nil)
+        }
     }
 }
 

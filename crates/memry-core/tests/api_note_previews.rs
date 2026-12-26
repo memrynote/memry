@@ -492,3 +492,200 @@ fn list_repairs_oversized_current_cache_rows_across_batches() {
     })
     .unwrap();
 }
+
+#[test]
+fn warm_list_details_runs_in_constant_sql_statements_and_tracks_updates_and_deletes() {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use std::cell::Cell;
+
+    thread_local! {
+        static READER_STMTS: Cell<usize> = const { Cell::new(0) };
+        static WRITER_STMTS: Cell<usize> = const { Cell::new(0) };
+    }
+    fn count_reader(event: TraceEvent<'_>) {
+        if matches!(event, TraceEvent::Stmt(_, _)) {
+            READER_STMTS.with(|c| c.set(c.get() + 1));
+        }
+    }
+    fn count_writer(event: TraceEvent<'_>) {
+        if matches!(event, TraceEvent::Stmt(_, _)) {
+            WRITER_STMTS.with(|c| c.set(c.get() + 1));
+        }
+    }
+
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let (author, text) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+
+    const NOTE_COUNT: usize = 200;
+    for i in 0..NOTE_COUNT {
+        let id = format!("note-{i:03}");
+        create(&db, &id, &[format!("Tag-{}", i % 10), "Shared".to_owned()]);
+        append(&db, &id, 1, &body);
+    }
+    // Warm the preview cache with one initial call.
+    let initial = vault.notes().list_details().unwrap();
+    assert_eq!(initial.len(), NOTE_COUNT);
+
+    let vault_db = vault.db_handle();
+    READER_STMTS.with(|c| c.set(0));
+    WRITER_STMTS.with(|c| c.set(0));
+    vault_db
+        .read_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count_reader));
+            Ok(())
+        })
+        .unwrap();
+    vault_db
+        .call_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count_writer));
+            Ok(())
+        })
+        .unwrap();
+
+    let warm = vault.notes().list_details().unwrap();
+
+    vault_db
+        .read_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::empty(), None);
+            Ok(())
+        })
+        .unwrap();
+    vault_db
+        .call_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::empty(), None);
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(warm, initial, "warm read matches repaired output");
+    let reader_stmts = READER_STMTS.with(Cell::get);
+    let writer_stmts = WRITER_STMTS.with(Cell::get);
+    assert_eq!(
+        writer_stmts, 0,
+        "warm list_details must not touch the writer"
+    );
+    assert!(
+        reader_stmts <= 10,
+        "warm list_details must execute O(1) statements, not O(N) per note: ran {reader_stmts} for {NOTE_COUNT} notes"
+    );
+
+    // Update one note's body and delete another; verify exact parity.
+    let before = author.transact().state_vector();
+    text.insert(&mut author.transact_mut(), 0, "fresh ");
+    let edit = author.transact().encode_state_as_update_v1(&before);
+    append(&db, "note-005", 2, &edit);
+    db.call_blocking(|conn| {
+        conn.execute("UPDATE notes SET deleted_at = 1 WHERE id = 'note-010'", [])
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let after = vault.notes().list_details().unwrap();
+    assert_eq!(after.len(), NOTE_COUNT - 1);
+    assert!(after.iter().all(|d| d.note_id != "note-010"));
+    let updated = after.iter().find(|d| d.note_id == "note-005").unwrap();
+    assert_eq!(updated.preview[0].text, "fresh ship ");
+}
+
+#[test]
+fn warm_list_details_does_not_block_on_an_active_writer() {
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::thread;
+    use std::time::Duration;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    for i in 0..20 {
+        let id = format!("n-{i:02}");
+        create(&db, &id, &["alpha".to_owned()]);
+        append(&db, &id, 1, &body);
+    }
+    let expected = vault.notes().list_details().unwrap();
+    assert_eq!(expected.len(), 20);
+
+    let vault_db = vault.db_handle();
+    let entered_write = Arc::new(Barrier::new(2));
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+
+    let writer_barrier = entered_write.clone();
+    let writer_db = vault_db.clone();
+    let writer = thread::spawn(move || {
+        writer_db
+            .call_blocking(|conn| {
+                conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+                writer_barrier.wait();
+                // Wait until the reader finishes; if list_details tried to
+                // acquire the writer mutex, this would time out instead.
+                let unblocked = done_rx.recv_timeout(Duration::from_secs(10)).is_ok();
+                conn.execute_batch("COMMIT").unwrap();
+                assert!(unblocked, "list_details blocked on the writer mutex");
+                Ok(())
+            })
+            .unwrap();
+    });
+
+    entered_write.wait();
+    let during_write = vault.notes().list_details().unwrap();
+    done_tx.send(()).unwrap();
+    writer.join().unwrap();
+    assert_eq!(during_write, expected);
+}
+
+#[test]
+fn failed_repair_rolls_back_atomically_and_next_call_converges() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    for id in ["r1", "r2", "r3"] {
+        create(&db, id, &[]);
+        append(&db, id, 1, &body);
+    }
+
+    // Install a temporary trigger that aborts the repair mid-batch on `r2`.
+    db.call_blocking(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER fail_r2 BEFORE INSERT ON note_previews
+             WHEN NEW.note_id = 'r2'
+             BEGIN SELECT RAISE(ABORT, 'simulated mid-repair crash'); END;",
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let err = vault.notes().list_details();
+    assert!(err.is_err(), "mid-repair abort surfaces as an error");
+
+    // Because repair runs in one transaction, `r1` was rolled back too.
+    db.read_blocking(|conn| {
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM note_previews", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0, "aborted repair leaves no partial cache rows");
+        Ok(())
+    })
+    .unwrap();
+
+    // Removing the fault lets the next call converge completely.
+    db.call_blocking(|conn| {
+        conn.execute_batch("DROP TRIGGER fail_r2;").unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let details = vault.notes().list_details().unwrap();
+    assert_eq!(details.len(), 3);
+    assert_eq!(details[0].preview[0].text, "ship ");
+}

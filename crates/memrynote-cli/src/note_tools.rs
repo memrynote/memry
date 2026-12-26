@@ -23,7 +23,7 @@ use memry_desktop::tasks::note_carried::{CarriedTasksInput, carried_task_ids};
 use memry_desktop::tasks::service::TasksService;
 use serde_json::{Map, Value, json};
 
-use crate::context::{VaultContext, notes_error};
+use crate::context::{VaultContext, notes_error, storage_error};
 use crate::folders::normalize_path;
 use crate::note_record::{read_raw, record};
 use crate::notes::find;
@@ -180,9 +180,7 @@ pub fn existing(vault: &VaultContext, id_or_path: &str) -> Result<ListedNote, Cl
 
 /// The vault's search; its index file is kept as it is.
 pub fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
-    vault
-        .search_keeping_index()
-        .map_err(|error| CliError(error.to_string()))
+    vault.search_keeping_index().map_err(storage_error)
 }
 
 /// `aliases` (`note-tools.ts:200-238`): the note's other names as its file holds them, after
@@ -245,7 +243,7 @@ fn edit_aliases(
 fn resolve_titles(vault: &VaultContext, titles: &[String]) -> Result<Value, CliError> {
     let found = search(vault)?
         .resolve_link_titles(titles.to_vec())
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     let mut out = Map::new();
     for (title, target) in titles.iter().zip(found) {
         let value = target.map_or(
@@ -262,7 +260,7 @@ fn resolve_titles(vault: &VaultContext, titles: &[String]) -> Result<Value, CliE
 fn resolve(vault: &VaultContext, target: &str) -> Result<Value, CliError> {
     let found = search(vault)?
         .resolve_link_target(target)
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     Ok(found.map_or(Value::Null, |(target, heading)| {
         json!({
             "id": target.id,
@@ -279,7 +277,7 @@ fn resolve(vault: &VaultContext, target: &str) -> Result<Value, CliError> {
 fn preview(vault: &VaultContext, title: &str) -> Result<Value, CliError> {
     let target = search(vault)?
         .resolve_link_titles(vec![title.to_owned()])
-        .map_err(|error| CliError(error.to_string()))?
+        .map_err(storage_error)?
         .pop()
         .flatten()
         .filter(|target| target.file_type == "markdown");
@@ -366,14 +364,13 @@ fn folder_arg(folder: &str) -> String {
 /// `positions` (`note-tools.ts:392-402`): the sidebar slots by path, of one folder's items with
 /// `--folder`.
 fn note_positions(vault: &VaultContext, folder: Option<&str>) -> Result<Value, CliError> {
-    let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
     let rows = match folder {
         Some(folder) => vault
             .vault
             .note_positions()
             .in_folder(&folder_arg(folder))
-            .map_err(fail)?,
-        None => vault.vault.note_positions().all().map_err(fail)?,
+            .map_err(storage_error)?,
+        None => vault.vault.note_positions().all().map_err(storage_error)?,
     };
     let positions: Map<String, Value> = rows
         .into_iter()
@@ -396,7 +393,7 @@ fn reorder(
             .vault
             .note_files()
             .entry_by_path(path)
-            .map_err(|error| CliError(error.to_string()))?;
+            .map_err(storage_error)?;
         if known.is_none() {
             return Err(format!("Note not found: {path}").into());
         }

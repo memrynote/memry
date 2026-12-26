@@ -358,10 +358,14 @@ const manifestRateLimit = createRateLimiter({
   getElevatedLimits: bootstrapRateLimitElevation
 })
 
+// Per device, like sync_push and crdt_*: a reconnect wave across a multi-device
+// account (network flap or deploy restart) must not let devices starve each other
+// while still rate-limiting a single misbehaving client.
 const wsRateLimit = createRateLimiter({
   keyPrefix: 'sync_ws',
   maxRequests: 15,
-  windowSeconds: 60
+  windowSeconds: 60,
+  identifier: deviceIdentifier
 })
 
 sync.get('/ws', wsRateLimit, async (c) => {
@@ -1351,30 +1355,29 @@ const handleCrdtSnapshotBatchPush = async (c: Context<AppContext>): Promise<Resp
     })
 
     // Same reasoning and same ordering as the single-note path: peers are told
-    // only after the stores AND the prune settle, one `crdt_updated` per note so
-    // the message shape older clients parse is unchanged. Best-effort — the
-    // writes are already durable, so a failed broadcast must not ask the client
-    // to push fifty snapshots again.
+    // only after the stores AND the prune settle, delivered in a single DO
+    // /broadcast fetch that emits one `crdt_updated` frame per note so the
+    // WebSocket message shape older clients parse is unchanged. Best-effort —
+    // the writes are already durable, so a failed broadcast must not ask the
+    // client to push fifty snapshots again.
     const doId = c.env.USER_SYNC_STATE.idFromName(userId)
     const stub = c.env.USER_SYNC_STATE.get(doId)
     waitUntilCaptured(
       c,
-      Promise.all(
-        accepted.map((outcome) =>
-          stub.fetch(
-            new Request(new URL('/broadcast', c.req.url), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                excludeDeviceId: deviceId,
-                vaultId,
-                type: 'crdt_updated',
-                noteId: outcome.noteId,
-                cursor: outcome.cursor
-              })
-            })
-          )
-        )
+      stub.fetch(
+        new Request(new URL('/broadcast', c.req.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: deviceId,
+            vaultId,
+            messages: accepted.map((outcome) => ({
+              type: 'crdt_updated',
+              noteId: outcome.noteId,
+              ...(outcome.cursor !== undefined ? { cursor: outcome.cursor } : {})
+            }))
+          })
+        })
       ),
       { source: 'UserSyncState', action: 'crdt_snapshot_broadcast_failed' }
     )

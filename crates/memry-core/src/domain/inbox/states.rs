@@ -96,6 +96,9 @@ pub fn resurface_due(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<InboxItem>, StorageError> {
+    if !queries::has_due_snoozed(conn, now_ms)? {
+        return Ok(Vec::new());
+    }
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let due = queries::due_snoozed(&tx, now_ms)?;
     let mut back = Vec::with_capacity(due.len());

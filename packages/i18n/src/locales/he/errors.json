@@ -170,12 +170,12 @@
     "linkCodeInactive": "קוד הקישור הזה כבר לא פעיל. נעשה בו שימוש, הוא בוטל או שהוחלף בקוד חדש יותר. הצג קוד חדש במכשיר השני שלך וסרוק אותו.",
     "recoveryPhraseMismatch": "ביטוי השחזור לא תואם. אפשר לנסות שוב.",
     "cannotRemoveCurrentDevice": "לא ניתן להסיר את המכשיר הנוכחי",
-    "initiateOAuthFailed": "הפעלת OAuth נכשלה",
+    "initiateOAuthFailed": "לא ניתן להתחיל את ההתחברות באמצעות Google. אפשר לנסות שוב או להתחבר באמצעות דוא״ל.",
     "retryOAuthFailed": "לא ניתן היה לפתוח מחדש את הדפדפן להתחברות. יש להתחיל את ההתחברות מחדש.",
     "oauthExpired": "תוקף ההתחברות פג. אפשר לנסות שוב.",
     "oauthInvalidResponse": "לא ניתן היה לקבל קישור התחברות תקין. אפשר לנסות שוב.",
     "oauthCancelled": "ההתחברות באמצעות Google בוטלה. אפשר לנסות שוב.",
-    "setupFirstDeviceOAuthFailed": "הגדרת המכשיר הראשון באמצעות OAuth נכשלה"
+    "setupFirstDeviceOAuthFailed": "לא ניתן להשלים את ההתחברות באמצעות Google. אפשר לנסות שוב או להתחבר באמצעות דוא״ל."
   },
   "bookmark": {
     "alreadyBookmarked": "הפריט כבר שמור בסימניות",

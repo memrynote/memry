@@ -73,9 +73,25 @@ pub fn refuse_foreign_schema(path: &Path) -> Result<(), StorageError> {
     refuse_foreign_schema_within(path, Duration::from_millis(BUSY_TIMEOUT_MS))
 }
 
+/// [`refuse_foreign_schema`], also reporting whether the read-only probe of
+/// `sqlite_master` already saw corruption (`SQLITE_CORRUPT*` or `SQLITE_NOTADB`)
+/// so callers that skip `PRAGMA quick_check(1)` can still reject a damaged file
+/// before opening it for writing.
+pub(crate) fn refuse_foreign_schema_or_damaged(path: &Path) -> Result<bool, StorageError> {
+    refuse_foreign_schema_or_damaged_within(path, Duration::from_millis(BUSY_TIMEOUT_MS))
+}
+
 fn refuse_foreign_schema_within(path: &Path, wait: Duration) -> Result<(), StorageError> {
+    refuse_foreign_schema_or_damaged_within(path, wait).map(drop)
+}
+
+fn refuse_foreign_schema_or_damaged_within(
+    path: &Path,
+    wait: Duration,
+) -> Result<bool, StorageError> {
     let conn = match open_probe(path, wait)? {
-        Probe::Absent | Probe::Damaged => return Ok(()),
+        Probe::Absent => return Ok(false),
+        Probe::Damaged => return Ok(true),
         Probe::Open(conn) => conn,
     };
     let foreign = conn.query_row(
@@ -90,8 +106,8 @@ fn refuse_foreign_schema_within(path: &Path, wait: Duration) -> Result<(), Stora
         Ok(true) => Err(StorageError::ForeignSchema {
             path: path.display().to_string(),
         }),
-        Ok(false) => Ok(()),
-        Err(err) if is_damage(&err) => Ok(()),
+        Ok(false) => Ok(false),
+        Err(err) if is_damage(&err) => Ok(true),
         Err(err) => Err(StorageError::Failed {
             what: format!("could not inspect {}: {err}", path.display()),
         }),
@@ -240,6 +256,7 @@ mod tests {
         ));
         let verified = OpenOptions {
             verify_integrity: true,
+            ..Default::default()
         };
         assert!(matches!(
             open_data_with(&path, verified),

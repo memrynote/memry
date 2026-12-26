@@ -78,6 +78,8 @@ final class InboxStore {
     /// The app group the Share extension writes to (D7); nil in tests and
     /// wherever the entitlement is missing, which turns sharing off.
     @ObservationIgnored var shareRoot: URL?
+    /// Serializes and deduplicates known-link digest writes off `@MainActor`.
+    @ObservationIgnored let knownLinksPublisher: KnownLinksPublisher
 
     // MARK: Dependencies
 
@@ -108,7 +110,8 @@ final class InboxStore {
         writer: (any NotesWriterProtocol)? = nil,
         tasks: (any TasksProtocol)? = nil,
         executor: CoreExecutor = .shared,
-        transcription: InboxTranscription = .onDevice
+        transcription: InboxTranscription = .onDevice,
+        knownLinksPublisher: KnownLinksPublisher = .shared
     ) {
         self.core = core
         self.vaultId = vaultId
@@ -119,6 +122,7 @@ final class InboxStore {
         self.tasks = tasks
         self.executor = executor
         self.transcription = transcription
+        self.knownLinksPublisher = knownLinksPublisher
     }
 
     /// Runs other core work (notes) on the core queue.
@@ -248,7 +252,7 @@ final class InboxStore {
             }
             if !background { failure = nil }
             scheduleNotifications()
-            publishKnownLinks()
+            await publishKnownLinks()
         } catch {
             report(error)
         }

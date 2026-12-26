@@ -8,27 +8,28 @@
 //! body it indexes, writes the preview the way it writes
 //! [`super::body_tags`].
 
+mod list;
+
 use std::collections::HashMap;
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::StorageError;
-use crate::crdt::blocks::{Block, InlineRun, extract_blocks};
-use crate::domain::body_tags::ALL_NOTE_TAGS;
-use crate::domain::journal::not_a_journal_day;
+use crate::crdt::blocks::{Block, InlineRun};
 use crate::domain::notes::failed;
-use crate::domain::search::{body_document, body_version, crdt_failed};
-use crate::storage::nested_tx;
+use crate::domain::search::body_version;
+
+pub use list::list;
+pub(crate) use list::list_from_db;
 
 /// Visible characters a preview keeps; two lines on the widest phone.
 const PREVIEW_CHARS: usize = 240;
 /// Blocks a preview reads before it stops, however short they are.
 const PREVIEW_BLOCKS: usize = 3;
 // The character budget alone does not bound empty runs, metadata or JSON escaping.
-const PREVIEW_RUNS: usize = 64;
-const PREVIEW_BYTES: usize = 16 * 1024;
-const PREVIEW_BATCH: i64 = 64;
+pub(super) const PREVIEW_RUNS: usize = 64;
+pub(super) const PREVIEW_BYTES: usize = 16 * 1024;
 const MAX_MARKS: usize = 8;
 const MAX_ATTRS: usize = 8;
 const MAX_KEY_BYTES: usize = 48;
@@ -47,21 +48,21 @@ const SKIPPED_BLOCKS: [&str; 2] = ["codeBlock", "divider"];
 /// from the body, not trusted as current. A change to the extraction rules
 /// also bumps the search stamps version for a full rebuild.
 #[derive(Serialize, Deserialize)]
-struct CachedRun {
+pub(super) struct CachedRun {
     #[serde(default)]
-    text: String,
+    pub(super) text: String,
     #[serde(default)]
-    marks: Vec<String>,
+    pub(super) marks: Vec<String>,
     #[serde(default)]
-    mark_attrs: HashMap<String, String>,
+    pub(super) mark_attrs: HashMap<String, String>,
     #[serde(default)]
-    target: Option<String>,
+    pub(super) target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    source_seq: Option<i64>,
+    pub(super) source_seq: Option<i64>,
 }
 
 impl CachedRun {
-    fn fits_projection(&self) -> bool {
+    pub(super) fn fits_projection(&self) -> bool {
         self.text.chars().take(PREVIEW_CHARS + 2).count() <= PREVIEW_CHARS + 1
             && self.marks.len() <= MAX_MARKS
             && self.marks.iter().all(|mark| mark.len() <= MAX_KEY_BYTES)
@@ -249,7 +250,7 @@ pub fn write(data: &Connection, doc_id: &str, runs: &[InlineRun]) -> Result<(), 
     store(data, doc_id, body_version(data, doc_id)?, runs).map(|_| ())
 }
 
-fn store(
+pub(super) fn store(
     data: &Connection,
     doc_id: &str,
     version: i64,
@@ -298,127 +299,6 @@ pub fn clear(data: &Connection, doc_id: &str) -> Result<(), StorageError> {
     )
     .map_err(failed)?;
     Ok(())
-}
-
-/// Every live note that has a preview or a tag. Repair derived rows from
-/// the same durable body and extraction rules as reindex. The transaction
-/// keeps the source version and the replay on the same snapshot.
-pub fn list(conn: &Connection) -> Result<Vec<NoteListDetail>, StorageError> {
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    let details = list_and_repair(&tx)?;
-    tx.commit().map_err(failed)?;
-    Ok(details)
-}
-
-fn list_and_repair(conn: &Connection) -> Result<Vec<NoteListDetail>, StorageError> {
-    let mut tags: HashMap<String, Vec<String>> = HashMap::new();
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT t.note_id, MIN(t.tag) FROM {ALL_NOTE_TAGS} t \
-             GROUP BY t.note_id, tag_fold(t.tag) \
-             ORDER BY t.note_id, tag_fold(MIN(t.tag))"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (note_id, tag) = row.map_err(failed)?;
-        tags.entry(note_id).or_default().push(tag);
-    }
-
-    let mut notes = conn
-        .prepare(&format!(
-            "SELECT n.id FROM notes n
-             JOIN sync_items s ON s.item_id = n.id AND s.item_type = 'note'
-             WHERE n.id > ?1 AND n.deleted_at IS NULL AND s.deleted_at IS NULL
-               AND s.corrupt_reason IS NULL AND s.payload IS NOT NULL AND {}
-             ORDER BY n.id LIMIT ?2",
-            not_a_journal_day("n.id")
-        ))
-        .map_err(failed)?;
-    // octet_length on a column reads its stored byte count without loading its text.
-    let mut cached = conn
-        .prepare(
-            "SELECT CASE WHEN octet_length(runs) <= ?2 THEN CAST(runs AS BLOB) END
-         FROM note_previews WHERE note_id = ?1",
-        )
-        .map_err(failed)?;
-    let mut details = Vec::new();
-    let mut after = String::new();
-    loop {
-        // End the read of the id page before repairing any of its cache rows.
-        let ids = notes
-            .query_map(params![after, PREVIEW_BATCH], |row| row.get::<_, String>(0))
-            .map_err(failed)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(failed)?;
-        let Some(last) = ids.last() else { break };
-        after.clone_from(last);
-        for note_id in ids {
-            let runs: Option<Vec<u8>> = cached
-                .query_row(params![note_id, PREVIEW_BYTES as i64], |row| row.get(0))
-                .optional()
-                .map_err(failed)?
-                .flatten();
-            let preview = current_preview(conn, &note_id, runs.as_deref())?;
-            let tags = tags.remove(&note_id).unwrap_or_default();
-            if !preview.is_empty() || !tags.is_empty() {
-                details.push(NoteListDetail {
-                    note_id,
-                    preview,
-                    tags,
-                });
-            }
-        }
-    }
-    Ok(details)
-}
-
-fn current_preview(
-    conn: &Connection,
-    note_id: &str,
-    json: Option<&[u8]>,
-) -> Result<Vec<InlineRun>, StorageError> {
-    let version = body_version(conn, note_id)?;
-    if let Some(json) = json {
-        match serde_json::from_slice::<Vec<CachedRun>>(json) {
-            Ok(cached)
-                if cached.first().and_then(|run| run.source_seq) == Some(version)
-                    && cached.len() <= PREVIEW_RUNS
-                    && cached.iter().all(CachedRun::fits_projection) =>
-            {
-                if matches!(cached.as_slice(), [run] if run.text.is_empty() && run.marks.is_empty() && run.target.is_none())
-                {
-                    return Ok(Vec::new());
-                }
-                return Ok(cached.into_iter().map(InlineRun::from).collect());
-            }
-            Err(_) => tracing::warn!(note_id, "repairing an unreadable note preview"),
-            Ok(_) => {}
-        }
-    }
-
-    let blocks = body_document(conn, note_id).and_then(|body| {
-        body.map(|doc| extract_blocks(&doc).map_err(|error| crdt_failed(note_id, error)))
-            .transpose()
-    });
-    let mut runs = match blocks {
-        Ok(Some(blocks)) => extract(&blocks),
-        Ok(None) => Vec::new(),
-        Err(_) => {
-            tracing::warn!(
-                note_id,
-                "could not replay the note body to rebuild its preview"
-            );
-            return Ok(Vec::new());
-        }
-    };
-    let stored = store(conn, note_id, version, &runs)?;
-    runs.truncate(stored);
-    Ok(runs)
 }
 
 #[cfg(test)]

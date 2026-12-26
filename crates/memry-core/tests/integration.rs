@@ -429,6 +429,8 @@ mod fold_chunks_store;
 mod header_tags;
 #[path = "header_tags_untrusted.rs"]
 mod header_tags_untrusted;
+#[path = "hot_query_indexes.rs"]
+mod hot_query_indexes;
 #[path = "http_client.rs"]
 mod http_client;
 #[path = "icon_colors.rs"]
@@ -561,6 +563,8 @@ mod markdown_seed_vectors;
 mod markdown_serialize_vectors;
 #[path = "markdown_stale_mask_tokens.rs"]
 mod markdown_stale_mask_tokens;
+#[path = "markdown_yxml_linear_insert.rs"]
+mod markdown_yxml_linear_insert;
 #[path = "markdown_yxml_vectors.rs"]
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]

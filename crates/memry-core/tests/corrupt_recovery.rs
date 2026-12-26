@@ -33,6 +33,7 @@ use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 /// What desktop opens with: damage is reported, not carried on past.
 const VERIFIED: OpenOptions = OpenOptions {
     verify_integrity: true,
+    report_corrupt: true,
 };
 const TASKS: usize = 25;
 const BULK_ROWS: usize = 1_500;

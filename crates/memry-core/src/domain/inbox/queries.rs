@@ -225,6 +225,85 @@ pub fn due_snoozed(conn: &Connection, now_ms: i64) -> Result<Vec<InboxItem>, Sto
     )
 }
 
+/// Whether at least one live snoozed capture is due at `now_ms`.
+///
+/// Uses `idx_inbox_items_snoozed_due` (migration 0060) on the read pool so the
+/// 60s snooze tick avoids taking a write transaction when nothing is due.
+pub fn has_due_snoozed(conn: &Connection, now_ms: i64) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+           SELECT 1
+             FROM inbox_items i
+             CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+            WHERE i.deleted_at IS NULL
+              AND i.filed_at IS NULL
+              AND i.snoozed_until IS NOT NULL
+              AND i.snoozed_until <= ?1
+              AND json_valid(s.payload)
+         )",
+        params![now_ms],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+/// Ids of active link captures (snoozed included) whose metadata is still
+/// `pending` or `processing`, newest first.
+///
+/// `INDEXED BY idx_sync_items_inbox_pending` (migration 0060) keeps vault open
+/// at O(pending) instead of scanning every inbox item.
+pub fn unfetched_link_ids(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT i.id
+               FROM sync_items s INDEXED BY idx_sync_items_inbox_pending
+               CROSS JOIN inbox_items i ON i.id = s.item_id
+              WHERE s.item_type = 'inbox'
+                AND s.payload IS NOT NULL
+                AND json_valid(s.payload)
+                AND json_extract(s.payload, '$.processingStatus') IN ('pending', 'processing')
+                AND i.deleted_at IS NULL
+                AND i.filed_at IS NULL
+                AND i.archived_at IS NULL
+                AND i.type = 'link'
+                AND i.source_url IS NOT NULL
+              ORDER BY i.created_at DESC, i.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
+/// Ids of active voice captures (snoozed included) whose transcription is still
+/// `pending` or `processing`, newest first.
+///
+/// `INDEXED BY idx_sync_items_inbox_pending_transcription` (migration 0060)
+/// keeps `fail_stalled_transcriptions` at O(pending) on vault open.
+pub fn unfinished_voice_ids(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT i.id
+               FROM sync_items s INDEXED BY idx_sync_items_inbox_pending_transcription
+               CROSS JOIN inbox_items i ON i.id = s.item_id
+              WHERE s.item_type = 'inbox'
+                AND s.payload IS NOT NULL
+                AND json_valid(s.payload)
+                AND json_extract(s.payload, '$.transcriptionStatus') IN ('pending', 'processing')
+                AND i.deleted_at IS NULL
+                AND i.filed_at IS NULL
+                AND i.archived_at IS NULL
+                AND i.type = 'voice'
+              ORDER BY i.created_at DESC, i.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
 /// Active `reminder` captures (the reminder panel's Past source).
 pub fn reminder_items(conn: &Connection) -> Result<Vec<InboxItem>, StorageError> {
     select_items(

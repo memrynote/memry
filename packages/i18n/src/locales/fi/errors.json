@@ -170,12 +170,12 @@
     "linkCodeInactive": "Tämä linkityskoodi ei ole enää voimassa. Se on käytetty, peruttu tai korvattu uudemmalla. Näytä uusi koodi toisella laitteellasi ja skannaa se.",
     "recoveryPhraseMismatch": "Palautuslause ei täsmää. Yritä uudelleen.",
     "cannotRemoveCurrentDevice": "Nykyistä laitetta ei voi poistaa",
-    "initiateOAuthFailed": "OAuth-kirjautumisen aloittaminen epäonnistui",
+    "initiateOAuthFailed": "Google-kirjautumista ei voitu aloittaa. Yritä uudelleen tai kirjaudu sähköpostilla.",
     "retryOAuthFailed": "Kirjautumisselaimen avaaminen uudelleen epäonnistui. Aloita kirjautuminen alusta.",
     "oauthExpired": "Kirjautuminen vanheni. Yritä uudelleen.",
     "oauthInvalidResponse": "Kelvollisen kirjautumislinkin hakeminen epäonnistui. Yritä uudelleen.",
     "oauthCancelled": "Googlella kirjautuminen peruutettiin. Yritä uudelleen.",
-    "setupFirstDeviceOAuthFailed": "Ensimmäisen laitteen määrittäminen OAuth-kirjautumisella epäonnistui"
+    "setupFirstDeviceOAuthFailed": "Google-kirjautumista ei voitu viimeistellä. Yritä uudelleen tai kirjaudu sähköpostilla."
   },
   "bookmark": {
     "alreadyBookmarked": "Kohde on jo kirjanmerkeissä",
