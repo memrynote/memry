@@ -25,22 +25,76 @@ export function isHour12(format: ClockFormat = currentClockFormat): boolean {
 // just gives Intl a Date to read the hour and minute off.
 const CLOCK_REFERENCE_YEAR = 2000
 
+const MAX_FORMATTER_CACHE_SIZE = 64
+const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
+const HOUR_12_OPTIONS: Intl.DateTimeFormatOptions = { hour: 'numeric', hour12: true }
+const HOUR_12_KEY = 'hour=numeric&hour12=true'
+
+const TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const TIME_12_KEY = 'hour=numeric&hour12=true&minute=2-digit'
+
+const TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const TIME_24_KEY = 'hour=numeric&hour12=false&minute=2-digit'
+
+function serializeFormatOptions(options: Intl.DateTimeFormatOptions): string {
+  const entries = Object.entries(options)
+    .filter(([, value]) => value !== undefined)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return entries.map(([key, value]) => `${key}=${String(value)}`).join('&')
+}
+
+/**
+ * Returns a cached `Intl.DateTimeFormat` for `(locale, options)` from a bounded LRU cache.
+ * Hot call sites with static options may pass a precomputed canonical `optionsKey`.
+ */
+export function getCachedDateTimeFormat(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+  optionsKey?: string
+): Intl.DateTimeFormat {
+  const key = `${locale ?? ''}|${optionsKey ?? serializeFormatOptions(options)}`
+  const cached = dateTimeFormatterCache.get(key)
+  if (cached) {
+    dateTimeFormatterCache.delete(key)
+    dateTimeFormatterCache.set(key, cached)
+    return cached
+  }
+  const formatter = new Intl.DateTimeFormat(locale, options)
+  if (dateTimeFormatterCache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = dateTimeFormatterCache.keys().next().value
+    if (oldestKey !== undefined) {
+      dateTimeFormatterCache.delete(oldestKey)
+    }
+  }
+  dateTimeFormatterCache.set(key, formatter)
+  return formatter
+}
+
 export function formatHour(hour: number, format: ClockFormat): string {
   if (format === '24h') {
     return `${String(hour).padStart(2, '0')}:00`
   }
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    hour: 'numeric',
-    hour12: true
-  }).format(new Date(CLOCK_REFERENCE_YEAR, 0, 1, hour))
+  return getCachedDateTimeFormat(getActiveLocale(), HOUR_12_OPTIONS, HOUR_12_KEY).format(
+    new Date(CLOCK_REFERENCE_YEAR, 0, 1, hour)
+  )
 }
 
 export function formatTimeOfDay(date: Date, format: ClockFormat): string {
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: format === '12h'
-  }).format(date)
+  const use12h = format === '12h'
+  return getCachedDateTimeFormat(
+    getActiveLocale(),
+    use12h ? TIME_12_OPTIONS : TIME_24_OPTIONS,
+    use12h ? TIME_12_KEY : TIME_24_KEY
+  ).format(date)
 }
 
 export function formatTimeString(time: string, format: ClockFormat): string {
@@ -53,9 +107,7 @@ export function formatTimeString(time: string, format: ClockFormat): string {
   if (format === '24h') {
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
   }
-  return new Intl.DateTimeFormat(getActiveLocale(), {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true
-  }).format(new Date(CLOCK_REFERENCE_YEAR, 0, 1, hours, minutes))
+  return getCachedDateTimeFormat(getActiveLocale(), TIME_12_OPTIONS, TIME_12_KEY).format(
+    new Date(CLOCK_REFERENCE_YEAR, 0, 1, hours, minutes)
+  )
 }
