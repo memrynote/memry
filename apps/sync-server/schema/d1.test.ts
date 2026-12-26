@@ -86,6 +86,7 @@ describe('D1 schema', () => {
         'idx_sync_user_cursor',
         'idx_sync_type',
         'idx_sync_deleted',
+        'idx_sync_items_user_vault_item',
         'idx_device_sync_state_user',
         'idx_upload_user',
         'idx_upload_expires',
@@ -622,6 +623,54 @@ describe('D1 schema', () => {
         name: string
       }>
       expect(indexCols).toEqual([expect.objectContaining({ seqno: 0, name: 'user_id' })])
+    })
+  })
+
+  describe('0030_sync_items_user_vault_item', () => {
+    it('adds the composite (user_id, vault_id, item_id) index without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0030')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO sync_items
+           (id, user_id, vault_id, item_type, item_id, blob_key, size_bytes, content_hash,
+            signature, server_cursor, created_at, updated_at)
+         VALUES ('row-1', 'user-1', 'vault-1', 'task', 'task-1', 'k', 42, 'h', 's', 7, 1, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0030_sync_items_user_vault_item.sql'))
+
+      expect(
+        db
+          .prepare('SELECT id, user_id, vault_id, item_id FROM sync_items WHERE id = ?')
+          .get('row-1')
+      ).toEqual({
+        id: 'row-1',
+        user_id: 'user-1',
+        vault_id: 'vault-1',
+        item_id: 'task-1'
+      })
+
+      const syncItemIndexes = db.prepare('PRAGMA index_list(sync_items)').all() as Array<{
+        name: string
+      }>
+      expect(syncItemIndexes.map((idx) => idx.name)).toContain('idx_sync_items_user_vault_item')
+      const indexCols = db
+        .prepare('PRAGMA index_info(idx_sync_items_user_vault_item)')
+        .all() as Array<{
+        seqno: number
+        name: string
+      }>
+      expect(indexCols).toEqual([
+        expect.objectContaining({ seqno: 0, name: 'user_id' }),
+        expect.objectContaining({ seqno: 1, name: 'vault_id' }),
+        expect.objectContaining({ seqno: 2, name: 'item_id' })
+      ])
     })
   })
 

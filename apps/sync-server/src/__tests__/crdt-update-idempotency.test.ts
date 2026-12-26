@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { createSqliteD1, type SqliteD1 } from './d1-sqlite'
+import { createMemoryR2, createSqliteD1, type SqliteD1 } from './d1-sqlite'
 import { resolveSyncSubscription } from '../lib/sync-types'
-import { getUpdates, storeUpdates } from '../services/crdt'
+import { getUpdates, storeSnapshot, storeUpdates, storeUpdatesWithCursor } from '../services/crdt'
 import { getChanges } from '../services/sync'
 
 /**
@@ -131,6 +131,144 @@ describe('storeUpdates is idempotent per note (#2296)', () => {
     )
 
     expect(page.noteBodies?.map((body) => body.sequenceNum)).toEqual([1])
+  })
+
+  it('returns existing sequences on a pure duplicate retry without burning cursors or running INSERT', async () => {
+    const first = await storeUpdatesWithCursor(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [
+      bytes(1, 2),
+      bytes(3, 4)
+    ])
+    expect(first).toEqual({ sequences: [1, 2], cursor: 2 })
+
+    const cursorBefore = (
+      harness.raw
+        .prepare('SELECT current_cursor FROM server_cursor_sequence WHERE user_id = ?')
+        .get(USER_ID) as { current_cursor: number }
+    ).current_cursor
+
+    const executedSql: string[] = []
+    let batchCalls = 0
+    const spyDb = {
+      prepare: (sql: string) => {
+        executedSql.push(sql)
+        return harness.db.prepare(sql)
+      },
+      batch: (statements: D1PreparedStatement[]) => {
+        batchCalls++
+        return harness.db.batch(statements)
+      },
+      exec: (sql: string) => harness.db.exec(sql)
+    } as unknown as D1Database
+
+    const retryExact = await storeUpdatesWithCursor(spyDb, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [
+      bytes(1, 2),
+      bytes(3, 4)
+    ])
+    const retryReordered = await storeUpdatesWithCursor(
+      spyDb,
+      USER_ID,
+      VAULT_ID,
+      'note-1',
+      DEVICE_ID,
+      [bytes(3, 4), bytes(1, 2), bytes(1, 2)]
+    )
+
+    expect(retryExact).toEqual({ sequences: [1, 2] })
+    expect(retryReordered).toEqual({ sequences: [2, 1, 1] })
+    // Stage-1 lookup only: 1 batch per retry, zero INSERT OR IGNORE statements.
+    expect(batchCalls).toBe(2)
+    expect(executedSql.some((sql) => sql.includes('INSERT OR IGNORE INTO crdt_updates'))).toBe(
+      false
+    )
+    const cursorAfter = (
+      harness.raw
+        .prepare('SELECT current_cursor FROM server_cursor_sequence WHERE user_id = ?')
+        .get(USER_ID) as { current_cursor: number }
+    ).current_cursor
+    expect(cursorAfter).toBe(cursorBefore)
+  })
+
+  it('preserves exact sequence numbers for interleaved partial-duplicate retries', async () => {
+    await store('note-1', [bytes(10), bytes(20)])
+
+    const mixed = await storeUpdatesWithCursor(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [
+      bytes(20),
+      bytes(30),
+      bytes(10),
+      bytes(40)
+    ])
+
+    expect(mixed.sequences).toEqual([2, 3, 1, 4])
+    expect(mixed.cursor).toBeGreaterThan(2)
+    expect(rowCount('note-1')).toBe(4)
+    expect(storageUsed()).toBe(4)
+  })
+
+  it('uses scalar B-tree leaf seeks (no compound subquery scan) for CRDT update and snapshot max sequence', async () => {
+    const captured: Array<{ sql: string; bindings: unknown[] }> = []
+    const recordingDb = {
+      prepare: (sql: string) => {
+        const inner = harness.db.prepare(sql)
+        const wrapped = {
+          bind: (...args: unknown[]) => {
+            captured.push({ sql, bindings: args })
+            return inner.bind(...args)
+          },
+          first: inner.first.bind(inner),
+          run: inner.run.bind(inner),
+          all: inner.all.bind(inner),
+          raw: inner.raw.bind(inner)
+        }
+        return wrapped
+      },
+      batch: (statements: D1PreparedStatement[]) => harness.db.batch(statements),
+      exec: (sql: string) => harness.db.exec(sql)
+    } as unknown as D1Database
+
+    await storeUpdatesWithCursor(recordingDb, USER_ID, VAULT_ID, 'note-plan', DEVICE_ID, [
+      bytes(1, 2, 3)
+    ])
+    await storeSnapshot(
+      recordingDb,
+      createMemoryR2(),
+      USER_ID,
+      VAULT_ID,
+      'note-plan',
+      DEVICE_ID,
+      bytes(9, 9)
+    )
+
+    const insertCall = captured.find((c) => c.sql.includes('INSERT OR IGNORE INTO crdt_updates'))
+    const maxSeqCall = captured.find((c) => c.sql.includes('AS max_seq'))
+    expect(insertCall).toBeDefined()
+    expect(maxSeqCall).toBeDefined()
+    if (!insertCall || !maxSeqCall) throw new Error('expected insert and max_seq SQL statements')
+
+    const normalizeBind = (value: unknown): unknown =>
+      value instanceof ArrayBuffer ? Buffer.from(value) : value
+
+    for (const call of [insertCall, maxSeqCall]) {
+      const binds = call.bindings.map(normalizeBind)
+      const plan = (
+        harness.raw.prepare(`EXPLAIN QUERY PLAN ${call.sql}`).all(...binds) as Array<{
+          detail: string
+        }>
+      ).map((row) => row.detail)
+
+      expect(
+        plan.filter((line) => line.startsWith('SCALAR SUBQUERY')).length
+      ).toBeGreaterThanOrEqual(3)
+      expect(plan.some((line) => line.includes('idx_crdt_updates_note'))).toBe(true)
+      expect(plan.some((line) => line.includes('COMPOUND QUERY'))).toBe(false)
+      expect(plan.some((line) => line.includes('UNION ALL'))).toBe(false)
+      expect(plan.some((line) => line.includes('CO-ROUTINE'))).toBe(false)
+      expect(plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+      const opcodes = (
+        harness.raw.prepare(`EXPLAIN ${call.sql}`).all(...binds) as Array<{ opcode: string }>
+      ).map((row) => row.opcode)
+      expect(opcodes).toContain('SeekLE')
+    }
   })
 })
 

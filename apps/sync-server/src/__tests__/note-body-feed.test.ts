@@ -151,7 +151,7 @@ describe('cursor allocation on CRDT writes (#2295)', () => {
       bytes(10)
     )
     const [firstCursor] = cursorsOf('crdt_snapshots')
-    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [bytes(3)])
+    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [bytes(3, 2)])
     const second = await storeSnapshot(
       harness.db,
       storage,

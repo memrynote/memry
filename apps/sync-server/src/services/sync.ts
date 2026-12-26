@@ -1534,7 +1534,11 @@ export const listUserVaults = async (
   const { results } = await db
     .prepare(
       `SELECT sv.vault_id AS vaultUuid,
-              COALESCE(cnt.itemCount, 0) AS itemCount,
+              (SELECT COUNT(*)
+               FROM sync_items si
+               WHERE si.user_id = sv.user_id
+                 AND si.vault_id = sv.vault_id
+                 AND si.deleted_at IS NULL) AS itemCount,
               sv.created_at AS createdAt,
               sv.encrypted_name AS encryptedName,
               sv.name_nonce AS nameNonce,
@@ -1542,12 +1546,6 @@ export const listUserVaults = async (
               sv.icon_nonce AS iconNonce,
               sv.icon_updated_at AS iconUpdatedAt
        FROM sync_vaults sv
-       LEFT JOIN (
-         SELECT user_id, vault_id, COUNT(*) AS itemCount
-         FROM sync_items
-         WHERE deleted_at IS NULL
-         GROUP BY user_id, vault_id
-       ) cnt ON cnt.user_id = sv.user_id AND cnt.vault_id = sv.vault_id
        WHERE sv.user_id = ?
        ORDER BY itemCount DESC`
     )
@@ -1663,23 +1661,34 @@ export const pullItems = async (
 
   // 95 D1 bind params, minus user_id + vault_id, minus one per negotiated type.
   const BATCH_SIZE = D1_MAX_BIND_PARAMS - 2 - types.length
+  const typePlaceholders = placeholdersFor(types)
 
-  const allDbRows: StoredSyncItemPullRow[] = []
-
+  // Omit SQL ORDER BY server_cursor ASC so SQLite does not scan the entire
+  // vault via idx_sync_user_cursor (allDbRows.sort restores ascending order).
+  // Unary +item_type is SQLite's documented no-op index-disqualification hint:
+  // without it SQLite picks UNIQUE(user_id, vault_id, item_type, item_id) and
+  // probes |types| x |itemIds| index entries instead of seeking once per item_id
+  // via idx_sync_items_user_vault_item.
+  const statements: D1PreparedStatement[] = []
   for (let i = 0; i < itemIds.length; i += BATCH_SIZE) {
     const batch = itemIds.slice(i, i + BATCH_SIZE)
     const placeholders = batch.map(() => '?').join(', ')
-    const rows = await db
-      .prepare(
-        `SELECT id, item_id, item_type, blob_key, crypto_version, operation, signer_device_id, signature,
-                state_vector, clock, deleted_at, server_cursor, delete_attestation
-         FROM sync_items
-         WHERE user_id = ? AND vault_id = ? AND item_type IN (${placeholdersFor(types)})
-           AND item_id IN (${placeholders})
-         ORDER BY server_cursor ASC`
-      )
-      .bind(userId, vaultId, ...types, ...batch)
-      .all<StoredSyncItemPullRow>()
+    statements.push(
+      db
+        .prepare(
+          `SELECT id, item_id, item_type, blob_key, crypto_version, operation, signer_device_id, signature,
+                  state_vector, clock, deleted_at, server_cursor, delete_attestation
+           FROM sync_items
+           WHERE user_id = ? AND vault_id = ? AND +item_type IN (${typePlaceholders})
+             AND item_id IN (${placeholders})`
+        )
+        .bind(userId, vaultId, ...types, ...batch)
+    )
+  }
+
+  const allDbRows: StoredSyncItemPullRow[] = []
+  const batchResults = await db.batch<StoredSyncItemPullRow>(statements)
+  for (const rows of batchResults) {
     allDbRows.push(...(rows.results ?? []))
   }
 
@@ -1740,11 +1749,14 @@ export const getItem = async (
   payload: EncryptedItemPayload
   serverCursor: number
 }> => {
+  // Unary +item_type disables index use on item_type so SQLite seeks
+  // idx_sync_items_user_vault_item once instead of probing every item_type in
+  // UNIQUE(user_id, vault_id, item_type, item_id).
   const row = await db
     .prepare(
       `SELECT item_id, item_type, version, blob_key, server_cursor
        FROM sync_items
-       WHERE user_id = ? AND vault_id = ? AND item_type IN (${placeholdersFor(RECORD_SYNC_ITEM_TYPES)})
+       WHERE user_id = ? AND vault_id = ? AND +item_type IN (${placeholdersFor(RECORD_SYNC_ITEM_TYPES)})
          AND item_id = ? AND deleted_at IS NULL`
     )
     .bind(userId, vaultId, ...RECORD_SYNC_ITEM_TYPES, itemId)
