@@ -387,7 +387,7 @@ fn batched_states_match_single_reads_across_chunks_and_edge_cases() {
     let vault = Vault::new();
     let total = NOTE_SYNC_BATCH_CHUNK * 2 + 137;
     vault.with(move |conn| {
-        let tx = conn.unchecked_transaction().map_err(failed)?;
+        let tx = crate::storage::nested_tx::begin(conn).map_err(failed)?;
         let queue_in = |item_type: &str, id: &str, op: &str, at: i64| -> Result<(), StorageError> {
             tx.execute(
                 "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
@@ -491,7 +491,7 @@ fn batched_lookup_runs_constant_statements_per_chunk_and_uses_indexes() {
     let vault = Vault::new();
     let total = NOTE_SYNC_BATCH_CHUNK * 2 + 50;
     vault.with(move |conn| {
-        let tx = conn.unchecked_transaction().map_err(failed)?;
+        let tx = crate::storage::nested_tx::begin(conn).map_err(failed)?;
         for i in 0..total {
             let id = format!("b-{i:04}");
             tx.execute("INSERT INTO notes (id, title) VALUES (?1, ?1)", [&id])
