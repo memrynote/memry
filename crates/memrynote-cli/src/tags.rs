@@ -246,7 +246,7 @@ fn resolve_tags(root: &Path, rows: &mut [FiledNoteTagRow]) -> Result<(), CliErro
 }
 
 /// `countUniqueTags`: one per key, the last spelling of it, blank ones dropped.
-fn unique_tags<'a>(tags: &'a [String]) -> Vec<&'a str> {
+fn unique_tags(tags: &[String]) -> Vec<&str> {
     let mut unique: Vec<(String, &str)> = Vec::new();
     for tag in tags {
         let key = tag_key(tag);
