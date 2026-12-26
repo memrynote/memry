@@ -93,6 +93,60 @@ fn awaiting() -> AuthState {
 }
 
 #[tokio::test]
+async fn expired_provider_attempts_keep_the_vault_bound_until_the_owner_returns() {
+    let transport = FakeTransport::new(vec![
+        error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
+        response(
+            200,
+            &json!({ "success": true, "setupToken": jwt(json!({"sub": "other"})) }).to_string(),
+        ),
+        callback_ok("same-user", true),
+    ]);
+    let store = FakeSecureStore::new();
+    store.put_text(SecureStoreKey::RefreshToken, &jwt(json!({"sub": "user-1"})));
+    store.put_text(SecureStoreKey::MasterKey, "local");
+    let session = session(transport.clone(), store.clone());
+    session.restore().unwrap();
+    assert_eq!(
+        session.refresh().await.unwrap_err(),
+        AuthError::SessionExpired
+    );
+
+    session
+        .begin_provider_sign_in(AuthProvider::Google)
+        .unwrap();
+    assert_eq!(
+        session.abandon_provider_sign_in().unwrap(),
+        AuthState::SessionExpired
+    );
+    session
+        .begin_provider_sign_in(AuthProvider::Google)
+        .unwrap();
+    assert!(matches!(
+        session.complete_provider_sign_in("other".into()).await,
+        Err(AuthError::InvalidState { .. })
+    ));
+    assert_eq!(session.state(), AuthState::SessionExpired);
+    assert_eq!(store.text(SecureStoreKey::SetupToken), None);
+    assert_eq!(
+        store.text(SecureStoreKey::MasterKey).as_deref(),
+        Some("local")
+    );
+
+    session
+        .begin_provider_web_sign_in(AuthProvider::Google, STATE.into(), REDIRECT.into())
+        .unwrap();
+    let result = session
+        .complete_provider_web_callback("owner".into(), STATE.into())
+        .await
+        .unwrap();
+    assert_eq!(result.state, AuthState::SetupPending);
+    assert_eq!(session.abandon_setup().unwrap(), AuthState::SessionExpired);
+    assert_eq!(session.sign_out().await.unwrap(), AuthState::SignedOut);
+    assert_eq!(store.text(SecureStoreKey::MasterKey), None);
+}
+
+#[tokio::test]
 async fn opening_a_web_sign_in_makes_no_request() {
     let (session, transport, _) = opened(vec![]);
     assert_eq!(session.state(), awaiting());

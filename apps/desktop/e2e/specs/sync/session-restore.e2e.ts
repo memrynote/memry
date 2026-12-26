@@ -14,7 +14,12 @@ import { bootstrapSyncDevice, expect, test as base } from '../../fixtures/sync-p
 import { goOffline } from '../../harness/network-control'
 import { createNote, getNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
-import { startSharedSyncBootstrap, type SharedSyncBootstrap } from '../../harness/sync-backend'
+import {
+  OTP_CODE,
+  seedOtp,
+  startSharedSyncBootstrap,
+  type SharedSyncBootstrap
+} from '../../harness/sync-backend'
 import { startSyncProxy } from '../../harness/sync-proxy'
 import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 import { invoke } from '../../harness/vault-commands'
@@ -135,7 +140,7 @@ test('a temporary refresh refusal keeps the restored account visible during back
   await expect(page.getByTestId('account-stats-strip')).toBeVisible()
 })
 
-test('genuine expiry offers sign-in but retains local identity and offline edits', async ({
+test('genuine expiry allows reauthentication without giving another account the offline draft', async ({
   app,
   page,
   registeredDevice,
@@ -160,6 +165,42 @@ test('genuine expiry offers sign-in but retains local identity and offline edits
     sessionEnded: true
   })
   expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(1)
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+
+  const requestCode = async (email: string, count: number) => {
+    await page.getByLabel('Email address').fill(email)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/otp/request')).toBe(count)
+    await expect(page.getByLabel('6-digit verification code')).toBeVisible()
+    await seedOtp(syncBootstrap, email)
+  }
+  const back = page.getByRole('button', { name: 'Use a different email' })
+  const code = page.getByLabel('6-digit verification code')
+  await requestCode(syncBootstrap.email, 1)
+  await code.fill('000000')
+  await expect(page.getByText('Invalid OTP code')).toBeVisible()
+  await back.click()
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+
+  await requestCode('other@memry.local', 2)
+  await code.fill(OTP_CODE)
+  await expect.poll(() => syncProxy.countStatus(200, '/auth/otp/verify')).toBe(1)
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).length).toBe(0)
+  expect((await account(page)).email === syncBootstrap.email).toBe(true)
+  await back.click()
+
+  await requestCode(syncBootstrap.email, 3)
+  await code.fill(OTP_CODE)
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(3)
+  expect(syncProxy.countStatus(200, '/auth/devices')).toBeGreaterThan(0)
+  await restart(app, async () => {
+    syncProxy.records.length = 0
+  })
+  await expect.poll(() => syncProxy.countStatus(200, '/auth/refresh')).toBeGreaterThan(0)
+  expect((await account(page)).deviceId === registeredDevice).toBe(true)
   expect((await getNote(page, draft.id))?.title).toBe(draft.title)
 })
 
