@@ -75,10 +75,13 @@ pub(super) enum Walked {
 }
 
 /// Bulk-loaded `note_files` stats taken once at the start of an open walk so unchanged files
-/// skip per-file lane acquisitions (`flock` + `PRAGMA data_version` + `SELECT`). Any miss or
-/// stat mismatch falls back to the full [`Lane`] check against SQLite before acting.
+/// skip per-file lane acquisitions (`flock` + `PRAGMA data_version` + `SELECT`). Any miss,
+/// stat mismatch, or concurrent [`RowOwner`](super::rows::RowOwner) mutation (detected via
+/// `generation`) invalidates the fast path and falls back to the full [`Lane`] check against
+/// SQLite before acting.
 #[derive(Default)]
 pub(super) struct WalkSnapshot {
+    generation: u64,
     rows: HashMap<String, WalkRow>,
 }
 
@@ -148,6 +151,7 @@ impl Applier {
         let Ok(rows) = lane.files().list_missing_candidates() else {
             return WalkSnapshot::default();
         };
+        let generation = self.rows.generation();
         let mut map = HashMap::with_capacity(rows.len());
         for row in rows {
             let md_hashes_ok = row.content_hash.is_some() && row.file_hash == row.content_hash;
@@ -160,7 +164,10 @@ impl Applier {
                 },
             );
         }
-        WalkSnapshot { rows: map }
+        WalkSnapshot {
+            generation,
+            rows: map,
+        }
     }
 
     /// A file the open walk found. Goes through the same handler as a watcher's `Added`. A
@@ -186,25 +193,29 @@ impl Applier {
         &self,
         path: &str,
         meta: &std::fs::Metadata,
-        snapshot: Option<&WalkSnapshot>,
+        snapshot: Option<&mut WalkSnapshot>,
         scan: &mut ScanActivity,
     ) -> Walked {
         let Some(file_type) = file_type_of_extension(&extension(path)) else {
             return Walked::Applied(Step::Done);
         };
         let modified = modified_ms(meta);
-        if let Some(row) = snapshot.and_then(|snap| snap.rows.get(path))
-            && row_is_clean(
-                file_type,
-                meta.len(),
-                modified,
-                row.file_size,
-                row.indexed_at,
-                row.md_hashes_ok,
-            )
-        {
-            scan.known += 1;
-            return Walked::Applied(Step::Done);
+        if let Some(snap) = snapshot {
+            if self.rows.generation() != snap.generation {
+                snap.clear();
+            } else if let Some(row) = snap.rows.get(path)
+                && row_is_clean(
+                    file_type,
+                    meta.len(),
+                    modified,
+                    row.file_size,
+                    row.indexed_at,
+                    row.md_hashes_ok,
+                )
+            {
+                scan.known += 1;
+                return Walked::Applied(Step::Done);
+            }
         }
         let mut lane = match self.rows.lane_of(self.session) {
             Ok(lane) => lane,

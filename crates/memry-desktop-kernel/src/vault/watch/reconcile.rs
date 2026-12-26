@@ -131,9 +131,10 @@ pub(crate) const COARSE_TICK_MS: i64 = 2_000;
 
 /// Whether `modified_ms` may come from a disk that keeps whole seconds or coarser (HFS+, FAT,
 /// exFAT, some network shares). There a same-size edit inside the tick keeps size and mtime,
-/// so only the bytes tell it apart (#5925). No clock tells such an edit apart either, since a
-/// share stamps mtimes with the server's: Electron's `vault/added-file-keys` (#5910) also
-/// trusts a whole-second stat only with a content hash.
+/// so only the bytes tell it apart (#5925). Live watcher events always hash a kept whole-second
+/// stat (`coarse_baseline`), while full-vault passes (`rescan` and the open walk) apply git's
+/// [`COARSE_TICK_MS`] racy-clean window so unchanged older binaries are not re-hashed on every
+/// launch.
 pub(crate) fn coarse_mtime(modified_ms: i64) -> bool {
     modified_ms % 1000 == 0
 }

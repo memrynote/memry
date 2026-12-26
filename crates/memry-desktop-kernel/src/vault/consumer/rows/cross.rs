@@ -26,14 +26,18 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::vault::Vault;
+use memry_core::domain::note_files::NoteFileStat;
 
 use super::{
-    Applied, ChangeSource, Lane, MoveKind, PathIndex, RowError, RowOwner, RowSession, RowState,
+    Applied, ChangeSource, Lane, MoveKind, PathIndex, RowError, RowOwner, RowSession, RowStat,
+    RowState,
 };
 use crate::registry::config_lock::{LockWait, unsupported};
+use crate::vault::file_types::{extension, mime_of_extension};
 
 /// How long an app lane waits for another process's lane: a step of the command line holds it
 /// for one note or folder operation.
@@ -182,6 +186,12 @@ impl RowOwner {
     fn is_open(&self, open: impl Fn(&RowState) -> bool) -> bool {
         self.lock().as_ref().is_some_and(open)
     }
+
+    /// Current mutation generation of the rows, bumped on every in-process write, open/close,
+    /// and foreign catch-up.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
 }
 
 fn waiting(what: &str) {
@@ -202,6 +212,10 @@ pub(crate) fn tries(count: u32) -> impl Fn() -> bool {
 }
 
 impl Lane<'_> {
+    pub(super) fn bump_generation(&self) {
+        self.generation.fetch_add(1, Ordering::Release);
+    }
+
     /// Catches up with another process's writes since this process's last turn (module docs).
     pub(super) fn catch_up(&mut self) -> Result<(), RowError> {
         let state = self.state_mut();
@@ -212,7 +226,9 @@ impl Lane<'_> {
         let loaded = PathIndex::load(&state.files)?;
         let before = std::mem::replace(&mut state.index, loaded);
         state.seen = version;
-        if let Some(settle) = state.settle.clone() {
+        let settle = state.settle.clone();
+        self.bump_generation();
+        if let Some(settle) = settle {
             settle(self);
         }
         for fact in foreign_facts(&before, &self.state().index) {
@@ -220,6 +236,26 @@ impl Lane<'_> {
         }
         Ok(())
     }
+}
+
+/// The row of `note_id` at `path` as `stat` describes its file, stamped `at`.
+pub(super) fn file_stat(note_id: &str, path: &str, stat: RowStat, at: i64) -> NoteFileStat {
+    NoteFileStat {
+        note_id: note_id.to_owned(),
+        path: path.to_owned(),
+        file_type: stat.file_type.as_str().to_owned(),
+        mime_type: mime_of_extension(&extension(path)).map(str::to_owned),
+        file_size: i64::try_from(stat.size).ok(),
+        content_hash: stat.content_hash,
+        file_hash: stat.file_hash,
+        indexed_at: at,
+    }
+}
+
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 impl Drop for Held {

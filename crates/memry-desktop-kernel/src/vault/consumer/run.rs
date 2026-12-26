@@ -426,7 +426,7 @@ impl Run {
             if meta.is_file() {
                 match self
                     .applier
-                    .walked_with(&path, &meta, Some(&snapshot), &mut scan)
+                    .walked_with(&path, &meta, Some(&mut snapshot), &mut scan)
                 {
                     Walked::Applied(step) => {
                         self.settle(step, Some(&path));

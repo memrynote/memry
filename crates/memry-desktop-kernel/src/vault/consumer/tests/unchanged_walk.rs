@@ -13,7 +13,7 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 
 use super::*;
 use crate::vault::consumer::run::{Consumer, inbox};
-use crate::vault::watch::reconcile::{COARSE_TICK_MS, modified_ms};
+use crate::vault::watch::reconcile::COARSE_TICK_MS;
 use crate::vault::watch::{EventSink, NewFiles, VaultWatcher};
 
 /// A whole-second timestamp well in the past.
@@ -177,12 +177,12 @@ fn coarse_binary_respects_racy_clean_window_and_skips_older_unchanged() {
         .unwrap();
     f.facts();
 
-    let snapshot = f.applier.walk_snapshot();
+    let mut snapshot = f.applier.walk_snapshot();
     let meta = fs::symlink_metadata(f.root.join("assets/old.png")).unwrap();
     let mut scan = ScanActivity::default();
     assert!(matches!(
         f.applier
-            .walked_with("assets/old.png", &meta, Some(&snapshot), &mut scan),
+            .walked_with("assets/old.png", &meta, Some(&mut snapshot), &mut scan),
         Walked::Applied(Step::Done)
     ));
     assert_eq!(scan.known, 1);
@@ -210,12 +210,12 @@ fn coarse_binary_respects_racy_clean_window_and_skips_older_unchanged() {
     f.facts();
 
     write_at_tick(&f, "assets/racy.png", b"other-bytes!", TICK_S);
-    let snapshot = f.applier.walk_snapshot();
+    let mut snapshot = f.applier.walk_snapshot();
     let meta = fs::symlink_metadata(f.root.join("assets/racy.png")).unwrap();
     let mut scan = ScanActivity::default();
     assert!(matches!(
         f.applier
-            .walked_with("assets/racy.png", &meta, Some(&snapshot), &mut scan),
+            .walked_with("assets/racy.png", &meta, Some(&mut snapshot), &mut scan),
         Walked::Applied(Step::Done)
     ));
     let facts = f.facts();
@@ -268,9 +268,14 @@ fn offline_modified_added_and_deleted_md_and_binary_files_are_detected() {
     f.facts();
 
     // Offline mutations while closed:
+    // Derive a timestamp strictly newer than the rows' recorded `indexed_at` (never hardcoded).
+    let max_indexed_ms = f
+        .row("notes/edit.md")
+        .unwrap()
+        .indexed_at
+        .max(f.row("assets/edit_mtime.png").unwrap().indexed_at);
+    let newer_s = u64::try_from(max_indexed_ms / 1000).unwrap() + 60;
     // 1. Modified markdown (newer mtime + different content)
-    let newer_s = (modified_ms(&fs::metadata(f.root.join("notes/edit.md")).unwrap()) / 1000) as u64
-        + 100_000_000;
     write_at_tick(
         &f,
         "notes/edit.md",
@@ -341,4 +346,33 @@ fn offline_modified_added_and_deleted_md_and_binary_files_are_detected() {
     );
     assert_eq!(f.body(&edit_md_id), "# Edit\n\nAfter offline edit.");
     assert_eq!(f.row("assets/edit_size.png").unwrap().file_size, Some(17));
+}
+
+/// An in-process `RowOwner` write (which suppresses watcher events via `EchoGuard`) bumps the
+/// generation counter and invalidates an in-flight `WalkSnapshot` so `walked_with` re-reads
+/// SQLite under the lane instead of trusting stale snapshot entries.
+#[test]
+fn in_process_row_owner_mutation_invalidates_walk_snapshot() {
+    let mut f = fixture();
+    write_at_tick(&f, "notes/live.md", b"# Live\n\nInitial.\n", TICK_S);
+    assert_eq!(f.walked("notes/live.md"), Step::Done);
+    let id = only_note(&f, "notes/live.md");
+    f.facts();
+
+    let mut snapshot = f.applier.walk_snapshot();
+    // Simulate a concurrent in-process row removal (e.g. `notes::delete` / `notes::moves`) that
+    // bypasses the watcher inbox.
+    let session = f.rows.session_for(&f.vault).unwrap();
+    assert!(f.rows.remove(session, &id).unwrap());
+    f.facts();
+
+    let meta = fs::symlink_metadata(f.root.join("notes/live.md")).unwrap();
+    let mut scan = ScanActivity::default();
+    let walked = f
+        .applier
+        .walked_with("notes/live.md", &meta, Some(&mut snapshot), &mut scan);
+    assert!(
+        matches!(walked, Walked::New(found) if found.path == "notes/live.md"),
+        "expected snapshot invalidation to fall back to SQLite and see the removed row as New"
+    );
 }
