@@ -29,18 +29,43 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         // Retry once or twice if a concurrent foreground write on
         // `CoreExecutor.shared` committed between `core.all()` and the batch
         // view query, so a torn row/list completion state never hits disk.
-        var latest: TasksSnapshot?
-        for attempt in 0 ..< 3 {
-            let (file, consistent) = try buildAttempt(context)
-            if consistent || attempt == 2 { return file }
-            latest = file
-        }
-        return latest ?? TasksSnapshot(
-            vaultId: context.vault.id(), writtenAt: context.now, days: [], lists: [:], tasks: [:]
-        )
+        try Self.buildWithRetries(context: context) { try buildAttempt(context) }
     }
 
-    private func buildAttempt(_ context: WidgetExportContext) throws -> (TasksSnapshot, Bool) {
+    static func isConsistent(
+        rows: [String], done: [String], activeRowsOnly: Bool, items: [String: TaskItem]
+    ) -> Bool {
+        for id in rows {
+            guard let item = items[id] else { return false }
+            if activeRowsOnly, item.isDone { return false }
+        }
+        for id in done {
+            guard let item = items[id] else { return false }
+            if !item.isDone, item.completedAt == nil { return false }
+        }
+        return true
+    }
+
+    static func buildWithRetries(
+        maxAttempts: Int = 3,
+        context: WidgetExportContext,
+        attempt: () throws -> (snapshot: TasksSnapshot, consistent: Bool)
+    ) throws -> TasksSnapshot {
+        var result = try attempt()
+        var count = 1
+        while !result.consistent, count < maxAttempts {
+            result = try attempt()
+            count += 1
+        }
+        var file = result.snapshot
+        for action in context.outbox.pending(now: context.now) where action.vaultId == file.vaultId
+            && context.now.timeIntervalSince(action.createdAt) <= WidgetOutbox.maxAge {
+            file = file.toggling(action.taskId, done: action.kind == .completeTask)
+        }
+        return file
+    }
+
+    private func buildAttempt(_ context: WidgetExportContext) throws -> (snapshot: TasksSnapshot, consistent: Bool) {
         var file = TasksSnapshot(
             vaultId: context.vault.id(), writtenAt: context.now, days: [], lists: [:], tasks: [:]
         )
@@ -111,23 +136,16 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             case let .day(offset, key): file.days[offset].lists[key] = list
             case let .file(key): file.lists[key] = list
             }
-            for id in list.rows {
-                guard let item = table.items[id] else { consistent = false; continue }
-                if activeRowsOnly, item.isDone { consistent = false }
-                if file.tasks[id] == nil { file.tasks[id] = table.row(id) }
+            if !Self.isConsistent(
+                rows: list.rows, done: list.done, activeRowsOnly: activeRowsOnly, items: table.items
+            ) {
+                consistent = false
             }
-            for id in list.done {
-                guard let item = table.items[id] else { consistent = false; continue }
-                if !item.isDone { consistent = false }
-                if file.tasks[id] == nil { file.tasks[id] = table.row(id) }
+            for id in list.rows + list.done where file.tasks[id] == nil {
+                file.tasks[id] = table.row(id)
             }
         }
-        guard consistent else { return (file, false) }
-        for action in context.outbox.pending(now: context.now) where action.vaultId == file.vaultId
-            && context.now.timeIntervalSince(action.createdAt) <= WidgetOutbox.maxAge {
-            file = file.toggling(action.taskId, done: action.kind == .completeTask)
-        }
-        return (file, true)
+        return (file, consistent)
     }
 }
 

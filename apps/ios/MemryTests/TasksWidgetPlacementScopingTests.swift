@@ -296,4 +296,105 @@ struct TasksWidgetPlacementScopingTests {
             #expect(!(!row.isDone && list.done.contains(urgent)), "open in table, done in list")
         }
     }
+
+    @Test("unresolvable-status completed task does not fail consistency and exhausted retries still apply outbox")
+    func outboxAppliesAfterExhaustedRetriesAndUnresolvableCompletedStatusIsConsistent() throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let work = try vault.project("Work")
+        let taskId = try vault.task("Open task", project: work, due: "2026-01-14")
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        try outbox.append(WidgetAction(
+            id: "act-1", vaultId: vault.vault.id(), createdAt: TasksTestVault.referenceNow,
+            kind: .completeTask, taskId: taskId, localNow: "2026-01-14T12:00:00"
+        ))
+
+        // (a) A completed task whose status cannot resolve to a Done status
+        // has `isDone == false` and `completedAt != nil`: must not look torn.
+        let baseItem = try #require(try vault.tasks.get(id: taskId))
+        var unresolvableDone = baseItem
+        unresolvableDone.statusId = "deleted-status"
+        unresolvableDone.statusType = nil
+        unresolvableDone.isDone = false
+        unresolvableDone.completedAt = "2026-01-14T09:00:00Z"
+        #expect(TasksWidgetExporter.isConsistent(
+            rows: [], done: [taskId], activeRowsOnly: true, items: [taskId: unresolvableDone]
+        ))
+        // Truly torn (neither isDone nor completedAt): still flagged inconsistent.
+        #expect(!TasksWidgetExporter.isConsistent(
+            rows: [], done: [taskId], activeRowsOnly: true, items: [taskId: baseItem]
+        ))
+
+        // (b) When all 3 retry attempts return inconsistent, pending outbox
+        // toggles must still be overlaid onto the returned snapshot.
+        let context = WidgetExportContext(
+            vault: vault.vault, secureStore: TaskTestKeychain(),
+            device: WidgetDeviceSettings(features: .allOn, showContent: true),
+            now: TasksTestVault.referenceNow, outbox: outbox
+        )
+        let baseline = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(
+            WidgetExportContext(
+                vault: vault.vault, secureStore: TaskTestKeychain(),
+                device: WidgetDeviceSettings(features: .allOn, showContent: true),
+                now: TasksTestVault.referenceNow
+            )
+        )
+        #expect(baseline.tasks[taskId]?.isDone == false)
+        var attempts = 0
+        let overlaid = try TasksWidgetExporter.buildWithRetries(context: context) {
+            attempts += 1
+            return (baseline, false)
+        }
+        #expect(attempts == 3)
+        #expect(overlaid.tasks[taskId]?.isDone == true, "pending outbox completion must apply even after retries exhaust")
+    }
+
+    @Test("refreshPlacements on foreground resume exports newly added project widget via tasks-only pass")
+    func refreshPlacementsExportsNewlyAddedProjectWidget() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let seeded = try seedMultiProjectVault(vault)
+        let group = try TemporaryGroup()
+
+        let spyMeta = SpyExporter(WidgetMetaExporter())
+        let placements = Mutex<Set<TaskListSelection>>([])
+        let writer = WidgetSnapshotWriter(
+            vault: vault.vault,
+            secureStore: TaskTestKeychain(),
+            exporters: [spyMeta, NotesWidgetExporter(), TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)],
+            files: group.store,
+            executor: CoreExecutor(label: "test-refresh-placements", qos: .utility),
+            device: { WidgetDeviceSettings(features: .allOn, showContent: true) },
+            reload: { _ in },
+            now: { TasksTestVault.referenceNow },
+            discover: {
+                WidgetPlacements(notes: .init(), taskLists: placements.withLock { $0 })
+            }
+        )
+
+        // Seed initial scoped snapshot on disk (0 custom widgets placed).
+        let initial = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(WidgetExportContext(
+            vault: vault.vault, secureStore: TaskTestKeychain(),
+            device: WidgetDeviceSettings(features: .allOn, showContent: true),
+            now: TasksTestVault.referenceNow, installedTaskLists: [], scopeTaskListsToInstalled: true
+        ))
+        try group.store.write(initial)
+
+        await writer.write()
+        await writer.refreshPlacements()?.value
+        #expect(spyMeta.builds.withLock { $0 } == 1)
+        #expect(group.store.read(TasksSnapshot.self).value?
+            .list(.project(id: seeded.projects[0]), on: "2026-01-14") == nil)
+
+        // User adds a project widget while app is in background, then foregrounds app.
+        placements.withLock { $0 = [.project(id: seeded.projects[0])] }
+        await writer.refreshPlacements()?.value
+
+        // Only TasksWidgetExporter should have rerun; Meta stays at 1 (not a full rewrite).
+        #expect(spyMeta.builds.withLock { $0 } == 1)
+        let updated = try #require(group.store.read(TasksSnapshot.self).value)
+        #expect(updated.list(.project(id: seeded.projects[0]), on: "2026-01-14") != nil)
+        #expect(updated.list(.project(id: seeded.projects[1]), on: "2026-01-14") == nil)
+    }
 }

@@ -172,44 +172,67 @@ final class WidgetSnapshotWriter {
     @discardableResult
     func request() -> Task<Void, Never> {
         let write = enqueueWrite(.full)
-        if discovery == nil, hasNotes || (!taskExporters.isEmpty && device().features.tasks) {
-            let discover = discover
-            // Publish current settings and content without waiting for WidgetKit.
-            discovery = Task { [weak self] in
-                await write.value
-                guard self?.isCurrent == true else { return }
-                let placements = await discover()
-                guard let self else { return }
-                discovery = nil
-                guard isCurrent else { return }
-                guard let placements else {
-                    // WidgetKit unavailable: if Tasks ran scoped from disk
-                    // without confirmed placements, fall back to the bounded
-                    // catalog so no placed list stays omitted.
-                    if installedTaskLists == nil, !taskDiscoveryFailed {
-                        taskDiscoveryFailed = true
-                        if exportedTaskLists != nil { enqueueWrite(.tasks) }
-                    }
-                    return
-                }
-                taskDiscoveryFailed = false
-                let tasks = taskExporters.isEmpty ? Set<TaskListSelection>() : placements.customTaskLists
-                let notes = hasNotes ? placements.notes : nil
-                let notesNeedRewrite = hasNotes && exportedNotes != notes
-                let tasksNeedRewrite = !taskExporters.isEmpty && device().features.tasks
-                    && installedTaskLists != tasks
-                    && !(exportedTaskLists == tasks)
-                    && !(exportedTaskLists == nil && tasks.isEmpty)
-                installedTaskLists = tasks
-                installedNotes = notes
-                if notesNeedRewrite {
-                    enqueueWrite(.full)
-                } else if tasksNeedRewrite {
-                    enqueueWrite(.tasks)
-                }
+        // Publish current settings and content without waiting for WidgetKit.
+        scheduleDiscovery(after: write)
+        return write
+    }
+
+    /// Re-reads WidgetKit placements without forcing a full export, writing
+    /// only when placed Tasks or Notes widgets changed (e.g. on foreground
+    /// resume after the user adds a project or filter widget).
+    @discardableResult
+    func refreshPlacements() -> Task<Void, Never>? {
+        scheduleDiscovery(after: run)
+    }
+
+    @discardableResult
+    private func scheduleDiscovery(after wait: Task<Void, Never>?) -> Task<Void, Never>? {
+        guard isCurrent, discovery == nil,
+              hasNotes || (!taskExporters.isEmpty && device().features.tasks)
+        else { return discovery }
+        let discover = discover
+        let task = Task { [weak self] in
+            if let wait { await wait.value }
+            guard self?.isCurrent == true else { return }
+            let placements = await discover()
+            guard let self else { return }
+            discovery = nil
+            guard isCurrent else { return }
+            if let followUp = self.applyDiscovered(placements) {
+                await followUp.value
             }
         }
-        return write
+        discovery = task
+        return task
+    }
+
+    private func applyDiscovered(_ placements: WidgetPlacements?) -> Task<Void, Never>? {
+        guard let placements else {
+            // WidgetKit unavailable: if Tasks ran scoped from disk without
+            // confirmed placements, fall back to the bounded catalog.
+            if installedTaskLists == nil, !taskDiscoveryFailed {
+                taskDiscoveryFailed = true
+                if exportedTaskLists != nil { return enqueueWrite(.tasks) }
+            }
+            return nil
+        }
+        taskDiscoveryFailed = false
+        let tasks = taskExporters.isEmpty ? Set<TaskListSelection>() : placements.customTaskLists
+        let notes = hasNotes ? placements.notes : nil
+        let notesNeedRewrite = hasNotes && exportedNotes != notes
+        let tasksNeedRewrite = !taskExporters.isEmpty && device().features.tasks
+            && installedTaskLists != tasks
+            && !(exportedTaskLists == tasks)
+            && !(exportedTaskLists == nil && tasks.isEmpty)
+        installedTaskLists = tasks
+        installedNotes = notes
+        if notesNeedRewrite {
+            return enqueueWrite(.full)
+        }
+        if tasksNeedRewrite {
+            return enqueueWrite(.tasks)
+        }
+        return nil
     }
 
     private var isCurrent: Bool { files.generation == generation }
