@@ -83,9 +83,8 @@ pub fn list(open: &OpenVault) -> Result<Vec<FolderView>, NotesError> {
         .map(|folder| (folder.path, folder.icon))
         .collect();
     let colors = open.vault.notes().folder_icon_colors()?;
-    Ok(directories(root)?
+    Ok(directories_shown(root, &shown)?
         .into_iter()
-        .filter(|path| shown(path))
         .map(|path| {
             let (icon, icon_color) = match icons.get(&path) {
                 Some(recorded_icon) => (recorded_icon.clone(), colors.get(&path).cloned()),
@@ -168,10 +167,15 @@ pub(super) fn tree_filter(root: &Path) -> impl Fn(&str) -> bool {
     }
 }
 
-/// `listDirectories`: every folder under the vault, vault-relative with `/`, each before its
-/// subfolders and siblings by name. Dot folders and links are not entered; a folder that cannot
-/// be read or went meanwhile lists nothing, as does a name that is not UTF-8.
-pub(super) fn directories(root: &Path) -> Result<Vec<String>, NotesError> {
+/// `listDirectories` pruned by `shown`: every folder under the vault that `shown` accepts,
+/// vault-relative with `/`, each before its subfolders and siblings by name. `tree_filter` is
+/// prefix-monotone, so rejected subtrees (`attachments`, `canvases`, excluded roots, hidden
+/// `journal`) are never descended into. Dot folders and links are not entered; a folder that
+/// cannot be read or went meanwhile lists nothing, as does a name that is not UTF-8.
+pub(super) fn directories_shown(
+    root: &Path,
+    shown: &impl Fn(&str) -> bool,
+) -> Result<Vec<String>, NotesError> {
     let mut found = Vec::new();
     let mut stack = vec![String::new()];
     while let Some(folder) = stack.pop() {
@@ -204,10 +208,13 @@ pub(super) fn directories(root: &Path) -> Result<Vec<String>, NotesError> {
             if name.starts_with('.') || !entry.file_type()?.is_dir() {
                 continue;
             }
-            children.push(match folder.as_str() {
+            let child = match folder.as_str() {
                 "" => name,
                 folder => format!("{folder}/{name}"),
-            });
+            };
+            if shown(&child) {
+                children.push(child);
+            }
         }
         children.sort_unstable_by(|a, b| b.cmp(a));
         stack.extend(children);
@@ -547,5 +554,24 @@ mod tests {
             Sibling::Named("Cafe\u{301}".into())
         );
         assert_eq!(among(&["Other"], "Work"), Sibling::Missing);
+    }
+
+    #[test]
+    fn directories_shown_prunes_hidden_and_excluded_subtrees() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for rel in [
+            "Notes/Sub",
+            "Projects",
+            "attachments/images/nested",
+            "canvases/deep",
+            "journal/2026",
+            ".hidden/inside",
+        ] {
+            fs::create_dir_all(root.join(rel)).unwrap();
+        }
+        let shown = tree_filter(root);
+        let listed = directories_shown(root, &shown).unwrap();
+        assert_eq!(listed, ["Notes", "Notes/Sub", "Projects"]);
     }
 }

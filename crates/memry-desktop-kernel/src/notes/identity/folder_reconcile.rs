@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::folder_records::{awaits_import, listed, resolves, within};
 use super::{NotesIdentity, SCOPE};
-use crate::notes::folders::{directories, tree_filter};
+use crate::notes::folders::{directories_shown, tree_filter};
 use crate::vault::app_move::on_disk;
 use crate::vault::config::read_vault_config_strict;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
@@ -25,7 +25,8 @@ impl NotesIdentity {
         if read_vault_config_strict(ctx.root).is_err() {
             return Ok(Vec::new());
         }
-        let on_disk_dirs = match directories(ctx.root) {
+        let shown = tree_filter(ctx.root);
+        let listed_dirs = match directories_shown(ctx.root, &shown) {
             Ok(dirs) => dirs,
             Err(error) => {
                 tracing::warn!(
@@ -35,11 +36,6 @@ impl NotesIdentity {
                 return Ok(Vec::new());
             }
         };
-        let shown = tree_filter(ctx.root);
-        let listed_dirs: Vec<String> = on_disk_dirs
-            .into_iter()
-            .filter(|dir| listed(&shown, dir))
-            .collect();
         Ok(self.observed_dirs.replace_diff(ctx.root, &listed_dirs))
     }
 
@@ -61,7 +57,8 @@ impl NotesIdentity {
                 return Ok(Vec::new());
             }
         };
-        let on_disk_dirs = match directories(ctx.root) {
+        let shown = tree_filter(ctx.root);
+        let listed_dirs = match directories_shown(ctx.root, &shown) {
             Ok(dirs) => dirs,
             Err(error) => {
                 tracing::warn!(
@@ -71,11 +68,6 @@ impl NotesIdentity {
                 return Ok(Vec::new());
             }
         };
-        let shown = tree_filter(ctx.root);
-        let listed_dirs: Vec<String> = on_disk_dirs
-            .into_iter()
-            .filter(|dir| listed(&shown, dir))
-            .collect();
         self.observed_dirs.replace(ctx.root, &listed_dirs);
 
         let writer = self.writer(ctx)?;
