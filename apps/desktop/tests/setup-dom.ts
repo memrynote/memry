@@ -12,6 +12,7 @@ import { I18N_NAMESPACES, IcuFormatter } from '@memry/i18n/shared'
 import { EN_BUNDLE } from '@memry/i18n/locales/en-bundle'
 import { createLocaleBackend } from '@memry/i18n/locales/load'
 import { resetVaultStatusCache } from '@/lib/vault-status-cache'
+import { resetRendererCaches } from '@/lib/renderer-cache-registry'
 import { resetBindings } from './utils/binding-mocks'
 
 // ============================================================================
@@ -60,8 +61,10 @@ vi.mock('../src/generated/bindings', () => import('./utils/binding-mocks'))
 
 afterEach(() => {
   cleanup()
-  // useVault/useVaultList seed from this; one test's vault must not leak into the next.
+  // useVault/useVaultList/useVaultSettings/TaskLinkedNoteIndicator seed from
+  // module caches; one test's vault or note state must not leak into the next.
   resetVaultStatusCache()
+  resetRendererCaches()
   resetBindings()
 })
 
