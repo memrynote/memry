@@ -128,7 +128,8 @@ extension KeyWindowSuites {
             _ = model
         }
 
-        @Test func typing_after_backspace_removes_a_bullet_goes_into_the_paragraph() async throws {
+        @Test(arguments: [false, true])
+        func typing_after_backspace_removes_a_bullet_goes_into_the_paragraph(clipped: Bool) async throws {
             let editor = LandingEditor()
             let (model, session) = page("note-1", editor, EditorFocusMemory())
             let scroll = UIScrollView(frame: window.bounds)
@@ -144,8 +145,14 @@ extension KeyWindowSuites {
             try #require(editor.all.contains(.turnInto(blockId: "a", kind: "paragraph")))
 
             // A type change redraws the row without resizing the page.
+            if clipped {
+                let end = try #require(bullet.textView.selectedTextRange?.end)
+                let line = bullet.textView.convert(bullet.textView.caretRect(for: end), to: scroll)
+                bullet.textView.frame.origin.y += scroll.bounds.maxY - line.midY
+            }
             bullet.textView.removeFromSuperview()
             let paragraph = draw("hello", in: session, on: scroll)
+            paragraph.textView.frame = bullet.textView.frame
             await session.tail?.value
             try #require(paragraph.textView.isFirstResponder)
             paragraph.textView.insertText("X")

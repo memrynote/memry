@@ -91,8 +91,6 @@ extension EditorSession {
         guard let noteId else { return }
         let textView = field.textView
         let page = Self.page(holding: textView)
-        // A visible row can also be replaced, e.g. Backspace turns a
-        // bullet into a paragraph. Its replacement should keep editing.
         let clippedPage = page.flatMap { page -> UIScrollView? in
             guard let end = textView.selectedTextRange?.end else { return nil }
             let line = textView.convert(textView.caretRect(for: end), to: page)
@@ -142,9 +140,14 @@ extension EditorSession {
         guard let noteId, let caret = focusMemory.caret(in: noteId),
               caret.blockId == field.blockId, !restoringFocus
         else { return }
-        // The lazy stack can recreate the row without replacing the page.
-        let returningRow = caret.source === field
-            || (caret.clippedPage != nil && caret.clippedPage === Self.page(holding: field.textView))
+        // Backspace can replace even a partially visible bullet with a
+        // paragraph. Only treat a replacement as evicted if the page grew.
+        let expandedPage = if let page = caret.clippedPage, let height = caret.pageHeight {
+            page.bounds.height > height && page === Self.page(holding: field.textView)
+        } else {
+            false
+        }
+        let returningRow = caret.source === field || expandedPage
         restoringFocus = true
         enqueue { [weak self, weak field] in
             await caret.writes?.value
