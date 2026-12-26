@@ -1,9 +1,10 @@
-import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useMemo, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import {
   GRAPH_LAYOUT_GLOBAL_KEY,
   GRAPH_VIEW_STATE_DEFAULTS,
   type GraphDataResponse,
   type GraphLayoutNode,
+  type GraphNode,
   type GraphViewState,
   type SavedGraphView
 } from '@memry/contracts/graph-api'
@@ -27,6 +28,15 @@ import { GraphRenderUnavailable } from './graph-render-unavailable'
 
 /** How long a view-state change settles before it is remembered for the next graph tab. */
 const REMEMBER_STATE_DEBOUNCE_MS = 400
+
+/**
+ * Maximum number of items mounted in the visually-hidden screen-reader node list.
+ * Mounting tens of thousands of hidden `<li>` elements stalls initial render and
+ * every filter toggle while also making screen-reader list navigation unusable;
+ * typing in Graph search (`Cmd/Ctrl+F`) filters across all nodes and populates
+ * this capped list with matching entries.
+ */
+const ACCESSIBLE_NODE_LIST_CAP = 50
 
 const ENTITY_LABEL_KEYS = {
   note: { one: 'entity.note', other: 'entity.notes' },
@@ -267,13 +277,19 @@ function GraphWorkspace({
       .join(', ')
   }, [data, t])
 
+  const deferredSearchQuery = useDeferredValue(filterState.searchQuery)
+
   const nodeCount = data.nodes.length
   const edgeCount = data.edges.length
-  const graphAriaLabel = t('page.aria-label', {
-    nodeCount,
-    edgeCount,
-    summary: nodeSummary || 'none'
-  })
+  const graphAriaLabel = useMemo(
+    () =>
+      t('page.aria-label', {
+        nodeCount,
+        edgeCount,
+        summary: nodeSummary || 'none'
+      }),
+    [nodeCount, edgeCount, nodeSummary, t]
+  )
 
   return (
     <div className="relative h-full w-full">
@@ -292,14 +308,7 @@ function GraphWorkspace({
           onToggleCategory={toggleCollapsed}
           onClose={onClose}
         />
-        {/* Visually-hidden node list for screen readers */}
-        <ul className="sr-only" aria-label={t('page.nodes-list-label')}>
-          {data.nodes.map((node) => {
-            const labelKeys = ENTITY_LABEL_KEYS[node.type as keyof typeof ENTITY_LABEL_KEYS]
-            const type = labelKeys ? t(labelKeys.one) : node.type
-            return <li key={node.id}>{t('page.node-list-item', { label: node.label, type })}</li>
-          })}
-        </ul>
+        <GraphAccessibleNodeList nodes={data.nodes} searchQuery={deferredSearchQuery} />
       </div>
       <GraphControlPanel
         filterState={filterState}
@@ -329,6 +338,54 @@ function GraphWorkspace({
     </div>
   )
 }
+
+const GraphAccessibleNodeList = memo(function GraphAccessibleNodeList({
+  nodes,
+  searchQuery
+}: {
+  nodes: readonly GraphNode[]
+  searchQuery: string
+}): React.JSX.Element {
+  const { t } = useT('graph')
+
+  const entityTypeLabels = useMemo(
+    () => ({
+      note: t('entity.note'),
+      journal: t('entity.journal'),
+      task: t('entity.task'),
+      project: t('entity.project'),
+      tag: t('entity.tag'),
+      orphan: t('entity.orphan')
+    }),
+    [t]
+  )
+
+  const visibleNodes = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase()
+    if (!needle) {
+      return nodes.length <= ACCESSIBLE_NODE_LIST_CAP
+        ? nodes
+        : nodes.slice(0, ACCESSIBLE_NODE_LIST_CAP)
+    }
+    const matched: GraphNode[] = []
+    for (const node of nodes) {
+      if (node.label.toLowerCase().includes(needle)) {
+        matched.push(node)
+        if (matched.length >= ACCESSIBLE_NODE_LIST_CAP) break
+      }
+    }
+    return matched
+  }, [nodes, searchQuery])
+
+  return (
+    <ul className="sr-only" aria-label={t('page.nodes-list-label')}>
+      {visibleNodes.map((node) => {
+        const type = isEntityLabelKey(node.type) ? entityTypeLabels[node.type] : node.type
+        return <li key={node.id}>{t('page.node-list-item', { label: node.label, type })}</li>
+      })}
+    </ul>
+  )
+})
 
 function GraphEmptyState(): React.JSX.Element {
   const { t } = useT('graph')

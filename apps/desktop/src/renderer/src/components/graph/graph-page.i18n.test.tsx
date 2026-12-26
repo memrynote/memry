@@ -239,6 +239,109 @@ describe('GraphPage i18n', () => {
     expect(screen.getByRole('list', { name: 'Graph nodes' })).toBeInTheDocument()
   })
 
+  describe('accessible node list scaling', () => {
+    function buildNodes(count: number): GraphDataResponse['nodes'] {
+      return Array.from({ length: count }, (_, index) => ({
+        id: `note-${index}`,
+        type: 'note' as const,
+        label: index === count - 1 ? 'Deep Needle Note' : `Note ${index}`,
+        tags: [],
+        wordCount: 10,
+        connectionCount: 1,
+        emoji: null,
+        color: '#000000',
+        isOrphan: false,
+        isUnresolved: false
+      }))
+    }
+
+    it('bounds hidden sr-only list items on large graphs while keeping the full summary', () => {
+      graphHookMocks.useGraphData.mockReturnValue({
+        data: graphData({ nodes: buildNodes(2000), edges: [] }),
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+
+      renderPage()
+
+      expect(
+        screen.getByRole('img', {
+          name: 'Knowledge graph with 2,000 nodes and 0 connections: 2000 notes.'
+        })
+      ).toBeInTheDocument()
+      const list = screen.getByRole('list', { name: 'Graph nodes' })
+      const items = list.querySelectorAll('li')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(50)
+    })
+
+    it('surfaces matching nodes beyond the cap when graph search is active', () => {
+      const filters = { ...defaultFilterState, searchQuery: 'needle' }
+      graphHookMocks.useGraphData.mockReturnValue({
+        data: graphData({ nodes: buildNodes(2000), edges: [] }),
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters },
+        activeViewId: null,
+        filterState: filters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      renderPage()
+
+      const list = screen.getByRole('list', { name: 'Graph nodes' })
+      expect(list.querySelectorAll('li')).toHaveLength(1)
+      expect(list).toHaveTextContent('Deep Needle Note (note)')
+    })
+
+    it('does not re-translate all nodes when toggling a graph filter', () => {
+      const nodes = buildNodes(2000)
+      const data = graphData({ nodes, edges: [] })
+      graphHookMocks.useGraphData.mockReturnValue({
+        data,
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+
+      const { rerender } = render(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      const tSpy = vi.spyOn(i18nEn, 't')
+      const nextFilters = { ...defaultFilterState, showOrphans: false }
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters: nextFilters },
+        activeViewId: null,
+        filterState: nextFilters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      expect(tSpy.mock.calls.length).toBeLessThan(10)
+      tSpy.mockRestore()
+    })
+  })
+
   describe('saved views wiring', () => {
     const noteNode = {
       id: 'note-1',
