@@ -169,15 +169,19 @@ async function afterPromotes(ids: readonly string[]): Promise<void> {
  * `tasks:complete`, plus what the completion wrote for `undoCompletion` (null when it was
  * refused).
  */
-export async function completeTask(
-  input: TaskCompleteInput
-): Promise<Awaited<ReturnType<TasksClientAPI['complete']>> & { undo: TaskCompletionUndo | null }> {
+export async function completeTask(input: TaskCompleteInput): Promise<
+  Awaited<ReturnType<TasksClientAPI['complete']>> & {
+    undo: TaskCompletionUndo | null
+    nextOccurrenceTask: Task | null
+  }
+> {
   const result = await commands.tasksComplete(input)
   const next = result.nextOccurrence
   return {
     success: result.success,
     task: result.task ? toTask(result.task) : null,
     nextOccurrence: next?.dueDate ? { id: next.id, dueDate: next.dueDate } : null,
+    nextOccurrenceTask: next ? toTask(next) : null,
     undo: result.undo ?? null,
     ...refusal(result.error)
   }
@@ -345,7 +349,7 @@ function notify(call: () => void): void {
 /** One record-kind event: `subscribe` takes Electron's payload, `watch` only hears of it. */
 type RecordEvent<P> = {
   subscribe: (callback: (payload: P) => void) => () => void
-  watch: (callback: () => void) => () => void
+  watch: (callback: (id: string) => void) => () => void
 }
 
 /**
@@ -397,11 +401,11 @@ function recordEvents<R>(read: (id: string) => Promise<R | null>, deleted: () =>
 
   return <P>(event: () => IdEvent, payload: (id: string, record: R) => P): RecordEvent<P> => {
     const readers = new Set<(payload: P) => void>()
-    const watchers = new Set<() => void>()
+    const watchers = new Set<(id: string) => void>()
     let stop: (() => void) | undefined
 
     const deliver = async (id: string): Promise<void> => {
-      for (const watcher of watchers) notify(watcher)
+      for (const watcher of watchers) notify(() => watcher(id))
       if (readers.size === 0) return
       const record = await readLatest(id)
       if (!record) return
@@ -428,7 +432,7 @@ function recordEvents<R>(read: (id: string) => Promise<R | null>, deleted: () =>
 
     return {
       subscribe: (callback) => join(readers, (delivered: P) => callback(delivered)),
-      watch: (callback) => join(watchers, () => callback())
+      watch: (callback) => join(watchers, (id: string) => callback(id))
     }
   }
 }
@@ -495,14 +499,20 @@ export type TaskChange = keyof typeof taskEvents | 'deleted' | 'reordered'
 export type ProjectChange = keyof typeof projectEvents | 'deleted'
 
 /**
- * `callback` on each of `changes`, for a subscriber that rereads what it shows: it reads no
- * payload, so it never waits on a read-back and hears of an event whose record is gone.
+ * `callback` on each of `changes`, for a subscriber that rereads or incrementally patches
+ * what it shows: it reads no full record payload, so it never waits on a read-back and hears
+ * of an event whose record is gone. Receives `(change, id)` when the event names one task.
  */
-export function onTaskChange(changes: readonly TaskChange[], callback: () => void): () => void {
+export function onTaskChange(
+  changes: readonly TaskChange[],
+  callback: (change?: TaskChange, id?: string) => void
+): () => void {
   const stops = changes.map((change) => {
-    if (change === 'deleted') return onTaskDeleted(() => callback())
-    if (change === 'reordered') return subscribeToEvent(events.taskReorderedEvent, () => callback())
-    return taskEvents[change].watch(callback)
+    if (change === 'deleted') return onTaskDeleted(({ id }) => callback('deleted', id))
+    if (change === 'reordered') {
+      return subscribeToEvent(events.taskReorderedEvent, () => callback('reordered'))
+    }
+    return taskEvents[change].watch((id) => callback(change, id))
   })
   return () => stops.forEach((stop) => stop())
 }
@@ -510,12 +520,12 @@ export function onTaskChange(changes: readonly TaskChange[], callback: () => voi
 /** `onTaskChange` for projects. */
 export function onProjectChange(
   changes: readonly ProjectChange[],
-  callback: () => void
+  callback: (change?: ProjectChange, id?: string) => void
 ): () => void {
   const stops = changes.map((change) =>
     change === 'deleted'
-      ? onProjectDeleted(() => callback())
-      : projectEvents[change].watch(callback)
+      ? onProjectDeleted(({ id }) => callback('deleted', id))
+      : projectEvents[change].watch((id) => callback(change, id))
   )
   return () => stops.forEach((stop) => stop())
 }

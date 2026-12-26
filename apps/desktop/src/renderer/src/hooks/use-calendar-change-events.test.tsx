@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarChangedEvent } from '@/services/calendar-service'
 import { useCalendarChangeEvents } from './use-calendar-change-events'
 import { calendarRangeKeys } from './use-calendar-range'
+import { syncDatedTaskIndex, suppressTaskEvent } from '@/features/tasks/task-cache-patch'
+import type { Task as UiTask } from '@/data/task-model'
 
 type SyncedItems = Array<{ itemId: string; type: string; itemOperation: string }>
 
@@ -13,7 +15,7 @@ const state = vi.hoisted(() => ({
     types: readonly string[] | 'all'
     callback: (items: SyncedItems) => void
   }>,
-  taskChange: null as null | (() => void),
+  taskChange: null as null | ((change?: string, id?: string) => void),
   calendarChange: null as null | ((event: CalendarChangedEvent) => void)
 }))
 
@@ -31,7 +33,7 @@ vi.mock('@/services/settings-service', () => ({
 }))
 
 vi.mock('@/services/tasks-service', () => ({
-  onTaskChange: vi.fn((_changes, callback: () => void) => {
+  onTaskChange: vi.fn((_changes, callback: (change?: string, id?: string) => void) => {
     state.taskChange = callback
     return () => {}
   })
@@ -156,5 +158,33 @@ describe('useCalendarChangeEvents', () => {
     act(() => pull([{ itemId: 'tag-1', type: 'tag_definition', itemOperation: 'update' }]))
 
     expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('skips calendar range invalidation when an undated task completes or updates, and invalidates for dated tasks', async () => {
+    const { queryClient } = mount()
+    const datedTask = {
+      id: 'dated-1',
+      dueDate: new Date('2026-05-10T00:00:00.000Z'),
+      startDate: null
+    } as UiTask
+    const undatedTask = {
+      id: 'undated-1',
+      dueDate: null,
+      startDate: null
+    } as UiTask
+    syncDatedTaskIndex(queryClient, [datedTask, undatedTask])
+
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    suppressTaskEvent(queryClient, 'completed', 'undated-1', false)
+    act(() => state.taskChange?.('completed', 'undated-1'))
+    await Promise.resolve()
+    expect(invalidate).not.toHaveBeenCalled()
+
+    suppressTaskEvent(queryClient, 'completed', 'dated-1', true)
+    act(() => state.taskChange?.('completed', 'dated-1'))
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
+    )
   })
 })

@@ -10,13 +10,14 @@ const mocks = vi.hoisted(() => ({
     warn: vi.fn(),
     error: vi.fn()
   },
-  listeners: {} as Record<string, () => void>,
+  listeners: {} as Record<string, (change?: string, id?: string) => void>,
   syncStatusListener: null as ((event: { status: string }) => void) | null,
   synced: null as {
     types: readonly string[] | 'all'
     callback: (items: Array<{ itemId: string; type: string; itemOperation: string }>) => void
     onListening?: () => void
   } | null,
+  syncedSubscribeCount: 0,
   unsubscribe: vi.fn()
 }))
 
@@ -26,6 +27,7 @@ vi.mock('@/services/sync-service', () => ({
     return mocks.unsubscribe
   }),
   onSyncedRecords: vi.fn((types, callback, onListening) => {
+    mocks.syncedSubscribeCount += 1
     mocks.synced = { types, callback, onListening }
     return mocks.unsubscribe
   })
@@ -37,7 +39,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/tasks-service', () => {
   const change = (kind: string) =>
-    vi.fn((changes: string[], callback: () => void) => {
+    vi.fn((changes: string[], callback: (change?: string, id?: string) => void) => {
       for (const name of changes) {
         mocks.listeners[`${kind}${name[0].toUpperCase()}${name.slice(1)}`] = callback
       }
@@ -49,6 +51,7 @@ vi.mock('@/services/tasks-service', () => {
       listProjects: vi.fn(),
       listStatuses: vi.fn(),
       list: vi.fn(),
+      get: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       complete: vi.fn(),
@@ -105,6 +108,7 @@ describe('useTaskWorkspaceData', () => {
     vi.clearAllMocks()
     mocks.listeners = {}
     mocks.syncStatusListener = null
+    mocks.syncedSubscribeCount = 0
     focusManager.setFocused(undefined)
     mocks.synced = null
     vi.mocked(tasksService.listProjects).mockResolvedValue({
@@ -193,7 +197,11 @@ describe('useTaskWorkspaceData', () => {
 
     act(() => mocks.listeners.taskCreated())
     expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.tasks() })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.projects() })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: taskKeys.projects() })
+
+    invalidate.mockClear()
+    act(() => mocks.listeners.projectUpdated())
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.projects() }]])
 
     expect(mocks.synced?.types).toEqual(['task', 'project'])
     invalidate.mockClear()
@@ -341,6 +349,134 @@ describe('useTaskWorkspaceData', () => {
     expect(result.current.projects).toEqual([])
     expect(tasksService.list).not.toHaveBeenCalled()
     expect(Object.keys(mocks.listeners)).toEqual([])
+  })
+
+  it('deduplicates subscriptions per QueryClient and isolates separate vaults', async () => {
+    const vaultAClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const vaultBClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    const first = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(vaultAClient)
+    })
+    await waitFor(() => expect(first.result.current.tasks).toHaveLength(3))
+    expect(mocks.syncedSubscribeCount).toBe(1)
+
+    const second = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(vaultAClient)
+    })
+    expect(mocks.syncedSubscribeCount).toBe(1)
+
+    const vaultB = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(vaultBClient)
+    })
+    await waitFor(() => expect(vaultB.result.current.tasks).toHaveLength(3))
+    expect(mocks.syncedSubscribeCount).toBe(2)
+
+    second.unmount()
+    expect(mocks.unsubscribe).not.toHaveBeenCalled()
+
+    first.unmount()
+    expect(mocks.unsubscribe).toHaveBeenCalled()
+    vaultB.unmount()
+  })
+
+  it('patches a single external task event with tasksService.get without refetching tasks_list or projects', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+    vi.mocked(tasksService.list).mockClear()
+    vi.mocked(tasksService.listProjects).mockClear()
+    vi.mocked(tasksService.listStatuses).mockClear()
+    vi.mocked(tasksService.get).mockResolvedValueOnce(
+      makeTask({
+        id: 'task-1',
+        title: 'Externally completed',
+        statusId: 'done',
+        completedAt: '2026-05-12T10:00:00.000Z'
+      })
+    )
+
+    act(() => mocks.listeners.taskCompleted('completed', 'task-1'))
+
+    await waitFor(() =>
+      expect(
+        result.current.tasks.find((candidate) => candidate.id === 'task-1')?.completedAt
+      ).toBeInstanceOf(Date)
+    )
+    expect(tasksService.get).toHaveBeenCalledTimes(1)
+    expect(tasksService.get).toHaveBeenCalledWith('task-1')
+    expect(tasksService.list).not.toHaveBeenCalled()
+    expect(tasksService.listProjects).not.toHaveBeenCalled()
+    expect(tasksService.listStatuses).not.toHaveBeenCalled()
+  })
+
+  it('patches single-task mutations in-place, suppresses echoing events, and inserts repeating successors', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = createWrapper(queryClient)
+    const { result } = renderHook(
+      () => ({
+        data: useTaskWorkspaceData({ enabled: true }),
+        mutations: useTaskWorkspaceMutations()
+      }),
+      { wrapper }
+    )
+
+    await waitFor(() => expect(result.current.data.tasks).toHaveLength(3))
+    vi.mocked(tasksService.list).mockClear()
+    vi.mocked(tasksService.listProjects).mockClear()
+    vi.mocked(tasksService.listStatuses).mockClear()
+    vi.mocked(tasksService.get).mockClear()
+
+    const completedDbTask = makeTask({
+      id: 'task-1',
+      title: 'Parent',
+      statusId: 'done',
+      completedAt: '2026-05-10T12:00:00.000Z'
+    })
+    const nextOccurrenceDbTask = makeTask({
+      id: 'task-1-next',
+      title: 'Parent',
+      statusId: 'todo',
+      dueDate: '2026-05-17',
+      completedAt: null
+    })
+    vi.mocked(tasksService.complete).mockResolvedValueOnce({
+      success: true,
+      task: completedDbTask,
+      nextOccurrence: { id: 'task-1-next', dueDate: '2026-05-17' },
+      nextOccurrenceTask: nextOccurrenceDbTask
+    })
+
+    await act(async () => {
+      await result.current.mutations.updateTask('task-1', {
+        statusId: 'done',
+        completedAt: new Date('2026-05-10T12:00:00.000Z')
+      })
+    })
+
+    // Status already matched `complete`'s returned task, so no redundant `update` IPC was fired.
+    expect(tasksService.complete).toHaveBeenCalledTimes(1)
+    expect(tasksService.update).not.toHaveBeenCalled()
+
+    // Echoing Tauri events for the completed task and spawned successor are suppressed.
+    act(() => {
+      mocks.listeners.taskCompleted('completed', 'task-1')
+      mocks.listeners.taskCreated('created', 'task-1-next')
+    })
+
+    await waitFor(() =>
+      expect(result.current.data.tasks.some((t) => t.id === 'task-1-next')).toBe(true)
+    )
+    expect(result.current.data.tasks.find((t) => t.id === 'task-1')?.completedAt).toBeInstanceOf(
+      Date
+    )
+    expect(tasksService.get).not.toHaveBeenCalled()
+    expect(tasksService.list).not.toHaveBeenCalled()
+    expect(tasksService.listProjects).not.toHaveBeenCalled()
+    expect(tasksService.listStatuses).not.toHaveBeenCalled()
   })
 })
 
