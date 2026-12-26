@@ -34,6 +34,11 @@ const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
 const LTR_ATTRS = { dir: 'ltr' } as const
 const RTL_ATTRS = { dir: 'rtl' } as const
 const NO_DECORATIONS: Decoration[] = []
+// Non-multiple-of-3 length distinguishes BlockDirectionDecorationSet from every
+// stock DecorationSet (whose `children` is flat `[from, to, child]` triples,
+// including `DecorationSet.empty` with length 0), so `stockSet.eq(this)` always
+// short-circuits to `false` without reading any element of `this.children`.
+const NON_PLAIN_CHILDREN_SENTINEL: readonly unknown[] = [null]
 
 const directionCache = new WeakMap<ProseMirrorNode, Direction | null>()
 const decorationSetCache = new WeakMap<ProseMirrorNode, DecorationSet>()
@@ -94,7 +99,7 @@ class BlockDirectionDecorationSet extends DecorationSet {
     // and reads `.length` on both, while its .d.ts omits constructor parameters.
     const instance: unknown = Reflect.construct(
       DecorationSet,
-      [NO_DECORATIONS, NO_DECORATIONS],
+      [NO_DECORATIONS, NON_PLAIN_CHILDREN_SENTINEL],
       BlockDirectionDecorationSet
     )
     if (!(instance instanceof BlockDirectionDecorationSet)) {

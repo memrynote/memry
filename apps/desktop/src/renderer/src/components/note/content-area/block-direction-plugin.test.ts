@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { BlockNoteEditor } from '@blocknote/core'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import {
   BLOCK_DIRECTION_PLUGIN_KEY,
@@ -128,6 +128,12 @@ function simulateViewDecorationPass(doc: ProseMirrorNode, rootSet: DecorationSet
     offset += child.nodeSize
   }
   return childSets
+}
+
+function hasEq(value: unknown): value is { eq: (other: DecorationSet) => boolean } {
+  return (
+    typeof value === 'object' && value !== null && 'eq' in value && typeof value.eq === 'function'
+  )
 }
 
 function pluginDecorations(
@@ -397,6 +403,86 @@ describe('block direction decorations', () => {
       expect(textContentSpy.mock.calls.length).toBeLessThanOrEqual(4)
     } finally {
       textContentSpy.mockRestore()
+    }
+  })
+
+  it('maintains eq symmetry against DecorationSet.empty and stock DecorationSets', () => {
+    const editor = BlockNoteEditor.create({ schema: editorSchema, _headless: true })
+    editor.replaceBlocks(editor.document, [
+      { type: 'paragraph', content: 'سلام دنیا' },
+      { type: 'paragraph', content: 'Hello world' }
+    ])
+    const doc = editor._tiptapEditor.state.doc
+    const dirSet = buildBlockDirectionDecorations(doc)
+    const stockSet = referenceBlockDirectionDecorations(doc)
+
+    expect(hasEq(DecorationSet.empty)).toBe(true)
+    expect(hasEq(dirSet)).toBe(true)
+    expect(hasEq(stockSet)).toBe(true)
+    if (!hasEq(DecorationSet.empty) || !hasEq(dirSet) || !hasEq(stockSet)) return
+
+    expect(dirSet.eq(dirSet)).toBe(true)
+    expect(DecorationSet.empty.eq(dirSet)).toBe(false)
+    expect(dirSet.eq(DecorationSet.empty)).toBe(false)
+    expect(stockSet.eq(dirSet)).toBe(false)
+    expect(dirSet.eq(stockSet)).toBe(false)
+  })
+
+  it('updates DOM dir attributes across RTL/LTR/neutral edits and strips them when unregistered', () => {
+    const editor = BlockNoteEditor.create({ schema: editorSchema, _headless: true })
+    editor.replaceBlocks(editor.document, [
+      { type: 'paragraph', content: 'سلام دنیا' },
+      { type: 'paragraph', content: 'Hello world' }
+    ])
+
+    const mount = document.createElement('div')
+    document.body.appendChild(mount)
+    const extraPlugin = new Plugin({
+      props: {
+        decorations: (state) => {
+          const ranges = collectTextBlockPositions(state.doc)
+          const target = ranges[1]
+          return target && target.to > target.from
+            ? DecorationSet.create(state.doc, [
+                Decoration.inline(target.from, target.from + 1, { class: 'test-co-deco' })
+              ])
+            : DecorationSet.empty
+        }
+      }
+    })
+    const view = new EditorView(mount, {
+      state: EditorState.create({
+        doc: editor._tiptapEditor.state.doc,
+        plugins: [createBlockDirectionPlugin(), extraPlugin]
+      })
+    })
+
+    const domBlockDirs = (): Array<string | null> =>
+      Array.from(mount.querySelectorAll('.bn-block-outer')).map((el) => el.getAttribute('dir'))
+
+    try {
+      expect(domBlockDirs()).toEqual(['rtl', 'ltr'])
+
+      // Flip block 0 from RTL -> LTR -> neutral -> RTL
+      const range0 = collectTextBlockPositions(view.state.doc)[0]
+      view.dispatch(view.state.tr.insertText('English ', range0.from))
+      expect(domBlockDirs()).toEqual(['ltr', 'ltr'])
+
+      const range0After = collectTextBlockPositions(view.state.doc)[0]
+      view.dispatch(view.state.tr.insertText('123 !?', range0After.from, range0After.to))
+      expect(domBlockDirs()).toEqual([null, 'ltr'])
+
+      const range0Neutral = collectTextBlockPositions(view.state.doc)[0]
+      view.dispatch(view.state.tr.insertText('مرحبا ', range0Neutral.from))
+      expect(domBlockDirs()).toEqual(['rtl', 'ltr'])
+
+      // Unregistering the plugin transitions viewDecorations to DecorationSet.empty;
+      // ProseMirror must detect the change and strip every `dir` attribute from the DOM.
+      view.updateState(view.state.reconfigure({ plugins: [] }))
+      expect(mount.querySelectorAll('[dir]')).toHaveLength(0)
+    } finally {
+      view.destroy()
+      mount.remove()
     }
   })
 })
