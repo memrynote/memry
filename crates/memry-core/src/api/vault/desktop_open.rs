@@ -28,6 +28,7 @@ impl Vault {
     ) -> Result<Self, StorageError> {
         let db = open_data_reporting(&Path::new(&directory).join("data.db"), options, warn)?;
         let id = db.call_blocking(crate::storage::vault_identity::resolve)?;
+        reconcile_pdf_sidecars_on_open(&db, &directory)?;
         Ok(Self {
             id,
             db,
@@ -35,10 +36,27 @@ impl Vault {
             directory,
             #[cfg(feature = "markdown")]
             editor: std::sync::OnceLock::new(),
-            #[cfg(feature = "markdown")]
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
             task_status: StatusFollow::default(),
         })
     }
+}
+
+pub(super) fn reconcile_pdf_sidecars_on_open(
+    db: &crate::storage::Db,
+    directory: &str,
+) -> Result<(), StorageError> {
+    let sidecar_dir = crate::domain::pdf_highlights::resolve_sidecar_dir(Path::new(directory));
+    if !sidecar_dir.is_dir() {
+        return Ok(());
+    }
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or_default();
+    db.call_blocking(move |conn| {
+        crate::domain::pdf_highlights::reconcile_sidecars(conn, &sidecar_dir, None, now_ms)
+            .map(drop)
+    })
 }

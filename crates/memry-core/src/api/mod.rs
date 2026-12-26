@@ -23,7 +23,6 @@ pub mod diagnostics;
 pub mod editor;
 pub mod embedding_input_conformance;
 pub mod errors;
-#[cfg(feature = "markdown")]
 pub mod excluded_paths;
 #[cfg(feature = "markdown")]
 pub mod external_feed;
@@ -55,6 +54,7 @@ pub mod note_positions;
 pub mod note_task_commands;
 pub mod notes;
 pub mod notes_write;
+pub mod pdf_highlights;
 pub mod projects;
 pub mod readwise;
 pub mod recently_opened;

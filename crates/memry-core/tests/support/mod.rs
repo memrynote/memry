@@ -235,6 +235,9 @@ pub fn vector_file(name: &str) -> Json {
         "markdown-convert/yxml" => {
             include_str!("../../../../packages/contracts/test-vectors/markdown-convert/yxml.json")
         }
+        "pdf-highlight-anchors" => {
+            include_str!("../../../../packages/contracts/test-vectors/pdf-highlight-anchors.json")
+        }
         other => panic!("no committed vector file named {other}"),
     };
     serde_json::from_str(raw)

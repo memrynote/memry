@@ -87,6 +87,7 @@ mod literal_links;
 mod maintenance;
 mod names;
 pub mod opens;
+pub mod pdf_highlights;
 #[cfg(feature = "markdown")]
 pub mod portal_reads;
 mod query;

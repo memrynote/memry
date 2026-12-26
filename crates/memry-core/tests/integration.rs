@@ -595,6 +595,12 @@ mod outbox_claim_load;
 mod outbox_crdt_batch_cap;
 #[path = "pack_vectors.rs"]
 mod pack_vectors;
+#[path = "pdf_highlight_anchor_vectors.rs"]
+mod pdf_highlight_anchor_vectors;
+#[path = "pdf_highlights.rs"]
+mod pdf_highlights;
+#[path = "pdf_highlights_untrusted.rs"]
+mod pdf_highlights_untrusted;
 #[path = "portal_reads.rs"]
 mod portal_reads;
 #[path = "portal_vectors.rs"]

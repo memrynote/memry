@@ -190,6 +190,7 @@ fn index_note_rows(
     index
         .execute("DELETE FROM note_links WHERE source_id = ?1", params![id])
         .map_err(failed)?;
+    super::pdf_highlights::clear_refs(index, "note", id)?;
     #[cfg(feature = "markdown")]
     super::block_refs::clear(index, id)?;
     body_tags::clear(data, id)?;
@@ -374,6 +375,7 @@ fn index_links(
 ) -> Result<(), StorageError> {
     let document = body_document(data, id)?;
     let Some(document) = document else {
+        super::pdf_highlights::index_note_payload_refs(data, index, id)?;
         return Ok(());
     };
     let blocks = extract_blocks(&document).map_err(|error| crdt_failed(id, error))?;
@@ -381,6 +383,7 @@ fn index_links(
     note_previews::write(data, id, &note_previews::extract(&blocks))?;
     #[cfg(feature = "markdown")]
     super::block_refs::write(index, id, &blocks)?;
+    super::pdf_highlights::index_note_blocks(index, id, &blocks)?;
     #[cfg(feature = "markdown")]
     let embeds = super::embed_links::targets(data, id, &blocks)?;
     #[cfg(not(feature = "markdown"))]

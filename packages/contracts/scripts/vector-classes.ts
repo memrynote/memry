@@ -13,6 +13,7 @@ import { buildMarkdownSeed } from './vectors/markdown-seed'
 import { buildBlockEdit } from './vectors/block-edit'
 import { buildInbox } from './vectors/inbox'
 import { buildNoteBlocks } from './vectors/note-blocks'
+import { buildPdfHighlightAnchors } from './vectors/pdf-highlight-anchors'
 import { buildPortalResolve } from './vectors/portal-resolve'
 import { buildPayloadSchemas } from './vectors/payload-schemas'
 import { buildRedact, buildSafeDimension } from './vectors/redact'
@@ -76,6 +77,10 @@ export const LIVE_CLASSES: readonly VectorClass[] = [
   {
     name: 'payload-schemas',
     files: [{ path: 'payload-schemas.json', build: buildPayloadSchemas }]
+  },
+  {
+    name: 'pdf-highlight-anchors',
+    files: [{ path: 'pdf-highlight-anchors.json', build: buildPdfHighlightAnchors }]
   },
   { name: 'text-extract', files: [{ path: 'text-extract.json', build: buildTextExtract }] },
   { name: 'note-blocks', files: [{ path: 'note-blocks.json', build: buildNoteBlocks }] },

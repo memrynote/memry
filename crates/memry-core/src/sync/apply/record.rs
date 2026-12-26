@@ -9,8 +9,8 @@ use crate::domain::task_merge::{self, Gate};
 use crate::domain::tasks::Inbound;
 use crate::domain::{
     agent_conversation, agent_message, calendar_items, canvas, canvas_folder, folders, home_page,
-    inbox, journal, notes, projects, settings, sticky_draft, tag_definition_merge, task_activity,
-    tasks,
+    inbox, journal, notes, pdf_highlights, projects, settings, sticky_draft, tag_definition_merge,
+    task_activity, tasks,
 };
 // Desktop only, like the locks themselves: iOS never declares `vault_lock`.
 #[cfg(feature = "markdown")]
@@ -96,6 +96,9 @@ pub(super) fn apply_record(
     let merged = match record.item_type.as_str() {
         tasks::ITEM_TYPE => tasks::apply_remote(conn, record, now_ms, clock_device),
         projects::ITEM_TYPE => projects::apply_remote(conn, record, now_ms),
+        pdf_highlights::ITEM_TYPE => {
+            pdf_highlights::merge::apply_remote(conn, record, now_ms, clock_device)
+        }
         // §6.3.1, then §6.8.1's union of `attachmentReferences` (note-handler.ts).
         notes::ITEM_TYPE => apply_note(conn, record, now_ms, clock_device),
         // §6.3.1, keeping local `iconColor` when absent from remote (§13.4).

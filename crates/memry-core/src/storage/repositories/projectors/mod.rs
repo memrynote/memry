@@ -62,6 +62,7 @@ pub mod filters;
 pub mod home_pages;
 pub mod inbox;
 pub mod notes;
+pub mod pdf_highlights;
 pub mod projects;
 pub mod reminders;
 pub mod settings;
@@ -120,6 +121,7 @@ pub fn read(item_type: &str, parsed: &Object) -> Result<Object, ProjectionError>
         "calendar_binding" => calendar::read_binding(parsed),
         "bookmark" => bookmarks::read_bookmark(parsed),
         "canvas" => canvas::read_canvas(parsed),
+        "pdf_highlight" => pdf_highlights::read_pdf_highlight(parsed),
         "vault_lock" => vault_locks::read_vault_lock(parsed),
         "canvas_folder" => canvas_folders::read_canvas_folder(parsed),
         "home_page" => home_pages::read_home_page(parsed),
@@ -165,6 +167,7 @@ pub fn project(
         "calendar_binding" => calendar::project_binding(conn, item, view),
         "bookmark" => bookmarks::project_bookmark(conn, item, view),
         "canvas" => canvas::project_canvas(conn, item, view),
+        "pdf_highlight" => pdf_highlights::project_pdf_highlight(conn, item, view),
         "vault_lock" => vault_locks::project_vault_lock(conn, item, view),
         "canvas_folder" => canvas_folders::project_canvas_folder(conn, item, view),
         "home_page" => home_pages::project_home_page(conn, item, view),
@@ -280,6 +283,7 @@ fn delete_targets(item_type: &str) -> &'static [(&'static str, Option<&'static s
         "bookmark" => &[("bookmarks", Some("id"))],
         "vault_lock" => &[("vault_locks", Some("id"))],
         "canvas" => &[("canvases", Some("id"))],
+        "pdf_highlight" => &[("pdf_highlights", Some("id"))],
         "canvas_folder" => &[("canvas_folders", Some("id"))],
         "home_page" => &[("home_pages", Some("id"))],
         "sticky_draft" => &[("sticky_drafts", Some("id"))],

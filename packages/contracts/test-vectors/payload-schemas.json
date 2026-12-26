@@ -27,7 +27,8 @@
       "calendar_external_event",
       "calendar_binding",
       "bookmark",
-      "canvas"
+      "canvas",
+      "pdf_highlight"
     ],
     "desktopOnlyTypes": [
       "vault_lock",
@@ -38,7 +39,7 @@
       "agent_message"
     ],
     "obligation": "a payload schema is a READER over a preserved string, never the storage shape (FR-033)",
-    "caseCount": 108
+    "caseCount": 112
   },
   "groups": [
     {
@@ -2756,6 +2757,225 @@
           "name": "canvas: verbatim round trip of the unknown-field instance",
           "storedPayloadJson": "{\"id\":\"cnv-1\",\"vaultId\":\"vault-1\",\"title\":\"A board\",\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\",\"folder\":\"Work\",\"icon\":null,\"ownerNoteId\":\"note-1\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"thumbnail\":{\"hash\":\"h1\",\"width\":320}}",
           "expectedPushedPayloadJson": "{\"id\":\"cnv-1\",\"vaultId\":\"vault-1\",\"title\":\"A board\",\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\",\"folder\":\"Work\",\"icon\":null,\"ownerNoteId\":\"note-1\",\"clock\":{\"device-a\":1},\"deletedAt\":null,\"thumbnail\":{\"hash\":\"h1\",\"width\":320}}",
+          "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
+        }
+      ]
+    },
+    {
+      "type": "pdf_highlight",
+      "cases": [
+        {
+          "name": "pdf_highlight: valid, every modelled field populated",
+          "payload": {
+            "kind": "text",
+            "color": "yellow",
+            "sourceKind": "file_note",
+            "sourceId": "note-pdf-1",
+            "ownerNoteId": null,
+            "sourceHash": "sha256:abcdef0123456789",
+            "sourceFilename": "Light at the forest edge.pdf",
+            "page": 8,
+            "quote": "Survival peaked at the gap edge, not at the center.",
+            "prefix": "after the dry season. ",
+            "suffix": " The strongest response occurred",
+            "rects": [
+              {
+                "x": 0.12,
+                "y": 0.34,
+                "width": 0.65,
+                "height": 0.03
+              }
+            ],
+            "anchorState": "anchored",
+            "comment": "Compare soil moisture before choosing the next planting site.",
+            "commentUpdatedAt": "2026-04-16T00:00:00.000Z",
+            "deletedAt": null,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "color": {
+                "device-a": 1
+              },
+              "comment": {
+                "device-a": 1
+              }
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "expectedParsed": {
+            "kind": "text",
+            "color": "yellow",
+            "sourceKind": "file_note",
+            "sourceId": "note-pdf-1",
+            "ownerNoteId": null,
+            "sourceHash": "sha256:abcdef0123456789",
+            "sourceFilename": "Light at the forest edge.pdf",
+            "page": 8,
+            "quote": "Survival peaked at the gap edge, not at the center.",
+            "prefix": "after the dry season. ",
+            "suffix": " The strongest response occurred",
+            "rects": [
+              {
+                "x": 0.12,
+                "y": 0.34,
+                "width": 0.65,
+                "height": 0.03
+              }
+            ],
+            "anchorState": "anchored",
+            "comment": "Compare soil moisture before choosing the next planting site.",
+            "commentUpdatedAt": "2026-04-16T00:00:00.000Z",
+            "deletedAt": null,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "color": {
+                "device-a": 1
+              },
+              "comment": {
+                "device-a": 1
+              }
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "pins": "the projector's field list against the payload's"
+        },
+        {
+          "name": "pdf_highlight: boundary — empty strings, empty arrays, optionals absent",
+          "payload": {
+            "kind": "area",
+            "color": "blue",
+            "sourceKind": "attachment",
+            "sourceId": "att-1",
+            "ownerNoteId": "note-1",
+            "sourceHash": null,
+            "sourceFilename": "",
+            "page": 1,
+            "quote": null,
+            "prefix": null,
+            "suffix": null,
+            "rects": [],
+            "anchorState": "unplaced",
+            "comment": null,
+            "commentUpdatedAt": null,
+            "deletedAt": null,
+            "clock": {},
+            "fieldClocks": {}
+          },
+          "expectedParsed": {
+            "kind": "area",
+            "color": "blue",
+            "sourceKind": "attachment",
+            "sourceId": "att-1",
+            "ownerNoteId": "note-1",
+            "sourceHash": null,
+            "sourceFilename": "",
+            "page": 1,
+            "quote": null,
+            "prefix": null,
+            "suffix": null,
+            "rects": [],
+            "anchorState": "unplaced",
+            "comment": null,
+            "commentUpdatedAt": null,
+            "deletedAt": null,
+            "clock": {},
+            "fieldClocks": {}
+          },
+          "pins": "absent and empty stay distinct across the round trip"
+        },
+        {
+          "name": "pdf_highlight: an unknown field a newer client wrote",
+          "payload": {
+            "kind": "text",
+            "color": "yellow",
+            "sourceKind": "file_note",
+            "sourceId": "note-pdf-1",
+            "ownerNoteId": null,
+            "sourceHash": "sha256:abcdef0123456789",
+            "sourceFilename": "Light at the forest edge.pdf",
+            "page": 8,
+            "quote": "Survival peaked at the gap edge, not at the center.",
+            "prefix": "after the dry season. ",
+            "suffix": " The strongest response occurred",
+            "rects": [
+              {
+                "x": 0.12,
+                "y": 0.34,
+                "width": 0.65,
+                "height": 0.03
+              }
+            ],
+            "anchorState": "anchored",
+            "comment": "Compare soil moisture before choosing the next planting site.",
+            "commentUpdatedAt": "2026-04-16T00:00:00.000Z",
+            "deletedAt": null,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "color": {
+                "device-a": 1
+              },
+              "comment": {
+                "device-a": 1
+              }
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z",
+            "reviewNote": "checked against revised edition"
+          },
+          "expectedParsed": {
+            "kind": "text",
+            "color": "yellow",
+            "sourceKind": "file_note",
+            "sourceId": "note-pdf-1",
+            "ownerNoteId": null,
+            "sourceHash": "sha256:abcdef0123456789",
+            "sourceFilename": "Light at the forest edge.pdf",
+            "page": 8,
+            "quote": "Survival peaked at the gap edge, not at the center.",
+            "prefix": "after the dry season. ",
+            "suffix": " The strongest response occurred",
+            "rects": [
+              {
+                "x": 0.12,
+                "y": 0.34,
+                "width": 0.65,
+                "height": 0.03
+              }
+            ],
+            "anchorState": "anchored",
+            "comment": "Compare soil moisture before choosing the next planting site.",
+            "commentUpdatedAt": "2026-04-16T00:00:00.000Z",
+            "deletedAt": null,
+            "clock": {
+              "device-a": 1
+            },
+            "fieldClocks": {
+              "color": {
+                "device-a": 1
+              },
+              "comment": {
+                "device-a": 1
+              }
+            },
+            "createdAt": "2026-04-16T00:00:00.000Z",
+            "modifiedAt": "2026-04-16T00:00:00.000Z"
+          },
+          "strippedByParse": [
+            "reviewNote"
+          ],
+          "pins": "THE SC-014 CASE: Zod strips the key from the PARSED object, and the stored payload string must not change"
+        },
+        {
+          "name": "pdf_highlight: verbatim round trip of the unknown-field instance",
+          "storedPayloadJson": "{\"kind\":\"text\",\"color\":\"yellow\",\"sourceKind\":\"file_note\",\"sourceId\":\"note-pdf-1\",\"ownerNoteId\":null,\"sourceHash\":\"sha256:abcdef0123456789\",\"sourceFilename\":\"Light at the forest edge.pdf\",\"page\":8,\"quote\":\"Survival peaked at the gap edge, not at the center.\",\"prefix\":\"after the dry season. \",\"suffix\":\" The strongest response occurred\",\"rects\":[{\"x\":0.12,\"y\":0.34,\"width\":0.65,\"height\":0.03}],\"anchorState\":\"anchored\",\"comment\":\"Compare soil moisture before choosing the next planting site.\",\"commentUpdatedAt\":\"2026-04-16T00:00:00.000Z\",\"deletedAt\":null,\"clock\":{\"device-a\":1},\"fieldClocks\":{\"color\":{\"device-a\":1},\"comment\":{\"device-a\":1}},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"modifiedAt\":\"2026-04-16T00:00:00.000Z\",\"reviewNote\":\"checked against revised edition\"}",
+          "expectedPushedPayloadJson": "{\"kind\":\"text\",\"color\":\"yellow\",\"sourceKind\":\"file_note\",\"sourceId\":\"note-pdf-1\",\"ownerNoteId\":null,\"sourceHash\":\"sha256:abcdef0123456789\",\"sourceFilename\":\"Light at the forest edge.pdf\",\"page\":8,\"quote\":\"Survival peaked at the gap edge, not at the center.\",\"prefix\":\"after the dry season. \",\"suffix\":\" The strongest response occurred\",\"rects\":[{\"x\":0.12,\"y\":0.34,\"width\":0.65,\"height\":0.03}],\"anchorState\":\"anchored\",\"comment\":\"Compare soil moisture before choosing the next planting site.\",\"commentUpdatedAt\":\"2026-04-16T00:00:00.000Z\",\"deletedAt\":null,\"clock\":{\"device-a\":1},\"fieldClocks\":{\"color\":{\"device-a\":1},\"comment\":{\"device-a\":1}},\"createdAt\":\"2026-04-16T00:00:00.000Z\",\"modifiedAt\":\"2026-04-16T00:00:00.000Z\",\"reviewNote\":\"checked against revised edition\"}",
           "pins": "the exact bytes that must come back out. An implementation that deserialises into a struct and re-serialises fails here"
         }
       ]

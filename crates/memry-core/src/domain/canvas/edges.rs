@@ -31,7 +31,8 @@ pub struct CanvasEdge {
 /// Replaces the canvas's refs and edges with those its scene draws.
 pub fn rewrite(index: &Connection, canvas_id: &str, scene: &str) -> Result<(), StorageError> {
     let (refs, edges) = refs_and_edges(scene);
-    rewrite_extracted(index, canvas_id, &refs, &edges)
+    rewrite_extracted(index, canvas_id, &refs, &edges)?;
+    crate::domain::search::pdf_highlights::index_canvas_scene(index, canvas_id, scene)
 }
 
 /// Replaces the canvas's refs and edges with pre-extracted `refs` and `edges`.
@@ -138,7 +139,7 @@ fn clear_in(tx: &Connection, canvas_id: &str) -> Result<(), StorageError> {
         )
         .map_err(failed)?;
     }
-    Ok(())
+    crate::domain::search::pdf_highlights::clear_refs(tx, "canvas", canvas_id)
 }
 
 /// Edges matching `filter` on a live canvas. Several arrows joining the same

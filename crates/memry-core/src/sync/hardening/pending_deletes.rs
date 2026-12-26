@@ -36,8 +36,8 @@ mod tests {
     use crate::domain::projects::{self, NewProject, TaskDisposition};
     use crate::domain::tasks::{self, NewTask};
     use crate::domain::{
-        agent_conversation, agent_message, canvas_folder, home_page, inbox, journal, sticky_draft,
-        tag_admin,
+        agent_conversation, agent_message, canvas_folder, home_page, inbox, journal,
+        pdf_highlights, sticky_draft, tag_admin,
     };
     use crate::storage::repositories::sync_items::{self, InboundRecord};
     use crate::storage::{open_data, test_support::temp_dir};
@@ -221,6 +221,19 @@ mod tests {
             "tag_category" => ("cat-1", json!({"name": "Work", "sortOrder": 0})),
             "folder_config" => ("Projects", json!({"icon": null})),
             "property_definition" => ("mood", json!({"name": "mood", "type": "select"})),
+            "pdf_highlight" => (
+                "hl-1",
+                json!({
+                    "kind": "text", "color": "yellow", "sourceKind": "file_note",
+                    "sourceId": "note-pdf-1", "ownerNoteId": null, "sourceHash": "sha256:abc",
+                    "sourceFilename": "paper.pdf", "page": 1, "quote": "copper meadow",
+                    "prefix": null, "suffix": null, "rects": [], "anchorState": "anchored",
+                    "comment": null, "commentUpdatedAt": null, "deletedAt": null,
+                    "fieldClocks": {"color": {"a": 1}, "comment": {"a": 1}},
+                    "createdAt": "2026-03-10T09:00:00.000Z",
+                    "modifiedAt": "2026-03-10T09:00:00.000Z",
+                }),
+            ),
             other => panic!("no fixture for {other}"),
         };
         let mut body = body;
@@ -261,6 +274,9 @@ mod tests {
                 .map(|done| assert!(done, "sticky_draft: nothing to delete")),
             "agent_message" => agent_message::delete(conn, id, "a", NOW + 2)
                 .map(|done| assert!(done, "agent_message: nothing to delete")),
+            "pdf_highlight" => {
+                pdf_highlights::hard_delete(conn, id, "a", NOW + 2).map(|d| d.acknowledge())
+            }
             // No public delete of its own (the calendar purge, a future canvas
             // or lock delete): the tombstone and queued `delete` every domain
             // delete above reduces to (`selection::purge_mirrors`).
@@ -352,7 +368,7 @@ mod tests {
 
     /// Every type this device can delete, or will once its delete is ported,
     /// except `agent_message` ([`WRITTEN_ONCE`]).
-    const TYPES: [&str; 21] = [
+    const TYPES: [&str; 22] = [
         "note",
         "task",
         "project",
@@ -374,6 +390,7 @@ mod tests {
         "tag_category",
         "folder_config",
         "property_definition",
+        "pdf_highlight",
     ];
 
     /// A message is written once: every pulled update of a held id is

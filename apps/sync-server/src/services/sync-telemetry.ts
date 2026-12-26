@@ -26,6 +26,7 @@ type SyncDomain =
   | 'icons'
   | 'locks'
   | 'drafts'
+  | 'pdf_highlights'
 
 const logger = createLogger('SyncTelemetry')
 
@@ -87,6 +88,8 @@ const toSyncDomain = (itemType: SyncItemType): SyncDomain => {
       return 'locks'
     case 'sticky_draft':
       return 'drafts'
+    case 'pdf_highlight':
+      return 'pdf_highlights'
   }
 }
 

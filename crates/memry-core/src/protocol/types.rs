@@ -44,7 +44,7 @@ pub const SYNC_TYPES_HEADER: &str = "X-Memry-Sync-Types";
 /// last. Adding a type here without a projector that understands it is worse
 /// than omitting it: the server would start serving rows this client cannot
 /// apply.
-pub const SUBSCRIBED_ITEM_TYPES: [&str; 21] = [
+pub const SUBSCRIBED_ITEM_TYPES: [&str; 22] = [
     "note",
     "journal",
     "folder_config",
@@ -66,6 +66,7 @@ pub const SUBSCRIBED_ITEM_TYPES: [&str; 21] = [
     "calendar_binding",
     "bookmark",
     "canvas",
+    "pdf_highlight",
 ];
 
 /// The six record types only desktop writes, which the iOS declaration
@@ -88,7 +89,7 @@ pub const DESKTOP_ONLY_RECORD_ITEM_TYPES: [&str; 6] = [
 /// `SYNC_TYPES_HEADER_VALUE` sends them in (`apps/desktop/src/main/sync/http-client.ts:25`).
 /// [`Declaration::desktop`] declares them in this order so its header is
 /// byte-equal to Electron's.
-pub const RECORD_SYNC_ITEM_TYPES: [&str; 27] = [
+pub const RECORD_SYNC_ITEM_TYPES: [&str; 28] = [
     "note",
     "task",
     "project",
@@ -116,6 +117,7 @@ pub const RECORD_SYNC_ITEM_TYPES: [&str; 27] = [
     "home_page",
     "vault_lock",
     "sticky_draft",
+    "pdf_highlight",
 ];
 
 /// The feed-only token that says this client applies purged-tombstone markers
@@ -349,21 +351,22 @@ mod tests {
     }
 
     #[test]
-    fn the_subscribed_declaration_is_the_twenty_one_in_chapter_order() {
+    fn the_subscribed_declaration_is_the_twenty_two_in_chapter_order() {
         let declaration = Declaration::subscribed();
         assert_eq!(declaration.types(), SUBSCRIBED_ITEM_TYPES);
         assert_eq!(
             declaration.header_value(),
             "note,journal,folder_config,custom_icon,tag_definition,tag_category,\
 property_definition,template,task,project,task_activity,reminder,settings,filter,inbox,\
-calendar_source,calendar_event,calendar_external_event,calendar_binding,bookmark,canvas"
+calendar_source,calendar_event,calendar_external_event,calendar_binding,bookmark,canvas,\
+pdf_highlight"
         );
         assert!(!declaration.header_value().contains(' '));
     }
 
     #[test]
-    fn twenty_one_subscribed_and_six_desktop_only_make_twenty_seven_record_types() {
-        assert_eq!(SUBSCRIBED_ITEM_TYPES.len(), 21);
+    fn twenty_two_subscribed_and_six_desktop_only_make_twenty_eight_record_types() {
+        assert_eq!(SUBSCRIBED_ITEM_TYPES.len(), 22);
         assert_eq!(
             DESKTOP_ONLY_RECORD_ITEM_TYPES,
             [
@@ -375,7 +378,7 @@ calendar_source,calendar_event,calendar_external_event,calendar_binding,bookmark
                 "sticky_draft"
             ]
         );
-        assert_eq!(RECORD_SYNC_ITEM_TYPE_COUNT, 27);
+        assert_eq!(RECORD_SYNC_ITEM_TYPE_COUNT, 28);
         for name in SUBSCRIBED_ITEM_TYPES
             .iter()
             .chain(&DESKTOP_ONLY_RECORD_ITEM_TYPES)
@@ -391,24 +394,22 @@ calendar_source,calendar_event,calendar_external_event,calendar_binding,bookmark
         let declaration = Declaration::desktop();
         assert_eq!(declaration.types(), RECORD_SYNC_ITEM_TYPES);
         assert!(declaration.declares_purged_tombstones());
-        // `SYNC_TYPES_HEADER_VALUE`, apps/desktop/src/main/sync/http-client.ts:25.
         assert_eq!(
             declaration.header_value(),
             "note,task,project,settings,inbox,filter,journal,tag_definition,tag_category,\
 property_definition,folder_config,custom_icon,calendar_event,calendar_source,calendar_binding,\
 calendar_external_event,agent_conversation,agent_message,canvas,canvas_folder,bookmark,reminder,\
-template,task_activity,home_page,vault_lock,sticky_draft,purged_tombstones"
+template,task_activity,home_page,vault_lock,sticky_draft,pdf_highlight,purged_tombstones"
         );
-        // `NOTE_BODY_FEED_HEADERS`: `NEGOTIABLE_SYNC_TYPES.join(',')`.
         assert!(
             declaration
                 .header_value_with(Some("note_body"))
-                .ends_with(",vault_lock,sticky_draft,note_body,purged_tombstones")
+                .ends_with(",vault_lock,sticky_draft,pdf_highlight,note_body,purged_tombstones")
         );
         assert!(
             declaration
                 .header_value_without_purged_tombstones()
-                .ends_with(",sticky_draft")
+                .ends_with(",pdf_highlight")
         );
     }
 

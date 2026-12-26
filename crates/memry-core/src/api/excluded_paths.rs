@@ -11,12 +11,16 @@
 
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
+#[cfg(feature = "markdown")]
 use rusqlite::{Connection, OptionalExtension as _, params};
 
+#[cfg(feature = "markdown")]
 use crate::api::errors::StorageError;
+#[cfg(feature = "markdown")]
 use crate::domain::notes::failed;
 
 /// The `meta` key of the remembered patterns: a JSON array of strings.
+#[cfg(feature = "markdown")]
 const REMEMBERED_KEY: &str = "desktop.exclude_patterns";
 
 type Rule = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -57,6 +61,7 @@ impl ExcludedPaths {
     }
 
     /// Whether any rule is set: without one no path needs looking up.
+    #[cfg(feature = "markdown")]
     pub(crate) fn is_set(&self) -> bool {
         self.0
             .read()
@@ -67,6 +72,7 @@ impl ExcludedPaths {
 
 /// The patterns [`remember`] kept, or `None` when none were. What is kept but is not a list of
 /// strings is an error.
+#[cfg(feature = "markdown")]
 pub(crate) fn remembered(conn: &Connection) -> Result<Option<Vec<String>>, StorageError> {
     let text: Option<String> = conn
         .query_row(
@@ -85,6 +91,7 @@ pub(crate) fn remembered(conn: &Connection) -> Result<Option<Vec<String>>, Stora
 }
 
 /// Keeps `patterns` as the ones the shell applies now.
+#[cfg(feature = "markdown")]
 pub(crate) fn remember(conn: &Connection, patterns: &[String]) -> Result<(), StorageError> {
     let text = serde_json::to_string(patterns).map_err(|error| StorageError::Failed {
         what: error.to_string(),
