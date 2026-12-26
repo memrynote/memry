@@ -105,7 +105,7 @@ pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
                 if guard.suspended {
                     false
                 } else if let Some(origin) = guard.origin {
-                    guard.monitor.poll(elapsed_ms(origin))
+                    guard.monitor.poll(elapsed_ms(origin), true)
                 } else {
                     false
                 }
