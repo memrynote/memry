@@ -83,8 +83,10 @@ final class AttachmentTextExtraction {
         if file.pathExtension.lowercased() == "pdf" {
             pages = try await recognizer.recognize(pdfAt: file, maxPages: maxPDFPages)
         } else {
-            let path = file.path(percentEncoded: false)
-            guard let image = await Task.detached(operation: { UIImage(contentsOfFile: path) }).value else {
+            let maxPixels = Int(VisionLensOCR.maxPDFRenderLongEdge)
+            guard let image = await Task.detached(operation: {
+                ImageDownsampler.decode(url: file, maxPixelSize: maxPixels)
+            }).value else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             pages = [try await recognizer.recognize(image: image)]
@@ -205,6 +207,15 @@ struct LiveTextImage: UIViewRepresentable {
 
     func updateUIView(_ view: UIImageView, context: Context) {
         view.accessibilityLabel = label
+        if view.image !== image {
+            view.image = image
+            if let interaction = view.interactions.compactMap({ $0 as? ImageAnalysisInteraction }).first {
+                context.coordinator.task?.cancel()
+                interaction.analysis = nil
+                interaction.preferredInteractionTypes = []
+                context.coordinator.analyze(image, into: interaction)
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
