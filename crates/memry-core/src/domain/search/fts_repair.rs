@@ -7,7 +7,8 @@
 //! (`apps/desktop/src/main/database/fts-rebuild.ts:28-60`, `vault/index.ts:340-410`): once a
 //! pass fails on corruption, FTS5's `integrity-check` names the damaged tables and they are
 //! rebuilt. [`repair`] drops and recreates only those, with the indexes on their content
-//! table (`fts_tasks`' id index, index migration 0014), and clears their watermarks,
+//! table (`fts_tasks`' id index from migration 0014, and `fts_notes`'/`fts_inbox`'s from
+//! migration 0016), and clears their watermarks,
 //! `data.user_version` and the resume point, so the next pass is a full one that refills
 //! every search table from `data.db`. The rest of `index.db` (links, properties, embedding
 //! state) is left alone.

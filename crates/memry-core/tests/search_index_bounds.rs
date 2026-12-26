@@ -9,13 +9,13 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_core::domain::search::semantic::{self, SemanticHit};
 use memry_core::domain::search::{
-    self, Groups, NOTES_WATERMARK_KEY, SearchFilter, inbox as fts_inbox,
+    self, Groups, LinkChanges, NOTES_WATERMARK_KEY, RESUME_KEY, SearchFilter, inbox as fts_inbox,
 };
 use memry_core::storage::migrations::{self, DATA_MIGRATIONS, INDEX_MIGRATIONS};
 use memry_core::storage::open_index;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
-use rusqlite::{Connection, StatementStatus};
+use rusqlite::{Connection, OptionalExtension as _, StatementStatus};
 
 const NOW: i64 = 1_760_000_000_000;
 
@@ -506,4 +506,119 @@ fn upgrading_pre_migration_v15_index_db_preserves_rows_and_legacy_watermarks() {
         hits.notes.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
         ["n1"]
     );
+}
+
+#[test]
+fn resumed_multibatch_pass_does_not_lose_writes_before_resume_cursor() {
+    let run_case = |label: &str, edit_at: i64, title: &str, cold_followup: bool| {
+        let dir = crate::support::scratch_dir(label);
+        let vault = Vault::open(label.to_owned(), dir.path().display().to_string()).expect("open");
+        vault
+            .db_handle()
+            .call_blocking(|conn| {
+                let tx = conn.transaction().expect("tx");
+                for i in 0..210 {
+                    put(
+                        &tx,
+                        "note",
+                        &format!("n{i:04}"),
+                        &format!(r#"{{"title":"Seed {i}"}}"#),
+                        None,
+                        NOW,
+                    );
+                }
+                tx.commit().expect("commit");
+                Ok::<_, StorageError>(())
+            })
+            .expect("seed");
+
+        let search = vault.search(None).expect("search");
+        let idx = search.index_handle();
+        let has_resume = || {
+            idx.read_blocking(|c| {
+                c.query_row(
+                    "SELECT value FROM index_meta WHERE key = ?1",
+                    [RESUME_KEY],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })
+            })
+            .unwrap()
+            .is_some()
+        };
+        let completed = search
+            .reindex_until(&has_resume, &mut LinkChanges::default())
+            .expect("paused pass");
+        assert!(!completed, "{label}: expected stop after first batch");
+        assert!(has_resume(), "{label}: RESUME_KEY must be persisted");
+
+        // Write n0000 (guaranteed <= notes_after since batch 1 starts at n0000) while paused.
+        vault
+            .db_handle()
+            .call_blocking(|conn| {
+                put(
+                    conn,
+                    "note",
+                    "n0000",
+                    &format!(r#"{{"title":"{title}"}}"#),
+                    None,
+                    edit_at,
+                );
+                Ok::<_, StorageError>(())
+            })
+            .expect("edit paused note");
+
+        // Resume finishes the paused pass; must clear tie hash & skip caching SyncedAnchor.
+        search.reindex().expect("resume pass");
+        assert!(!has_resume(), "{label}: RESUME_KEY cleared after resume");
+        let tie_left: Option<String> = idx
+            .read_blocking(|c| {
+                c.query_row(
+                    "SELECT value FROM index_meta WHERE key = 'watermark.fts_notes.tie'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })
+            })
+            .unwrap();
+        assert_eq!(tie_left, None, "{label}: resumed pass must clear tie hash");
+
+        let (_reopened_vault, followup) = if cold_followup {
+            drop(idx);
+            drop(search);
+            drop(vault);
+            let fresh =
+                Vault::open(label.to_owned(), dir.path().display().to_string()).expect("reopen");
+            let fresh_search = fresh.search(None).expect("cold reopen");
+            (fresh, fresh_search)
+        } else {
+            (vault, search)
+        };
+        let after = followup.reindex().expect("follow-up reindex");
+        assert!(
+            after.notes_indexed >= 1,
+            "{label}: follow-up pass must index paused write"
+        );
+        let hits = followup.search(title.to_owned(), None, 10).expect("search");
+        assert_eq!(
+            hits.notes.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            ["n0000"],
+            "{label}: edited note must be searchable"
+        );
+    };
+
+    run_case(
+        "resume-later-inproc",
+        NOW + 500,
+        "Paused Later Inproc",
+        false,
+    );
+    run_case("resume-same-ms-inproc", NOW, "Paused Same Inproc", false);
+    run_case("resume-same-ms-cold", NOW, "Paused Same Cold", true);
 }

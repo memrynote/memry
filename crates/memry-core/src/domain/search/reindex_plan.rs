@@ -191,6 +191,8 @@ impl ReindexPass {
                         || (notes_watermark == Some(resume.notes_from)
                             && tasks_watermark == Some(resume.tasks_from)))
             });
+        let resumed = resume.is_some();
+        let planned_cursor = if resumed { None } else { planned_cursor };
         let (full, notes_from, tasks_from) = match &resume {
             Some(resume) => (resume.full, resume.notes_from, resume.tasks_from),
             None if needs_full => (true, 0, 0),
@@ -296,6 +298,16 @@ impl ReindexPass {
                 rows,
             )
         };
+        let notes_tie = if resumed {
+            TieUpdate::Clear
+        } else {
+            note_cands.tie
+        };
+        let tasks_tie = if resumed {
+            TieUpdate::Clear
+        } else {
+            task_cands.tie
+        };
         Ok(Self::from_parts(
             Reindexed {
                 full: resume.full,
@@ -304,8 +316,8 @@ impl ReindexPass {
             resume,
             notes,
             tasks,
-            note_cands.tie,
-            task_cands.tie,
+            notes_tie,
+            tasks_tie,
             inbox_cands,
             expect,
             files,
