@@ -196,6 +196,7 @@ pub struct AccountService {
     key_op: tokio::sync::Mutex<()>,
     /// The Google sign-in waiting for its browser (`oauthSessions`, `ipc/auth-oauth-state.ts`).
     oauth: Mutex<Option<oauth::OAuthAttempt>>,
+    otp_cancelled: tokio::sync::Notify,
     /// One Google start or Cancel at a time: a start ends the attempt before it.
     oauth_start: tokio::sync::Mutex<()>,
     /// Cancels asked for, counted before each waits for `oauth_start`.
@@ -329,6 +330,7 @@ impl AccountService {
             phrase: Mutex::new(None),
             key_op: tokio::sync::Mutex::new(()),
             oauth: Mutex::new(None),
+            otp_cancelled: tokio::sync::Notify::new(),
             oauth_start: tokio::sync::Mutex::new(()),
             oauth_cancels: std::sync::atomic::AtomicU64::new(0),
             directory: tokio::sync::Mutex::new(None),
@@ -433,13 +435,8 @@ impl AccountService {
     }
 
     pub fn cancel_otp(&self) -> Result<(), AccountError> {
-        // A failed verification may already have ended this attempt.
-        if !matches!(
-            self.session.state(),
-            AuthState::SignedOut | AuthState::SessionExpired
-        ) {
-            self.session.abandon_email_sign_in()?;
-        }
+        self.session.abandon_email_sign_in()?;
+        self.otp_cancelled.notify_waiters();
         Ok(())
     }
 
@@ -451,6 +448,7 @@ impl AccountService {
     /// and configured accounts (known-device or recovery input). `sync.email` is the address the
     /// code was sent to, which the session holds (`auth-device-handlers.ts:325`).
     pub async fn verify_otp(&self, code: String) -> Result<OtpVerified, AccountError> {
+        let cancelled = self.otp_cancelled.notified();
         // The session refuses the code outside `AwaitingOtp`, so `None` never reaches the write.
         let email = match self.session.state() {
             AuthState::AwaitingOtp { email } => Some(email),
@@ -462,14 +460,17 @@ impl AccountService {
                 sync.insert("email".into(), Value::from(email));
             })?;
         }
-        let outcome = self
-            .finish_sign_in(sign_in::SignInAnswer {
+        // Drop a pending recovery lookup before it can register with a retry's setup token.
+        let outcome = tokio::select! {
+            biased;
+            () = cancelled => return Err(AuthError::NoSetupToken.into()),
+            result = self.finish_sign_in(sign_in::SignInAnswer {
                 needs_setup: answer.needs_setup.unwrap_or(false),
                 known_device: answer.known_device == Some(true),
                 is_paid: answer.is_paid,
                 encryption_key_state: answer.encryption_key_state,
-            })
-            .await?;
+            }) => result?,
+        };
         Ok(OtpVerified {
             is_new_user: answer.is_new_user.unwrap_or(false),
             needs_setup: outcome.needs_setup,

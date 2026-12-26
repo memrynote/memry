@@ -283,6 +283,7 @@ impl AuthSession {
             },
             "open a provider sheet",
         )?;
+        pending.email = None;
         pending.session_nonce = Some(random_nonce());
         pending.web_callback = web_callback;
         Ok(next)

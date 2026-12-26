@@ -141,6 +141,10 @@ async fn expired_provider_attempts_keep_the_vault_bound_until_the_owner_returns(
         .await
         .unwrap();
     assert_eq!(result.state, AuthState::SetupPending);
+    assert!(matches!(
+        session.abandon_email_sign_in(),
+        Err(AuthError::InvalidState { .. })
+    ));
     assert_eq!(session.abandon_setup().unwrap(), AuthState::SessionExpired);
     assert_eq!(session.sign_out().await.unwrap(), AuthState::SignedOut);
     assert_eq!(store.text(SecureStoreKey::MasterKey), None);

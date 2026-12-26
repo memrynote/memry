@@ -141,6 +141,10 @@ impl AuthSession {
     /// `SetupNotRenewable`, rather than adding one. Rust-only.
     pub fn abandon_setup(&self) -> Result<AuthState, AuthError> {
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        self.abandon_pending_setup(&mut pending)
+    }
+
+    fn abandon_pending_setup(&self, pending: &mut PendingSignIn) -> Result<AuthState, AuthError> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let expired = match *state {
             AuthState::SetupPending => super::transition(&state, &AuthEvent::SetupTokenExpired),
@@ -161,19 +165,24 @@ impl AuthSession {
         Ok(next)
     }
 
-    /// Ends an email-code attempt that is still waiting for its code, so the
-    /// user can ask for a code at another address. Nothing is cleared: the
-    /// keys a known device signs back in with stay. Rust-only.
+    /// The code screen stays open through setup. Back discards the email attempt, not
+    /// the device keys or a provider's setup. A failed attempt may already have ended.
     pub fn abandon_email_sign_in(&self) -> Result<AuthState, AuthError> {
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        if !matches!(self.state_now(), AuthState::AwaitingOtp { .. }) {
-            return Err(AuthError::InvalidState {
+        match self.state_now() {
+            AuthState::AwaitingOtp { .. } => {
+                *pending = PendingSignIn::default();
+                self.apply(AuthEvent::SignInFailed, "abandon an email sign-in")
+            }
+            AuthState::SetupPending | AuthState::SetupExpired if pending.email.is_some() => {
+                self.abandon_pending_setup(&mut pending)
+            }
+            state @ (AuthState::SignedOut | AuthState::SessionExpired) => Ok(state),
+            state => Err(AuthError::InvalidState {
                 action: "abandon an email sign-in".to_string(),
-                state: state_name(&self.state_now()),
-            });
+                state: state_name(&state),
+            }),
         }
-        *pending = PendingSignIn::default();
-        self.apply(AuthEvent::SignInFailed, "abandon an email sign-in")
     }
 
     /// The edge is checked before anything is cleared. An attempt still waiting
