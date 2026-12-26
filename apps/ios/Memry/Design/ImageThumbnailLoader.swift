@@ -129,6 +129,7 @@ final class ImageThumbnailCache: @unchecked Sendable {
 
     /// Returns a cached downsampled image or decodes it off the main actor.
     func load(url: URL, maxPixelSize: Int) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         if let hit = cached(url: url, maxPixelSize: maxPixelSize) {
             return hit
         }
