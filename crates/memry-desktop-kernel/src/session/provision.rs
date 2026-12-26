@@ -89,12 +89,7 @@ impl Session {
         name: Option<&str>,
     ) -> Result<(), SessionError> {
         let core = super::open::prepare_core_dir(folder, self.vault_migrator().as_ref())?;
-        let vault = Vault::open_with(
-            core.to_string_lossy().into_owned(),
-            OpenOptions {
-                verify_integrity: false,
-            },
-        )?;
+        let vault = Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default())?;
         vault.bind_server_vault(server_vault_id)?;
         drop(vault);
         let path = folder.to_string_lossy().into_owned();

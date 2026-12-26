@@ -73,3 +73,92 @@ fn an_origin_the_core_cannot_record_fails_the_open() {
 
     assert!(open_headless(&vault).is_err());
 }
+
+/// Routine headless opens skip full-database `PRAGMA quick_check(1)` (#7503) so opening a large
+/// vault does not scan every page, while still letting verified opens detect deep corruption and
+/// still reporting `SQLITE_CORRUPT` reactively if a query touches the damaged page.
+#[test]
+fn open_headless_skips_full_quick_check_and_surfaces_corruption_on_read() {
+    use memry_core::api::errors::StorageError;
+    use memry_core::storage::{OpenOptions, open_data_with};
+
+    let f = fixture();
+    let vault = f.vault("v");
+    let path = created(&vault);
+
+    // Seed an unqueried table with a dedicated multi-page blob payload, checkpoint into data.db,
+    // and corrupt a leaf page header belonging to that payload without touching page 1.
+    let marker = b"HEADLESS_CORRUPT_PAGE_MARKER_9876543210";
+    let payload = marker.repeat(120);
+    let page_size: usize = {
+        let conn = rusqlite::Connection::open(&path).expect("open core");
+        let ps: i64 = conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .expect("page_size");
+        for i in 0..8 {
+            conn.execute(
+                "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+                 VALUES (?1, ?2, ?3, 1)",
+                rusqlite::params![format!("doc-{i}"), i, &payload],
+            )
+            .expect("seed blob");
+        }
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .expect("checkpoint");
+        usize::try_from(ps).expect("positive page size")
+    };
+    for side in ["data.db-wal", "data.db-shm"] {
+        let _ = std::fs::remove_file(vault.join(".memry/core").join(side));
+    }
+
+    let mut bytes = std::fs::read(&path).expect("read data.db");
+    let pos = bytes
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .expect("seeded payload page in data.db");
+    let page_start = (pos / page_size) * page_size;
+    assert!(page_start >= page_size, "target page must not be page 1");
+    bytes[page_start..page_start + 16].fill(0xFF);
+    std::fs::write(&path, &bytes).expect("corrupt leaf page");
+
+    // A verified open (the desktop GUI app / Repair) still runs quick_check(1) and detects it.
+    assert!(matches!(
+        open_data_with(
+            &path,
+            OpenOptions {
+                verify_integrity: true,
+                ..Default::default()
+            },
+        ),
+        Err(StorageError::Corrupt { .. })
+    ));
+
+    // Headless open skips the full-DB scan and opens without reading every page.
+    let HeadlessOpen::Opened(opened) = open_headless(&vault).expect("headless open") else {
+        panic!("open_headless should not run full-DB quick_check(1) over unqueried pages");
+    };
+
+    // Reading the damaged table still fails reactively with SQLITE_CORRUPT.
+    let err = opened
+        .db_handle()
+        .read_blocking(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT update_blob FROM yjs_updates")
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            let rows = stmt
+                .query_map([], |row| row.get::<_, Vec<u8>>(0))
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            for row in rows {
+                let _ = row.map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            }
+            Ok(())
+        })
+        .expect_err("reading corrupt page must fail");
+    assert!(err.is_corrupt(), "expected reactive SQLITE_CORRUPT: {err}");
+}

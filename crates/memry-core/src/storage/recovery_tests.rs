@@ -57,6 +57,7 @@ fn corrupt_recovery_resumes_from_the_quarantine_after_a_failed_rebuild() {
     // Until it finishes, a verified open does not hand out an empty database.
     let verified = crate::storage::OpenOptions {
         verify_integrity: true,
+        ..Default::default()
     };
     assert!(matches!(
         crate::storage::open_data_with(&path, verified),

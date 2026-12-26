@@ -189,11 +189,14 @@ pub fn notes_error(error: NotesError) -> CliError {
     }
 }
 
-/// The message of a core write's error: [`BUSY`] when the app held the database past its busy
-/// timeout (a sync apply, a reindex batch), the rest as core words it.
+/// The message of a core error: [`BUSY`] when the app held the database past its busy timeout,
+/// [`DAMAGED`] when SQLite reports corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`), the rest
+/// as core words it.
 pub fn storage_error(error: StorageError) -> CliError {
     if error.is_busy() {
         BUSY.into()
+    } else if error.is_corrupt() {
+        DAMAGED.into()
     } else {
         CliError(error.to_string())
     }
