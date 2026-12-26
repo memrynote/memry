@@ -427,6 +427,8 @@ mod fold_chunks_store;
 mod header_tags;
 #[path = "header_tags_untrusted.rs"]
 mod header_tags_untrusted;
+#[path = "hot_query_indexes.rs"]
+mod hot_query_indexes;
 #[path = "http_client.rs"]
 mod http_client;
 #[path = "icon_colors.rs"]

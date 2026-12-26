@@ -174,12 +174,14 @@ impl Tasks {
     /// Every project with its statuses; archived ones only when asked.
     pub fn projects(&self, include_archived: bool) -> Result<Vec<ProjectItem>, StorageError> {
         self.db.read_blocking(move |conn| {
-            let mut items = Vec::new();
-            for project in projects::list(conn, include_archived)? {
-                let statuses = projects::statuses(conn, &project.id)?;
-                items.push(ProjectItem::new(project, statuses));
-            }
-            Ok(items)
+            let mut by_project = projects::statuses_by_project(conn, include_archived)?;
+            Ok(projects::list(conn, include_archived)?
+                .into_iter()
+                .map(|project| {
+                    let statuses = by_project.remove(&project.id).unwrap_or_default();
+                    ProjectItem::new(project, statuses)
+                })
+                .collect())
         })
     }
 
@@ -213,7 +215,7 @@ impl Tasks {
         selected_note_ids: Vec<String>,
         query: String,
     ) -> Result<Vec<TaskLocationOption>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             let records = task_records::all(conn)?;
             let tasks: Vec<task_filter::FilterTask> =
                 records.iter().map(TaskRecord::filter_task).collect();
@@ -279,7 +281,8 @@ struct Shared {
 
 impl PageTasks {
     fn load(conn: &Connection) -> Result<Self, StorageError> {
-        let records = task_records::all(conn)?;
+        let (projects, status_types) = load_filter_projects(conn)?;
+        let records = task_records::all_with_status_types(conn, &status_types)?;
         Ok(Self {
             by_id: records
                 .iter()
@@ -289,7 +292,7 @@ impl PageTasks {
             view_tasks: records.iter().map(TaskRecord::view_task).collect(),
             filter_tasks: records.iter().map(TaskRecord::filter_task).collect(),
             records,
-            projects: filter_projects(conn)?,
+            projects,
             notes: note_index(conn)?,
             shared: RefCell::default(),
         })
@@ -532,19 +535,32 @@ impl PageTasks {
     }
 }
 
-/// Every project as the filters read it, archived ones included (a task in an
-/// archived project still sorts and groups by it).
-pub(crate) fn filter_projects(conn: &Connection) -> Result<Vec<FilterProject>, StorageError> {
+type FilterProjects = (
+    Vec<FilterProject>,
+    HashMap<(String, String), projects::StatusType>,
+);
+
+/// Every project as the filters read it (archived included), plus the status-type
+/// lookup map built from the same single read of `project_statuses`.
+fn load_filter_projects(conn: &Connection) -> Result<FilterProjects, StorageError> {
+    let mut by_project = projects::statuses_by_project(conn, true)?;
+    let mut types = HashMap::new();
     let mut out = Vec::new();
     for project in projects::list(conn, true)? {
-        let statuses = projects::statuses(conn, &project.id)?
+        let statuses = by_project
+            .remove(&project.id)
+            .unwrap_or_default()
             .into_iter()
-            .map(|status| FilterStatus {
-                status_type: StatusType::from_name(status.status_type().as_str())
-                    .unwrap_or(StatusType::InProgress),
-                id: status.id,
-                color: status.color,
-                order: status.position,
+            .map(|status| {
+                let kind = status.status_type();
+                types.insert((project.id.clone(), status.id.clone()), kind);
+                FilterStatus {
+                    status_type: StatusType::from_name(kind.as_str())
+                        .unwrap_or(StatusType::InProgress),
+                    id: status.id,
+                    color: status.color,
+                    order: status.position,
+                }
             })
             .collect();
         out.push(FilterProject {
@@ -554,7 +570,7 @@ pub(crate) fn filter_projects(conn: &Connection) -> Result<Vec<FilterProject>, S
             statuses,
         });
     }
-    Ok(out)
+    Ok((out, types))
 }
 
 /// The note index the folder and note groupings resolve source notes with.

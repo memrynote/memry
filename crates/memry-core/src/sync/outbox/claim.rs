@@ -160,8 +160,9 @@ fn claimable() -> String {
         "(next_attempt_at IS NULL OR next_attempt_at <= ?1)
          AND NOT (op = ?2 AND EXISTS (
                SELECT 1 FROM outbox held
-                WHERE held.op = ?2 AND held.item_id = outbox.item_id
-                  AND held.id < outbox.id AND held.next_attempt_at > ?1))
+                WHERE held.op = '{OP_CRDT_UPDATE}' AND held.item_id = outbox.item_id
+                  AND held.id < outbox.id AND held.next_attempt_at IS NOT NULL
+                  AND held.next_attempt_at > ?1))
          AND NOT (op = ?2 AND item_id IN (SELECT value FROM json_each(?4)))
          AND id NOT IN (SELECT value FROM json_each(?6))
          AND NOT (op = ?5 AND item_type IN (

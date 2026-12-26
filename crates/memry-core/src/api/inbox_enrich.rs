@@ -127,6 +127,13 @@ impl Inbox {
         &self,
         error: String,
     ) -> Result<StalledTranscriptions, StorageError> {
+        if self
+            .db
+            .read_blocking(crate::domain::inbox::unfinished_voice_ids)?
+            .is_empty()
+        {
+            return Ok(StalledTranscriptions::default());
+        }
         self.write(move |conn, device, now| {
             enrich::fail_stalled_transcriptions(conn, &error, device, now)
         })

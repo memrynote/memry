@@ -314,28 +314,21 @@ pub fn fail_stalled_transcriptions(
     now_ms: i64,
 ) -> Result<StalledTranscriptions, StorageError> {
     let mut sweep = StalledTranscriptions::default();
-    for item in super::queries::list_active(conn, true)? {
-        let unfinished = matches!(
-            item.transcription_status.as_deref(),
-            Some("pending" | "processing")
-        );
-        if item.item_type != "voice" || !unfinished {
-            continue;
-        }
+    for item_id in super::queries::unfinished_voice_ids(conn)? {
         let live = [InboxJobStatus::Pending, InboxJobStatus::Running];
-        let queued = jobs::list(conn, std::slice::from_ref(&item.id), &live)?
+        let queued = jobs::list(conn, std::slice::from_ref(&item_id), &live)?
             .iter()
             .any(|job| job.job_type == InboxJobType::Transcription);
-        if queued || !super::queries::written_only_by(conn, &item.id, device_id)? {
-            sweep.left.push(item.id);
+        if queued || !super::queries::written_only_by(conn, &item_id, device_id)? {
+            sweep.left.push(item_id);
             continue;
         }
-        match fail_transcription(conn, &item.id, error, device_id, now_ms) {
+        match fail_transcription(conn, &item_id, error, device_id, now_ms) {
             Ok(failed) => {
                 failed.acknowledge();
-                sweep.failed.push(item.id);
+                sweep.failed.push(item_id);
             }
-            Err(error) => sweep.errors.push((item.id, error)),
+            Err(error) => sweep.errors.push((item_id, error)),
         }
     }
     Ok(sweep)
