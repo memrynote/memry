@@ -9,6 +9,9 @@ use memry_core::domain::inbox::ingest::{
     InboxArticle, InboxArticleProperties, InboxExtractionStatus,
 };
 use serde_json::{Map, Value};
+use tempfile::NamedTempFile;
+
+use super::schema_de;
 
 /// A capture that passed the schema.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +26,37 @@ pub struct ArticleCapture {
     pub vault_id: Option<String>,
 }
 
-const MODES: [&str; 4] = ["article", "selection", "screenshot", "pdf"];
+/// Decoded attachment bytes from a data URL: inline when small, spilled to an auto-cleaned temp
+/// file when large so multi-megabyte PDFs never occupy a second heap buffer.
+pub(super) enum AttachmentBytes {
+    Inline(Vec<u8>),
+    TempFile { file: NamedTempFile, len: usize },
+}
+
+/// Result of decoding an optional `screenshotDataUrl` / `pdfDataUrl` string in place while
+/// borrowing the raw request buffer.
+pub(super) enum DecodedDataUrl {
+    Ready {
+        mime: String,
+        payload: AttachmentBytes,
+    },
+    Invalid,
+}
+
+/// A validated capture produced by single-pass typed deserialization with data URLs decoded
+/// directly from the request slice (no `serde_json::Value` DOM or cloned base64 string).
+pub(super) struct ParsedCapture {
+    pub(super) article: InboxArticle,
+    pub(super) screenshot: Option<DecodedDataUrl>,
+    pub(super) pdf: Option<DecodedDataUrl>,
+    pub(super) pdf_filename: Option<String>,
+    pub(super) tags: Option<Vec<String>>,
+    pub(super) force: bool,
+    pub(super) folder: Option<String>,
+    pub(super) vault_id: Option<String>,
+}
+
+pub(super) const MODES: [&str; 4] = ["article", "selection", "screenshot", "pdf"];
 
 /// `json` with every unpaired UTF-16 surrogate escape inside a string (`\ud83d` without its low
 /// half, or a low half alone) replaced by `\ufffd`, as `toWellFormed` would. The extension cuts
@@ -41,7 +74,6 @@ pub fn to_well_formed(json: &str) -> Cow<'_, str> {
             }
             b'\\' if in_string => {
                 let Some(unit) = escaped_unit(bytes, at) else {
-                    // `\\`, `\"` and the other two-byte escapes.
                     at += 2;
                     continue;
                 };
@@ -68,7 +100,6 @@ pub fn to_well_formed(json: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// The code unit of a `\uXXXX` escape starting at `at`.
 fn escaped_unit(bytes: &[u8], at: usize) -> Option<u16> {
     let hex = bytes.get(at..at + 6)?.strip_prefix(b"\\u")?;
     if !hex.iter().all(u8::is_ascii_hexdigit) {
@@ -81,20 +112,46 @@ fn is_low_surrogate(unit: u16) -> bool {
     (0xdc00..0xe000).contains(&unit)
 }
 
+pub(super) fn parse_url_str(raw: &str) -> Option<String> {
+    let trimmed = raw.trim_matches(is_js_whitespace);
+    url::Url::parse(trimmed).ok()?;
+    Some(trimmed.to_owned())
+}
+
+pub(super) fn parse_bounded_str(text: &str, min: usize, max: usize) -> Option<String> {
+    let len = text.encode_utf16().count();
+    (min..=max).contains(&len).then(|| text.to_owned())
+}
+
+pub(super) fn parse_extraction_status(raw: &str) -> Option<InboxExtractionStatus> {
+    match raw {
+        "full" => Some(InboxExtractionStatus::Full),
+        "partial" => Some(InboxExtractionStatus::Partial),
+        "failed" => Some(InboxExtractionStatus::Failed),
+        _ => None,
+    }
+}
+
+/// Single-pass typed JSON deserialization into [`ParsedCapture`], decoding `screenshotDataUrl`
+/// and `pdfDataUrl` directly from borrowed slices without building a `serde_json::Value` DOM.
+pub(super) fn parse_str_decoded(json: &str) -> Option<ParsedCapture> {
+    schema_de::parse_str_decoded(json)
+}
+
+/// Single-pass typed JSON deserialization into [`ArticleCapture`] without a `Value` DOM.
+pub fn parse_str(json: &str) -> Option<ArticleCapture> {
+    schema_de::parse_str_raw(json)
+}
+
 /// `None` when `value` is not a valid capture (`422 invalid-capture`).
 pub fn parse(value: &Value) -> Option<ArticleCapture> {
     let body = value.as_object()?;
-    let url = url(body.get("url")?)?;
-    let mode = string(body.get("mode")?)?;
-    if !MODES.contains(&mode.as_str()) {
+    let url = parse_url_str(body.get("url")?.as_str()?)?;
+    let mode = body.get("mode")?.as_str()?;
+    if !MODES.contains(&mode) {
         return None;
     }
-    let extraction_status = match string(body.get("extractionStatus")?)?.as_str() {
-        "full" => InboxExtractionStatus::Full,
-        "partial" => InboxExtractionStatus::Partial,
-        "failed" => InboxExtractionStatus::Failed,
-        _ => return None,
-    };
+    let extraction_status = parse_extraction_status(body.get("extractionStatus")?.as_str()?)?;
     let article = InboxArticle {
         url,
         content_markdown: string(body.get("contentMarkdown")?)?,
@@ -107,11 +164,13 @@ pub fn parse(value: &Value) -> Option<ArticleCapture> {
         article,
         screenshot_data_url: optional(body, "screenshotDataUrl", string)?,
         pdf_data_url: optional(body, "pdfDataUrl", string)?,
-        pdf_filename: optional(body, "pdfFilename", |v| bounded(v, 0, 255))?,
+        pdf_filename: optional(body, "pdfFilename", |v| {
+            parse_bounded_str(v.as_str()?, 0, 255)
+        })?,
         tags: optional(body, "tags", tags)?,
         force: optional(body, "force", Value::as_bool)?.unwrap_or(false),
-        folder: optional(body, "folder", |v| bounded(v, 1, 1024))?,
-        vault_id: optional(body, "vaultId", |v| bounded(v, 1, 128))?,
+        folder: optional(body, "folder", |v| parse_bounded_str(v.as_str()?, 1, 1024))?,
+        vault_id: optional(body, "vaultId", |v| parse_bounded_str(v.as_str()?, 1, 128))?,
     })
 }
 
@@ -127,8 +186,6 @@ fn properties(value: &Value) -> Option<InboxArticleProperties> {
     })
 }
 
-/// `Some(None)` for an absent key, `None` (invalid) for a present key `read` refuses, `null`
-/// included.
 fn optional<T>(
     map: &Map<String, Value>,
     key: &str,
@@ -144,22 +201,8 @@ fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
-fn bounded(value: &Value, min: usize, max: usize) -> Option<String> {
-    let text = value.as_str()?;
-    let len = text.encode_utf16().count();
-    (min..=max).contains(&len).then(|| text.to_owned())
-}
-
 fn tags(value: &Value) -> Option<Vec<String>> {
     value.as_array()?.iter().map(string).collect()
-}
-
-/// `z.url()`: the input trimmed as JavaScript's `String.prototype.trim` trims, then parsed by
-/// `new URL()` (the `url` crate is the same WHATWG parser).
-fn url(value: &Value) -> Option<String> {
-    let trimmed = value.as_str()?.trim_matches(is_js_whitespace);
-    url::Url::parse(trimmed).ok()?;
-    Some(trimmed.to_owned())
 }
 
 /// ECMAScript WhiteSpace and LineTerminator, which `trim` removes. Rust's `char::is_whitespace`
