@@ -792,7 +792,7 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func renewSetupToken() async throws  -> AuthState
     
     /**
-     * `SignedOut -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
+     * `SignedOut | SessionExpired -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
      * carry on both calls (chapter 02 §2.6). The body is
      * [`Self::request_email_code_answer`].
      */
@@ -816,7 +816,7 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     /**
      * `AwaitingOtp -> SetupPending`. A wrong, expired or rate-limited code
      * (a 4xx) stays in `AwaitingOtp`, so a resend and the right code still
-     * finish the attempt; any other failure is `-> SignedOut`. The body is
+     * finish the attempt; other failures end the attempt. The body is
      * [`Self::verify_email_code_answer`].
      */
     func verifyEmailCode(code: String) async throws  -> AuthState
@@ -1352,7 +1352,7 @@ open func renewSetupToken()async throws  -> AuthState  {
 }
     
     /**
-     * `SignedOut -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
+     * `SignedOut | SessionExpired -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
      * carry on both calls (chapter 02 §2.6). The body is
      * [`Self::request_email_code_answer`].
      */
@@ -1425,7 +1425,7 @@ open func state() -> AuthState  {
     /**
      * `AwaitingOtp -> SetupPending`. A wrong, expired or rate-limited code
      * (a 4xx) stays in `AwaitingOtp`, so a resend and the right code still
-     * finish the attempt; any other failure is `-> SignedOut`. The body is
+     * finish the attempt; other failures end the attempt. The body is
      * [`Self::verify_email_code_answer`].
      */
 open func verifyEmailCode(code: String)async throws  -> AuthState  {
@@ -43641,7 +43641,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 16027) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 10492) {
+    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 39174) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_resend_email_code() != 10169) {
@@ -43653,7 +43653,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_state() != 29155) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 11338) {
+    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 20677) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 6630) {
