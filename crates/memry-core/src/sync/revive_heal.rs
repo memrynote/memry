@@ -215,9 +215,7 @@ fn scratch<'a>(
 ) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new("revive-heal", sink).get_or_open(doc_id)?;
-    for blob in blobs {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(blobs)?;
     Ok(document)
 }
 
