@@ -15,7 +15,12 @@ import {
 import { waitUntilCaptured } from '../services/analytics'
 import { reportBootstrapCoverage } from '../services/pack-coverage'
 import { listPacks, MAX_PACK_PAGE_LIMIT } from '../services/pack-list'
-import { getManifest, MAX_MANIFEST_PAGE_LIMIT } from '../services/sync'
+import {
+  buildManifestResponse,
+  MAX_MANIFEST_PAGE_LIMIT,
+  prepareManifestStatement,
+  type ManifestRow
+} from '../services/sync'
 import { resolveR2PresignConfig } from '../services/r2-presign'
 import type { AppContext } from '../types'
 
@@ -98,23 +103,31 @@ bootstrap.post('/', bootstrapSessionLimit, async (c) => {
     vaultId
   })
 
-  // FIRST PAGE of the opt-in paginated manifest service — never all rows.
-  const manifest = await getManifest(
+  const presignConfig = resolveR2PresignConfig(c.env)
+  const manifestPrep = prepareManifestStatement(
     c.env.DB,
     userId,
     vaultId,
     c.get('syncSubscription')!.recordTypes,
-    {
-      cursor: 0,
-      limit: MAX_MANIFEST_PAGE_LIMIT
-    }
+    { cursor: 0, limit: MAX_MANIFEST_PAGE_LIMIT }
   )
 
-  const tailRow = await c.env.DB.prepare(
-    'SELECT MAX(server_cursor) AS max_cursor FROM sync_items WHERE user_id = ? AND vault_id = ?'
+  // Batch the independent first-page reads (manifest, tail cursor, optional
+  // chunk hash overview) into one D1 round trip, running concurrently with
+  // listPacks' own batch.
+  const readStatements: D1PreparedStatement[] = []
+  let manifestIndex = -1
+  if (manifestPrep) {
+    manifestIndex = readStatements.length
+    readStatements.push(manifestPrep.statement)
+  }
+
+  const tailIndex = readStatements.length
+  readStatements.push(
+    c.env.DB.prepare(
+      'SELECT MAX(server_cursor) AS max_cursor FROM sync_items WHERE user_id = ? AND vault_id = ?'
+    ).bind(userId, vaultId)
   )
-    .bind(userId, vaultId)
-    .first<{ max_cursor: number | null }>()
 
   // Attachment chunks overview: hash page only — URLs come from the existing
   // presign-batch endpoint (≤1024 per call), which keeps THIS response bounded
@@ -126,15 +139,51 @@ bootstrap.post('/', bootstrapSessionLimit, async (c) => {
   // CHUNK_HASH_PAGE_LIMIT chunks gets an informational overview whose
   // `nextChunkCursor` names where continuation WILL start once the pack
   // pipeline (#1840) consumes chunk hashes and brings real pagination.
-  let attachments: { chunkHashes: string[]; nextChunkCursor?: string } | undefined
-  if (resolveR2PresignConfig(c.env)) {
-    const page = await c.env.DB.prepare(
-      `SELECT hash FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash > ?
-       ORDER BY hash LIMIT ?`
+  let chunksIndex = -1
+  if (presignConfig) {
+    chunksIndex = readStatements.length
+    readStatements.push(
+      c.env.DB.prepare(
+        `SELECT hash FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash > ?
+         ORDER BY hash LIMIT ?`
+      ).bind(userId, vaultId, '', CHUNK_HASH_PAGE_LIMIT + 1)
     )
-      .bind(userId, vaultId, '', CHUNK_HASH_PAGE_LIMIT + 1)
-      .all<{ hash: string }>()
-    const rows = page.results ?? []
+  }
+
+  type BootstrapReadRow = ManifestRow | { max_cursor: number | null } | { hash: string }
+
+  const [readResults, packPage] = await Promise.all([
+    c.env.DB.batch<BootstrapReadRow>(readStatements),
+    // The first page of GET /sync/packs with its coverage statement, one D1
+    // batch (protocol 08 §8.9-8.10), so a client starts without a listing request.
+    listPacks(
+      c.env.DB,
+      userId,
+      vaultId,
+      { limit: MAX_PACK_PAGE_LIMIT, coverageDisabled: c.env.PACK_COVERAGE_DISABLED },
+      presignConfig
+    )
+  ])
+
+  const manifest =
+    manifestPrep && manifestIndex >= 0
+      ? buildManifestResponse(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- manifestIndex selects ManifestRow
+          (readResults[manifestIndex]?.results ?? []) as ManifestRow[],
+          manifestPrep.effectiveLimit
+        )
+      : { items: [], serverTime: Math.floor(Date.now() / 1000) }
+
+  const rawTailRow = readResults[tailIndex]?.results?.[0]
+  const tailCursor =
+    rawTailRow && 'max_cursor' in rawTailRow && typeof rawTailRow.max_cursor === 'number'
+      ? rawTailRow.max_cursor
+      : 0
+
+  let attachments: { chunkHashes: string[]; nextChunkCursor?: string } | undefined
+  if (chunksIndex >= 0) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- chunksIndex selects hash rows
+    const rows = (readResults[chunksIndex]?.results ?? []) as { hash: string }[]
     const hasMore = rows.length > CHUNK_HASH_PAGE_LIMIT
     const pageRows = hasMore ? rows.slice(0, CHUNK_HASH_PAGE_LIMIT) : rows
     attachments = {
@@ -144,16 +193,6 @@ bootstrap.post('/', bootstrapSessionLimit, async (c) => {
         : {})
     }
   }
-
-  // The first page of GET /sync/packs with its coverage statement, one D1
-  // batch (protocol 08 §8.9-8.10), so a client starts without a listing request.
-  const packPage = await listPacks(
-    c.env.DB,
-    userId,
-    vaultId,
-    { limit: MAX_PACK_PAGE_LIMIT, coverageDisabled: c.env.PACK_COVERAGE_DISABLED },
-    resolveR2PresignConfig(c.env)
-  )
   // After the response: the per-bootstrap coverage log line, and compaction
   // for each kind a build can extend, at most once per window (#5230).
   waitUntilCaptured(c, reportBootstrapCoverage(c.env, { userId, vaultId }), {
@@ -168,7 +207,7 @@ bootstrap.post('/', bootstrapSessionLimit, async (c) => {
       ttlSeconds: session.expiresAt - Math.floor(Date.now() / 1000)
     },
     manifest,
-    tailCursor: tailRow?.max_cursor ?? 0,
+    tailCursor,
     ...(attachments ? { attachments } : {}),
     packs: packPage.packs,
     ...(packPage.nextCursor ? { packsNextCursor: packPage.nextCursor } : {}),

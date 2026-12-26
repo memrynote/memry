@@ -1184,26 +1184,26 @@ export const getSyncStatus = async (
   deviceId: string,
   vaultId = 'default'
 ): Promise<SyncStatus> => {
-  const deviceState = await db
+  const row = await db
     .prepare(
-      'SELECT last_cursor_seen, updated_at FROM device_sync_state WHERE device_id = ? AND user_id = ? AND vault_id = ?'
+      `SELECT
+         d.updated_at AS last_sync_at,
+         (
+           SELECT COUNT(*)
+           FROM sync_items
+           WHERE user_id = ? AND vault_id = ? AND server_cursor > COALESCE(d.last_cursor_seen, 0)
+         ) AS count
+       FROM (SELECT 1) AS _
+       LEFT JOIN device_sync_state d
+         ON d.device_id = ? AND d.user_id = ? AND d.vault_id = ?`
     )
-    .bind(deviceId, userId, vaultId)
-    .first<{ last_cursor_seen: number; updated_at: number }>()
-
-  const lastCursor = deviceState?.last_cursor_seen ?? 0
-
-  const pending = await db
-    .prepare(
-      'SELECT COUNT(*) as count FROM sync_items WHERE user_id = ? AND vault_id = ? AND server_cursor > ?'
-    )
-    .bind(userId, vaultId, lastCursor)
-    .first<{ count: number }>()
+    .bind(userId, vaultId, deviceId, userId, vaultId)
+    .first<{ last_sync_at: number | null; count: number | null }>()
 
   return {
     connected: true,
-    lastSyncAt: deviceState?.updated_at,
-    pendingItems: pending?.count ?? 0,
+    lastSyncAt: row?.last_sync_at ?? undefined,
+    pendingItems: row?.count ?? 0,
     serverTime: Math.floor(Date.now() / 1000)
   }
 }
@@ -1216,26 +1216,27 @@ export interface ManifestPage {
   limit: number
 }
 
-export const getManifest = async (
+export interface ManifestRow {
+  item_id: string
+  item_type: string
+  version: number
+  updated_at: number
+  size_bytes: number
+  state_vector: string | null
+  server_cursor: number
+}
+
+export const prepareManifestStatement = (
   db: D1Database,
   userId: string,
   vaultId = 'default',
   types: readonly RecordSyncItemType[] = LEGACY_RECORD_SYNC_ITEM_TYPES,
   page?: ManifestPage
-): Promise<RecordSyncManifest> => {
-  if (types.length === 0) {
-    return { items: [], serverTime: Math.floor(Date.now() / 1000) }
-  }
+): { statement: D1PreparedStatement; effectiveLimit: number | null } | null => {
+  if (types.length === 0) return null
 
-  // Pagination keys on server_cursor: it is unique per user and only ever
-  // grows, so pages can neither skip nor split rows. A row updated BETWEEN
-  // pages gets a new cursor greater than any page already served — it may
-  // appear twice across the run (once at its old cursor, again at its new one),
-  // never zero times; the client's (type, id) map dedups the repeat. Old
-  // clients pass no page and get the complete single response they always did.
   const effectiveLimit = page ? Math.min(page.limit, MAX_MANIFEST_PAGE_LIMIT) : null
-
-  const rows = await db
+  const statement = db
     .prepare(
       `SELECT item_id, item_type, version, updated_at, size_bytes, state_vector, server_cursor
        FROM sync_items
@@ -1251,17 +1252,14 @@ export const getManifest = async (
       // +1 row probes for another page without a COUNT query.
       ...(page && effectiveLimit !== null ? [page.cursor, effectiveLimit + 1] : [])
     )
-    .all<{
-      item_id: string
-      item_type: string
-      version: number
-      updated_at: number
-      size_bytes: number
-      state_vector: string | null
-      server_cursor: number
-    }>()
 
-  const allRows = rows.results ?? []
+  return { statement, effectiveLimit }
+}
+
+export const buildManifestResponse = (
+  allRows: readonly ManifestRow[],
+  effectiveLimit: number | null
+): RecordSyncManifest => {
   const hasMore = effectiveLimit !== null && allRows.length > effectiveLimit
   const pageRows = hasMore ? allRows.slice(0, effectiveLimit) : allRows
 
@@ -1289,6 +1287,28 @@ export const getManifest = async (
     serverTime: Math.floor(Date.now() / 1000),
     ...(hasMore && lastRow ? { nextCursor: lastRow.server_cursor } : {})
   }
+}
+
+export const getManifest = async (
+  db: D1Database,
+  userId: string,
+  vaultId = 'default',
+  types: readonly RecordSyncItemType[] = LEGACY_RECORD_SYNC_ITEM_TYPES,
+  page?: ManifestPage
+): Promise<RecordSyncManifest> => {
+  // Pagination keys on server_cursor: it is unique per user and only ever
+  // grows, so pages can neither skip nor split rows. A row updated BETWEEN
+  // pages gets a new cursor greater than any page already served — it may
+  // appear twice across the run (once at its old cursor, again at its new one),
+  // never zero times; the client's (type, id) map dedups the repeat. Old
+  // clients pass no page and get the complete single response they always did.
+  const prepared = prepareManifestStatement(db, userId, vaultId, types, page)
+  if (!prepared) {
+    return { items: [], serverTime: Math.floor(Date.now() / 1000) }
+  }
+
+  const rows = await prepared.statement.all<ManifestRow>()
+  return buildManifestResponse(rows.results ?? [], prepared.effectiveLimit)
 }
 
 /** One `sync_items` row as the changes feed reads it: the ref columns plus the pull columns. */
