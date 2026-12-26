@@ -23,6 +23,7 @@ struct AppLink: Equatable, Hashable, Sendable {
         case task(id: String)
         case project(id: String)
         case note(id: String)
+        case pdfHighlight(id: String)
         case journalDay(date: String)
         case journalToday
         case inboxItem(id: String)
@@ -82,6 +83,9 @@ struct AppLink: Equatable, Hashable, Sendable {
             components.percentEncodedPath = "/" + Self.encodeSegment(id)
         case let .note(id):
             components.host = "note"
+            components.percentEncodedPath = "/" + Self.encodeSegment(id)
+        case let .pdfHighlight(id):
+            components.host = "pdf-highlight"
             components.percentEncodedPath = "/" + Self.encodeSegment(id)
         case let .journalDay(date):
             components.host = "journal"
@@ -164,6 +168,7 @@ struct AppLink: Equatable, Hashable, Sendable {
         case "task": return .task(id: segments[0])
         case "project": return .project(id: segments[0])
         case "note": return .note(id: segments[0])
+        case "pdf-highlight": return .pdfHighlight(id: segments[0])
         default: return nil
         }
     }

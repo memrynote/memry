@@ -118,6 +118,7 @@ struct NotePageContent<EmptyBody: View>: View {
         session.openTag = openTag
         session.openWikiTarget = openTarget
         session.openWikiTargetToSide = openTargetToSide
+        session.openPdfHighlight = { PdfHighlightJumpRouter.shared.open(highlightId: $0) }
         session.requestSync = requestVaultSync
         session.whiteboards = whiteboards
         let noteTitle = detail.summary.title
@@ -168,7 +169,7 @@ struct NotePageContent<EmptyBody: View>: View {
         }
         let preview = NoteBodyPreview.of(detail.body)
         if let file = model.file {
-            NoteFileView(file: file, fetch: model.fileFetch) { Task { await model.fetchFile() } }
+            NoteFileView(noteId: detail.summary.id, file: file, fetch: model.fileFetch) { Task { await model.fetchFile() } }
         } else if (model.blocks.isEmpty && model.showsPreview(preview)) || keepsEmptyBody {
             // No blocks to draw. Which of the three reasons it is — never
             // pulled, genuinely empty, or a walk that failed — is the
@@ -197,6 +198,7 @@ struct NotePageContent<EmptyBody: View>: View {
             )
             .environment(\.openNote, open)
             .environment(\.portalHostNote, detail.summary.id)
+            .environment(\.pdfOwnerNoteId, detail.summary.id)
             .environment(\.attachmentDownloads, model)
             .modifier(EditorAttachmentSources(source: $attaching, composer: composer, session: editorModel.session))
             .modifier(EditorScanSources(

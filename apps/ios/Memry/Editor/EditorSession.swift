@@ -95,6 +95,8 @@ final class EditorSession {
     /// a `⌘`-tap and the link's menu. `nil` where no pane can show beside
     /// it: a tap opens the link here, and the link has no menu.
     @ObservationIgnored var openWikiTargetToSide: ((String) -> Void)?
+    /// Opens a `memry://pdf-highlight/<id>` citation at its exact PDF page.
+    @ObservationIgnored var openPdfHighlight: ((String) -> Void)?
     /// Schedules a vault sync pass (`requestVaultSync`, debounced), so a
     /// write reaches other devices without waiting for the next foreground
     /// or launch. `didChange` calls it after every committed write.
