@@ -299,10 +299,9 @@ pub fn prune_expired(conn: &Connection, now_ms: i64) -> Result<usize, StorageErr
     in_transaction(conn, |tx| prune_in(tx, now_ms))
 }
 
-/// Writes `rows` (possibly none) in one transaction, each with its outbox
-/// row, and optionally prunes expired rows alongside. Runs inside the caller's
-/// transaction when one is open, avoiding per-row savepoint overhead during
-/// bulk bookkeeping; otherwise opens and commits its own.
+/// Writes `rows` (possibly none) in one nested transaction (a savepoint inside
+/// an open caller transaction, or its own transaction when autocommit), each
+/// with its outbox row, and optionally prunes expired rows alongside.
 fn record(
     conn: &Connection,
     task_id: &str,
@@ -468,9 +467,6 @@ fn in_transaction<T>(
     conn: &Connection,
     write: impl FnOnce(&Connection) -> Result<T, StorageError>,
 ) -> Result<T, StorageError> {
-    if !conn.is_autocommit() {
-        return write(conn);
-    }
     let transaction = nested_tx::begin(conn).map_err(failed)?;
     let value = write(&transaction)?;
     transaction.commit().map_err(failed)?;

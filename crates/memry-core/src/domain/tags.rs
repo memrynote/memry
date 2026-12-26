@@ -428,17 +428,16 @@ fn publish(
     if item_type == "journal" {
         changes.push(("content", Change::Set(Value::Null)));
     }
-    let write = |tx: &Connection| {
-        sync_items::apply_local_edit_with_stored_in(
-            tx, item_type, item_id, payload, deleted_at, &changes, now_ms,
-        )?;
-        outbox::enqueue(tx, &outbox::Change::upsert(item_type, item_id), now_ms).map(drop)
-    };
     if !conn.is_autocommit() {
-        return write(conn);
+        sync_items::apply_local_edit_with_stored_in(
+            conn, item_type, item_id, payload, deleted_at, &changes, now_ms,
+        )?;
+        return outbox::enqueue(conn, &outbox::Change::upsert(item_type, item_id), now_ms)
+            .map(drop);
     }
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    write(&tx)?;
+    sync_items::apply_local_edit_in(&tx, item_type, item_id, &changes, now_ms)?;
+    outbox::enqueue(&tx, &outbox::Change::upsert(item_type, item_id), now_ms)?;
     tx.commit().map_err(failed)
 }
 

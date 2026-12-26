@@ -225,6 +225,8 @@ pub(crate) fn after(
         noted(&mut missed, "activity prune", "(batch)", pruned);
     }
     let commit = tx.commit();
-    noted(&mut missed, "bookkeeping commit", "(batch)", commit);
+    if noted(&mut missed, "bookkeeping commit", "(batch)", commit).is_none() {
+        return (missed, Vec::new());
+    }
     (missed, status_notes)
 }

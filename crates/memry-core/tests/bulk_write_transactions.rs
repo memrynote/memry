@@ -686,12 +686,13 @@ fn mid_batch_error_rolls_back_atomically() {
     })
     .expect("verify complete rollback");
 
-    // 5. Best-effort isolation: an activity insert failure does NOT roll back committed task edits.
+    // 5. Best-effort isolation: an activity projection failure (AFTER `sync_items` insert)
+    //    must roll back the failed activity's `sync_items` row via savepoint (FR-030) while
+    //    still committing all task priority updates.
     db.call_blocking(|conn| {
         conn.execute_batch(
-            "CREATE TEMP TRIGGER fail_activity BEFORE INSERT ON sync_items
-              WHEN NEW.item_type = 'task_activity'
-              BEGIN SELECT RAISE(ABORT, 'injected activity failure'); END;",
+            "CREATE TEMP TRIGGER fail_activity_projection BEFORE INSERT ON task_activity
+              BEGIN SELECT RAISE(ABORT, 'injected activity projection failure'); END;",
         )
         .expect("trigger");
         Ok(())
@@ -699,10 +700,10 @@ fn mid_batch_error_rolls_back_atomically() {
     .expect("trigger");
     let res = tasks
         .bulk_set_priority(ids, 3)
-        .expect("task write must still succeed when activity logging fails");
+        .expect("task write must still succeed when activity projection fails");
     assert_eq!(res.changed.len(), 20);
     db.call_blocking(|conn| {
-        conn.execute_batch("DROP TRIGGER fail_activity;")
+        conn.execute_batch("DROP TRIGGER fail_activity_projection;")
             .expect("drop");
         let updated: i64 = conn
             .query_row("SELECT COUNT(*) FROM tasks WHERE priority = 3", [], |r| {
@@ -714,6 +715,28 @@ fn mid_batch_error_rolls_back_atomically() {
             .query_row("SELECT COUNT(*) FROM task_activity", [], |r| r.get(0))
             .expect("count");
         assert_eq!(activities, 0);
+        let orphan_sync_items: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sync_items WHERE item_type = 'task_activity'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("count");
+        assert_eq!(
+            orphan_sync_items, 0,
+            "failed activity step must not leave orphaned task_activity rows in sync_items"
+        );
+        let orphan_outbox: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM outbox WHERE item_type = 'task_activity'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("count");
+        assert_eq!(
+            orphan_outbox, 0,
+            "failed activity step must not leave orphaned task_activity rows in outbox"
+        );
         Ok(())
     })
     .expect("verify best-effort activity");
