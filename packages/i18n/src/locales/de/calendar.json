@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Deine Woche auf einen Blick",
+    "subtitle": "Zeige Termine neben deinen Aufgaben an.",
+    "compactTitle": "Kalender verbinden",
+    "compactSubtitle": "Sieh beim Schreiben deine Termine.",
+    "dismiss": "Nicht jetzt",
+    "apple": "Apple Kalender",
+    "appleHint": "Auf diesem Mac nur Lesezugriff erlauben",
+    "googleHint": "Mit Google anmelden",
+    "caldavHint": "Beim Kalenderserver anmelden",
+    "ics": "Kalenderlink (ICS)",
+    "icsHint": "Schreibgeschützten Kalender per URL abonnieren"
+  },
   "view": {
     "day": "Tag",
     "week": "Woche",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Diesen Kalender verwenden"
   },
   "connect-prompt": {
-    "pill": "Google verbinden",
     "aria": "Google Calendar verbinden",
     "title": "Verbindung mit Google Calendar abschließen",
     "body": "Verbinde dein Google-Konto, um mehr mit deinem Kalender zu machen:",

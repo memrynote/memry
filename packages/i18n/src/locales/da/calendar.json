@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Din uge i ét overblik",
+    "subtitle": "Se møder sammen med dine opgaver.",
+    "compactTitle": "Tilslut en kalender",
+    "compactSubtitle": "Se møder her, mens du skriver.",
+    "dismiss": "Ikke nu",
+    "apple": "Apple Kalender",
+    "appleHint": "Giv læseadgang på denne Mac",
+    "googleHint": "Log ind med Google",
+    "caldavHint": "Log ind på din kalenderserver",
+    "ics": "Kalenderlink (ICS)",
+    "icsHint": "Abonner via et skrivebeskyttet kalenderlink"
+  },
   "view": {
     "day": "Dag",
     "week": "Uge",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Brug denne kalender"
   },
   "connect-prompt": {
-    "pill": "Forbind Google",
     "aria": "Forbind Google Calendar",
     "title": "Færdiggør forbindelsen til Google Calendar",
     "body": "Forbind din Google-konto for at gøre mere med din kalender:",
