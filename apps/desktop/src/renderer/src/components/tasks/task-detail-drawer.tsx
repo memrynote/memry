@@ -167,10 +167,13 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
     [task, projects]
   )
 
-  const subtasksByParent = useMemo(() => buildSubtasksMap(tasks), [tasks])
+  const subtasksByParent = useMemo(
+    () => (isOpen && task ? buildSubtasksMap(tasks) : undefined),
+    [isOpen, task, tasks]
+  )
   const subtasks = useMemo(
-    () => (task ? getSubtasks(task.id, tasks, subtasksByParent) : []),
-    [task, tasks, subtasksByParent]
+    () => (isOpen && task ? getSubtasks(task.id, tasks, subtasksByParent) : []),
+    [isOpen, task, tasks, subtasksByParent]
   )
   const subtaskProgress = useMemo(
     () =>

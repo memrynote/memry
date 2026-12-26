@@ -48,6 +48,7 @@ export const InlinePriorityPopover = ({
   const isOpen = isControlled ? open : internalOpen
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const wasOpenRef = React.useRef(false)
+  const interactedOutsideRef = React.useRef(false)
 
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
@@ -58,11 +59,14 @@ export const InlinePriorityPopover = ({
   )
 
   React.useLayoutEffect(() => {
-    if (wasOpenRef.current && !isOpen) {
+    if (!wasOpenRef.current && isOpen) {
+      interactedOutsideRef.current = false
+    } else if (wasOpenRef.current && !isOpen) {
       const active = document.activeElement
-      if (!active || active === document.body) {
+      if (!interactedOutsideRef.current && (!active || active === document.body)) {
         triggerRef.current?.focus()
       }
+      interactedOutsideRef.current = false
     }
     wasOpenRef.current = isOpen
   }, [isOpen])
@@ -138,7 +142,17 @@ export const InlinePriorityPopover = ({
           <PriorityBars priority={priority} />
         </button>
       </Picker.Trigger>
-      <Picker.Content width="auto" align="start" sideOffset={4} onKeyDown={handleKeyDown}>
+      <Picker.Content
+        width="auto"
+        align="start"
+        sideOffset={4}
+        onKeyDown={handleKeyDown}
+        onInteractOutside={(e) => {
+          if (!(e.target instanceof Node && triggerRef.current?.contains(e.target))) {
+            interactedOutsideRef.current = true
+          }
+        }}
+      >
         <Picker.List>
           {priorityOptions.map((option) => {
             const isNone = option.value === 'none'

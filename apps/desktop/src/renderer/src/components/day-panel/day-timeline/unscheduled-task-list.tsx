@@ -229,6 +229,7 @@ export function DayTaskList({
       </div>
       {tasks.length > VIRTUALIZE_THRESHOLD ? (
         <VirtualizedDayTaskRows
+          key={date}
           tasks={tasks}
           statusesFor={statusesFor}
           schedulable={schedulable}

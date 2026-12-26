@@ -200,6 +200,9 @@ describe('DayTaskList virtualization and lazy popovers', () => {
     fireEvent.click(screen.getByRole('option', { name: 'In Progress' }))
     expect(onStatusChange).toHaveBeenCalledWith('task-0', 'in-progress')
     expect(countPopoverFibers(container)).toBe(0)
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Status: To Do. Click to change.' })
+    )
 
     const priorityTrigger = screen.getByRole('button', {
       name: 'Priority: No Priority. Click to change.'
@@ -210,6 +213,104 @@ describe('DayTaskList virtualization and lazy popovers', () => {
     fireEvent.click(screen.getByRole('option', { name: /High/ }))
     expect(onPriorityChange).toHaveBeenCalledWith('task-0', 'high')
     expect(countPopoverFibers(container)).toBe(0)
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Priority: No Priority. Click to change.' })
+    )
+  })
+
+  it('does not steal focus back to the trigger when dismissed by an outside pointerdown', async () => {
+    const tasks = [makeTask(0, { statusId: 'todo', priority: 0 })]
+
+    const { container } = renderWithI18n(
+      <div>
+        <button type="button">Outside target</button>
+        <DayTaskList
+          date="2026-05-10"
+          title="Unscheduled"
+          tasks={tasks}
+          statusesFor={() => STATUSES}
+          schedulable
+          handlers={{
+            onStatusChange: vi.fn(),
+            onPriorityChange: vi.fn(),
+            onNavigate: vi.fn()
+          }}
+          onUnscheduleTask={vi.fn()}
+        />
+      </div>
+    )
+
+    const outsideButton = screen.getByRole('button', { name: 'Outside target' })
+
+    const statusTrigger = screen.getByRole('button', {
+      name: 'Status: To Do. Click to change.'
+    })
+    fireEvent.click(statusTrigger)
+    expect(document.querySelector('[data-slot="picker-content"]')).not.toBeNull()
+    // Radix DismissableLayer attaches its document pointerdown listener in a 0ms timer.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    fireEvent.pointerDown(outsideButton)
+    expect(document.querySelector('[data-slot="picker-content"]')).toBeNull()
+    expect(countPopoverFibers(container)).toBe(0)
+    expect(document.activeElement).not.toBe(
+      screen.getByRole('button', { name: 'Status: To Do. Click to change.' })
+    )
+
+    const priorityTrigger = screen.getByRole('button', {
+      name: 'Priority: No Priority. Click to change.'
+    })
+    fireEvent.click(priorityTrigger)
+    expect(document.querySelector('[data-slot="picker-content"]')).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    fireEvent.pointerDown(outsideButton)
+    expect(document.querySelector('[data-slot="picker-content"]')).toBeNull()
+    expect(countPopoverFibers(container)).toBe(0)
+    expect(document.activeElement).not.toBe(
+      screen.getByRole('button', { name: 'Priority: No Priority. Click to change.' })
+    )
+  })
+
+  it('resets the virtualized scroll container when switching to a different date', () => {
+    const tasks = Array.from({ length: 30 }, (_, i) => makeTask(i))
+    const handlers = {
+      onStatusChange: vi.fn(),
+      onPriorityChange: vi.fn(),
+      onNavigate: vi.fn()
+    }
+    const { rerender } = renderWithI18n(
+      <DayTaskList
+        date="2026-05-10"
+        title="Unscheduled"
+        tasks={tasks}
+        statusesFor={() => STATUSES}
+        schedulable
+        handlers={handlers}
+        onUnscheduleTask={vi.fn()}
+      />
+    )
+
+    const scrollerBefore = screen.getByTestId('day-panel-task-list-scroll')
+    scrollerBefore.scrollTop = 240
+
+    rerender(
+      <I18nextProvider i18n={i18nInstance}>
+        <DayTaskList
+          date="2026-05-11"
+          title="Unscheduled"
+          tasks={tasks}
+          statusesFor={() => STATUSES}
+          schedulable
+          handlers={handlers}
+          onUnscheduleTask={vi.fn()}
+        />
+      </I18nextProvider>
+    )
+
+    const scrollerAfter = screen.getByTestId('day-panel-task-list-scroll')
+    expect(scrollerAfter).not.toBe(scrollerBefore)
+    expect(scrollerAfter.scrollTop).toBe(0)
   })
 
   it('restores focus to the trigger when closing an open popover with Escape', () => {
