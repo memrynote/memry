@@ -103,7 +103,11 @@ const createMockStatement = (): MockStatement => {
 
 const createMockDb = () => ({
   prepare: vi.fn().mockReturnValue(createMockStatement()),
-  batch: vi.fn().mockResolvedValue([])
+  batch: vi
+    .fn()
+    .mockImplementation(async (stmts: Array<{ all: () => Promise<unknown> }>) =>
+      Promise.all(stmts.map((stmt) => stmt.all()))
+    )
 })
 
 // ============================================================================
@@ -1431,6 +1435,7 @@ describe('pullItems', () => {
 
     // #then
     expect(db.prepare).toHaveBeenCalledTimes(2)
+    expect(db.batch).toHaveBeenCalledTimes(1)
   })
 
   it('should reject stored rows missing signer metadata', async () => {
