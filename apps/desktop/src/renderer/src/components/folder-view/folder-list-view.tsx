@@ -9,7 +9,7 @@
  */
 
 import { foldTag } from '@memry/shared/tag-fold'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { FileText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -98,6 +98,22 @@ export function FolderListView({
       onLoadMore()
     }
   }, [hasMore, isLoadingMore, onLoadMore])
+
+  const visibleCount = visible.length
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (visibleCount === 0 || el.scrollHeight <= el.clientHeight + 300)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, visibleCount])
 
   if (visible.length === 0) {
     return (

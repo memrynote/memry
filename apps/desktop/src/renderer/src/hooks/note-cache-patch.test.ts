@@ -5,6 +5,7 @@ import {
   diffNotesForPositions,
   folderScopeMatchesNotePath,
   isSameFolderRename,
+  pairedFolderPathOf,
   patchNoteRenamedInLists,
   tagScopeMatchesTags
 } from './note-cache-patch'
@@ -23,14 +24,24 @@ const makeItem = (id: string, title: string, path: string): NoteListItem => ({
 })
 
 describe('note-cache-patch', () => {
-  it('matches folder scopes against direct children, nested descendants, paired folder notes, and root', () => {
-    expect(folderScopeMatchesNotePath('area-00', 'notes/area-00/a.md')).toBe(true)
-    expect(folderScopeMatchesNotePath('area-00', 'notes/area-00/sub/b.md')).toBe(true)
-    expect(folderScopeMatchesNotePath('area-00', 'notes/area-00.md')).toBe(true)
-    expect(folderScopeMatchesNotePath('area-00', 'notes/area-00-extra/a.md')).toBe(false)
-    expect(folderScopeMatchesNotePath('area-01', 'notes/area-00/a.md')).toBe(false)
-    expect(folderScopeMatchesNotePath('', 'notes/area-00/a.md')).toBe(true)
+  it('matches folder scopes against direct children, nested descendants, paired folder notes, top-level notes folder, and root', () => {
+    expect(folderScopeMatchesNotePath('area-00', 'area-00/a.md')).toBe(true)
+    expect(folderScopeMatchesNotePath('area-00', 'area-00/sub/b.md')).toBe(true)
+    expect(folderScopeMatchesNotePath('area-00', 'area-00.md')).toBe(true)
+    expect(folderScopeMatchesNotePath('area-00', 'area-00-extra/a.md')).toBe(false)
+    expect(folderScopeMatchesNotePath('area-01', 'area-00/a.md')).toBe(false)
+    expect(folderScopeMatchesNotePath('', 'area-00/a.md')).toBe(true)
     expect(folderScopeMatchesNotePath('', 'journal/2026-12-26.md')).toBe(false)
+
+    // Real top-level user folder literally named `notes` must not have its prefix stripped.
+    expect(folderScopeMatchesNotePath('notes', 'notes/foo.md')).toBe(true)
+    expect(folderScopeMatchesNotePath('notes/sub', 'notes/sub/foo.md')).toBe(true)
+    expect(folderScopeMatchesNotePath('Work', 'notes/Work/foo.md')).toBe(false)
+
+    // Paired folder note detection.
+    expect(pairedFolderPathOf('Work.md')).toBe('Work')
+    expect(pairedFolderPathOf('Projects/Alpha.md')).toBe('Projects/Alpha')
+    expect(pairedFolderPathOf('journal/2026-12-26.md')).toBeNull()
   })
 
   it('matches hierarchical and multi-AND tag scopes case-insensitively', () => {
@@ -84,23 +95,96 @@ describe('note-cache-patch', () => {
     expect(client.getQueryData<NoteListResponse>(key)).toBe(afterFirst)
   })
 
-  it('distinguishes same-folder path renames from membership changes for notePositions', () => {
-    const a = makeItem('n1', 'A', 'notes/area-00/A.md')
-    const b = makeItem('n2', 'B', 'notes/area-00/B.md')
+  it('re-sorts title-ordered lists, updates modified, and rejects offset-unsafe modified ASC paginated lists', () => {
+    const client = new QueryClient()
+    const titleKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'asc', limit: 100 }] as const
+    const modDescKey = [
+      'notes',
+      'list',
+      { sortBy: 'modified', sortOrder: 'desc', limit: 100 }
+    ] as const
+
+    client.setQueryData<NoteListResponse>(titleKey, {
+      notes: [
+        makeItem('n1', 'Alpha', 'area-00/Alpha.md'),
+        makeItem('n2', 'Beta', 'area-00/Beta.md'),
+        makeItem('n3', 'Gamma', 'area-00/Gamma.md')
+      ],
+      total: 3,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(modDescKey, {
+      notes: [
+        makeItem('n2', 'Beta', 'area-00/Beta.md'),
+        makeItem('n1', 'Alpha', 'area-00/Alpha.md')
+      ],
+      total: 2,
+      hasMore: false
+    })
+
+    const nextModified = new Date('2026-12-26T12:00:00.000Z')
+    expect(
+      patchNoteRenamedInLists(client, {
+        id: 'n1',
+        oldPath: 'area-00/Alpha.md',
+        newPath: 'area-00/Zebra.md',
+        newTitle: 'Zebra',
+        modified: nextModified
+      })
+    ).toBe(true)
+
+    expect(client.getQueryData<NoteListResponse>(titleKey)?.notes.map((n) => n.title)).toEqual([
+      'Beta',
+      'Gamma',
+      'Zebra'
+    ])
+    const modDescAfter = client.getQueryData<NoteListResponse>(modDescKey)
+    expect(modDescAfter?.notes.map((n) => n.id)).toEqual(['n1', 'n2'])
+    expect(modDescAfter?.notes[0].modified).toEqual(nextModified)
+
+    // Paginated modified ASC list must not be patched in place (SQLite OFFSET would drift).
+    const modAscClient = new QueryClient()
+    const modAscKey = [
+      'notes',
+      'list',
+      { sortBy: 'modified', sortOrder: 'asc', limit: 100 }
+    ] as const
+    modAscClient.setQueryData<NoteListResponse>(modAscKey, {
+      notes: [makeItem('n1', 'Alpha', 'area-00/Alpha.md')],
+      total: 200,
+      hasMore: true
+    })
+    expect(
+      patchNoteRenamedInLists(modAscClient, {
+        id: 'n1',
+        oldPath: 'area-00/Alpha.md',
+        newPath: 'area-00/Zebra.md',
+        newTitle: 'Zebra'
+      })
+    ).toBe(false)
+  })
+
+  it('distinguishes same-folder path renames and order-only permutations from membership changes for notePositions', () => {
+    const a = makeItem('n1', 'A', 'area-00/A.md')
+    const b = makeItem('n2', 'B', 'area-00/B.md')
 
     expect(diffNotesForPositions([a, b], [a, b])).toEqual({
       membershipChanged: false,
       renamedPaths: []
     })
 
-    expect(diffNotesForPositions([a, b], [makeItem('n1', 'A2', 'notes/area-00/A2.md'), b])).toEqual(
-      {
-        membershipChanged: false,
-        renamedPaths: [{ oldPath: 'notes/area-00/A.md', newPath: 'notes/area-00/A2.md' }]
-      }
-    )
+    // Order-only permutation (e.g. moving a renamed note to index 0 under modified DESC).
+    expect(diffNotesForPositions([a, b], [b, makeItem('n1', 'A2', 'area-00/A2.md')])).toEqual({
+      membershipChanged: false,
+      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }]
+    })
 
-    expect(diffNotesForPositions([a, b], [makeItem('n1', 'A', 'notes/area-01/A.md'), b])).toEqual({
+    expect(diffNotesForPositions([a, b], [makeItem('n1', 'A2', 'area-00/A2.md'), b])).toEqual({
+      membershipChanged: false,
+      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }]
+    })
+
+    expect(diffNotesForPositions([a, b], [makeItem('n1', 'A', 'area-01/A.md'), b])).toEqual({
       membershipChanged: true,
       renamedPaths: []
     })

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NOTE_TREE_PAGE_SIZE, useNoteTreeData } from './use-note-tree-data'
+import { TEMPLATES_LIST_KEY, folderConfigQueryKey } from './note-cache-patch'
 import type { NoteListItem } from '@/services/notes-service'
 
 type ListOptions = { limit?: number; offset?: number }
@@ -288,5 +289,88 @@ describe('useNoteTreeData truncation', () => {
     expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
     expect(result.current.notePositions['notes/area-00/New.md']).toBe(3)
     expect(result.current.notePositions['notes/area-00/Old.md']).toBeUndefined()
+  })
+
+  it('refreshes folderTemplateNames when folderConfig or templates caches invalidate without folder paths changing', async () => {
+    const folders = [{ path: 'Work', icon: null, iconColor: null }]
+    mocks.notesService.getFolders.mockResolvedValue(folders)
+    mocks.templatesService.list.mockResolvedValue({ templates: [] })
+    mocks.notesService.getFolderConfig.mockResolvedValue({ template: 'tpl-1' })
+    serve(makeVault(2))
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const sharedWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    await waitFor(() => expect(mocks.templatesService.list).toHaveBeenCalledTimes(1))
+    expect(result.current.folderTemplateNames.size).toBe(0)
+
+    // 0 -> 1 template created: invalidating TEMPLATES_LIST_KEY re-runs folder template hydration.
+    mocks.templatesService.list.mockResolvedValue({
+      templates: [{ id: 'tpl-1', name: 'Standup', isBuiltIn: false }]
+    })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: TEMPLATES_LIST_KEY })
+    })
+    await waitFor(() => expect(result.current.folderTemplateNames.get('Work')).toBe('Standup'))
+
+    // External/sync .folder.md change invalidates folderConfigQueryKey('Work').
+    mocks.templatesService.list.mockResolvedValue({
+      templates: [
+        { id: 'tpl-1', name: 'Standup', isBuiltIn: false },
+        { id: 'tpl-2', name: 'Retro', isBuiltIn: false }
+      ]
+    })
+    mocks.notesService.getFolderConfig.mockResolvedValue({ template: 'tpl-2' })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: TEMPLATES_LIST_KEY })
+      await client.invalidateQueries({ queryKey: folderConfigQueryKey('Work') })
+    })
+    await waitFor(() => expect(result.current.folderTemplateNames.get('Work')).toBe('Retro'))
+  })
+
+  it('fetches positions when an initially empty vault gains its first notes and resets cleanly on remount', async () => {
+    let vault: NoteListItem[] = []
+    mocks.notesService.list.mockImplementation(async () => ({
+      notes: vault,
+      total: vault.length,
+      hasMore: false
+    }))
+    mocks.notesService.getAllPositions.mockResolvedValue({
+      success: true,
+      positions: {}
+    })
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const sharedWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result, unmount } = renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+
+    // First note arrives in the previously empty vault -> must refetch positions.
+    vault = makeVault(1)
+    mocks.notesService.getAllPositions.mockResolvedValue({
+      success: true,
+      positions: { 'Note 0.md': 0 }
+    })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['notes', 'list'] })
+    })
+    await waitFor(() => expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(2))
+    expect(result.current.notePositions['Note 0.md']).toBe(0)
+
+    // Unmount + remount (e.g. Activity hide/reveal) resets refs cleanly and fetches positions again.
+    unmount()
+    renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    await waitFor(() => expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(3))
   })
 })

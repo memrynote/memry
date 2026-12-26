@@ -19,15 +19,17 @@ export interface NoteListQueryOptions {
   offset?: number
 }
 
+const NOTES_LISTS_KEY = ['notes', 'list'] as const
+export const FOLDER_CONFIGS_KEY = ['notes', 'folder-config'] as const
+export const TEMPLATES_LIST_KEY = ['templates', 'list'] as const
+
+export function folderConfigQueryKey(folderPath: string): readonly [string, string, string] {
+  return [...FOLDER_CONFIGS_KEY, folderPath] as const
+}
+
 /** Normalize separators and strip leading slashes from a vault-relative path. */
 export function normalizeVaultPath(path: string): string {
   return path.replaceAll('\\', '/').replace(/^\/+/, '')
-}
-
-/** Strip a leading `notes/` segment and trailing slashes so paths match folder-view scopes. */
-export function stripNotesPrefix(path: string): string {
-  const normalized = normalizeVaultPath(path).replace(/\/+$/, '')
-  return normalized.startsWith('notes/') ? normalized.slice('notes/'.length) : normalized
 }
 
 /** Directory portion of a vault-relative path (empty string at root). */
@@ -56,18 +58,31 @@ export function isJournalPath(path: string): boolean {
 }
 
 /**
+ * The folder a markdown file pairs with as its folder note (`X.md` -> `X`, `dir/X.md` -> `dir/X`),
+ * matching `memry_core::domain::folder_view::paired_folder_path`. Returns `null` for journal
+ * entries and non-markdown files.
+ */
+export function pairedFolderPathOf(path: string): string | null {
+  const normalized = normalizeVaultPath(path)
+  if (!normalized || isJournalPath(normalized)) return null
+  if (!normalized.endsWith('.md')) return null
+  const stem = normalized.slice(0, -'.md'.length)
+  return stem.length > 0 && !stem.endsWith('/') ? stem : null
+}
+
+/**
  * True when a folder view scoped to `scopeFolderPath` (`''` for vault root) can include
  * a note at `notePath`, including descendants and paired folder notes (`X.md` for folder `X`).
+ * Both paths are vault-relative (a top-level user folder named `notes` is preserved verbatim).
  */
 export function folderScopeMatchesNotePath(scopeFolderPath: string, notePath: string): boolean {
-  const scope = stripNotesPrefix(scopeFolderPath)
+  const scope = normalizeVaultPath(scopeFolderPath).replace(/\/+$/, '')
+  const rel = normalizeVaultPath(notePath)
   if (scope === '') {
-    return !isJournalPath(notePath)
+    return !isJournalPath(rel)
   }
-  const rel = stripNotesPrefix(notePath)
-  if (rel === scope || rel.startsWith(`${scope}/`)) return true
-  if (rel.endsWith('.md') && rel.slice(0, -'.md'.length) === scope) return true
-  return false
+  if (rel.startsWith(`${scope}/`)) return true
+  return pairedFolderPathOf(rel) === scope
 }
 
 /**
@@ -87,8 +102,6 @@ export function tagScopeMatchesTags(scopeKeyStr: string, tags: readonly string[]
   )
 }
 
-const NOTES_LISTS_KEY = ['notes', 'list'] as const
-
 function parseNoteListOptions(raw: unknown): NoteListQueryOptions | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const folder = 'folder' in raw && typeof raw.folder === 'string' ? raw.folder : undefined
@@ -97,7 +110,15 @@ function parseNoteListOptions(raw: unknown): NoteListQueryOptions | undefined {
     rawSortBy === 'modified' || rawSortBy === 'created' || rawSortBy === 'title'
       ? rawSortBy
       : undefined
-  return { folder, sortBy }
+  const rawSortOrder = 'sortOrder' in raw ? raw.sortOrder : undefined
+  const sortOrder = rawSortOrder === 'asc' || rawSortOrder === 'desc' ? rawSortOrder : undefined
+  return { folder, sortBy, sortOrder }
+}
+
+function compareTitle(a: NoteListItem, b: NoteListItem, desc: boolean): number {
+  const cmp = a.title.localeCompare(b.title)
+  if (cmp !== 0) return desc ? -cmp : cmp
+  return a.id.localeCompare(b.id)
 }
 
 /**
@@ -105,8 +126,8 @@ function parseNoteListOptions(raw: unknown): NoteListQueryOptions | undefined {
  *
  * Returns `true` when every cached list query was handled safely in place (so no full
  * `notes_list` IPC refetch is needed), or `false` when the caller should fall back to
- * invalidating/refetching (missing payload, cross-folder move, in-flight fetch, title-sorted
- * paginated boundary, or note absent from a matching list).
+ * invalidating/refetching (missing payload, cross-folder move, in-flight fetch, paginated
+ * boundary drift, or note absent from a matching list).
  */
 export function patchNoteRenamedInLists(
   queryClient: QueryClient,
@@ -134,7 +155,11 @@ export function patchNoteRenamedInLists(
     return true
   }
 
-  const targets: Array<{ queryKey: readonly unknown[]; index: number }> = []
+  const targets: Array<{
+    queryKey: readonly unknown[]
+    index: number
+    options: NoteListQueryOptions | undefined
+  }> = []
 
   for (const [queryKey, data] of queries) {
     if (!data) continue
@@ -146,10 +171,17 @@ export function patchNoteRenamedInLists(
       if (event.oldPath === undefined && !isSameFolderRename(existing.path, event.newPath)) {
         return false
       }
-      if (options?.sortBy === 'title' && data.hasMore) {
-        return false
+      if (data.hasMore) {
+        if (options?.sortBy === 'title') return false
+        // Ascending modified pagination would shift this note past the page boundary when bumped.
+        if (
+          (options?.sortBy === undefined || options.sortBy === 'modified') &&
+          options?.sortOrder === 'asc'
+        ) {
+          return false
+        }
       }
-      targets.push({ queryKey, index })
+      targets.push({ queryKey, index, options })
     } else {
       if (options?.folder && !folderScopeMatchesNotePath(options.folder, event.newPath)) {
         continue
@@ -158,9 +190,10 @@ export function patchNoteRenamedInLists(
     }
   }
 
-  const { id, newTitle, newPath, modified } = event
+  const { id, newTitle, newPath } = event
+  const nextModified = event.modified ?? new Date()
 
-  for (const { queryKey, index } of targets) {
+  for (const { queryKey, index, options } of targets) {
     queryClient.setQueryData<NoteListResponse>(queryKey, (cached) => {
       if (!cached) return cached
       const existing = cached.notes[index]
@@ -168,13 +201,28 @@ export function patchNoteRenamedInLists(
       if (existing.title === newTitle && existing.path === newPath) {
         return cached
       }
-      const nextNotes = cached.notes.slice()
-      nextNotes[index] = {
+      const patched: NoteListItem = {
         ...existing,
         title: newTitle,
         path: newPath,
-        ...(modified ? { modified } : {})
+        modified: nextModified
       }
+      const nextNotes = cached.notes.slice()
+      nextNotes[index] = patched
+
+      if (options?.sortBy === 'title') {
+        nextNotes.sort((a, b) => compareTitle(a, b, options.sortOrder === 'desc'))
+      } else if (options?.sortBy === undefined || options.sortBy === 'modified') {
+        // Rename bumps `modified_at` to now: move to head (desc/default) or tail (asc).
+        if (options?.sortOrder === 'asc') {
+          nextNotes.splice(index, 1)
+          nextNotes.push(patched)
+        } else if (index > 0) {
+          nextNotes.splice(index, 1)
+          nextNotes.unshift(patched)
+        }
+      }
+
       return { ...cached, notes: nextNotes }
     })
   }
@@ -190,7 +238,7 @@ export interface NotePathDiffResult {
 /**
  * Compare two `notes` arrays to determine whether note membership/folders changed
  * (requiring a `notes_get_all_positions` refetch) or whether at most same-folder renames
- * occurred (which can remap `notePositions` keys in place).
+ * and/or order permutations occurred (which can remap `notePositions` keys in place).
  */
 export function diffNotesForPositions(
   prev: readonly NoteListItem[],
@@ -199,12 +247,16 @@ export function diffNotesForPositions(
   if (prev.length !== next.length) {
     return { membershipChanged: true, renamedPaths: [] }
   }
+
   const renamedPaths: Array<{ oldPath: string; newPath: string }> = []
+  let orderDiffers = false
+
   for (let i = 0; i < prev.length; i++) {
     const before = prev[i]
     const after = next[i]
     if (before.id !== after.id) {
-      return { membershipChanged: true, renamedPaths: [] }
+      orderDiffers = true
+      break
     }
     if (before.path !== after.path) {
       if (!isSameFolderRename(before.path, after.path)) {
@@ -213,5 +265,29 @@ export function diffNotesForPositions(
       renamedPaths.push({ oldPath: before.path, newPath: after.path })
     }
   }
-  return { membershipChanged: false, renamedPaths }
+
+  if (!orderDiffers) {
+    return { membershipChanged: false, renamedPaths }
+  }
+
+  // Fallback for order-only changes (e.g. modified-DESC bump or title re-sort after rename).
+  const prevPathById = new Map<string, string>()
+  for (const item of prev) {
+    prevPathById.set(item.id, item.path)
+  }
+  const permutedRenames: Array<{ oldPath: string; newPath: string }> = []
+  for (const item of next) {
+    const oldPath = prevPathById.get(item.id)
+    if (oldPath === undefined) {
+      return { membershipChanged: true, renamedPaths: [] }
+    }
+    if (oldPath !== item.path) {
+      if (!isSameFolderRename(oldPath, item.path)) {
+        return { membershipChanged: true, renamedPaths: [] }
+      }
+      permutedRenames.push({ oldPath, newPath: item.path })
+    }
+  }
+
+  return { membershipChanged: false, renamedPaths: permutedRenames }
 }

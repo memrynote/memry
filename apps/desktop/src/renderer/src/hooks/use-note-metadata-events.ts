@@ -22,8 +22,13 @@ import {
   onTagsChanged
 } from '@/services/notes-service'
 import { onTagCategoriesChanged } from '@/services/tags-service'
+import {
+  onTemplateCreated,
+  onTemplateDeleted,
+  onTemplateUpdated
+} from '@/services/templates-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { isSameFolderRename } from './note-cache-patch'
+import { isSameFolderRename, TEMPLATES_LIST_KEY } from './note-cache-patch'
 import {
   bySource,
   holdQueryRefresher,
@@ -94,9 +99,19 @@ export function useNoteMetadataEvents(): void {
       createFolderTriggers(queryClient)
     )
 
+    const invalidateTemplates = () => {
+      void queryClient.invalidateQueries({ queryKey: TEMPLATES_LIST_KEY })
+    }
+    const unsubTemplateCreated = onTemplateCreated(invalidateTemplates)
+    const unsubTemplateUpdated = onTemplateUpdated(invalidateTemplates)
+    const unsubTemplateDeleted = onTemplateDeleted(invalidateTemplates)
+
     return () => {
       unsubTags()
       folders.release()
+      unsubTemplateCreated()
+      unsubTemplateUpdated()
+      unsubTemplateDeleted()
     }
   }, [queryClient])
 }

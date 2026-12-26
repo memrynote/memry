@@ -268,7 +268,7 @@ interface UseFolderViewResult {
   /** Load more notes (pagination) */
   loadMore: () => Promise<void>
   /** Load all remaining pages in large batches and commit them in one cache update */
-  loadAll: () => Promise<void>
+  loadAll: () => Promise<NoteWithProperties[]>
   /** Refresh all data */
   refresh: () => Promise<void>
   /** Optimistically remove notes from local state (for immediate UI feedback) */
@@ -906,87 +906,159 @@ export function useFolderView({
     [activeView, activeViewIndex, scope, queryClient, flushViewWrites]
   )
 
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = notesQuery
+
   /** Load more notes (pagination) */
   const loadMore = useCallback(async () => {
-    if (notesQuery.hasNextPage && !notesQuery.isFetchingNextPage) {
-      await notesQuery.fetchNextPage()
+    if (hasNextPage && !isFetchingNextPage) {
+      await fetchNextPage()
     }
-  }, [notesQuery])
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  const [isLoadingAll, setIsLoadingAll] = useState(false)
+  const scopeKind = scope.kind
+  const scopeValue = scope.kind === 'folder' ? scope.path : scope.tag
+  // Memoize scope by its primitive fields so callers passing a fresh `{ kind, path }` object
+  // literal on re-render do not churn `loadAll`'s callback identity.
+  const stableScope = useMemo<ViewScope>(
+    () =>
+      scopeKind === 'folder'
+        ? { kind: 'folder', path: scopeValue }
+        : { kind: 'tag', tag: scopeValue },
+    [scopeKind, scopeValue]
+  )
+  const currentScopeKey = scopeKey(stableScope)
+  // Scoped to `{ scopeKey, loadId }` and cleared in render on scope switch so switching
+  // A -> B (or A -> B -> A while A's old loadAll is still in flight) never leaks `isLoadingAll`
+  // onto another folder or triggers setState-in-effect warnings.
+  const [loadingAllState, setLoadingAllState] = useState<{
+    scopeKey: string
+    loadId: number
+  } | null>(null)
+  const [trackedScopeKey, setTrackedScopeKey] = useState(currentScopeKey)
+  if (trackedScopeKey !== currentScopeKey) {
+    setTrackedScopeKey(currentScopeKey)
+    if (loadingAllState !== null) {
+      setLoadingAllState(null)
+    }
+  }
+  const isLoadingAll = loadingAllState?.scopeKey === currentScopeKey
   const bulkLoadIdRef = useRef(0)
-  const currentScopeKey = scopeKey(scope)
+  const inFlightLoadAllRef = useRef<{
+    scopeKey: string
+    loadId: number
+    promise: Promise<NoteWithProperties[]>
+  } | null>(null)
 
   useEffect(() => {
     return () => {
       bulkLoadIdRef.current += 1
+      inFlightLoadAllRef.current = null
     }
   }, [currentScopeKey])
 
   /**
    * Fetch every remaining page in `FOLDER_VIEW_BULK_PAGE_SIZE` batches outside React state and
    * commit them in a single cache write, avoiding N intermediate table rebuilds when client-side
-   * filtering, search, grouping, summaries, charts, or formula sorts require the full set.
+   * sorting, filtering, search, grouping, summaries, or charts require the full set.
    */
-  const loadAll = useCallback(async () => {
-    const key = folderViewKeys.notes(scope)
-    const existing = queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
-    if (!existing || existing.pages.length === 0) return
-    const lastPage = existing.pages[existing.pages.length - 1]
-    if (!lastPage.hasMore) return
+  const loadAll = useCallback((): Promise<NoteWithProperties[]> => {
+    const targetScopeKey = scopeKey(stableScope)
+    const inFlight = inFlightLoadAllRef.current
+    if (inFlight?.scopeKey === targetScopeKey) {
+      return inFlight.promise
+    }
 
+    const key = folderViewKeys.notes(stableScope)
     const loadId = ++bulkLoadIdRef.current
-    const startUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
-    setIsLoadingAll(true)
+    setLoadingAllState({ scopeKey: targetScopeKey, loadId })
 
-    try {
-      let offset = existing.pages.reduce((acc, page) => acc + page.notes.length, 0)
-      let hasMoreRemaining: boolean = lastPage.hasMore
-      const addedPages: ListWithPropertiesResponse[] = []
-      const addedParams: number[] = []
+    const run = async (): Promise<NoteWithProperties[]> => {
+      const MAX_ATTEMPTS = 3
 
-      while (hasMoreRemaining) {
-        if (bulkLoadIdRef.current !== loadId) return
-        const result = await folderViewService.listWithProperties({
-          scope,
-          properties: undefined,
-          limit: FOLDER_VIEW_BULK_PAGE_SIZE,
-          offset
-        })
-        if (bulkLoadIdRef.current !== loadId) return
-        const page: ListWithPropertiesResponse = {
-          notes: result.notes,
-          hasMore: result.hasMore,
-          total: result.total
+      try {
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          const existing = queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
+          if (!existing || existing.pages.length === 0) return []
+          const lastPage = existing.pages[existing.pages.length - 1]
+          if (!lastPage.hasMore) {
+            return existing.pages.flatMap((page) => page.notes)
+          }
+
+          const startUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
+          const startOffset = existing.pages.reduce((acc, page) => acc + page.notes.length, 0)
+          let offset = startOffset
+          let hasMoreRemaining: boolean = lastPage.hasMore
+          const addedPages: ListWithPropertiesResponse[] = []
+          const addedParams: number[] = []
+
+          while (hasMoreRemaining) {
+            if (bulkLoadIdRef.current !== loadId) return []
+            const result = await folderViewService.listWithProperties({
+              scope: stableScope,
+              properties: undefined,
+              limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+              offset
+            })
+            if (bulkLoadIdRef.current !== loadId) return []
+            const page: ListWithPropertiesResponse = {
+              notes: result.notes,
+              hasMore: result.hasMore,
+              total: result.total
+            }
+            addedPages.push(page)
+            addedParams.push(offset)
+            if (page.notes.length === 0) break
+            offset += page.notes.length
+            hasMoreRemaining = page.hasMore
+          }
+
+          if (bulkLoadIdRef.current !== loadId) return []
+          if (addedPages.length === 0) {
+            return existing.pages.flatMap((page) => page.notes)
+          }
+
+          // If a concurrent `loadMore()` or invalidation shifted the cache while we fetched,
+          // retry cleanly from the fresh cache state instead of stranding partial rows.
+          const currentUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
+          const currentData =
+            queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
+          const currentLoaded =
+            currentData?.pages.reduce((acc, page) => acc + page.notes.length, 0) ?? -1
+          if (currentUpdatedAt !== startUpdatedAt || currentLoaded !== startOffset) {
+            continue
+          }
+
+          let committed: NoteWithProperties[] = []
+          queryClient.setQueryData<InfiniteData<ListWithPropertiesResponse>>(key, (current) => {
+            if (!current) return current
+            const nextPages = [...current.pages, ...addedPages]
+            committed = nextPages.flatMap((page) => page.notes)
+            return {
+              pages: nextPages,
+              pageParams: [...current.pageParams, ...addedParams]
+            }
+          })
+          return committed
         }
-        addedPages.push(page)
-        addedParams.push(offset)
-        if (page.notes.length === 0) break
-        offset += page.notes.length
-        hasMoreRemaining = page.hasMore
-      }
 
-      if (bulkLoadIdRef.current !== loadId || addedPages.length === 0) return
-      const currentUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
-      if (currentUpdatedAt !== startUpdatedAt) return
-
-      queryClient.setQueryData<InfiniteData<ListWithPropertiesResponse>>(key, (current) => {
-        if (!current) return current
-        const currentLoaded = current.pages.reduce((acc, page) => acc + page.notes.length, 0)
-        if (currentLoaded !== addedParams[0]) return current
-        return {
-          pages: [...current.pages, ...addedPages],
-          pageParams: [...current.pageParams, ...addedParams]
+        const fallback = queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
+        return fallback?.pages.flatMap((page) => page.notes) ?? []
+      } catch (err) {
+        log.error('loadAll failed:', err)
+        const fallback = queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
+        return fallback?.pages.flatMap((page) => page.notes) ?? []
+      } finally {
+        if (inFlightLoadAllRef.current?.loadId === loadId) {
+          inFlightLoadAllRef.current = null
         }
-      })
-    } catch (err) {
-      log.error('loadAll failed:', err)
-    } finally {
-      if (bulkLoadIdRef.current === loadId) {
-        setIsLoadingAll(false)
+        setLoadingAllState((prev) => (prev?.loadId === loadId ? null : prev))
       }
     }
-  }, [queryClient, scope])
+
+    const promise = run()
+    inFlightLoadAllRef.current = { scopeKey: targetScopeKey, loadId, promise }
+    return promise
+  }, [queryClient, stableScope])
 
   /**
    * Optimistically remove notes from the query cache

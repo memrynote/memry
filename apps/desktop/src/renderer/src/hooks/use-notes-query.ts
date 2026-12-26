@@ -48,7 +48,11 @@ import { tagsService } from '@/services/tags-service'
 import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 import type { NoteEventSource } from '../../../generated/bindings'
-import { patchNoteRenamedInLists } from './note-cache-patch'
+import {
+  FOLDER_CONFIGS_KEY,
+  folderConfigQueryKey,
+  patchNoteRenamedInLists
+} from './note-cache-patch'
 
 /**
  * Minimum spacing between notes-list refetches driven by background index-build
@@ -265,8 +269,8 @@ export const notesKeys = {
   tags: () => [...notesKeys.all, 'tags'] as const,
   tagCategories: () => [...notesKeys.all, 'tag-categories'] as const,
   folders: () => [...notesKeys.all, 'folders'] as const,
-  folderConfigs: () => [...notesKeys.all, 'folder-config'] as const,
-  folderConfig: (path: string) => [...notesKeys.folderConfigs(), path] as const
+  folderConfigs: () => FOLDER_CONFIGS_KEY,
+  folderConfig: (path: string) => folderConfigQueryKey(path)
 }
 
 // =============================================================================

@@ -116,9 +116,13 @@ interface FolderViewPageProps {
 const EMPTY_TAG_SELECTION: string[] = []
 
 /**
- * True when the active folder view configuration requires every row loaded client-side
- * (filters, search, grouping, summaries, chart, or formula sorting). Standard incremental
- * views load on demand as the user scrolls.
+ * True when the active folder view configuration requires every row loaded client-side:
+ * - Any sort order other than empty or `modified ASC` (Rust `folder_rows` always paginates
+ *   by `modified ASC` and appends the paired folder note on the final page, so sorting on a
+ *   partial page would show the wrong slice and shuffle rows as pages load).
+ * - Filters, search, grouping, summaries, or charts.
+ * Views ordered by `modified ASC` (or unsorted) without client-side aggregation stay on
+ * viewport-driven infinite scroll.
  */
 export function folderViewRequiresAllRows(params: {
   activeView: ViewConfig | null
@@ -144,7 +148,13 @@ export function folderViewRequiresAllRows(params: {
   }
   if (activeView.groupBy !== undefined && activeView.groupBy !== null) return true
   if (activeView.showSummaries && Object.keys(summaries).length > 0) return true
-  if (activeView.order?.some((entry) => entry.property.startsWith('formula.'))) return true
+  if (activeView.order && activeView.order.length > 0) {
+    const matchesServerOrder =
+      activeView.order.length === 1 &&
+      activeView.order[0].property === 'modified' &&
+      activeView.order[0].direction === 'asc'
+    if (!matchesServerOrder) return true
+  }
   return false
 }
 
@@ -373,10 +383,10 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   )
 
   useEffect(() => {
-    if (!requiresAllRows || !hasMore) return
+    if (!requiresAllRows || !hasMore || isFetchingMore) return
     void (loadAll ? loadAll() : loadMore())
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- notesDataUpdatedAt re-checks after an external refresh
-  }, [requiresAllRows, hasMore, loadAll, loadMore, notesDataUpdatedAt])
+  }, [requiresAllRows, hasMore, isFetchingMore, loadAll, loadMore, notesDataUpdatedAt])
 
   const displayTotalNotes =
     !requiresAllRows && typeof serverTotal === 'number' && serverTotal > totalNotes
@@ -1503,6 +1513,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               hasMore={!requiresAllRows && hasMore}
               isLoadingMore={isFetchingMore}
               onLoadMore={handleLoadMore}
+              onLoadAll={loadAll}
               className="h-full"
             />
           )}

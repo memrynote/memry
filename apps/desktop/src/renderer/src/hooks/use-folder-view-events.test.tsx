@@ -159,14 +159,14 @@ describe('useFolderViewEvents', () => {
     expect(mocks.unsubscribe).toHaveBeenCalledTimes(5)
   })
 
-  it('patches same-folder renames in place without refetching any folder view', async () => {
+  it('patches same-folder renames in place without refetching non-paginated folder views and updates modified', async () => {
     const scopeA = { kind: 'folder', path: 'area-00' } as const
     const scopeB = { kind: 'folder', path: 'area-01' } as const
     const listA = vi.fn(async () => ({
       notes: [
         {
           id: 'n1',
-          path: 'notes/area-00/old.md',
+          path: 'area-00/old.md',
           title: 'Old Title',
           emoji: null,
           folder: 'area-00',
@@ -214,8 +214,8 @@ describe('useFolderViewEvents', () => {
     act(() =>
       emit('renamed', {
         id: 'n1',
-        oldPath: 'notes/area-00/old.md',
-        newPath: 'notes/area-00/new.md',
+        oldPath: 'area-00/old.md',
+        newPath: 'area-00/new.md',
         oldTitle: 'Old Title',
         newTitle: 'New Title'
       })
@@ -225,7 +225,206 @@ describe('useFolderViewEvents', () => {
     expect(listA).toHaveBeenCalledTimes(1)
     expect(listB).toHaveBeenCalledTimes(1)
     expect(result.current.a.data?.pages[0].notes[0].title).toBe('New Title')
-    expect(result.current.a.data?.pages[0].notes[0].path).toBe('notes/area-00/new.md')
+    expect(result.current.a.data?.pages[0].notes[0].path).toBe('area-00/new.md')
+    expect(result.current.a.data?.pages[0].notes[0].modified).not.toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('invalidates paginated folder views on same-folder rename to prevent OFFSET drift', async () => {
+    const scopeA = { kind: 'folder', path: 'area-00' } as const
+    const scopeB = { kind: 'folder', path: 'area-01' } as const
+    const listA = vi.fn(async () => ({
+      notes: [
+        {
+          id: 'n1',
+          path: 'area-00/old.md',
+          title: 'Old Title',
+          emoji: null,
+          folder: 'area-00',
+          tags: [],
+          created: '2026-01-01T00:00:00Z',
+          modified: '2026-01-01T00:00:00Z',
+          wordCount: 10,
+          properties: {}
+        }
+      ],
+      hasMore: true,
+      total: 250
+    }))
+    const listB = vi.fn(async () => ({ notes: [], hasMore: true, total: 250 }))
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } }
+    })
+    const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    renderHook(
+      () => {
+        useFolderViewEvents()
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeA),
+          queryFn: listA,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeB),
+          queryFn: listB,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+      },
+      { wrapper }
+    )
+    await settle()
+
+    act(() =>
+      emit('renamed', {
+        id: 'n1',
+        oldPath: 'area-00/old.md',
+        newPath: 'area-00/new.md',
+        oldTitle: 'Old Title',
+        newTitle: 'New Title'
+      })
+    )
+    await settle()
+
+    expect(listA).toHaveBeenCalledTimes(2)
+    expect(listB).toHaveBeenCalledTimes(1)
+  })
+
+  it('invalidates both paired folder scopes when a paired folder note is renamed', async () => {
+    const scopeWork = { kind: 'folder', path: 'Work' } as const
+    const scopeOther = { kind: 'folder', path: 'Other' } as const
+    const scopeUnrelated = { kind: 'folder', path: 'Personal' } as const
+    const listWork = vi.fn(async () => ({
+      notes: [
+        {
+          id: 'n-paired',
+          path: 'Work.md',
+          title: 'Work',
+          emoji: null,
+          folder: '',
+          tags: [],
+          created: '2026-01-01T00:00:00Z',
+          modified: '2026-01-01T00:00:00Z',
+          wordCount: 5,
+          properties: {}
+        }
+      ],
+      hasMore: false,
+      total: 1
+    }))
+    const listOther = vi.fn(async () => ({ notes: [], hasMore: false, total: 0 }))
+    const listUnrelated = vi.fn(async () => ({ notes: [], hasMore: false, total: 0 }))
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } }
+    })
+    const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    renderHook(
+      () => {
+        useFolderViewEvents()
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeWork),
+          queryFn: listWork,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeOther),
+          queryFn: listOther,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeUnrelated),
+          queryFn: listUnrelated,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+      },
+      { wrapper }
+    )
+    await settle()
+
+    act(() =>
+      emit('renamed', {
+        id: 'n-paired',
+        oldPath: 'Work.md',
+        newPath: 'Other.md',
+        oldTitle: 'Work',
+        newTitle: 'Other'
+      })
+    )
+    await settle()
+
+    expect(listWork).toHaveBeenCalledTimes(2)
+    expect(listOther).toHaveBeenCalledTimes(2)
+    expect(listUnrelated).toHaveBeenCalledTimes(1)
+  })
+
+  it('invalidates paginated tag views on note update even when the note path is resolved outside page 1', async () => {
+    const tagScope = { kind: 'tag', tag: 'work' } as const
+    const folderScope = { kind: 'folder', path: 'area-01' } as const
+    const listTag = vi.fn(async () => ({
+      notes: [
+        {
+          id: 'n1',
+          path: 'area-00/a.md',
+          title: 'A',
+          emoji: null,
+          folder: 'area-00',
+          tags: ['work'],
+          created: '2026-01-01T00:00:00Z',
+          modified: '2026-01-01T00:00:00Z',
+          wordCount: 5,
+          properties: {}
+        }
+      ],
+      hasMore: true,
+      total: 200
+    }))
+    const listFolder = vi.fn(async () => ({ notes: [], hasMore: false, total: 0 }))
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } }
+    })
+    queryClient.setQueryData(['notes', 'list', { limit: 1000 }], {
+      notes: [{ id: 'n150', path: 'area-00/page2.md', title: 'Page 2' }],
+      total: 1,
+      hasMore: false
+    })
+    const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    renderHook(
+      () => {
+        useFolderViewEvents()
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(tagScope),
+          queryFn: listTag,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(folderScope),
+          queryFn: listFolder,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
+      },
+      { wrapper }
+    )
+    await settle()
+
+    act(() => emit('updated', { id: 'n150', changes: { tags: ['work'] }, source: 'internal' }))
+    await settle(PAST_THE_COALESCING_WINDOW_MS)
+
+    expect(listTag).toHaveBeenCalledTimes(2)
+    expect(listFolder).toHaveBeenCalledTimes(1)
   })
 
   it('invalidates both source and destination folders on move while leaving unrelated folders untouched', async () => {
@@ -259,8 +458,8 @@ describe('useFolderViewEvents', () => {
     act(() =>
       emit('moved', {
         id: 'n1',
-        oldPath: 'notes/area-00/note-1.md',
-        newPath: 'notes/area-01/note-1.md'
+        oldPath: 'area-00/note-1.md',
+        newPath: 'area-01/note-1.md'
       })
     )
     await settle()
@@ -271,14 +470,15 @@ describe('useFolderViewEvents', () => {
     expect(listC).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps unrelated folder views untouched on note create, delete, and scoped update', async () => {
+  it('keeps unrelated folder views untouched on note create, delete, and scoped update, including a top-level folder named notes', async () => {
     const scopeA = { kind: 'folder', path: 'area-00' } as const
     const scopeB = { kind: 'folder', path: 'area-01' } as const
+    const scopeNotes = { kind: 'folder', path: 'notes' } as const
     const listA = vi.fn(async () => ({
       notes: [
         {
           id: 'n1',
-          path: 'notes/area-00/a.md',
+          path: 'area-00/a.md',
           title: 'A',
           emoji: null,
           folder: 'area-00',
@@ -293,6 +493,7 @@ describe('useFolderViewEvents', () => {
       total: 1
     }))
     const listB = vi.fn(async () => ({ notes: [], hasMore: false, total: 0 }))
+    const listNotes = vi.fn(async () => ({ notes: [], hasMore: false, total: 0 }))
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } }
     })
@@ -315,13 +516,26 @@ describe('useFolderViewEvents', () => {
           initialPageParam: 0,
           getNextPageParam: () => undefined
         })
+        useInfiniteQuery({
+          queryKey: folderViewKeys.notes(scopeNotes),
+          queryFn: listNotes,
+          initialPageParam: 0,
+          getNextPageParam: () => undefined
+        })
       },
       { wrapper }
     )
     await settle()
 
-    act(() => emit('created', { note: { id: 'n2', path: 'notes/area-00/b.md', tags: [] } }))
+    act(() => emit('created', { note: { id: 'n2', path: 'area-00/b.md', tags: [] } }))
     await settle()
+    expect(listA).toHaveBeenCalledTimes(2)
+    expect(listB).toHaveBeenCalledTimes(1)
+    expect(listNotes).toHaveBeenCalledTimes(1)
+
+    act(() => emit('created', { note: { id: 'n3', path: 'notes/item.md', tags: [] } }))
+    await settle()
+    expect(listNotes).toHaveBeenCalledTimes(2)
     expect(listA).toHaveBeenCalledTimes(2)
     expect(listB).toHaveBeenCalledTimes(1)
 
@@ -330,7 +544,7 @@ describe('useFolderViewEvents', () => {
     expect(listA).toHaveBeenCalledTimes(3)
     expect(listB).toHaveBeenCalledTimes(1)
 
-    act(() => emit('deleted', { id: 'n2', path: 'notes/area-00/b.md', source: 'internal' }))
+    act(() => emit('deleted', { id: 'n2', path: 'area-00/b.md', source: 'internal' }))
     await settle()
     expect(listA).toHaveBeenCalledTimes(4)
     expect(listB).toHaveBeenCalledTimes(1)

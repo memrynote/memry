@@ -5,8 +5,11 @@
  * even when folder-view tabs are unmounted.
  *
  * Scoped invalidation:
- * - Same-folder renames patch matching rows in loaded folder/tag view pages in place
- *   (0 IPC calls) and leave unrelated folder views untouched.
+ * - Same-folder renames patch fully-loaded (`!hasMore`) folder/tag view caches in place
+ *   (updating title, path, and modified with 0 IPC calls), invalidate partially-loaded
+ *   (`hasMore`) matching folder scopes so SQL `OFFSET` pagination stays drift-free,
+ *   invalidate paired folder scopes (`Work.md <-> Other.md`), and leave unrelated folders
+ *   untouched.
  * - Moves, creates, deletes and content updates invalidate only the cached folder/tag
  *   scopes affected by the note's path/tags (falling back to all scopes when an event
  *   carries no path/id).
@@ -37,7 +40,8 @@ import {
   folderScopeMatchesNotePath,
   isJournalPath,
   isSameFolderRename,
-  stripNotesPrefix,
+  pairedFolderPathOf,
+  parentFolderOf,
   tagScopeMatchesTags
 } from './note-cache-patch'
 import { notesKeys } from './use-notes-query'
@@ -78,18 +82,57 @@ function pageDataHasMore(data: InfiniteData<FolderViewPage> | undefined): boolea
   return data.pages[data.pages.length - 1]?.hasMore === true
 }
 
-function patchNoteInFolderViewPages(
+function patchOrInvalidateRenamedNote(
   queryClient: QueryClient,
-  noteId: string,
-  patch: (note: NoteWithProperties) => NoteWithProperties
+  event: { id: string; oldPath?: string; newPath: string; newTitle: string }
 ): void {
-  const queries = queryClient
+  const modifiedIso = new Date().toISOString()
+  const oldPaired = event.oldPath ? pairedFolderPathOf(event.oldPath) : null
+  const newPaired = pairedFolderPathOf(event.newPath)
+  const pairedScopesToInvalidate = new Set<string>()
+  if (oldPaired !== newPaired) {
+    if (oldPaired) pairedScopesToInvalidate.add(`folder:${oldPaired}`)
+    if (newPaired) pairedScopesToInvalidate.add(`folder:${newPaired}`)
+  }
+
+  // Paired folder note rename (`Work.md <-> Other.md`): invalidate both paired folder scopes
+  // (notes + available-properties) so the renamed note leaves the old folder and joins the new one.
+  if (pairedScopesToInvalidate.size > 0) {
+    const allQueries = queryClient.getQueryCache().findAll({ queryKey: folderViewKeys.all })
+    for (const query of allQueries) {
+      const parsed = parseFolderViewKey(query.queryKey)
+      if (!parsed || !pairedScopesToInvalidate.has(parsed.scopeKeyStr)) continue
+      if (parsed.kind === 'views') continue
+      void queryClient.invalidateQueries({ queryKey: query.queryKey })
+    }
+  }
+
+  const noteQueries = queryClient
     .getQueryCache()
     .findAll({ queryKey: [...folderViewKeys.all, 'notes'] })
 
-  for (const query of queries) {
+  for (const query of noteQueries) {
+    const parsed = parseFolderViewKey(query.queryKey)
+    if (!parsed) continue
+    if (pairedScopesToInvalidate.has(parsed.scopeKeyStr)) continue
+
     const data = queryClient.getQueryData<InfiniteData<FolderViewPage>>(query.queryKey)
-    if (!pageDataContainsNote(data, noteId)) continue
+    const isFolderScope = parsed.scopeKeyStr.startsWith('folder:')
+    const folderPath = isFolderScope ? parsed.scopeKeyStr.slice('folder:'.length) : null
+
+    // A rename bumps `modified_at` in SQLite (`ORDER BY modified ASC`). If a matching folder
+    // view is only partially loaded (`hasMore`), invalidate it so subsequent `OFFSET` pages
+    // never skip or duplicate rows.
+    if (
+      folderPath !== null &&
+      folderScopeMatchesNotePath(folderPath, event.newPath) &&
+      pageDataHasMore(data)
+    ) {
+      void queryClient.invalidateQueries({ queryKey: query.queryKey })
+      continue
+    }
+
+    if (!pageDataContainsNote(data, event.id)) continue
 
     if (queryClient.isFetching({ queryKey: query.queryKey }) > 0) {
       void queryClient.invalidateQueries({ queryKey: query.queryKey })
@@ -100,14 +143,20 @@ function patchNoteInFolderViewPages(
       if (!cached?.pages) return cached
       let anyChanged = false
       const nextPages = cached.pages.map((page) => {
-        const idx = page.notes.findIndex((n) => n.id === noteId)
+        const idx = page.notes.findIndex((n) => n.id === event.id)
         if (idx < 0) return page
         const existing = page.notes[idx]
-        const updated = patch(existing)
-        if (updated === existing) return page
+        if (existing.title === event.newTitle && existing.path === event.newPath) {
+          return page
+        }
         anyChanged = true
         const nextNotes = page.notes.slice()
-        nextNotes[idx] = updated
+        nextNotes[idx] = {
+          ...existing,
+          title: event.newTitle,
+          path: event.newPath,
+          modified: modifiedIso
+        }
         return { ...page, notes: nextNotes }
       })
       return anyChanged ? { ...cached, pages: nextPages } : cached
@@ -190,12 +239,6 @@ function resolveCachedNotePath(queryClient: QueryClient, noteId: string): string
   return null
 }
 
-function computeRelativeFolder(notePath: string): string {
-  const rel = stripNotesPrefix(notePath)
-  const slash = rel.lastIndexOf('/')
-  return slash >= 0 ? rel.slice(0, slash) : ''
-}
-
 /**
  * Global event handler for folder-view cache invalidation.
  * Call this once in App.tsx to ensure all folder-view tabs stay in sync.
@@ -242,7 +285,7 @@ export function useFolderViewEvents(): void {
         includeExists: true
       })
       if (typeof event.id === 'string') {
-        const nextFolder = computeRelativeFolder(event.newPath)
+        const nextFolder = parentFolderOf(event.newPath)
         const tagNoteQueries = queryClient
           .getQueryCache()
           .findAll({ queryKey: [...folderViewKeys.all, 'notes'] })
@@ -285,11 +328,11 @@ export function useFolderViewEvents(): void {
         return
       }
       cancelPendingNoteUpdate(event.id)
-      patchNoteInFolderViewPages(queryClient, event.id, (existing) => {
-        if (existing.title === event.newTitle && existing.path === event.newPath) {
-          return existing
-        }
-        return { ...existing, title: event.newTitle!, path: event.newPath! }
+      patchOrInvalidateRenamedNote(queryClient, {
+        id: event.id,
+        oldPath: event.oldPath,
+        newPath: event.newPath,
+        newTitle: event.newTitle
       })
       if (isJournalPath(event.newPath)) {
         void queryClient.invalidateQueries({ queryKey: journalKeys.propertyRows() })
@@ -375,13 +418,15 @@ export function useFolderViewEvents(): void {
         invalidateFolderScopesForPaths(queryClient, resolvedPaths)
       }
 
+      // Any paginated (`hasMore`) or unloaded `tag:` view could hold an updated note on
+      // a later page even when `resolveCachedNotePath` resolved its path from `notesKeys`.
       const idSet = new Set(ids)
       invalidateTagScopesByPredicate(queryClient, (_scopeKeyStr, data) => {
-        if (!data?.pages) return unresolvedIds.length > 0
+        if (!data?.pages || pageDataHasMore(data)) return true
         for (const id of idSet) {
           if (pageDataContainsNote(data, id)) return true
         }
-        return unresolvedIds.length > 0 && pageDataHasMore(data)
+        return false
       })
 
       if (unresolvedIds.length > 0) {

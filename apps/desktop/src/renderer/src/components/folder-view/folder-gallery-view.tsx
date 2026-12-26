@@ -15,7 +15,7 @@ import {
   parseCoverValue,
   type CoverValue
 } from '@memry/shared/cover-image'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useVault } from '@/hooks/use-vault'
 import { toWebviewUrl } from '@/lib/memry-file-url'
@@ -152,6 +152,22 @@ export function FolderGalleryView({
       onLoadMore()
     }
   }, [hasMore, isLoadingMore, onLoadMore])
+
+  const visibleCount = visible.length
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (visibleCount === 0 || el.scrollHeight <= el.clientHeight + 300)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, visibleCount])
 
   if (visible.length === 0) {
     return (

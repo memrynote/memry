@@ -59,7 +59,7 @@ const mocks = vi.hoisted(() => ({
     hasMore: false
   },
   loadMore: vi.fn(async () => {}),
-  loadAll: vi.fn(async () => {})
+  loadAll: vi.fn(async () => [])
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -626,10 +626,12 @@ describe('FolderViewPage', () => {
     mocks.deleteNote.mockResolvedValue({ success: true })
   })
 
-  it('keeps incremental pagination on demand for standard views instead of draining on mount', () => {
+  it('keeps incremental pagination on demand for unsorted and modified ASC views instead of draining on mount', () => {
     mocks.folderState.hasMore = true
     mocks.folderState.serverTotal = 2150
-    renderWithProviders(<FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />)
+    const first = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
 
     expect(mocks.loadMore).not.toHaveBeenCalled()
     expect(mocks.loadAll).not.toHaveBeenCalled()
@@ -637,10 +639,53 @@ describe('FolderViewPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more rows' }))
     expect(mocks.loadMore).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    mocks.loadMore.mockClear()
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'modified-asc',
+      name: 'Modified ASC',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'modified', direction: 'asc' }],
+      showSummaries: false
+    }
+    renderWithProviders(<FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />)
+    expect(mocks.loadAll).not.toHaveBeenCalled()
+    expect(mocks.loadMore).not.toHaveBeenCalled()
   })
 
-  it('bulk-loads remaining pages when a client-side filter, groupBy, summary, or formula sort is active', () => {
+  it('bulk-loads remaining pages when sort order diverges from server modified ASC or when client-side filter, groupBy, summary, or formula sort is active', () => {
     mocks.folderState.hasMore = true
+    mocks.folderState.activeView = {
+      id: 'title-asc',
+      name: 'Default',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'title', direction: 'asc' }],
+      showSummaries: false
+    }
+    const titleSorted = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    expect(mocks.loadMore).not.toHaveBeenCalled()
+    titleSorted.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'modified-desc',
+      name: 'Newest First',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'modified', direction: 'desc' }],
+      showSummaries: false
+    }
+    const modDesc = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    modDesc.unmount()
+
+    mocks.loadAll.mockClear()
     mocks.folderState.activeView = {
       id: 'filtered',
       name: 'Filtered',
