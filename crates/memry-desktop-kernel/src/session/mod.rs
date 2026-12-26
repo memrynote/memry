@@ -158,6 +158,7 @@ struct Open {
     view: OpenVault,
     runtime: Arc<ProjectionRuntime>,
     background: Vec<(String, JoinHandle<()>)>,
+    waiting_for_identity: bool,
     /// What this open's sweep of interrupted folder moves did, for the status.
     moves_recovered: Option<MovesRecovered>,
 }
@@ -264,6 +265,15 @@ impl Session {
             .map(|o| o.view.clone())
     }
 
+    /// Late attachments join a deferred open through their registered hook, not twice.
+    fn initialized(&self) -> Option<OpenVault> {
+        lock(&self.inner.state)
+            .open
+            .as_ref()
+            .filter(|open| !open.waiting_for_identity)
+            .map(|open| open.view.clone())
+    }
+
     /// The projection runtime of the open vault, for publishers.
     pub fn projections(&self) -> Option<Arc<ProjectionRuntime>> {
         lock(&self.inner.state)
@@ -322,7 +332,7 @@ impl Session {
         let _queue = lock(&self.inner.lifecycle);
         self.on_open(name, stage, Arc::clone(&open));
         self.on_close(name, close);
-        if let Some(current) = self.current()
+        if let Some(current) = self.initialized()
             && let Err(error) = open(&current)
         {
             tracing::warn!(hook = name, %error, "a lifecycle hook failed on the open vault");

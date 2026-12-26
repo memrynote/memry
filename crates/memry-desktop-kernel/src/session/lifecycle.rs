@@ -4,6 +4,54 @@ use std::time::Instant;
 use super::fixture::*;
 use super::projection::{CancelToken, ProjectionEvent, Rebuilt};
 use crate::registry::create::CreateError;
+use crate::seams::secure_store::fake::{Gate, Mode, rig_with};
+use crate::seams::secure_store::{DeviceIdentityStore, SecureStoreHealth};
+
+#[test]
+fn a_keychain_timeout_defers_initialization_and_sync_only_for_the_current_open() {
+    let f = fixture();
+    let rig = rig_with(None, Duration::from_millis(100), false);
+    let gate = Arc::new(Gate::default());
+    rig.fake.set_mode(Mode::Block(gate.clone()));
+    let identity = Arc::new(DeviceIdentityStore::with_probe(
+        &rig.store,
+        f.dir.path(),
+        || false,
+    ));
+    f.session.use_device_identity(identity.clone());
+    crate::tasks::defaults::register(&f.session, identity);
+    let (sent, recovered) = channel();
+    rig.store
+        .subscribe_recovered(move || sent.send(()).unwrap());
+    let first = f.vault("first");
+    let second = f.vault("second");
+    f.session.open(&first, OpenSource::Startup).unwrap();
+    assert_eq!(rig.store.health(), SecureStoreHealth::Unavailable);
+    let (started, sync) = channel();
+    f.session.attach_sync(Arc::new(move |open, _| {
+        started.send(open.name.clone()).unwrap();
+        None
+    }));
+    f.session.switch(&second).unwrap();
+    assert!(f.session.status().is_open);
+    gate.release();
+    recovered.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    let inboxes = |path: &std::path::Path| {
+        rusqlite::Connection::open(data_db(path))
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM projects WHERE is_inbox = 1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(inboxes(&second), 1, "the current vault never got its Inbox");
+    assert_eq!(inboxes(&first), 0);
+    assert_eq!(sync.try_iter().collect::<Vec<_>>(), ["second"]);
+    f.session.close();
+}
 
 #[test]
 fn lifecycle_open_lays_out_core_and_registers_the_vault() {

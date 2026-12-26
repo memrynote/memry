@@ -106,7 +106,60 @@ pub mod vault_notices;
 pub mod vault_reimport;
 pub mod voice;
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use error::{CommandError, ErrorKind, log_failure};
+use memry_desktop::session::{OpenVault, Session};
+use tauri::{AppHandle, Manager, Runtime};
+
+/// The wizard targets the vault it opened, even across a retry. Strip the destination
+/// before handing the payload to settings or the importer.
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWrite<T> {
+    #[specta(optional)]
+    pub expected_vault_path: Option<PathBuf>,
+    #[serde(flatten)]
+    pub payload: T,
+}
+
+impl<T: Send + 'static> VaultWrite<T> {
+    async fn run<R: Runtime, U: Send + 'static>(
+        self,
+        app: &AppHandle<R>,
+        command: &'static str,
+        write: impl FnOnce(OpenVault, T) -> Result<U, CommandError> + Send + 'static,
+    ) -> Result<U, CommandError> {
+        let vault = notes::open_vault(app)?;
+        let changed = || {
+            CommandError::new(
+                ErrorKind::Invalid,
+                "vault_changed",
+                "The selected vault is no longer open",
+            )
+        };
+        if self
+            .expected_vault_path
+            .as_ref()
+            .is_some_and(|path| path != &vault.path)
+        {
+            return Err(changed());
+        }
+        let expected = self.expected_vault_path.map(|_| vault.vault.clone());
+        let result = blocking(command, move || write(vault, self.payload)).await?;
+        // A switch while SQLite was busy must not advance the wizard or announce A's save in B.
+        if let Some(expected) = expected
+            && !app
+                .state::<Session>()
+                .current()
+                .is_some_and(|open| Arc::ptr_eq(&open.vault, &expected))
+        {
+            return Err(changed());
+        }
+        Ok(result)
+    }
+}
 
 /// Runs blocking work (a database, a file) off the async runtime and logs a failure under
 /// `command` before it reaches the renderer.
