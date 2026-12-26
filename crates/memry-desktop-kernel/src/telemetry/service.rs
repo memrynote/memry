@@ -19,6 +19,7 @@ use tokio::sync::Notify;
 use super::config::TelemetryConfig;
 use super::events::TelemetryEvent;
 use super::journal::Journal;
+use super::journeys::Journeys;
 use super::ship_queue::{QUEUE_LIMIT, ShipQueue};
 use super::time::{iso, now_ms};
 
@@ -197,6 +198,7 @@ impl<T> Captured<T> {
 
 pub struct Service {
     pub(super) salt: String,
+    pub(super) journeys: Mutex<Journeys>,
     pub(super) vault_root: Mutex<Option<String>>,
     config: TelemetryConfig,
     context: Context,
@@ -240,6 +242,7 @@ impl Service {
         let locale = context.locale.clone();
         Self {
             salt: config.diagnostics_salt(),
+            journeys: Mutex::new(Journeys::restore(data_dir, enabled)),
             vault_root: Mutex::new(None),
             config,
             context,
@@ -353,6 +356,10 @@ impl Service {
 
     /// Switches telemetry on or off and stores the choice. Off empties the queue and the mirror.
     pub fn set_enabled(&self, enabled: bool) {
+        let mut journeys = self.journeys.lock().unwrap_or_else(PoisonError::into_inner);
+        if !enabled {
+            journeys.clear();
+        }
         self.config.set_enabled(enabled);
         self.queue.set_enabled(enabled);
     }

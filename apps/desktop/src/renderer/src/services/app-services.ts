@@ -49,6 +49,8 @@ export function onLocaleChanged(callback: (locale: Locale) => void): () => void 
 }
 
 export const telemetryService = {
+  noteVisible: (id: string, activatedAt: number) =>
+    outcome(() => commands.telemetryNoteVisible(id, activatedAt)),
   track: (event: TelemetryEvent) => outcome(() => commands.telemetryTrack(event)),
   flush: async (): Promise<{
     success: boolean
