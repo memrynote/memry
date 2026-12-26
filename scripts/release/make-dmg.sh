@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds, signs, notarizes and staples MemryNote-<version>-<arch>.dmg in the current directory from
-# a signed, stapled app. The dmg holds the app and an Applications symlink.
+# a signed, stapled app. The dmg holds the app, an Applications symlink, and the Finder layout
+# (Retina background + .DS_Store) from scripts/release/dmg/.
 # Usage: make-dmg.sh <app> <arm64|x64> <version> <identity> [keychain]
 # Notarizes with the `memry-notary` keychain profile, looked up in <keychain> when given.
 set -eu
@@ -15,11 +16,22 @@ keychain="${5:-}"
 [ -d "$app" ] || { echo "not a bundle: $app" >&2; exit 1; }
 case "$arch" in arm64 | x64) ;; *) echo "$usage" >&2; exit 2 ;; esac
 
+script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+dmg_assets="$script_dir/dmg"
+[ -f "$dmg_assets/background.tiff" ] || { echo "missing dmg background: $dmg_assets/background.tiff" >&2; exit 1; }
+[ -f "$dmg_assets/DS_Store" ] || { echo "missing dmg layout: $dmg_assets/DS_Store" >&2; exit 1; }
+
 dmg="$PWD/MemryNote-$version-$arch.dmg"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 ditto "$app" "$stage/$(basename "$app")"
 ln -s /Applications "$stage/Applications"
+mkdir -p "$stage/.background"
+cp "$dmg_assets/background.tiff" "$stage/.background/background.tiff"
+cp "$dmg_assets/DS_Store" "$stage/.DS_Store"
+if command -v SetFile >/dev/null 2>&1; then
+  SetFile -a V "$stage/.background"
+fi
 
 # lzma (ULMO, macOS 10.15+; the app needs 13.0): the 13 Dec release app is 117.2 MB (arm64) and
 # 123.9 MB (x64) as zlib UDZO, over the 100 MiB installer budget, and 93.6 and 100.8 MB as ULMO (#7572).
