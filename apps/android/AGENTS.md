@@ -69,6 +69,15 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 - Notification text leaves the vault: the system stores it, and notification listeners read it. A task title may go in a notification title. Note and reminder text never goes in a notification body.
 - Each file under `features/` and `editor/` stays at or under 400 lines. Split a file at the ceiling before adding to it.
 
+## Core host
+
+- Every call into `com.memrynote.core` goes through `AppGraph.executor` (`CoreExecutor.run` for blocking calls, `CoreExecutor.await` for UniFFI `suspend` methods). Seam methods called by Rust never re-enter the core.
+- Never show or log an exception message, `.localizedMessage`, or stack trace. Core exceptions carry payload fields (such as recovery words, paths, or server messages) in `message`.
+- Log only through `core/Log.kt` with plain string literals and `LogDetail`. `check:architecture` enforces literal arguments on `Log.<subsystem>.<level>`, `ErrorCode`, and telemetry `track()`.
+- Render every user-visible error through `core/ErrorMapping.kt`, whose copy lives in `res/values/strings_errors.xml`.
+- Device-local values outside the vault live in `core/DevicePrefs.kt` under `noBackupFilesDir/datastore/device-prefs.preferences_pb`. Do not create a second store or use `SharedPreferences`.
+- Read process foreground and background transitions from `app/AppLifecycle.kt` (`ProcessLifecycleOwner`), never inside a tab or feature composable.
+
 ## Design
 
 - Read `DESIGN.md` and `PRODUCT.md` before any UI change. Android adapts the desktop reference through Material 3 components and Android idioms with Memry tokens, and keeps desktop's vocabulary and semantics for every shared concept.
