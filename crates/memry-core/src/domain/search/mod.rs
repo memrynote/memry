@@ -89,6 +89,7 @@ mod names;
 pub mod opens;
 #[cfg(feature = "markdown")]
 pub mod portal_reads;
+mod porter;
 mod query;
 mod ranked;
 pub mod recents;
@@ -132,6 +133,8 @@ pub fn refresh_owner_fts(
     }
 }
 pub use snippet::SnippetSegment;
+#[doc(hidden)]
+pub use snippet::snippet_tokens_scanned;
 
 /// The `fts_notes` ranking expression. Part of the contract (§A.5).
 pub const NOTES_RANK: &str = "bm25(fts_notes, 0.0, 2.0, 1.0, 1.0)";
@@ -223,20 +226,30 @@ pub fn search(
     limit: usize,
 ) -> Result<Groups, StorageError> {
     let mut groups = Groups::default();
-    for kind in SearchType::ALL
-        .into_iter()
-        .filter(|kind| filter.wants(*kind))
-    {
-        let hits = search_type(data, index, query, filter, kind, None, limit)?;
-        *match kind {
-            SearchType::Note => &mut groups.notes,
-            SearchType::Journal => &mut groups.journals,
-            SearchType::Task => &mut groups.tasks,
-            SearchType::Inbox => &mut groups.inbox,
-        } = hits;
+    let wants_notes = filter.wants(SearchType::Note);
+    let wants_journals = filter.wants(SearchType::Journal);
+    if wants_notes && wants_journals {
+        let (notes, journals) = ranked::search_notes_and_journals(
+            data, index, query, filter, None, None, limit, limit,
+        )?;
+        groups.notes = notes;
+        groups.journals = journals;
+    } else if wants_notes {
+        groups.notes = search_type(data, index, query, filter, SearchType::Note, None, limit)?;
+    } else if wants_journals {
+        groups.journals =
+            search_type(data, index, query, filter, SearchType::Journal, None, limit)?;
+    }
+    if filter.wants(SearchType::Task) {
+        groups.tasks = search_type(data, index, query, filter, SearchType::Task, None, limit)?;
+    }
+    if filter.wants(SearchType::Inbox) {
+        groups.inbox = search_type(data, index, query, filter, SearchType::Inbox, None, limit)?;
     }
     Ok(groups)
 }
+
+use ranked::search_notes_and_journals;
 
 /// One group: the index's hits the filter keeps, then fuzzy title matches
 /// when fewer than three are left, then, for notes and journals, alias
@@ -369,10 +382,11 @@ fn append_fuzzy(
     Ok(())
 }
 
-/// Every id and title in one FTS table.
+/// Every id and title in one FTS table, read directly from its shadow content
+/// table so SQLite skips the large `c2` body column and FTS5 virtual table overhead.
 fn titles(index: &Connection, table: &str) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = index
-        .prepare(&format!("SELECT id, title FROM {table}"))
+        .prepare(&format!("SELECT c0, c1 FROM {table}_content"))
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
