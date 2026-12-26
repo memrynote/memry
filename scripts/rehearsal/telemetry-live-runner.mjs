@@ -5,10 +5,14 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
+  closeSync,
+  constants,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -398,12 +402,22 @@ export async function runLiveScenarios({
   timeoutSeconds,
   canaryNoteTitle
 }) {
-  const resolvedBinary = path.resolve(binary)
-  if (!existsSync(resolvedBinary)) {
-    throw new Error(`--binary not found: ${resolvedBinary}`)
+  const fd = openSync(binary, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  let executable
+  try {
+    const file = fstatSync(fd)
+    if (!file.isFile() || (process.platform !== 'win32' && !(file.mode & 0o111)))
+      throw new Error('Expected a regular executable')
+    if (process.platform === 'win32') {
+      // Windows lacks O_NOFOLLOW. Reject links and require the opened file's identity.
+      const entry = lstatSync(binary)
+      if (!entry.isFile() || entry.dev !== file.dev || entry.ino !== file.ino)
+        throw new Error('Expected a regular executable')
+    }
+    executable = readFileSync(fd)
+  } finally {
+    closeSync(fd)
   }
-  if (!lstatSync(resolvedBinary).isFile()) throw new Error('Expected a regular executable')
-  const executable = readFileSync(resolvedBinary)
   if (
     ![ISOLATION, 'e2e-secure-store.json', 'MEMRY_TEST_ELECTRON_SAFE_STORAGE'].every((marker) =>
       executable.includes(marker)
@@ -415,6 +429,8 @@ export async function runLiveScenarios({
     throw new Error('Require at least one full flush interval')
   const tmpRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'memry-telemetry-live-')))
   try {
+    const resolvedBinary = path.join(tmpRoot, 'rehearsal.exe')
+    writeFileSync(resolvedBinary, executable, { flag: 'wx', mode: 0o500 })
     const cleanVault = path.join(tmpRoot, 's1-clean', 'vault')
     const upgradeVault = path.join(tmpRoot, 's1-upgrade', 'vault')
     const cleanCapture = await startTelemetryCaptureServer({
