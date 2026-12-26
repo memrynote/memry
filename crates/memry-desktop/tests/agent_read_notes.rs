@@ -2,16 +2,21 @@
 //! (Step 28c4 stage 2, #3545): Electron's reply shapes, each note with its `sync` state, the
 //! folder refusal, and no read of another vault after a switch.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier};
 
 use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, OWN_FILE, TextSource};
 use memry_core::domain::journal_ops::reads::DayHeld;
 use memry_core::domain::note_files::NoteFileStat;
+use memry_core::domain::owed_file_body;
 use memry_core::domain::search::LinkChanges;
 use memry_core::seams::secure_store::SecureStore;
+use memry_core::sync::hardening::body_state::{self, PushEvent};
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
 use memry_desktop::agent::tools::{DesktopToolHost, VAULT_CLOSED};
+use memry_desktop::sync::ops;
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use serde_json::{Value, json};
 
 use crate::journal_folder::daily;
@@ -411,4 +416,185 @@ async fn read_note_pages_a_filed_pdf_and_refuses_audio() {
     assert!(refused);
     assert_eq!(error["code"], json!("VALIDATION"));
     assert_eq!(error["details"]["file_type"], json!("audio"), "{error}");
+}
+
+/// Regression test: `vault_list_folder { recursive: true }` and `vault_search_notes` batch
+/// `note_sync_state` reads in O(1) SQLite statements per page rather than O(N) per note, and
+/// produce identical `sync` objects to per-note `ops::note_sync_state`.
+#[tokio::test(flavor = "multi_thread")]
+async fn list_folder_and_search_batch_note_sync_statements() {
+    static DATA_STMTS: AtomicUsize = AtomicUsize::new(0);
+    static SYNC_STMTS: AtomicUsize = AtomicUsize::new(0);
+    fn count_stmt(event: TraceEvent<'_>) {
+        if let TraceEvent::Stmt(_, sql) = event
+            && !sql.starts_with("-- ")
+        {
+            DATA_STMTS.fetch_add(1, Ordering::SeqCst);
+            if sql.contains("note_body_sync")
+                || sql.contains("FROM outbox")
+                || sql.contains("FROM meta")
+            {
+                SYNC_STMTS.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }
+
+    const NOTES: usize = 80;
+    let owned: Vec<(String, String)> = (0..NOTES)
+        .map(|i| {
+            let folder = if i % 2 == 0 { "Batch/A" } else { "Batch/B" };
+            (
+                format!("{folder}/note-{i:03}.md"),
+                format!("# Note {i}\n\nbatchsyncneedle {i}\n"),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(path, body)| (path.as_str(), body.as_str()))
+        .collect();
+    let (e, store, _) = opened_noticing(daily("journal"), &files);
+    let open = e.session.current().unwrap();
+    open.search
+        .reindex_until(&|| false, &mut LinkChanges::default())
+        .unwrap();
+
+    // Populate varied sync states across the 80 notes.
+    let ids: Vec<String> = open
+        .vault
+        .note_files()
+        .list_paths()
+        .unwrap()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(ids.len(), NOTES);
+    let ids_for_seed = ids.clone();
+    open.vault
+        .db_handle()
+        .call_blocking(move |conn| {
+            let t0: i64 = 1_760_000_000_000;
+            for (i, id) in ids_for_seed.iter().enumerate() {
+                match i % 5 {
+                    0 => {
+                        body_state::record(conn, id, PushEvent::Sent, t0 + i as i64)?;
+                        body_state::record(conn, id, PushEvent::Confirmed, t0 + 500 + i as i64)?;
+                    }
+                    1 => body_state::record(conn, id, PushEvent::Failed, t0 + 1000 + i as i64)?,
+                    2 => body_state::record(conn, id, PushEvent::Rejected, t0 + 2000 + i as i64)?,
+                    3 => owed_file_body::record(conn, id, t0 + 3000 + i as i64)?,
+                    _ => {}
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+
+    let host = DesktopToolHost::new(e.session.clone(), open.vault_id.clone(), store.clone());
+    let app = App {
+        e,
+        registry: ToolRegistry::new(Arc::new(host)),
+        store,
+    };
+
+    // Arm SQLite statement tracing on every connection in the data.db reader pool.
+    let db = open.vault.db_handle();
+    let set_trace = |cb: Option<fn(TraceEvent<'_>)>| {
+        let barrier = Arc::new(Barrier::new(4));
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                let db = db.clone();
+                let barrier = Arc::clone(&barrier);
+                scope.spawn(move || {
+                    db.read_blocking(move |conn| {
+                        let codes = if cb.is_some() {
+                            TraceEventCodes::SQLITE_TRACE_STMT
+                        } else {
+                            TraceEventCodes::empty()
+                        };
+                        conn.trace_v2(codes, cb);
+                        barrier.wait();
+                        Ok(())
+                    })
+                    .unwrap();
+                });
+            }
+        });
+    };
+
+    set_trace(Some(count_stmt));
+    DATA_STMTS.store(0, Ordering::SeqCst);
+    SYNC_STMTS.store(0, Ordering::SeqCst);
+    let listed = app
+        .ok(
+            "vault_list_folder",
+            json!({ "path": "Batch", "recursive": true }),
+        )
+        .await;
+    let list_stmts = DATA_STMTS.load(Ordering::SeqCst);
+    let list_sync_stmts = SYNC_STMTS.load(Ordering::SeqCst);
+
+    SYNC_STMTS.store(0, Ordering::SeqCst);
+    let searched = app
+        .ok(
+            "vault_search_notes",
+            json!({ "query": "batchsyncneedle", "limit": 50 }),
+        )
+        .await;
+    let search_sync_stmts = SYNC_STMTS.load(Ordering::SeqCst);
+    set_trace(None);
+
+    // Without batching, 80 listed notes / 50 search hits execute 240 / 150 sync-state statements
+    // (3 per note across outbox, meta, note_body_sync, plus 1 per note on note_files).
+    assert!(
+        list_stmts <= 16,
+        "vault_list_folder recursive over {NOTES} notes ran {list_stmts} data.db statements"
+    );
+    assert!(
+        list_sync_stmts <= 3,
+        "vault_list_folder recursive over {NOTES} notes ran {list_sync_stmts} sync-state statements"
+    );
+    assert!(
+        search_sync_stmts <= 3,
+        "vault_search_notes over 50 hits ran {search_sync_stmts} sync-state statements"
+    );
+
+    let listed_notes: Vec<&Value> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == json!("note"))
+        .collect();
+    assert_eq!(listed_notes.len(), NOTES);
+    assert_eq!(searched.as_array().unwrap().len(), 50);
+
+    // Every item's sync state must match per-note `ops::note_sync_state`.
+    for item in listed_notes.into_iter().chain(searched.as_array().unwrap()) {
+        let id = item["id"].as_str().unwrap();
+        let expected = ops::note_sync_state(Some(&open), id.to_owned(), false)
+            .unwrap()
+            .expect("live note sync state");
+        let sync = &item["sync"];
+        assert_eq!(sync["state"], json!(expected.state), "id={id}");
+        assert_eq!(
+            sync.get("body_confirmed_at").is_some(),
+            expected.body_confirmed_at.is_some(),
+            "id={id}"
+        );
+        assert_eq!(
+            sync.get("last_failed_at").is_some(),
+            expected.last_failed_at.is_some(),
+            "id={id}"
+        );
+        assert_eq!(
+            sync.get("last_rejected_at").is_some(),
+            expected.last_rejected_at.is_some(),
+            "id={id}"
+        );
+        assert_eq!(
+            sync.get("waiting_since").is_some(),
+            expected.waiting_since.is_some(),
+            "id={id}"
+        );
+    }
 }
