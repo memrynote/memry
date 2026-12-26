@@ -190,14 +190,29 @@ enum InboxPeriod: String, CaseIterable, Identifiable {
     }
 }
 
-/// A trailing thumbnail (Paper 01: 44pt, control radius, hairline), read from
-/// the vault directory when this device holds the file.
+/// A trailing thumbnail (Paper 01: 44pt, control radius, hairline), downsampled
+/// off the main actor from the vault directory when this device holds the file.
 struct InboxThumbnail: View {
     let url: URL?
 
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (url: URL, maxPixels: Int, image: UIImage)?
+
+    private var maxPixels: Int {
+        ImageDownsampler.pixelSize(points: Tokens.Size.minimumHitArea, scale: displayScale)
+    }
+
+    private var image: UIImage? {
+        guard let url else { return nil }
+        if let loaded, loaded.url == url, loaded.maxPixels == maxPixels {
+            return loaded.image
+        }
+        return ImageThumbnailCache.shared.cached(url: url, maxPixelSize: maxPixels)
+    }
+
     var body: some View {
         Group {
-            if let url, let image = UIImage(contentsOfFile: url.path) {
+            if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Tokens.Canvas.surfaceActive.color
@@ -209,7 +224,23 @@ struct InboxThumbnail: View {
             RoundedRectangle(cornerRadius: Tokens.Radius.control)
                 .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline / 2)
         }
+        .task(id: TaskKey(url: url, maxPixels: maxPixels)) {
+            guard let url else {
+                loaded = nil
+                return
+            }
+            if let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels) {
+                loaded = (url, maxPixels, decoded)
+            } else {
+                loaded = nil
+            }
+        }
         .accessibilityHidden(true)
+    }
+
+    private struct TaskKey: Equatable {
+        let url: URL?
+        let maxPixels: Int
     }
 }
 

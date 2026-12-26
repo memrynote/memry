@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 import UIKit
 import VisionKit
 
@@ -111,17 +110,7 @@ enum LensPermissionBlock: Equatable, Sendable, Identifiable {
 /// library pick never holds full-resolution bitmaps in memory.
 enum LensImageImport {
     static func downsample(_ data: Data, maxLongEdge: CGFloat = VisionLensOCR.maxPDFRenderLongEdge) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxLongEdge
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return UIImage(cgImage: cgImage)
+        ImageDownsampler.decode(data: data, maxPixelSize: Int(ceil(maxLongEdge)))
     }
 }
 

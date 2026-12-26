@@ -25,28 +25,43 @@ struct NoteCoverView: View {
     /// block's url is resolved (Q4). `nil` draws nothing.
     var resolve: ((String) -> BlockAttachment)?
 
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (url: URL, maxPixels: Int, image: UIImage?)?
+
+    private var maxPixels: Int {
+        ImageDownsampler.pixelSize(points: Tokens.Size.reading, scale: displayScale)
+    }
+
     var body: some View {
         if let cover, let resolve {
             switch resolve(cover.url) {
             case let .bound(attachment):
-                if let path = attachment.intactPath,
-                    let image = UIImage(
-                        contentsOfFile: AttachmentPaths.url(for: path)
-                            .path(percentEncoded: false)
-                    )
-                {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(height: Tokens.Size.coverHeight)
-                        // The stored offset decides what is visible when the
-                        // image is taller than its frame, which is the whole
-                        // point of carrying it.
-                        .alignmentGuide(.top) { dimension in
-                            dimension.height * cover.offsetY
+                if let path = attachment.intactPath {
+                    let url = AttachmentPaths.url(for: path)
+                    let image = cachedImage(for: url)
+                    Group {
+                        if let image {
+                            Image(uiImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(height: Tokens.Size.coverHeight)
+                                // The stored offset decides what is visible when the
+                                // image is taller than its frame, which is the whole
+                                // point of carrying it.
+                                .alignmentGuide(.top) { dimension in
+                                    dimension.height * cover.offsetY
+                                }
+                                .clipped()
+                                .accessibilityLabel("Cover image")
+                        } else {
+                            // Bound but still decoding or unreadable.
+                            NoteCoverPlaceholder(waiting: true)
                         }
-                        .clipped()
-                        .accessibilityLabel("Cover image")
+                    }
+                    .task(id: url) {
+                        let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels)
+                        loaded = (url, maxPixels, decoded)
+                    }
                 } else {
                     // Bound but no bytes yet: the same FR-045 wait a picture
                     // block shows, not an error.
@@ -56,6 +71,13 @@ struct NoteCoverView: View {
                 NoteCoverPlaceholder(waiting: false)
             }
         }
+    }
+
+    private func cachedImage(for url: URL) -> UIImage? {
+        if let loaded, loaded.url == url, loaded.maxPixels == maxPixels {
+            return loaded.image
+        }
+        return ImageThumbnailCache.shared.cached(url: url, maxPixelSize: maxPixels)
     }
 }
 
