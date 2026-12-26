@@ -8,15 +8,13 @@ import type * as Y from 'yjs'
 import { extractHeadings, normalizeWikiLinks, normalizeLoadedMarkdown } from '../wiki-link-utils'
 import { normalizeHashTags, extractInlineTags } from '../hash-tag'
 import { normalizeNoteBlocks } from '../normalize-note-blocks'
-import { normalizeInlineCheckboxes } from '../inline-checkbox-utils'
-import { normalizeYoutubeImages } from '../youtube-image-utils'
+import { prepareSharedDocOnOpen } from './shared-doc-open'
 import {
   parseMarkdownPreservingBlanks,
   sanitizeBlockIds,
   serializeBlocksPreservingBlanks
 } from '../markdown-utils'
 import { recordLoadedMarkdownSource, serializeMarkdownPreservingSource } from '../markdown-source'
-import { normalizeDateMentions, normalizeLinkMentions } from '@memry/editor-schema/inline'
 import { fetchLinkPreview, type UrlPreviewData } from '@/lib/url-metadata'
 import type { HeadingInfo, InlineTagsOrigin } from '../types'
 import { createLogger } from '@/lib/logger'
@@ -107,189 +105,6 @@ function replaceInitialBlocksWithoutHistory(editor: any, blocks: PartialBlock[])
   })
 }
 
-/**
- * Promote the raw `[[…]]` text a collaborative document opens with (#1642).
- *
- * Main parses the vault file into the shared Y.Doc with a `wikiLink` spec that
- * has no `parse` rule, so `[[X]]` reaches the doc as plain TEXT — the renderer
- * is the only thing that promotes it (`wiki-link-collab-promotion.test.ts`).
- * The load effect below never did: it returns early for a collaborative
- * document, so `normalizeNoteBlocks` runs on the markdown path only. Promotion
- * on this path was left entirely to `handleChange`, which fires on a change
- * EVENT — in practice the transaction y-prosemirror dispatches when the shared
- * content reaches the editor, which is why opening a note usually does show
- * chips. But nothing guarantees that event: it has to land after BlockNote's
- * `onChange` subscriber is registered, and when it does not there is no second
- * chance, because a document that is merely READ never changes again. That is
- * the reported failure — a page of links that opens as plain, unclickable text
- * and stays that way until the user types into it.
- *
- * So the open path promotes for itself, and stops depending on the event.
- *
- * A NORMAL `replaceBlocks`, deliberately: this is a CRDT mutation like any
- * other, so y-prosemirror diffs it into the shared doc and it converges with
- * every other device. `replaceInitialBlocksWithoutHistory` must not be used
- * here — it removes and re-inserts the whole document, which on a shared doc is
- * one device overwriting another's body.
- *
- * Idempotent by construction: a promoted `wikiLink` node carries its target in
- * props, so `[[` never reappears and `normalizeWikiLinks` stops matching. A
- * second open writes no CRDT update at all, which is what keeps "opening a note
- * must not rewrite it" (#1434) true. Hash tags have their own promoter below,
- * `promoteHashTagsInSharedDoc`, because they need the note's tag list.
- */
-function promoteWikiLinksInSharedDoc(editor: any): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const normalized = normalizeWikiLinks(editor.document as Block[], {
-    skipBlockId: editingWikiLinkBlockId(editor)
-  })
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
-/**
- * Promote the raw `[ ]` text a collaborative document opens with.
- *
- * Exactly the same gap `promoteWikiLinksInSharedDoc` above closes, for the same
- * reason: `normalizeNoteBlocks` runs on the markdown path only, and the
- * collaborative path returns before it. Main parses the vault file into the
- * shared Y.Doc with an `inlineCheckbox` spec whose `parse` claims an
- * `<input type=checkbox>` — and there is never one, because GFM's task-list
- * syntax is list-item only, so `| [ ] task |` reaches the doc as plain TEXT.
- * The renderer is the only thing that can turn it back into a control.
- *
- * ON OPEN ONLY, deliberately — this is NOT added to `handleChange` the way wiki
- * links are. A bare `[ ]` with nothing after it is a cell a user may be
- * mid-way through typing, and promoting on every change would turn the third
- * keystroke of a literal `[ ]` into a checkbox under their cursor. The typing
- * gesture is owned by `inline-checkbox-plugin.ts`, which waits for the space
- * that completes the token; this pass only ever sees text that was already on
- * disk. An external edit that arrives later is promoted on the next open.
- *
- * Idempotent by construction: a promoted node leaves no `[ ]` text behind, so a
- * second open writes no CRDT update at all — which is what keeps "opening a
- * note must not rewrite it" (#1434) true. The bytes are unchanged either way,
- * since the node serializes back to the token it was promoted from.
- */
-function promoteInlineCheckboxesInSharedDoc(editor: any): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const normalized = normalizeInlineCheckboxes(editor.document as Block[])
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
-/**
- * Promote the raw `((date:…))` text a collaborative document opens with (#1845).
- *
- * The third instance of the gap above, and the one a user cannot read past.
- * Main parses the vault file into the shared Y.Doc with a `dateMention` spec
- * whose `parse` claims a `data-date-mention` element — markdown has none — so
- * the token reaches the doc as plain TEXT, and the renderer is the only thing
- * that can turn it back into a pill. The load effect returns before
- * `normalizeNoteBlocks` on this path, so nothing did: a note whose CRDT doc is
- * rebuilt from disk (a restart, a vault switch, a new device) opened showing a
- * two-hundred-character base64 run where the date had been. A reminder pill is
- * worse off than any other node here, because its text carries no readable
- * fallback at all.
- *
- * Byte-neutral for a well-formed token: the promoted node re-serializes to the
- * bytes it was promoted from, so a second open writes no CRDT update and
- * "opening a note must not rewrite it" (#1434) still holds. A token the parser
- * refuses is salvaged to a plain date instead, which does change the bytes —
- * once, on a note that was already unreadable.
- *
- * Main's seed builds the node itself now (#3871), so this only meets a doc
- * seeded by an older build.
- */
-function promoteDateMentionsInSharedDoc(editor: any): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const normalized = normalizeDateMentions(editor.document as Block[])
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
-/**
- * Promote the `((mention:…))` tokens a collaborative document opens with.
- *
- * The same gap the two promoters above close, and the one that made a saved
- * mention come back as literal text after a restart or a vault switch (#1844):
- * main seeds the shared doc straight from the vault file, where a mention is
- * plain text, and this path returns before `normalizeNoteBlocks` ever runs.
- *
- * Idempotent from the first open onwards — a promoted `linkMention` serializes
- * back to the token it was built from, so `((mention:` is gone from the
- * document and the second open matches nothing and writes no update. The one
- * exception is a token whose URL holds `_ * ! ~ '`, which older builds wrote
- * with those characters raw: promoting it rewrites the token in the closed
- * alphabet once, and every open after that is a no-op.
- *
- * The core's seed builds the node itself now (#3871), so this only meets a doc
- * seeded by an older build. A chip promoted here carries its domain only;
- * `hydrateLinkMentions` fills in the rest.
- */
-function promoteLinkMentionsInSharedDoc(editor: any): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const normalized = normalizeLinkMentions(editor.document as Block[])
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
-/**
- * Turn image blocks pointing at a YouTube video into embeds, on open.
- *
- * Older builds parsed another app's `![alt](youtube-url)` line as an image,
- * which renders broken, and the shared doc kept that block. Byte-neutral and
- * idempotent: the embed writes the same line, and a second open finds no
- * image to convert. See `normalizeYoutubeImages`.
- */
-function promoteYoutubeImagesInSharedDoc(editor: any): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const normalized = normalizeYoutubeImages(editor.document as Block[])
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
-/**
- * Promote the `#tag` text a collaborative document opens with.
- *
- * The same gap as the promoters above: a `hashTag` node serializes to plain
- * `#tag` in the vault file, main seeds the shared doc from that file, and this
- * path returns before the markdown path's `normalizeHashTags` ever runs. A note
- * or journal entry whose CRDT doc was rebuilt from disk opened with its inline
- * tags as plain text while the tag row above still listed them.
- *
- * Restricted exactly as the markdown path is (the caller checks): only tags in
- * the note's own tag list, and only when the owner passed a colour map.
- * Narrower in one way, on purpose: a tag inside a marked run stays text
- * (`unmarkedRunsOnly`), because the node cannot carry the mark and promoting
- * it would rewrite the file.
- *
- * Idempotent by construction: a promoted node leaves no `#tag` text in an
- * unmarked run, and it serializes to the bytes it was promoted from, so a
- * second open writes no CRDT update and "opening a note must not rewrite it"
- * (#1434) holds.
- */
-function promoteHashTagsInSharedDoc(
-  editor: any,
-  noteTags: string[],
-  tagColorMap: Map<string, string>,
-  tagIconMap: Map<string, string> | undefined
-): void {
-  const tagSet = new Set(noteTags.map((t) => foldTag(t)))
-  const options = { unmarkedRunsOnly: true }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-  const blocks = editor.document as Block[]
-  const normalized = normalizeHashTags(blocks, tagSet, tagColorMap, tagIconMap, options)
-  if (!normalized.didChange) return
-
-  editor.replaceBlocks(editor.document, normalized.blocks)
-}
-
 function clearYjsUndoHistory(editor: any): void {
   const state = editor?._tiptapEditor?.state
   if (!state) return
@@ -351,22 +166,33 @@ const linkPreviews = new WeakMap<object, Map<string, UrlPreviewData | null>>()
  * refuse it as typing and replay it over the edit, as an undoable step that puts back a
  * mention the edit deleted. A fill from memory waits the same way.
  */
-function hydrateLinkMentions(editor: any, doc: Y.Doc | null): void {
+function hydrateLinkMentions(
+  editor: any,
+  doc: Y.Doc | null,
+  preScannedUrls?: Set<string> | null
+): void {
   const state = editor?._tiptapEditor?.state
   if (!state?.doc || typeof editor.transact !== 'function') return
+
+  let urls: Set<string>
+  if (preScannedUrls) {
+    if (preScannedUrls.size === 0) return
+    urls = preScannedUrls
+  } else {
+    urls = new Set<string>()
+    state.doc.descendants((node: any) => {
+      if (node.type.name !== 'linkMention') return
+      const { url, favicon, siteName, title } = node.attrs
+      if (url && (!favicon || !siteName || !title)) urls.add(url)
+    })
+    if (urls.size === 0) return
+  }
 
   let previews = linkPreviews.get(editor)
   if (!previews) {
     previews = new Map()
     linkPreviews.set(editor, previews)
   }
-
-  const urls = new Set<string>()
-  state.doc.descendants((node: any) => {
-    if (node.type.name !== 'linkMention') return
-    const { url, favicon, siteName, title } = node.attrs
-    if (url && (!favicon || !siteName || !title)) urls.add(url)
-  })
 
   for (const url of urls) {
     const known = previews.get(url)
@@ -570,29 +396,31 @@ export function useEditorSync({
     }
 
     if (yjsFragment) {
-      // Before the history is cleared, so opening a note never leaves an
-      // undoable step: Cmd+Z here would turn the chips back into raw text and
-      // push that to every device.
-      promoteWikiLinksInSharedDoc(editor)
-      promoteLinkMentionsInSharedDoc(editor)
-      promoteInlineCheckboxesInSharedDoc(editor)
-      promoteDateMentionsInSharedDoc(editor)
-      promoteYoutubeImagesInSharedDoc(editor)
+      // Single-pass scan + promotion before history is cleared, so opening a
+      // note never leaves an undoable step and never converts `editor.document`
+      // 7-8 times in a row.
+      const opened = prepareSharedDocOnOpen({
+        editor,
+        editingWikiLinkBlockId: () => editingWikiLinkBlockId(editor),
+        noteTags,
+        tagColorMap,
+        tagIconMap,
+        wantHeadings: Boolean(onHeadingsChange),
+        wantInlineTags: Boolean(onInlineTagsChange)
+      })
       if (noteTags?.length && tagColorMap) {
-        promoteHashTagsInSharedDoc(editor, noteTags, tagColorMap, tagIconMap)
         lastNormalizedTagsRef.current = noteTags.toSorted().join(',')
       }
       clearYjsUndoHistory(editor)
-      hydrateLinkMentions(editor, yjsFragment.doc)
+      hydrateLinkMentions(editor, yjsFragment.doc, opened.linkMentionUrls)
       isContentReadyRef.current = true
-      if (onHeadingsChange) {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-        const headings = extractHeadings(editor.document as Block[])
-        if (!cancelled) onHeadingsChange(headings)
+      if (onHeadingsChange && !cancelled) {
+        onHeadingsChange(opened.headings)
       }
-      // The shared fragment is already bound to the editor here (that is what
-      // `extractHeadings` above reads), so this is the note's opening tag set.
-      if (!cancelled) reportLoadedInlineTags()
+      if (onInlineTagsChange && !cancelled) {
+        prevInlineTagsRef.current = opened.inlineTags
+        onInlineTagsChange(opened.inlineTags, 'load')
+      }
       return () => {
         cancelled = true
       }
