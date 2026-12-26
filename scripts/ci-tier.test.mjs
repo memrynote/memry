@@ -832,7 +832,7 @@ describe('ci tier on the repo itself', () => {
       join(scratch, 'declarations'),
       Object.fromEntries([...declaring].map((f) => [f, readFileSync(join(repo, f), 'utf8')]))
     )
-    assert.deepEqual(osModules(declarations).toSorted(), gated.toSorted())
+    assert.deepEqual(new Set(osModules(declarations)), new Set(gated))
     for (const [prefix, os] of gated) {
       const file = prefix.endsWith('.rs')
         ? prefix
