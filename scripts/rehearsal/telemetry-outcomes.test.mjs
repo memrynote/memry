@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { evaluateReleaseDecision } from '../analytics/release-decision.mjs'
 import { buildReleaseDecisionSnapshot, startTelemetryCaptureServer } from './telemetry-capture.mjs'
@@ -182,6 +185,32 @@ test('loopback capture checks the original body before unknown fields are stripp
   assert.equal(response.status, 422)
   assert.doesNotMatch(JSON.stringify(capture.state.violations), /CanaryTitle/)
 })
+
+test(
+  'live rehearsal never launches a replacement for the checked binary',
+  {
+    skip: process.platform === 'win32' && 'Requires executable shebang scripts'
+  },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'telemetry-runner-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const binary = join(dir, 'fixture')
+    const result = join(dir, 'launched')
+    const script = (name) => `#!/usr/bin/env node
+require('node:fs').writeFileSync(${JSON.stringify(result)}, '${name}')
+`
+    writeFileSync(
+      binary,
+      script('checked') +
+        '// memry-isolated-e2e-telemetry-v1 e2e-secure-store.json MEMRY_TEST_ELECTRON_SAFE_STORAGE',
+      { mode: 0o700 }
+    )
+    const run = runLiveScenarios({ binary, timeoutSeconds: 35 })
+    writeFileSync(binary, script('replacement'))
+    await assert.rejects(run, /before writing runtime config/)
+    assert.equal(readFileSync(result, 'utf8'), 'checked')
+  }
+)
 
 test('live preflight refuses non-rehearsal executables before spawning and redirects every endpoint', async () => {
   const dirs = { appData: '/tmp/app', profile: '/tmp/profile', logs: '/tmp/logs' }
