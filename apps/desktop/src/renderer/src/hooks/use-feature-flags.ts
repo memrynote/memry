@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { onSettingsChanged, settingsService } from '@/services/settings-service'
+import { onVaultStatusChanged } from '@/services/vault-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
@@ -26,20 +27,35 @@ export function useFeatureFlags(): UseFeatureFlagsReturn {
   const overridesRef = useRef<Partial<FeaturesSettings>>({})
 
   useEffect(() => {
-    let mounted = true
+    let revision = 0
+    let stopRetry: (() => void) | undefined
     const load = async (): Promise<void> => {
+      const request = ++revision
       try {
         const result = await settingsService.getFeaturesSettings()
-        if (mounted) setFlags({ ...result, ...overridesRef.current })
+        if (request !== revision) return
+        stopRetry?.()
+        stopRetry = undefined
+        setFlags({ ...result, ...overridesRef.current })
+        setError(null)
       } catch (err) {
-        if (mounted) setError(extractErrorMessage(err))
+        if (request !== revision) return
+        setError(extractErrorMessage(err))
+        // A deferred open publishes status after the Keychain recovers, not a settings write.
+        stopRetry ??= onVaultStatusChanged(({ isOpen }) => {
+          if (!stopRetry) return
+          if (isOpen) void load()
+          else revision++
+        })
       } finally {
-        if (mounted) setIsLoading(false)
+        if (request === revision) setIsLoading(false)
       }
     }
     void load()
     return () => {
-      mounted = false
+      revision++
+      stopRetry?.()
+      stopRetry = undefined
     }
   }, [])
 
