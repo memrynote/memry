@@ -11,7 +11,8 @@
     "./shared/direction": "./src/shared/direction.ts",
     "./locales": "./src/locales/index.ts",
     "./locales/en-errors": "./src/locales/en-errors.ts",
-    "./locales/en-bundle": "./src/locales/en-bundle.ts"
+    "./locales/en-bundle": "./src/locales/en-bundle.ts",
+    "./locales/load": "./src/locales/load.ts"
   },
   "scripts": {
     "test": "vitest run",
