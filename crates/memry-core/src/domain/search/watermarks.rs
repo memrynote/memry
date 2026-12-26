@@ -42,6 +42,10 @@ pub(super) struct CandidateSet {
     /// clear the tie key (e.g. a same-ms write via dirty rowids whose peer rows weren't scanned).
     pub(super) tie: TieUpdate,
     pub(super) has_null_stamp: bool,
+    /// True when any candidate came from an unfed markdown file whose body lives on disk
+    /// outside `data.db` (`note_files.content_hash IS NULL`), so in-process anchor caching
+    /// must stay disabled until the app feeds it.
+    pub(super) has_unfed_file: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -228,7 +232,46 @@ fn scan_candidates(
         high,
         tie,
         has_null_stamp,
+        has_unfed_file: false,
     })
+}
+
+/// Adds live notes and journals whose markdown file has not yet been fed into a Yjs document
+/// (`note_files.content_hash IS NULL AND file_type = 'markdown'`, #7697). Because CLI file-only
+/// writes modify the file on disk without bumping `data.db` stamps, `ReindexPass` re-checks
+/// those unfed rows whenever a [`VaultFiles`] reader is present.
+pub(super) fn add_unfed_markdown_notes(
+    data: &Connection,
+    candidates: &mut CandidateSet,
+    has_files: bool,
+) -> Result<(), StorageError> {
+    #[cfg(feature = "markdown")]
+    if has_files {
+        let mut stmt = data
+            .prepare_cached(
+                "SELECT nf.note_id FROM note_files nf
+                 WHERE nf.content_hash IS NULL
+                   AND nf.file_type = 'markdown'
+                   AND (
+                     EXISTS (SELECT 1 FROM notes n WHERE n.id = nf.note_id AND n.deleted_at IS NULL)
+                     OR EXISTS (
+                       SELECT 1 FROM journal_entries j
+                       WHERE j.id = nf.note_id AND j.deleted_at IS NULL
+                     )
+                   )",
+            )
+            .map_err(failed)?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(failed)?;
+        for row in rows {
+            candidates.ids.insert(row.map_err(failed)?);
+            candidates.has_unfed_file = true;
+        }
+    }
+    #[cfg(not(feature = "markdown"))]
+    let _ = (data, candidates, has_files);
+    Ok(())
 }
 
 /// Resolved candidates from an in-process [`DirtyRowids`] batch (O(K) PK lookups).
@@ -244,6 +287,7 @@ pub(super) fn resolve_dirty_rowids(
     notes_from: i64,
     tasks_from: i64,
     inbox_from: i64,
+    has_files: bool,
 ) -> Result<DirtyCandidates, StorageError> {
     let mut notes = DirtyBucket::new(notes_from);
     let mut tasks = DirtyBucket::new(tasks_from);
@@ -312,6 +356,29 @@ pub(super) fn resolve_dirty_rowids(
         }
     }
 
+    #[cfg(feature = "markdown")]
+    if has_files && !dirty.note_files.is_empty() {
+        let mut stmt = data
+            .prepare_cached(
+                "SELECT note_id, content_hash, file_type FROM note_files WHERE rowid = ?1",
+            )
+            .map_err(failed)?;
+        for &rowid in &dirty.note_files {
+            let row: Option<(String, Option<String>, String)> = stmt
+                .query_row(params![rowid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional()
+                .map_err(failed)?;
+            if let Some((note_id, None, file_type)) = row
+                && file_type == "markdown"
+            {
+                notes.add_unbounded(note_id);
+                notes.has_unfed_file = true;
+            }
+        }
+    }
+    #[cfg(not(feature = "markdown"))]
+    let _ = has_files;
+
     Ok(DirtyCandidates {
         notes: notes.finish(data, notes_boundary_hash)?,
         tasks: tasks.finish(data, tasks_boundary_hash)?,
@@ -326,6 +393,7 @@ struct DirtyBucket {
     at_high: BTreeSet<String>,
     touched_old_boundary: bool,
     has_null_stamp: bool,
+    has_unfed_file: bool,
 }
 
 impl DirtyBucket {
@@ -337,6 +405,7 @@ impl DirtyBucket {
             at_high: BTreeSet::new(),
             touched_old_boundary: false,
             has_null_stamp: false,
+            has_unfed_file: false,
         }
     }
 
@@ -391,6 +460,7 @@ impl DirtyBucket {
             high: self.high,
             tie,
             has_null_stamp: self.has_null_stamp,
+            has_unfed_file: self.has_unfed_file,
         })
     }
 }

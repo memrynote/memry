@@ -37,6 +37,7 @@ pub(crate) struct DirtyRowids {
     pub(crate) tasks: BTreeSet<i64>,
     pub(crate) inbox: BTreeSet<i64>,
     pub(crate) sync_items: BTreeSet<i64>,
+    pub(crate) note_files: BTreeSet<i64>,
 }
 
 impl DirtyRowids {
@@ -48,6 +49,7 @@ impl DirtyRowids {
             && self.tasks.is_empty()
             && self.inbox.is_empty()
             && self.sync_items.is_empty()
+            && self.note_files.is_empty()
     }
 
     fn len(&self) -> usize {
@@ -58,6 +60,7 @@ impl DirtyRowids {
             + self.tasks.len()
             + self.inbox.len()
             + self.sync_items.len()
+            + self.note_files.len()
     }
 
     fn extend(&mut self, other: &Self) {
@@ -68,6 +71,7 @@ impl DirtyRowids {
         self.tasks.extend(&other.tasks);
         self.inbox.extend(&other.inbox);
         self.sync_items.extend(&other.sync_items);
+        self.note_files.extend(&other.note_files);
     }
 
     fn clear(&mut self) {
@@ -78,6 +82,7 @@ impl DirtyRowids {
         self.tasks.clear();
         self.inbox.clear();
         self.sync_items.clear();
+        self.note_files.clear();
     }
 }
 
@@ -186,6 +191,7 @@ impl ChangeLog {
                     "tasks" => &mut state.staging.rows.tasks,
                     "inbox_items" => &mut state.staging.rows.inbox,
                     "sync_items" => &mut state.staging.rows.sync_items,
+                    "note_files" => &mut state.staging.rows.note_files,
                     _ => return,
                 };
                 if action == Action::SQLITE_DELETE {

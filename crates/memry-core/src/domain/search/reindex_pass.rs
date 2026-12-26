@@ -206,6 +206,7 @@ impl ReindexPass {
         Some(SyncedAnchor {
             data_cursor: self.planned_cursor?,
             index: self.committed_index.clone()?,
+            has_files: cfg!(feature = "markdown") && self.files.is_some(),
         })
     }
 

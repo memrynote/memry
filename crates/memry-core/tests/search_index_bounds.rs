@@ -622,3 +622,118 @@ fn resumed_multibatch_pass_does_not_lose_writes_before_resume_cursor() {
     run_case("resume-same-ms-inproc", NOW, "Paused Same Inproc", false);
     run_case("resume-same-ms-cold", NOW, "Paused Same Cold", true);
 }
+
+#[cfg(feature = "markdown")]
+#[test]
+fn unfed_markdown_file_edits_are_reindexed_until_fed() {
+    use std::fs::{self, File};
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use memry_core::sync::attachments::queue::VaultFiles;
+
+    struct DirFiles(PathBuf);
+    impl VaultFiles for DirFiles {
+        fn root(&self) -> &Path {
+            &self.0
+        }
+        fn open(&self, rel: &str) -> io::Result<File> {
+            File::open(self.0.join(rel))
+        }
+        fn is_reachable(&self) -> bool {
+            true
+        }
+        fn list_files(&self, rel_dir: &str) -> io::Result<Vec<String>> {
+            let mut names = Vec::new();
+            for entry in fs::read_dir(self.0.join(rel_dir))? {
+                names.push(entry?.file_name().to_string_lossy().into_owned());
+            }
+            names.sort();
+            Ok(names)
+        }
+    }
+
+    let dir = crate::support::scratch_dir("unfed-file-reindex");
+    let vault = Vault::open("unfed".to_owned(), dir.path().display().to_string()).expect("open");
+    fs::create_dir_all(dir.path().join("journal")).unwrap();
+    let rel = "journal/2026-12-15.md";
+    let file_path = dir.path().join(rel);
+    fs::write(&file_path, "---\ndate: '2026-12-15'\n---\ndayocelot\n").unwrap();
+
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            put(
+                conn,
+                "journal",
+                "j2026-12-15",
+                r#"{"date":"2026-12-15"}"#,
+                None,
+                NOW,
+            );
+            conn.execute(
+                "INSERT INTO note_files (note_id, path, file_type, content_hash, local_only, indexed_at)
+                 VALUES ('j2026-12-15', ?1, 'markdown', NULL, 0, ?2)",
+                rusqlite::params![rel, NOW],
+            )
+            .unwrap();
+            // Another note moves watermark.fts_notes strictly past the journal's synced_at.
+            put(conn, "note", "n-later", r#"{"title":"Later"}"#, None, NOW + 5_000);
+            Ok::<_, StorageError>(())
+        })
+        .unwrap();
+
+    let files: Arc<dyn VaultFiles> = Arc::new(DirFiles(dir.path().to_path_buf()));
+    let search = vault
+        .search_keeping_index(Some(Arc::clone(&files)))
+        .expect("search");
+    search.reindex().expect("initial");
+    assert_eq!(
+        search
+            .search("dayocelot".to_owned(), None, 10)
+            .unwrap()
+            .journals
+            .iter()
+            .map(|h| h.id.as_str())
+            .collect::<Vec<_>>(),
+        ["j2026-12-15"]
+    );
+
+    // Edit disk file without touching journal_entries.synced_at or sync_items.
+    fs::write(
+        &file_path,
+        "---\ndate: '2026-12-15'\n---\ndayocelot\n\ndaypangolin\n",
+    )
+    .unwrap();
+    let after_edit = search
+        .reindex()
+        .expect("in-process reindex after disk edit");
+    assert_eq!(after_edit.notes_indexed, 1);
+    assert_eq!(
+        search
+            .search("daypangolin".to_owned(), None, 10)
+            .unwrap()
+            .journals
+            .iter()
+            .map(|h| h.id.as_str())
+            .collect::<Vec<_>>(),
+        ["j2026-12-15"]
+    );
+
+    // Once the app feeds the file (content_hash IS NOT NULL), no-op reindex returns to 0 rows.
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "UPDATE note_files SET content_hash = 'fed-hash' WHERE note_id = 'j2026-12-15'",
+                [],
+            )
+            .unwrap();
+            Ok::<_, StorageError>(())
+        })
+        .unwrap();
+    search.reindex().expect("settle after feed");
+    let noop = search.reindex().expect("noop once fed");
+    assert_eq!((noop.notes_indexed, noop.tasks_indexed), (0, 0));
+}

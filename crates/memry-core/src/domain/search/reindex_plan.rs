@@ -17,8 +17,8 @@ use super::maintenance::{
 };
 use super::reindex_pass::{Planned, RESUME_KEY, ReindexPass, Resume, SEQ_KEY};
 use super::watermarks::{
-    INBOX_TIE_KEY, NOTES_TIE_KEY, TASKS_TIE_KEY, TieUpdate, fts_rows_for, inbox_candidates_since,
-    note_candidates_since, resolve_dirty_rowids, task_candidates_since,
+    INBOX_TIE_KEY, NOTES_TIE_KEY, TASKS_TIE_KEY, TieUpdate, add_unfed_markdown_notes, fts_rows_for,
+    inbox_candidates_since, note_candidates_since, resolve_dirty_rowids, task_candidates_since,
 };
 
 /// Durable `index.db` metadata snapshot used to validate an in-process [`SyncedAnchor`].
@@ -37,6 +37,7 @@ pub(crate) struct IndexState {
 pub(crate) struct SyncedAnchor {
     pub(crate) data_cursor: ChangeCursor,
     pub(crate) index: IndexState,
+    pub(crate) has_files: bool,
 }
 
 impl ReindexPass {
@@ -91,10 +92,11 @@ impl ReindexPass {
             || notes_watermark.is_none()
             || tasks_watermark.is_none();
 
+        let has_files = cfg!(feature = "markdown") && files.is_some();
         let anchor_valid = !needs_full
             && expect.0.is_none()
             && inbox_watermark.is_some()
-            && anchor.is_some_and(|a| a.index == state);
+            && anchor.is_some_and(|a| a.index == state && a.has_files == has_files);
 
         if anchor_valid {
             match delta {
@@ -114,15 +116,17 @@ impl ReindexPass {
                     let notes_from = notes_watermark.unwrap_or(0);
                     let tasks_from = tasks_watermark.unwrap_or(0);
                     let inbox_from = inbox_watermark.unwrap_or(0);
-                    let dirty =
-                        resolve_dirty_rowids(data, &rows, notes_from, tasks_from, inbox_from)?;
-                    let saw_null = dirty.notes.has_null_stamp
+                    let dirty = resolve_dirty_rowids(
+                        data, &rows, notes_from, tasks_from, inbox_from, has_files,
+                    )?;
+                    let skip_anchor = dirty.notes.has_null_stamp
+                        || dirty.notes.has_unfed_file
                         || dirty.tasks.has_null_stamp
                         || dirty.inbox.has_null_stamp;
                     if dirty.notes.ids.is_empty()
                         && dirty.tasks.ids.is_empty()
                         && dirty.inbox.ids.is_empty()
-                        && !saw_null
+                        && !skip_anchor
                     {
                         return Ok(Self::noop_pass(
                             version,
@@ -165,7 +169,7 @@ impl ReindexPass {
                         files,
                         false,
                         Some(cursor),
-                        saw_null,
+                        skip_anchor,
                         None,
                     ));
                 }
@@ -210,8 +214,9 @@ impl ReindexPass {
             .then(|| meta_raw(index, TASKS_TIE_KEY))
             .transpose()?
             .flatten();
-        let note_cands =
+        let mut note_cands =
             note_candidates_since(data, notes_from, stored_notes_tie.as_deref(), full)?;
+        add_unfed_markdown_notes(data, &mut note_cands, has_files)?;
         let task_cands =
             task_candidates_since(data, tasks_from, stored_tasks_tie.as_deref(), full)?;
         let inbox_cands = match inbox_watermark {
@@ -226,7 +231,8 @@ impl ReindexPass {
             }
             _ => None,
         };
-        let saw_null_stamp = note_cands.has_null_stamp
+        let skip_anchor = note_cands.has_null_stamp
+            || note_cands.has_unfed_file
             || task_cands.has_null_stamp
             || inbox_cands.as_ref().is_some_and(|c| c.has_null_stamp);
 
@@ -273,7 +279,7 @@ impl ReindexPass {
                 files,
                 true,
                 planned_cursor,
-                saw_null_stamp,
+                skip_anchor,
                 Some(state),
             ));
         }
@@ -323,7 +329,7 @@ impl ReindexPass {
             files,
             false,
             planned_cursor,
-            saw_null_stamp,
+            skip_anchor,
             None,
         ))
     }
