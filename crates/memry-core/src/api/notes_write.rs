@@ -185,13 +185,24 @@ impl NotesWriter {
         self.db
             .call_blocking(move |conn| {
                 // FR-058: a task line's checkbox flipped in the note completes
-                // or reopens the task. Read before the edit lands, applied
-                // after it did.
-                let flip = note_tasks::detect_checkbox_flip(conn, &note_id, &edit)
-                    .ok()
-                    .flatten();
+                // or reopens the task. Read on the resident document before
+                // the edit lands, applied after it did.
                 let now = now_ms();
-                let applied = body_write::edit_block(conn, &note_id, &edit, &device_id, now);
+                let (applied, flip) = match body_write::edit_block_with_before(
+                    conn,
+                    &note_id,
+                    &edit,
+                    &device_id,
+                    now,
+                    |document| {
+                        note_tasks::checkbox_flip_in_doc(document, &edit)
+                            .ok()
+                            .flatten()
+                    },
+                ) {
+                    Ok((ok, inspected)) => (Ok(ok), inspected.flatten()),
+                    Err(error) => (Err(error), None),
+                };
                 if let (Ok(true), Some(flip)) = (&applied, flip) {
                     // Through the same bookkeeping as `Tasks::complete`, so the
                     // flip is in the task's activity log as desktop's
