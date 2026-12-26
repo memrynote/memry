@@ -248,9 +248,11 @@ app.route('/auth', auth)
 app.route('/auth/billing/app-store', appStoreBilling)
 app.route('/auth/linking', linking)
 app.route('/devices', devices)
+// Mount `/sync/bootstrap` before `/sync` so bootstrap requests hit their own
+// middleware stack directly without traversing `sync` and `blob` first.
+app.route('/sync/bootstrap', bootstrap)
 app.route('/sync', sync)
 app.route('/sync', blob)
-app.route('/sync/bootstrap', bootstrap)
 app.route('/telemetry', telemetry)
 app.route('/diagnostics', diagnostics)
 app.route('/feedback', feedback)
