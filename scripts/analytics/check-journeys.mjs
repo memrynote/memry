@@ -93,6 +93,16 @@ function report(file, extra = '') {
     )
     .replaceAll('has(', 'list_contains(')
     .replaceAll('uniq(', 'count(distinct ')
+    .replace(/uniq(?:Exact)?If\(([^,]+), (.+)\) AS /g, 'count(distinct $1) FILTER (WHERE $2) AS ')
+    // Hosted HogQL keeps both sources visible for USING keys. DuckDB merges them.
+    .replace(/FROM (\w+) LEFT JOIN (\w+) USING \(([^)]+)\)/gi, (_, left, right, keys) => {
+      const on = keys.split(',').map((key) => `${left}.${key.trim()} = ${right}.${key.trim()}`)
+      return `FROM ${left} LEFT JOIN ${right} ON ${on.join(' AND ')}`
+    })
+    .replace(
+      /maxIf\(timestamp, (.+)\) AS /g,
+      'coalesce(epoch(max(timestamp) FILTER (WHERE $1)), 0) AS '
+    )
     .replaceAll('argMinIf(', 'arg_min(')
     .replaceAll(
       ", timestamp, event = 'app_started')",
@@ -243,6 +253,55 @@ check(phases[0], {
   p95_ms: null,
   p99_ms: null
 })
+const stability = report(
+  'release-decision/04-crashes-hangs-and-webview2',
+  `CREATE OR REPLACE TABLE events AS
+   SELECT id AS distinct_id, event, now() - minutes_ago * INTERVAL 1 MINUTE AS timestamp,
+     struct_pack(install_hash := id, "$session_id" := session_key, environment := 'production',
+       app_version := '2026.1225.1', runtime := runtime, platform := platform, action := action,
+       hang_kind := kind, crash_kind := 'confirmed_dump', result := 'success', error_code := NULL::VARCHAR) AS properties
+   FROM (VALUES
+     ('a','tauri','win32','s',10,'app_started',NULL,NULL),
+     ('a','tauri','win32','s',9,'app_hang_detected','detected','main_thread_stall'),
+     ('a','tauri','win32','t',8,'app_started',NULL,NULL),
+     ('a','tauri','win32','t',7,'app_hang_detected','recovered','main_thread_stall'),
+     ('a','tauri','win32','s',6,'app_hang_detected','recovered','renderer_unresponsive'),
+     ('a','tauri','win32','t',5,'app_crashed',NULL,NULL),
+     ('a','tauri','win32','t',4,'app_crashed',NULL,NULL),
+     ('b','tauri','win32','u',9,'app_started',NULL,NULL),
+     ('b','tauri','win32','u',8,'app_hang_detected','detected','renderer_unresponsive'),
+     ('b','tauri','win32','u',7,'app_hang_detected','recovered','renderer_unresponsive'),
+     ('b','tauri','win32','u',6,'app_update_installed','webview2',NULL),
+     ('a','electron','win32','v',9,'app_started',NULL,NULL),
+     ('a','tauri','linux','w',9,'app_started',NULL,NULL)
+   ) f(id,runtime,platform,session_key,minutes_ago,event,action,kind);`
+)
+assert.deepEqual(
+  stability.map((r) => [
+    r.runtime,
+    r.platform,
+    r.active_installations,
+    r.outstanding_hang_installations
+  ]),
+  [
+    ['tauri', 'linux', 1, 0],
+    ['electron', 'win32', 1, 0],
+    ['tauri', 'win32', 2, 1]
+  ]
+)
+check(stability[2], {
+  windows_active_installations: 2,
+  active_sessions: 3,
+  confirmed_crash_installations: 1,
+  confirmed_crash_events: 2,
+  unclean_shutdown_installations: 0,
+  shutdown_failure_installations: 0,
+  main_thread_stall_installations: 1,
+  renderer_unresponsive_installations: 1,
+  hang_recovered_installations: 2,
+  webview2_failed_installations: 0,
+  webview2_installed_installations: 1
+})
 console.log(
-  'Passed synthetic activation, D1/D7, performance and usability reports (DuckDB dialect).'
+  'Passed synthetic activation, D1/D7, performance, usability and stability reports (DuckDB dialect).'
 )
