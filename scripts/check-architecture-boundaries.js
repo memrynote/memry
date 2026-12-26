@@ -429,6 +429,148 @@ async function findIosTransportViolations() {
   return violations
 }
 
+// --- Android shell boundaries (ADR 0002 / #4554) ----------------------------
+const androidMainRoot = path.resolve(repoRoot, 'apps/android/app/src/main')
+const androidSeamRoot = path.resolve(androidMainRoot, 'kotlin/com/memrynote/app/seams')
+
+const androidNetworkPatterns = [
+  'HttpsURLConnection',
+  'HttpURLConnection',
+  'openConnection',
+  'okhttp3'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+
+const androidGooglePatterns = [
+  'com.google.android.gms',
+  'com.google.mlkit',
+  'com.android.billingclient',
+  'com.google.android.libraries.identity',
+  'com.google.android.play',
+  'androidx.credentials'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((prefix) => ({
+    symbol: prefix,
+    pattern: new RegExp(`(?<![A-Za-z0-9_.])${prefix.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`)
+  }))
+
+const androidStoragePatterns = [
+  'EncryptedSharedPreferences',
+  'getSharedPreferences',
+  'SharedPreferences',
+  'PreferenceManager'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+
+const androidMatchFor = (line, patterns) =>
+  patterns.find(({ pattern }) => pattern.test(codeOnly(line)))?.symbol ?? null
+
+function assertAndroidMatcher() {
+  const mustCatch = [
+    ['import okhttp3.OkHttpClient', androidNetworkPatterns, 'okhttp3'],
+    ['val c: okhttp3.Call', androidNetworkPatterns, 'okhttp3'],
+    ['URL(u).openConnection() as HttpURLConnection', androidNetworkPatterns, 'HttpURLConnection'],
+    ['import com.google.android.gms.tasks.Task', androidGooglePatterns, 'com.google.android.gms'],
+    ['context.getSharedPreferences("x", 0)', androidStoragePatterns, 'getSharedPreferences']
+  ]
+  const mustAllow = [
+    'OkHttpTransport(hold)',
+    '// OkHttp lives in seams/',
+    'val okhttp3Like = 1',
+    'openConnectionSheet()'
+  ]
+
+  for (const [line, patterns, expected] of mustCatch) {
+    const actual = androidMatchFor(line, patterns)
+    if (actual !== expected) {
+      throw new Error(
+        `architecture checker self-test failed: expected ${expected} in ${JSON.stringify(line)}, got ${actual}`
+      )
+    }
+  }
+
+  for (const line of mustAllow) {
+    for (const patterns of [
+      androidNetworkPatterns,
+      androidGooglePatterns,
+      androidStoragePatterns
+    ]) {
+      const actual = androidMatchFor(line, patterns)
+      if (actual !== null) {
+        throw new Error(
+          `architecture checker self-test failed: ${JSON.stringify(line)} should be allowed, got ${actual}`
+        )
+      }
+    }
+  }
+}
+
+async function collectKotlinFiles(root, out = []) {
+  let entries
+  try {
+    entries = await fs.readdir(root, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return out
+    throw error
+  }
+
+  for (const entry of entries) {
+    const full = path.join(root, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name === 'build') continue
+      await collectKotlinFiles(full, out)
+    } else if (entry.name.endsWith('.kt')) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+async function findAndroidBoundaryViolations() {
+  assertAndroidMatcher()
+  const violations = []
+  const files = await collectKotlinFiles(androidMainRoot)
+  for (const filePath of files) {
+    const inSeams = filePath.startsWith(`${androidSeamRoot}${path.sep}`)
+    const lines = (await fs.readFile(filePath, 'utf8')).split('\n')
+    lines.forEach((line, index) => {
+      const location = `${filePath}:${index + 1}`
+      if (!inSeams) {
+        const networkHit = androidMatchFor(line, androidNetworkPatterns)
+        if (networkHit) {
+          violations.push(
+            formatViolation(location, networkHit, 'network access outside apps/android/.../seams/')
+          )
+        }
+        const googleHit = androidMatchFor(line, androidGooglePatterns)
+        if (googleHit) {
+          violations.push(
+            formatViolation(
+              location,
+              googleHit,
+              'Google service API outside apps/android/.../seams/'
+            )
+          )
+        }
+      }
+      const storageHit = androidMatchFor(line, androidStoragePatterns)
+      if (storageHit) {
+        violations.push(
+          formatViolation(
+            location,
+            storageHit,
+            "SharedPreferences in apps/android: use core/DevicePrefs.kt or the feature's DataStore"
+          )
+        )
+      }
+    })
+  }
+  return violations
+}
+
 async function main() {
   const blockingViolations = new Set()
 
@@ -499,6 +641,10 @@ async function main() {
   }
 
   for (const violation of await findIosTransportViolations()) {
+    blockingViolations.add(violation)
+  }
+
+  for (const violation of await findAndroidBoundaryViolations()) {
     blockingViolations.add(violation)
   }
 

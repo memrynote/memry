@@ -19,8 +19,20 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 
 ## Build and emulators
 
+- After a core change, run `crates/memry-core/build-android.sh` before building, or Kotlin links against a stale core. `pnpm dev:android` builds the native libraries first.
+- The JDK is 21 through the Gradle daemon and Kotlin toolchains (`apps/android/gradle/gradle-daemon-jvm.properties`), whatever `java` is installed on the host.
+- `pnpm dev:android` targets `memry-kaan` by default. Agents pass `memry-agent` (`pnpm dev:android memry-agent`) or `memry-agent-min`.
 - Agents use the AVDs `memry-agent` (API 37, Google Play image, 16 KB pages) and `memry-agent-min` (API 31).
+- `apps/android/scripts/avd.sh` creates `memry-agent` and `memry-agent-min` and leaves existing AVDs untouched.
+- Read [apps/android/skills/android-driver/SKILL.md](./skills/android-driver/SKILL.md) before driving the app on an emulator. Run `android init` once per machine for the bundled `android-cli` skill and keep its output out of the repository.
 - `memry-kaan` is Kaan's emulator. Agents never start, stop, wipe, or install on it.
+- Instrumented test suites run only through `pnpm android:conformance` and `pnpm android:ui` (`apps/android/scripts/connected.sh`), which refuse `memry-kaan` and export `ANDROID_SERIAL` so Gradle installs on that emulator only.
+- Build types: `debug` (`com.memrynote.app.debug`, talks to staging, unminified, pseudolocales enabled, signed with the debug keystore), `staging` (`com.memrynote.app.staging`, talks to staging, minified with R8 and resource shrinking, signed with the debug keystore), and `release` (`com.memrynote.app`, talks to production, minified, unsigned here).
+- `apps/android/debug.keystore` is committed and public (AGP's default `android` passwords and `androiddebugkey` alias) so every machine and CI signs `debug` and `staging` with one certificate:
+  - SHA-1: `F2:B1:31:68:3F:74:DD:F3:BA:DB:20:94:27:8F:1B:09:73:C9:A2:FD`
+  - SHA-256: `66:FB:6F:94:CE:63:20:4A:9F:87:B6:BE:84:7C:F8:5A:7B:7A:8F:CD:AE:7A:4F:2A:78:ED:0F:77:2F:19:BB:2A`
+- Install SDK packages with `android sdk install` at the versions pinned in `apps/android/gradle/libs.versions.toml` and AGP: `platforms/android-37.0`, `build-tools/36.0.0`, and `ndk/30.0.16248370`.
+- Add every new dependency to `apps/android/gradle/libs.versions.toml` using the coordinate-derived alias convention, with a version verified on Google Maven or Maven Central.
 
 ## Play internal testing
 
@@ -31,6 +43,20 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 ## Tests
 
 - A conformance failure means Android diverged from the protocol, not that the vector is wrong.
+
+| Suite       | Location                                                                                                     | Command                    | Covers                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------ | -------------------------- | ------------------------------------------------------------------- |
+| Unit        | `app/src/test/kotlin/`                                                                                       | `pnpm android:test`        | Pure Kotlin shell logic on the JVM (10-minute task timeout)         |
+| Conformance | `app/src/androidTest/kotlin/com/memrynote/app/conformance/` and `packages/kotlin/MemryCore/src/androidTest/` | `pnpm android:conformance` | Shared JSON test vectors through the Kotlin bindings on an emulator |
+| UI          | `app/src/androidTest/kotlin/com/memrynote/app/ui/` and `.../features/`                                       | `pnpm android:ui`          | Compose UI tests and real-core store tests on an emulator           |
+
+- Shared instrumented fixtures live under `app/src/androidTest/kotlin/com/memrynote/app/testing/` (`VectorFiles`, `assertEveryCase`, `ScratchDir`, `MemorySecureStore`, `ScratchVault`, `StagingAccount`) and contain no tests.
+- Isolation rule: conformance, device, and store tests write only under `ScratchDir` or `ScratchVault`, use only Keystore aliases prefixed with `test.`, and never build a seam over production `StoragePaths` or production Keystore aliases. Only `@StagingAccount` UI tests use the app's signed-in state, and they restore what they change.
+- AndroidX Test Orchestrator runs each instrumented test method in its own process with `clearPackageData` disabled, and `connected.sh` passes `leaveApksInstalledAfterRun=true`, so the emulator's signed-in state survives both suites.
+- `@StagingAccount` marks UI tests that require the staging test account. CI excludes them with `notAnnotation`; locally they skip through `org.junit.Assume` when the app lands on sign-in. A skip is not a pass. Test data created by staging UI tests uses titles starting with `[agent] ui-<run>` and is deleted after the test.
+- Each conformance test writes one `@Test` method per vector section through `assertEveryCase`, plus a `caseCount` test that pins `meta.caseCount`. `app/build.gradle.kts` reads `packages/contracts/test-vectors` in place as `androidTest` assets; never copy vector files into `apps/android`.
+- `MainActivity` sets `testTagsAsResourceId = true` on its root semantics modifier. Every `testTag` matches the iOS `accessibilityIdentifier` of the same element, or uses `<feature>.<element>` in lowercase dotted form when iOS has no identifier.
+- PR CI (`.github/workflows/android-ci.yml`) runs conformance, non-staging UI tests, and the staging launch smoke on API 37 (x86_64, 16 KB pages). The nightly schedule and manual dispatches also run API 31 (`emulator-min`).
 
 ## Kotlin
 

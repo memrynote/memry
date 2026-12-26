@@ -196,8 +196,9 @@ struct HeadlessWidgetActions: WidgetActionSession {
             Log.storage.notice("the widget snapshot was cleared since the vault opened, nothing is written")
             return
         }
+        let exportExecutor = executor === CoreExecutor.shared ? CoreExecutor.background : executor
         await WidgetSnapshotWriter(
-            vault: vault, secureStore: secureStore, exporters: exporters, files: files, executor: executor
+            vault: vault, secureStore: secureStore, exporters: exporters, files: files, executor: exportExecutor
         ).write()
     }
 

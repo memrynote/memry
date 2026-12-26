@@ -324,20 +324,21 @@ export const isFreshDeviceForVault = async (
 ): Promise<boolean> => {
   const row = await db
     .prepare(
-      'SELECT last_cursor_seen FROM device_sync_state WHERE device_id = ? AND user_id = ? AND vault_id = ?'
+      `SELECT s.last_cursor_seen, d.created_at
+       FROM (SELECT 1) AS _
+       LEFT JOIN device_sync_state s
+         ON s.device_id = ? AND s.user_id = ? AND s.vault_id = ?
+       LEFT JOIN devices d
+         ON d.id = ? AND d.user_id = ?`
     )
-    .bind(deviceId, userId, vaultId)
-    .first<{ last_cursor_seen: number | null }>()
+    .bind(deviceId, userId, vaultId, deviceId, userId)
+    .first<{ last_cursor_seen: number | null; created_at: number | null }>()
   // updateDeviceCursor only writes when a changes page actually delivered
   // items, so an absent row (or a NULL/0 cursor) is a genuine never-pulled
   // device — the same signal the client's LAST_CURSOR gate uses.
   if (!row || row.last_cursor_seen == null || row.last_cursor_seen === 0) return true
-  const device = await db
-    .prepare('SELECT created_at FROM devices WHERE id = ? AND user_id = ?')
-    .bind(deviceId, userId)
-    .first<{ created_at: number }>()
-  if (!device) return false
-  return Math.floor(Date.now() / 1000) - device.created_at < BOOTSTRAP_RESUME_WINDOW_SECONDS
+  if (row.created_at == null) return false
+  return Math.floor(Date.now() / 1000) - row.created_at < BOOTSTRAP_RESUME_WINDOW_SECONDS
 }
 
 export interface OpenBootstrapSessionResult {
@@ -363,33 +364,21 @@ export const openBootstrapSession = async (
   }
 
   const now = Math.floor(Date.now() / 1000)
-  // Lazy prune keeps the table small without waiting for cron, scoped to this
-  // user so the statement stays on the (user_id, expires_at) index. Pure
-  // hygiene since F3: the cap condition below counts only unexpired rows, so
-  // correctness no longer depends on this running first.
-  await db
-    .prepare('DELETE FROM bootstrap_sessions WHERE user_id = ? AND expires_at < ?')
-    .bind(identity.userId, now)
-    .run()
-
   const { token, session } = await signBootstrapSession(
     secret,
     { ...identity, jti: crypto.randomUUID() },
     now
   )
 
-  // CAP, ATOMICALLY. The old prune→COUNT→INSERT sequence had a TOCTOU window:
-  // two concurrent opens could both count one free slot and both insert. The
-  // whole decision now lives inside ONE statement — the COUNT subquery is
-  // evaluated as part of the INSERT's own execution, and D1 serializes write
-  // statements, so there is no interleaving point left between "check" and
-  // "take". changes === 0 means the WHERE refused us → the user is at cap.
-  //
-  // SUPERSEDE (#5328): an open replaces this device's earlier sessions for the
-  // vault, in the same batch. A killed process never closes its session, so
-  // its relaunch held a second slot for up to an hour, and two relaunches put
-  // the user at cap. One device runs one first sync of a vault at a time.
-  const [, inserted] = await db.batch([
+  // Lazy prune + supersede (#5328) + atomic cap insert in one D1 batch.
+  // The prune keeps the table small scoped to this user's (user_id, expires_at)
+  // index; supersede replaces this device's earlier sessions for the vault so a
+  // killed process cannot hold a cap slot; and the conditional INSERT checks
+  // the unexpired cap inside the same serialized D1 write.
+  const [, , inserted] = await db.batch([
+    db
+      .prepare('DELETE FROM bootstrap_sessions WHERE user_id = ? AND expires_at < ?')
+      .bind(identity.userId, now),
     db
       .prepare(
         'DELETE FROM bootstrap_sessions WHERE user_id = ? AND device_id = ? AND vault_id = ?'

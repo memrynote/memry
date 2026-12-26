@@ -170,12 +170,12 @@
     "linkCodeInactive": "Esse código de vinculação não está mais ativo. Ele foi usado, cancelado ou substituído por um mais recente. Mostre um novo código no seu outro dispositivo e escaneie-o.",
     "recoveryPhraseMismatch": "A frase de recuperação não corresponde. Tente novamente.",
     "cannotRemoveCurrentDevice": "Não é possível remover o dispositivo atual",
-    "initiateOAuthFailed": "Não foi possível iniciar o OAuth",
+    "initiateOAuthFailed": "Não foi possível iniciar o login com o Google. Tente novamente ou entre com seu e-mail.",
     "retryOAuthFailed": "Não foi possível reabrir o navegador de login. Inicie o login novamente.",
     "oauthExpired": "O login expirou. Tente novamente.",
     "oauthInvalidResponse": "Não foi possível obter um link de login válido. Tente novamente.",
     "oauthCancelled": "O login com o Google foi cancelado. Tente novamente.",
-    "setupFirstDeviceOAuthFailed": "Não foi possível configurar o primeiro dispositivo via OAuth"
+    "setupFirstDeviceOAuthFailed": "Não foi possível concluir o login com o Google. Tente novamente ou entre com seu e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "O item já está nos favoritos",

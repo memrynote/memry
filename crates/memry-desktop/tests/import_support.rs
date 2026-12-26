@@ -3,6 +3,7 @@
 //! one timeline with the progress snapshots.
 
 use std::collections::HashMap;
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -117,6 +118,76 @@ impl ImportSink for RecordingSink {
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError> {
         self.save_attachment_allowing(note_id, file_name, bytes, &[])
+    }
+
+    fn save_attachment_file(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        file: &mut std::fs::File,
+        size: u64,
+    ) -> Result<SavedAttachment, SinkError> {
+        let ext = attachments::extension(file_name);
+        if !attachments::is_allowed_extension(ext) {
+            self.push(json!({
+                "op": "saveAttachment",
+                "noteId": note_id,
+                "name": file_name,
+                "refused": true,
+            }));
+            return Err(SinkError(format!(
+                "unsupported attachment type .{}",
+                ext.to_lowercase()
+            )));
+        }
+        let cap = attachments::MAX_FILE_SIZE as u64;
+        if size > cap {
+            return Err(SinkError(
+                attachments::AttachmentError::TooLarge {
+                    size: usize::try_from(size).unwrap_or(usize::MAX),
+                    limit: attachments::MAX_FILE_SIZE,
+                }
+                .to_string(),
+            ));
+        }
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut total = 0u64;
+        let mut reader = file.take(cap + 1);
+        loop {
+            let n = reader
+                .read(&mut buf)
+                .map_err(|error| SinkError(error.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            if total > cap {
+                return Err(SinkError(
+                    attachments::AttachmentError::TooLarge {
+                        size: usize::try_from(total).unwrap_or(usize::MAX),
+                        limit: attachments::MAX_FILE_SIZE,
+                    }
+                    .to_string(),
+                ));
+            }
+            hasher.update(&buf[..n]);
+        }
+        self.push(json!({
+            "op": "saveAttachment",
+            "noteId": note_id,
+            "name": file_name,
+            "size": total,
+            "sha256": hex::encode(hasher.finalize()),
+        }));
+        Ok(SavedAttachment {
+            path: format!("attachments/{note_id}/{file_name}"),
+            name: file_name.to_owned(),
+            size: usize::try_from(total).unwrap_or(usize::MAX),
+            mime_type: attachments::mime_type(file_name),
+            kind: attachments::kind_of(file_name),
+            disk_path: Default::default(),
+        })
     }
 
     /// The generator's `saveAttachment` with `extraAllowedExtensions`.

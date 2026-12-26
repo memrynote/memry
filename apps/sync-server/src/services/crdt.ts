@@ -10,6 +10,7 @@ import { createLogger } from '../lib/logger'
 import {
   coalesceRevision,
   D1_MAX_BIND_PARAMS,
+  NOTE_MAX_SEQUENCE_SQL,
   refundReservation,
   type SnapshotRevisionRow
 } from './crdt-shared'
@@ -99,21 +100,42 @@ export const storeUpdatesWithCursor = async (
     lookups.push(
       db
         .prepare(
-          `SELECT update_hash FROM crdt_updates
+          `SELECT update_hash, sequence_num FROM crdt_updates
            WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash IN (${chunk.map(() => '?').join(', ')})`
         )
         .bind(userId, vaultId, noteId, ...chunk)
     )
   }
-  const knownHashes = new Set(
-    (await db.batch<{ update_hash: string }>(lookups)).flatMap((result) =>
-      (result.results ?? []).map((row) => row.update_hash)
-    )
-  )
+  const knownSequences = new Map<string, number>()
+  for (const result of await db.batch<{ update_hash: string; sequence_num: number }>(lookups)) {
+    for (const row of result.results ?? []) {
+      knownSequences.set(row.update_hash, row.sequence_num)
+    }
+  }
+
+  // Pure duplicate retry (#2296): every incoming update is already stored for
+  // this note. Answer their existing sequence numbers directly without
+  // reserving storage or server cursors, running INSERT OR IGNORE, or
+  // broadcasting a no-op wake.
+  const cachedSequences: number[] = []
+  let allKnown = true
+  for (const hash of hashes) {
+    const sequence = knownSequences.get(hash)
+    if (sequence === undefined) {
+      allKnown = false
+      break
+    }
+    cachedSequences.push(sequence)
+  }
+  if (allKnown) {
+    return { sequences: cachedSequences }
+  }
+
+  const seenHashes = new Set(knownSequences.keys())
   let reservedBytes = 0
   updates.forEach((update, position) => {
-    if (knownHashes.has(hashes[position])) return
-    knownHashes.add(hashes[position])
+    if (seenHashes.has(hashes[position])) return
+    seenHashes.add(hashes[position])
     reservedBytes += update.byteLength
   })
   if (reservedBytes > 0) {
@@ -121,15 +143,13 @@ export const storeUpdatesWithCursor = async (
   }
 
   const now = Math.floor(Date.now() / 1000)
-  // One INSERT-with-MAX-subselect per update, exactly as the old serial loop
-  // wrote them, but sent as ONE db.batch: D1 runs the batch sequentially inside
-  // a single transaction, so each statement's MAX sees the row the previous
-  // statement inserted (sequence numbers stay strictly increasing and gapless)
-  // while the batch as a whole is atomic against a concurrent device writing
-  // the same note — the property the per-statement loop relied on, at one
-  // round trip instead of one per update. The feed cursors are reserved in the
-  // same batch (#2295), so no reader can see a cursor above a row that has not
-  // committed.
+  // One INSERT-with-MAX-subselect per update, sent as ONE db.batch: D1 runs the
+  // batch sequentially inside a single transaction, so each statement's scalar
+  // MAX seeks see the row the previous statement inserted (sequence numbers
+  // stay strictly increasing and gapless) while the batch as a whole is atomic
+  // against a concurrent device writing the same note. The feed cursors are
+  // reserved in the same batch (#2295), so no reader can see a cursor above a
+  // row that has not committed.
   //
   // Idempotent per note (#2296). Every packed envelope carries a fresh nonce,
   // so identical bytes are a retried push, never a new edit. INSERT OR IGNORE
@@ -141,14 +161,7 @@ export const storeUpdatesWithCursor = async (
     db
       .prepare(
         `INSERT OR IGNORE INTO crdt_updates (id, user_id, vault_id, note_id, update_data, sequence_num, signer_device_id, created_at, client_platform, client_version, update_hash, server_cursor)
-         SELECT ?, ?, ?, ?, ?, COALESCE(MAX(sequence_num), 0) + 1, ?, ?, ?, ?, ?, ${cursors.cursorSql}
-         FROM (
-           SELECT sequence_num FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ?
-           UNION ALL
-           SELECT sequence_num FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id = ?
-           UNION ALL
-           SELECT floor FROM crdt_sequence_floors WHERE user_id = ? AND vault_id = ? AND note_id = ?
-         )`
+         SELECT ?, ?, ?, ?, ?, ${NOTE_MAX_SEQUENCE_SQL} + 1, ?, ?, ?, ?, ?, ${cursors.cursorSql}`
       )
       .bind(
         ids[position],
@@ -156,21 +169,21 @@ export const storeUpdatesWithCursor = async (
         vaultId,
         noteId,
         update,
+        userId,
+        vaultId,
+        noteId,
+        userId,
+        vaultId,
+        noteId,
+        userId,
+        vaultId,
+        noteId,
         signerDeviceId,
         now,
         client?.platform ?? null,
         client?.version ?? null,
         hashes[position],
-        ...cursors.cursorBinds(position),
-        userId,
-        vaultId,
-        noteId,
-        userId,
-        vaultId,
-        noteId,
-        userId,
-        vaultId,
-        noteId
+        ...cursors.cursorBinds(position)
       ),
     db
       .prepare(

@@ -88,7 +88,7 @@ function PermissionProblem({
  * Before connecting: what this reads and where it stays, then the one button
  * that can show the macOS permission dialog. Nothing asks at launch.
  */
-function MacosCalendarConnect({
+export function MacosCalendarConnect({
   onConnected
 }: {
   onConnected: () => Promise<void>

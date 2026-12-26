@@ -80,16 +80,23 @@ describe('D1 schema', () => {
         'idx_sync_vaults_user',
         'idx_refresh_user',
         'idx_refresh_device',
+        'idx_refresh_tokens_expires',
+        'idx_refresh_tokens_revoked_rotated',
         'idx_linking_user',
         'idx_linking_expires',
         'idx_linking_status',
         'idx_sync_user_cursor',
         'idx_sync_type',
         'idx_sync_deleted',
+        'idx_sync_items_user_vault_item',
+        'idx_sync_items_deleted_docs',
+        'idx_crdt_snapshots_created_note',
         'idx_device_sync_state_user',
         'idx_upload_user',
         'idx_upload_expires',
         'idx_blob_chunks_hash',
+        'idx_blob_chunks_orphans',
+        'idx_bootstrap_sessions_expires',
         'idx_google_channels_user',
         'idx_google_channels_expires'
       ])
@@ -622,6 +629,173 @@ describe('D1 schema', () => {
         name: string
       }>
       expect(indexCols).toEqual([expect.objectContaining({ seqno: 0, name: 'user_id' })])
+    })
+  })
+
+  describe('0030_sync_items_user_vault_item', () => {
+    it('adds the composite (user_id, vault_id, item_id) index without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0030')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO sync_items
+           (id, user_id, vault_id, item_type, item_id, blob_key, size_bytes, content_hash,
+            signature, server_cursor, created_at, updated_at)
+         VALUES ('row-1', 'user-1', 'vault-1', 'task', 'task-1', 'k', 42, 'h', 's', 7, 1, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0030_sync_items_user_vault_item.sql'))
+
+      expect(
+        db
+          .prepare('SELECT id, user_id, vault_id, item_id FROM sync_items WHERE id = ?')
+          .get('row-1')
+      ).toEqual({
+        id: 'row-1',
+        user_id: 'user-1',
+        vault_id: 'vault-1',
+        item_id: 'task-1'
+      })
+
+      const syncItemIndexes = db.prepare('PRAGMA index_list(sync_items)').all() as Array<{
+        name: string
+      }>
+      expect(syncItemIndexes.map((idx) => idx.name)).toContain('idx_sync_items_user_vault_item')
+      const indexCols = db
+        .prepare('PRAGMA index_info(idx_sync_items_user_vault_item)')
+        .all() as Array<{
+        seqno: number
+        name: string
+      }>
+      expect(indexCols).toEqual([
+        expect.objectContaining({ seqno: 0, name: 'user_id' }),
+        expect.objectContaining({ seqno: 1, name: 'vault_id' }),
+        expect.objectContaining({ seqno: 2, name: 'item_id' })
+      ])
+    })
+  })
+
+  describe('0031_crdt_snapshots_created_note', () => {
+    it('adds the composite (user_id, vault_id, created_at, note_id) index without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0031')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO crdt_snapshots
+           (id, user_id, vault_id, note_id, blob_key, sequence_num, size_bytes, signer_device_id, created_at, revision)
+         VALUES ('snap-1', 'user-1', 'vault-1', 'note-1', 'k', 7, 42, 'dev-1', 1700000000, 'rev-1')`
+      ).run()
+
+      db.exec(loadMigrationSql('0031_crdt_snapshots_created_note.sql'))
+
+      expect(
+        db
+          .prepare(
+            'SELECT id, user_id, vault_id, note_id, created_at, revision FROM crdt_snapshots WHERE id = ?'
+          )
+          .get('snap-1')
+      ).toEqual({
+        id: 'snap-1',
+        user_id: 'user-1',
+        vault_id: 'vault-1',
+        note_id: 'note-1',
+        created_at: 1700000000,
+        revision: 'rev-1'
+      })
+
+      const snapshotIndexes = db.prepare('PRAGMA index_list(crdt_snapshots)').all() as Array<{
+        name: string
+      }>
+      expect(snapshotIndexes.map((idx) => idx.name)).toContain('idx_crdt_snapshots_created_note')
+      const indexCols = db
+        .prepare('PRAGMA index_info(idx_crdt_snapshots_created_note)')
+        .all() as Array<{
+        seqno: number
+        name: string
+      }>
+      expect(indexCols).toEqual([
+        expect.objectContaining({ seqno: 0, name: 'user_id' }),
+        expect.objectContaining({ seqno: 1, name: 'vault_id' }),
+        expect.objectContaining({ seqno: 2, name: 'created_at' }),
+        expect.objectContaining({ seqno: 3, name: 'note_id' })
+      ])
+    })
+  })
+
+  describe('0032_cron_cleanup_indexes', () => {
+    it('adds partial and expiry cleanup indexes idempotently without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0032')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+         VALUES ('dev-1', 'user-1', 'Mac', 'macos', '1.0.0', 'pk', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
+         VALUES ('chunk-1', 'h1', 'user-1', 'vault-1', 'k1', 100, 0, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO sync_items
+           (id, user_id, vault_id, item_type, item_id, blob_key, size_bytes, content_hash,
+            signature, server_cursor, created_at, updated_at, deleted_at)
+         VALUES ('row-1', 'user-1', 'vault-1', 'note', 'note-1', 'k', 42, 'h', 's', 7, 1, 1, 100)`
+      ).run()
+      db.prepare(
+        `INSERT INTO refresh_tokens (id, user_id, device_id, token_hash, expires_at, rotated_at, revoked, created_at)
+         VALUES ('rt-1', 'user-1', 'dev-1', 'th-1', 500, 200, 1, 100)`
+      ).run()
+      db.prepare(
+        `INSERT INTO bootstrap_sessions (jti, user_id, device_id, vault_id, expires_at, created_at)
+         VALUES ('bs-1', 'user-1', 'dev-1', 'vault-1', 500, 100)`
+      ).run()
+
+      const migrationSql = loadMigrationSql('0032_cron_cleanup_indexes.sql')
+      db.exec(migrationSql)
+      // Applying again must be idempotent (IF NOT EXISTS).
+      db.exec(migrationSql)
+
+      expect(
+        db.prepare('SELECT id, ref_count FROM blob_chunks WHERE id = ?').get('chunk-1')
+      ).toEqual({ id: 'chunk-1', ref_count: 0 })
+      expect(
+        db.prepare('SELECT id, item_type, deleted_at FROM sync_items WHERE id = ?').get('row-1')
+      ).toEqual({ id: 'row-1', item_type: 'note', deleted_at: 100 })
+      expect(
+        db
+          .prepare('SELECT id, expires_at, rotated_at, revoked FROM refresh_tokens WHERE id = ?')
+          .get('rt-1')
+      ).toEqual({ id: 'rt-1', expires_at: 500, rotated_at: 200, revoked: 1 })
+      expect(
+        db.prepare('SELECT jti, expires_at FROM bootstrap_sessions WHERE jti = ?').get('bs-1')
+      ).toEqual({ jti: 'bs-1', expires_at: 500 })
+
+      const indexNames = (table: string): string[] =>
+        (db.prepare(`PRAGMA index_list(${table})`).all() as Array<{ name: string }>).map(
+          (idx) => idx.name
+        )
+
+      expect(indexNames('blob_chunks')).toContain('idx_blob_chunks_orphans')
+      expect(indexNames('sync_items')).toContain('idx_sync_items_deleted_docs')
+      expect(indexNames('refresh_tokens')).toEqual(
+        expect.arrayContaining(['idx_refresh_tokens_expires', 'idx_refresh_tokens_revoked_rotated'])
+      )
+      expect(indexNames('bootstrap_sessions')).toContain('idx_bootstrap_sessions_expires')
     })
   })
 

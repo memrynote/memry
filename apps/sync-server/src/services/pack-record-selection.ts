@@ -37,7 +37,13 @@ export interface RecordEntry {
   contentHash: string
 }
 
-/** Rows above the composite watermark, ascending, with every RecordRow column. */
+/**
+ * Record rows above the watermark, ascending `server_cursor`, with every
+ * RecordRow column. `server_cursor` is strictly unique per user (allocated
+ * monotonically from `server_cursor_sequence`), so a bare `server_cursor > ?`
+ * rides `idx_sync_user_cursor(user_id, vault_id, server_cursor)` as a direct
+ * range seek with no temp B-tree sort, matching `updateSelectionQuery`.
+ */
 export const recordSelectionQuery = (
   scope: VaultScope,
   watermark: { last_sort_value: number; last_sort_tiebreak: string },
@@ -47,18 +53,10 @@ export const recordSelectionQuery = (
           content_hash, crypto_version, operation, signer_device_id, signature, clock, deleted_at,
           blob_missing_at, updated_at AS row_time
         FROM sync_items
-        WHERE user_id = ? AND vault_id = ?
-          AND (server_cursor > ? OR (server_cursor = ? AND (item_type || ':' || item_id) > ?))
-        ORDER BY server_cursor ASC, tiebreak ASC
+        WHERE user_id = ? AND vault_id = ? AND server_cursor > ?
+        ORDER BY server_cursor ASC
         LIMIT ?`,
-  bind: [
-    scope.userId,
-    scope.vaultId,
-    watermark.last_sort_value,
-    watermark.last_sort_value,
-    watermark.last_sort_tiebreak,
-    limit
-  ]
+  bind: [scope.userId, scope.vaultId, watermark.last_sort_value, limit]
 })
 
 /**

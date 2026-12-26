@@ -26,7 +26,7 @@ interface WsAttachment {
 
 const RATE_LIMIT_MAX = 100
 const RATE_LIMIT_WINDOW_SECONDS = 10
-const ALARM_INTERVAL_MS = 60_000
+const REVOCATION_FALLBACK_INTERVAL_MS = 15 * 60_000
 const CLOSE_CODE_REPLACED = 4001
 const CLOSE_CODE_TOKEN_EXPIRED = 4003
 const CLOSE_CODE_DEVICE_REVOKED = 4004
@@ -53,6 +53,27 @@ function parseClientMessage(
     // Not JSON — nothing to handle
   }
   return null
+}
+
+interface BroadcastMessage {
+  vaultId?: string
+  cursor?: number
+  type?: string
+  noteId?: string
+  sourceId?: string
+  /** A record push's committed items, already within the budget (#2300). */
+  items?: RecordPullItemResponse[]
+  committedAtMs?: number
+}
+
+interface BroadcastRequestBody extends BroadcastMessage {
+  excludeDeviceId: string
+  // Deliver only to this device's sockets. Google push channels are
+  // per-device, so fanning a webhook out to every device made N devices
+  // run N syncs each per calendar change.
+  targetDeviceId?: string
+  /** Batch of messages delivered in a single DO fetch (backward-compatible with single-message payloads). */
+  messages?: BroadcastMessage[]
 }
 
 const parseDottedVersion = (v: string) => v.split('.').map(Number)
@@ -192,77 +213,83 @@ export class UserSyncState extends DurableObject<Bindings> {
     this.ctx.acceptWebSocket(server, [tag])
     server.serializeAttachment(attachment)
 
-    await this.scheduleAlarm()
+    await this.scheduleAlarm(this.computeNextAlarmMs(claims.exp))
 
     return new Response(null, { status: 101, webSocket: client })
   }
 
   private async handleBroadcast(request: Request): Promise<Response> {
-    const body: {
-      excludeDeviceId: string
-      // Deliver only to this device's sockets. Google push channels are
-      // per-device, so fanning a webhook out to every device made N devices
-      // run N syncs each per calendar change.
-      targetDeviceId?: string
-      vaultId?: string
-      cursor?: number
-      type?: string
-      noteId?: string
-      sourceId?: string
-      /** A record push's committed items, already within the budget (#2300). */
-      items?: RecordPullItemResponse[]
-      committedAtMs?: number
-    } = await request.json()
+    const body: BroadcastRequestBody = await request.json()
+    const entries: BroadcastMessage[] = body.messages ?? [body]
+    if (entries.length === 0) {
+      return Response.json({ sent: 0 })
+    }
+
+    const compiledEntries = entries.map((entry) => {
+      const msgType = entry.type ?? 'changes_available'
+      const vaultId = entry.vaultId ?? body.vaultId
+      const payload: Record<string, unknown> = {}
+      if (entry.cursor !== undefined) payload.cursor = entry.cursor
+      if (vaultId) payload.vaultId = vaultId
+      if (entry.noteId) payload.noteId = entry.noteId
+      if (entry.sourceId) payload.sourceId = entry.sourceId
+
+      return {
+        msgType,
+        vaultId,
+        cursor: entry.cursor,
+        hasItems: Boolean(entry.items),
+        frames: new SocketFrames({ type: msgType, payload }, entry.items, entry.committedAtMs),
+        sent: 0,
+        itemsSent: 0
+      }
+    })
 
     const allSockets = body.targetDeviceId
       ? this.ctx.getWebSockets(`device:${body.targetDeviceId}`)
       : this.ctx.getWebSockets()
-    let sent = 0
-
-    const msgType = body.type ?? 'changes_available'
-    const payload: Record<string, unknown> = {}
-    if (body.cursor !== undefined) payload.cursor = body.cursor
-    if (body.vaultId) payload.vaultId = body.vaultId
-    if (body.noteId) payload.noteId = body.noteId
-    if (body.sourceId) payload.sourceId = body.sourceId
-
-    const frames = new SocketFrames({ type: msgType, payload }, body.items, body.committedAtMs)
-    let itemsSent = 0
+    let totalSent = 0
     const nowSeconds = Math.floor(Date.now() / 1000)
 
     for (const ws of allSockets) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DO WebSocket attachment is untyped storage that only this class writes
       const attachment = ws.deserializeAttachment() as WsAttachment | null
       if (attachment?.deviceId === body.excludeDeviceId) continue
-      if (body.vaultId && attachment?.vaultId !== body.vaultId) continue
       // Authorization was checked at connect. A token that has expired since
-      // (the alarm closes the socket within a minute) still gets the wake,
+      // (the alarm closes the socket at token expiry) still gets the wake,
       // never data (protocol 09 §9.13).
       const itemTypes =
         attachment && attachment.tokenExp > nowSeconds ? attachment.socketItemTypes : undefined
 
-      try {
-        ws.send(frames.forSocket(itemTypes))
-        sent++
-        if (frames.itemCountFor(itemTypes) > 0) itemsSent++
-      } catch {
-        // socket may have closed between getWebSockets and send
+      for (const entry of compiledEntries) {
+        if (entry.vaultId && attachment?.vaultId !== entry.vaultId) continue
+        try {
+          ws.send(entry.frames.forSocket(itemTypes))
+          entry.sent++
+          totalSent++
+          if (entry.frames.itemCountFor(itemTypes) > 0) entry.itemsSent++
+        } catch {
+          // socket closed between getWebSockets and send; skip remaining frames for this socket
+          break
+        }
       }
     }
 
     // Broadcast hop of the end-to-end trace (#2280), record pushes only: a
     // `crdt_updated` frame carries a cursor too (#2420) and is not traced. No
     // device or item ids: the cursor and vault are the join key.
-    if (msgType === 'changes_available' && body.cursor !== undefined) {
-      logger.info('Record changes broadcast', {
-        vaultId: body.vaultId,
-        cursor: body.cursor,
-        sent,
-        ...(body.items ? { itemsSent } : {})
-      })
+    for (const entry of compiledEntries) {
+      if (entry.msgType === 'changes_available' && entry.cursor !== undefined) {
+        logger.info('Record changes broadcast', {
+          vaultId: entry.vaultId,
+          cursor: entry.cursor,
+          sent: entry.sent,
+          ...(entry.hasItems ? { itemsSent: entry.itemsSent } : {})
+        })
+      }
     }
 
-    return Response.json({ sent })
+    return Response.json({ sent: totalSent })
   }
 
   private async handleRevokeDevice(request: Request): Promise<Response> {
@@ -418,8 +445,12 @@ export class UserSyncState extends DurableObject<Bindings> {
       return
     }
 
+    const previousExp = attachment.tokenExp
     attachment.tokenExp = claims.exp
     ws.serializeAttachment(attachment)
+    if (claims.exp < previousExp) {
+      await this.scheduleAlarm(this.computeNextAlarmMs(claims.exp))
+    }
     ws.send(JSON.stringify({ type: 'auth_ok', payload: { exp: claims.exp } }))
   }
 
@@ -440,11 +471,12 @@ export class UserSyncState extends DurableObject<Bindings> {
   }
 
   /**
-   * Periodic check (every 60s) providing two layers of connection cleanup:
-   * 1. Token expiry — closes sockets whose JWT has expired (primary timer)
+   * Adaptive alarm scheduled for `min(earliestTokenExp, now + 15m)`, providing
+   * two layers of connection cleanup without waking idle hibernating DOs every minute:
+   * 1. Token expiry — fires at the earliest active socket's JWT expiry to close expired sockets.
    * 2. Revocation fallback — batch-queries D1 for revoked devices among active sockets.
    *    The primary revocation path is /revoke-device which closes sockets instantly;
-   *    this alarm catch is defense-in-depth if that call failed (max 60s window).
+   *    this alarm catch is defense-in-depth if that call failed (max 15m window).
    */
 
   async alarm(): Promise<void> {
@@ -458,7 +490,7 @@ export class UserSyncState extends DurableObject<Bindings> {
   private async runAlarm(): Promise<void> {
     const now = Math.floor(Date.now() / 1000)
     const allSockets = this.ctx.getWebSockets()
-    const activeSockets: WebSocket[] = []
+    const activeSockets: Array<{ ws: WebSocket; attachment: WsAttachment }> = []
 
     for (const ws of allSockets) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DO WebSocket attachment is untyped storage that only this class writes
@@ -482,22 +514,18 @@ export class UserSyncState extends DurableObject<Bindings> {
           // Already closed
         }
       } else {
-        activeSockets.push(ws)
+        activeSockets.push({ ws, attachment })
       }
     }
 
     // Defense-in-depth: re-check revocation for remaining sockets.
     // Primary path (/revoke-device) closes instantly; this is a fallback
     // if that call failed (network hiccup, DO unavailable).
-    let remaining = activeSockets.length
+    let survivingSockets = activeSockets
     const deviceIds = [
       ...new Set(
         activeSockets
-          .map((ws) => {
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DO WebSocket attachment is untyped storage that only this class writes
-            const att = ws.deserializeAttachment() as WsAttachment | null
-            return att?.deviceId
-          })
+          .map(({ attachment }) => attachment.deviceId)
           .filter((id): id is string => Boolean(id))
       )
     ]
@@ -512,29 +540,31 @@ export class UserSyncState extends DurableObject<Bindings> {
           .all<{ id: string }>()
 
         const revokedIds = new Set(results.map((r) => r.id))
-        for (const ws of activeSockets) {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DO WebSocket attachment is untyped storage that only this class writes
-          const att = ws.deserializeAttachment() as WsAttachment | null
-          if (att && revokedIds.has(att.deviceId)) {
-            try {
-              ws.send(
-                JSON.stringify({
-                  type: 'error',
-                  payload: {
-                    code: ErrorCodes.AUTH_DEVICE_REVOKED,
-                    message: 'Device has been revoked'
-                  }
-                })
-              )
-            } catch {
-              // already closed
+        if (revokedIds.size > 0) {
+          survivingSockets = []
+          for (const entry of activeSockets) {
+            if (revokedIds.has(entry.attachment.deviceId)) {
+              try {
+                entry.ws.send(
+                  JSON.stringify({
+                    type: 'error',
+                    payload: {
+                      code: ErrorCodes.AUTH_DEVICE_REVOKED,
+                      message: 'Device has been revoked'
+                    }
+                  })
+                )
+              } catch {
+                // already closed
+              }
+              try {
+                entry.ws.close(CLOSE_CODE_DEVICE_REVOKED, 'Device revoked')
+              } catch {
+                // already closed
+              }
+            } else {
+              survivingSockets.push(entry)
             }
-            try {
-              ws.close(CLOSE_CODE_DEVICE_REVOKED, 'Device revoked')
-            } catch {
-              // already closed
-            }
-            remaining--
           }
         }
       } catch {
@@ -542,14 +572,27 @@ export class UserSyncState extends DurableObject<Bindings> {
       }
     }
 
-    if (remaining > 0) {
-      await this.scheduleAlarm()
+    if (survivingSockets.length > 0) {
+      let earliestTokenExp = survivingSockets[0].attachment.tokenExp
+      for (let i = 1; i < survivingSockets.length; i++) {
+        const exp = survivingSockets[i].attachment.tokenExp
+        if (exp < earliestTokenExp) earliestTokenExp = exp
+      }
+      await this.ctx.storage.setAlarm(this.computeNextAlarmMs(earliestTokenExp))
     }
   }
 
-  private async scheduleAlarm(): Promise<void> {
+  private computeNextAlarmMs(earliestTokenExpSeconds: number): number {
+    const nowMs = Date.now()
+    return Math.max(
+      Math.min(earliestTokenExpSeconds * 1000, nowMs + REVOCATION_FALLBACK_INTERVAL_MS),
+      nowMs
+    )
+  }
+
+  private async scheduleAlarm(targetMs: number): Promise<void> {
     const existing = await this.ctx.storage.getAlarm()
-    if (existing !== null) return
-    await this.ctx.storage.setAlarm(Date.now() + ALARM_INTERVAL_MS)
+    if (existing !== null && existing <= targetMs) return
+    await this.ctx.storage.setAlarm(targetMs)
   }
 }

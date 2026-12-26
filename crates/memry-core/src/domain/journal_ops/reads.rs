@@ -540,9 +540,7 @@ fn rebuilt_document(conn: &Connection, id: &str) -> Result<Arc<Document>, CrdtEr
     let plan = update_log::load_plan(conn, id)?;
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }
 

@@ -19,9 +19,8 @@ use crate::storage::repositories::instants;
 use super::colors::{calendar_color_hex, event_color_from_id};
 use super::locale_compare;
 use super::projection_events::memry_events;
-use super::projection_sources::{
-    external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
-};
+use super::projection_notes::note_items;
+use super::projection_sources::{external_events, inbox_snoozes, note_date_reminders, reminders};
 use super::task_occurrences::{task_end_at, task_occurrences};
 use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
@@ -269,41 +268,41 @@ pub(crate) fn bindings_by_source(
     ids: &[String],
 ) -> Result<HashMap<String, BindingMeta>, StorageError> {
     let mut out = HashMap::new();
-    if ids.is_empty() {
-        return Ok(out);
-    }
-    let placeholders = vec!["?"; ids.len()].join(",");
-    let sql = format!(
-        "SELECT source_id, provider, remote_calendar_id, remote_event_id, ownership_mode,
-                writeback_mode
-           FROM calendar_bindings
-          WHERE deleted_at IS NULL AND archived_at IS NULL AND source_type = ?
-            AND source_id IN ({placeholders})
-          ORDER BY created_at_raw, id"
-    );
-    let mut values: Vec<String> = vec![source_type.to_owned()];
-    values.extend(ids.iter().cloned());
-    let mut stmt = conn.prepare(&sql).map_err(failed)?;
-    let rows = stmt
-        .query_map(params_from_iter(values.iter()), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                BindingMeta {
-                    provider: row.get(1)?,
-                    remote_calendar_id: row.get(2)?,
-                    remote_event_id: row.get(3)?,
-                    ownership_mode: row.get(4)?,
-                    writeback_mode: row.get(5)?,
-                },
-            ))
-        })
-        .map_err(failed)?;
-    // Desktop's `new Map(rows)` keeps the last row per source, in SQLite's
-    // insert order. The phone's insert order is arrival order, so it orders by
-    // `createdAt` instead: the newest binding lands last and wins.
-    for row in rows {
-        let (id, binding) = row.map_err(failed)?;
-        out.insert(id, binding);
+    for chunk in ids.chunks(500) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT source_id, provider, remote_calendar_id, remote_event_id, ownership_mode,
+                    writeback_mode
+               FROM calendar_bindings
+              WHERE deleted_at IS NULL AND archived_at IS NULL AND source_type = ?
+                AND source_id IN ({placeholders})
+              ORDER BY created_at_raw, id"
+        );
+        let mut values: Vec<&str> = Vec::with_capacity(1 + chunk.len());
+        values.push(source_type);
+        values.extend(chunk.iter().map(String::as_str));
+        let mut stmt = conn.prepare(&sql).map_err(failed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    BindingMeta {
+                        provider: row.get(1)?,
+                        remote_calendar_id: row.get(2)?,
+                        remote_event_id: row.get(3)?,
+                        ownership_mode: row.get(4)?,
+                        writeback_mode: row.get(5)?,
+                    },
+                ))
+            })
+            .map_err(failed)?;
+        // Desktop's `new Map(rows)` keeps the last row per source, in SQLite's
+        // insert order. The phone's insert order is arrival order, so it orders by
+        // `createdAt` instead: the newest binding lands last and wins.
+        for row in rows {
+            let (id, binding) = row.map_err(failed)?;
+            out.insert(id, binding);
+        }
     }
     Ok(out)
 }
@@ -348,6 +347,7 @@ fn tasks(
     conn: &Connection,
     zone: &dyn LocalZone,
     input: &RangeInput,
+    search_needle: Option<&str>,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let Some((start_date, end_date)) = local_due_range(zone, input) else {
         return Ok(Vec::new());
@@ -361,11 +361,10 @@ fn tasks(
                LEFT JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
               WHERE t.deleted_at IS NULL AND t.due_date IS NOT NULL
                 AND t.due_date >= ?1 AND t.due_date <= ?2
-                AND (?3 OR t.completed_at IS NULL) AND t.archived_at IS NULL
-              ORDER BY t.due_date, t.due_time, t.position",
+                AND (?3 OR t.completed_at IS NULL) AND t.archived_at IS NULL",
         )
         .map_err(failed)?;
-    let rows: Vec<TaskRow> = stmt
+    let mut rows: Vec<TaskRow> = stmt
         .query_map(
             rusqlite::params![start_date, end_date, input.include_completed_tasks],
             |row| {
@@ -385,6 +384,12 @@ fn tasks(
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)?;
+    if let Some(needle) = search_needle {
+        rows.retain(|row| {
+            let preview = description_preview(row.description.as_deref());
+            matches_search(&row.title, preview.as_deref(), needle)
+        });
+    }
     let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
     let bindings = bindings_by_source(conn, "task", &ids)?;
     Ok(rows
@@ -429,15 +434,35 @@ fn tasks(
         .collect())
 }
 
-/// `getCalendarRangeProjection`.
-pub fn range(
+/// Case-insensitive substring check matching `haystack.to_lowercase().contains(needle)` (where
+/// `needle` is already lowercased), avoiding heap allocation when both strings are ASCII.
+#[inline]
+pub(crate) fn contains_lowercased(haystack: &str, needle: &str) -> bool {
+    if haystack.is_ascii() && needle.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle.as_bytes();
+        if n.is_empty() {
+            return true;
+        }
+        return h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n));
+    }
+    haystack.to_lowercase().contains(needle)
+}
+
+#[inline]
+pub(crate) fn matches_search(title: &str, preview: Option<&str>, needle: &str) -> bool {
+    contains_lowercased(title, needle) || preview.is_some_and(|d| contains_lowercased(d, needle))
+}
+
+fn range_unsorted(
     conn: &Connection,
     zone: &dyn LocalZone,
     input: &RangeInput,
+    search_needle: Option<&str>,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
-    let mut items = memry_events(conn, zone, input)?;
-    items.extend(tasks(conn, zone, input)?);
-    items.extend(task_occurrences(conn, zone, input)?);
+    let mut items = memry_events(conn, zone, input, search_needle)?;
+    items.extend(tasks(conn, zone, input, search_needle)?);
+    items.extend(task_occurrences(conn, zone, input, search_needle)?);
     items.extend(reminders(conn, input)?);
     items.extend(note_date_reminders(conn, input)?);
     items.extend(inbox_snoozes(conn, input)?);
@@ -445,7 +470,17 @@ pub fn range(
     if input.include_external && !providers_empty {
         items.extend(external_events(conn, zone, input)?);
     }
-    items.extend(note_items(conn, zone, input)?);
+    items.extend(note_items(conn, zone, input, search_needle)?);
+    Ok(items)
+}
+
+/// `getCalendarRangeProjection`.
+pub fn range(
+    conn: &Connection,
+    zone: &dyn LocalZone,
+    input: &RangeInput,
+) -> Result<Vec<ProjectionItem>, StorageError> {
+    let mut items = range_unsorted(conn, zone, input, None)?;
     items.sort_by(|a, b| {
         locale_compare(&a.start_at, &b.start_at)
             .then_with(|| locale_compare(&a.projection_id, &b.projection_id))
@@ -468,20 +503,21 @@ pub fn search(
     if needle.is_empty() {
         return Ok(Vec::new());
     }
-    let mut hits: Vec<ProjectionItem> = range(conn, zone, input)?
+    let mut hits: Vec<(i64, ProjectionItem)> = range_unsorted(conn, zone, input, Some(&needle))?
         .into_iter()
-        .filter(|item| {
-            item.title.to_lowercase().contains(&needle)
-                || item
-                    .description_preview
-                    .as_deref()
-                    .is_some_and(|d| d.to_lowercase().contains(&needle))
+        .filter(|item| matches_search(&item.title, item.description_preview.as_deref(), &needle))
+        .map(|item| {
+            let dist =
+                instants::to_epoch_ms(&item.start_at).map_or(i64::MAX, |ms| (ms - now_ms).abs());
+            (dist, item)
         })
         .collect();
-    let distance = |item: &ProjectionItem| {
-        instants::to_epoch_ms(&item.start_at).map_or(i64::MAX, |ms| (ms - now_ms).abs())
-    };
-    hits.sort_by_key(distance);
+    // Tie-break equal distances identically to `range()` + stable `sort_by_key(distance)`.
+    hits.sort_by(|(da, a), (db, b)| {
+        da.cmp(db)
+            .then_with(|| locale_compare(&a.start_at, &b.start_at))
+            .then_with(|| locale_compare(&a.projection_id, &b.projection_id))
+    });
     hits.truncate(limit);
-    Ok(hits)
+    Ok(hits.into_iter().map(|(_, item)| item).collect())
 }

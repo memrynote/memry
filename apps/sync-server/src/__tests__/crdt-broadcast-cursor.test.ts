@@ -89,7 +89,18 @@ const post = async (path: string, body: unknown): Promise<Response> => {
 }
 
 const crdtFrames = (): Array<Record<string, unknown>> =>
-  frames.filter((frame) => frame.type === 'crdt_updated')
+  frames.flatMap((frame) => {
+    if (Array.isArray(frame.messages)) {
+      return (frame.messages as Array<Record<string, unknown>>)
+        .filter((msg) => msg.type === 'crdt_updated')
+        .map((msg) => ({
+          excludeDeviceId: frame.excludeDeviceId,
+          vaultId: frame.vaultId,
+          ...msg
+        }))
+    }
+    return frame.type === 'crdt_updated' ? [frame] : []
+  })
 
 beforeEach(() => {
   harness = createSqliteD1()
@@ -189,9 +200,20 @@ describe('crdt_updated carries the reserved cursor (#2420)', () => {
     ])
   })
 
-  // #2420 / #2296: a duplicate-only retry stores nothing new, so it has no cursor.
-  it('omits the cursor on a duplicate-only retry and still broadcasts', async () => {
-    await post('/sync/crdt/updates', { noteId: 'note-1', updates: [b64('a'), b64('b')] })
+  // #2420 / #2296: a duplicate-only retry stores nothing new, so it burns no
+  // server cursors and fires no DO broadcast.
+  it('broadcasts nothing and burns zero cursors on a duplicate-only retry', async () => {
+    const first = await post('/sync/crdt/updates', {
+      noteId: 'note-1',
+      updates: [b64('a'), b64('b')]
+    })
+    expect(first.status).toBe(200)
+    const firstBody = await first.json()
+    const cursorBefore = (
+      harness.raw
+        .prepare('SELECT current_cursor FROM server_cursor_sequence WHERE user_id = ?')
+        .get(USER_ID) as { current_cursor: number }
+    ).current_cursor
     frames = []
 
     const res = await post('/sync/crdt/updates', {
@@ -200,9 +222,14 @@ describe('crdt_updated carries the reserved cursor (#2420)', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(crdtFrames()).toEqual([
-      { excludeDeviceId: DEVICE_ID, vaultId: VAULT_ID, type: 'crdt_updated', noteId: 'note-1' }
-    ])
+    expect(await res.json()).toEqual(firstBody)
+    expect(crdtFrames()).toEqual([])
+    const cursorAfter = (
+      harness.raw
+        .prepare('SELECT current_cursor FROM server_cursor_sequence WHERE user_id = ?')
+        .get(USER_ID) as { current_cursor: number }
+    ).current_cursor
+    expect(cursorAfter).toBe(cursorBefore)
   })
 
   // #2420
@@ -245,6 +272,7 @@ describe('crdt_updated carries the reserved cursor (#2420)', () => {
       ]
     })
     expect([snapshotCursor('note-a'), snapshotCursor('note-b')]).toEqual([11, 12])
+    expect(frames).toHaveLength(1)
     expect(crdtFrames()).toEqual([
       expect.objectContaining({ noteId: 'note-a', cursor: 11 }),
       expect.objectContaining({ noteId: 'note-b', cursor: 12 })

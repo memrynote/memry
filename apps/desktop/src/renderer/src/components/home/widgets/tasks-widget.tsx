@@ -12,7 +12,7 @@ import { useTabActions } from '@/contexts/tabs/context'
 import { TaskRow } from '@/components/tasks/task-row'
 import { ParentTaskRow } from '@/components/tasks/parent-task-row'
 import { useExpandedTasks } from '@/hooks/use-expanded-tasks'
-import { calculateProgress, getSubtasks } from '@/lib/subtask-utils'
+import { buildSubtasksMap, calculateProgress, getSubtasks } from '@/lib/subtask-utils'
 import { type Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
 import { DateViewContext, useDateViewValue } from '@/components/tasks/date-view-context'
@@ -38,10 +38,14 @@ export function TasksWidget({ config, size }: WidgetComponentProps): React.JSX.E
   // The user's last expand/collapse sticks across launches (localStorage).
   const { isExpanded, toggleExpanded } = useExpandedTasks({ storageKey: 'home-widget' })
 
-  const { rows, nestable } = useMemo(() => {
+  const { rows, nestable, subtasksByParent } = useMemo(() => {
     const selected = selectTasksForWidget(tasks, projects, savedFilters ?? [], config, noteIndex)
     const arranged = arrangeWidgetRows(tasks, selected, savedFilters ?? [], config)
-    return { rows: arranged.rows.slice(0, limit), nestable: arranged.nestable }
+    return {
+      rows: arranged.rows.slice(0, limit),
+      nestable: arranged.nestable,
+      subtasksByParent: buildSubtasksMap(arranged.nestable)
+    }
   }, [tasks, projects, savedFilters, config, noteIndex, limit])
 
   // A subtask's path opens Tasks zoomed into its parent, with it open.
@@ -87,7 +91,7 @@ export function TasksWidget({ config, size }: WidgetComponentProps): React.JSX.E
             const target = nestable.find((candidate) => candidate.id === id) ?? task
             void updateTask(id, { completedAt: target.completedAt ? null : new Date() })
           }
-          const subtasks = getSubtasks(task.id, nestable)
+          const subtasks = getSubtasks(task.id, nestable, subtasksByParent)
 
           if (subtasks.length > 0) {
             return (

@@ -6,15 +6,31 @@
 
 use std::collections::HashMap;
 
+use yrs::types::Delta;
 use yrs::types::xml::XmlFragmentRef;
 use yrs::{
     Any, Text as _, TransactionMut, Xml as _, XmlElementPrelim, XmlElementRef, XmlFragment as _,
-    XmlTextPrelim, XmlTextRef,
+    XmlTextPrelim,
 };
 
 use crate::crdt::node_shapes::{self, PropValue};
 
 use super::{FileProps, SeedBlock, SeedInline, SeedKind, SeedMarks, SeedRow};
+
+struct BlockIds {
+    id: String,
+    children: Vec<BlockIds>,
+}
+
+fn mint_tree(blocks: &[SeedBlock], mint: &mut dyn FnMut() -> String) -> Vec<BlockIds> {
+    blocks
+        .iter()
+        .map(|block| BlockIds {
+            id: mint(),
+            children: mint_tree(&block.children, mint),
+        })
+        .collect()
+}
 
 /// Writes `blocks` into an empty fragment: one top-level `blockGroup`, empty
 /// when there are no blocks, as BlockNote writes an empty document.
@@ -24,8 +40,9 @@ pub(super) fn write_blocks(
     blocks: &[SeedBlock],
     mint: &mut dyn FnMut() -> String,
 ) {
-    let group = fragment.push_back(txn, XmlElementPrelim::empty("blockGroup"));
-    write_group(txn, &group, blocks, mint);
+    let group = fragment.push_front(txn, XmlElementPrelim::empty("blockGroup"));
+    let ids = mint_tree(blocks, mint);
+    write_group_at(txn, &group, 0, blocks, &ids);
 }
 
 pub(super) fn write_group(
@@ -34,11 +51,9 @@ pub(super) fn write_group(
     blocks: &[SeedBlock],
     mint: &mut dyn FnMut() -> String,
 ) {
-    for block in blocks {
-        let container = group.push_back(txn, XmlElementPrelim::empty("blockContainer"));
-        let id = mint();
-        write_container(txn, &container, id, block, mint);
-    }
+    let index = group.len(txn);
+    let ids = mint_tree(blocks, mint);
+    write_group_at(txn, group, index, blocks, &ids);
 }
 
 /// Writes `blocks` into `group` from `index` on, each top-level container
@@ -51,29 +66,48 @@ pub(super) fn insert_group(
     ids: &[String],
     mint: &mut dyn FnMut() -> String,
 ) {
-    for (offset, (block, id)) in (0u32..).zip(blocks.iter().zip(ids)) {
-        let container = group.insert(
-            txn,
-            index + offset,
-            XmlElementPrelim::empty("blockContainer"),
-        );
-        write_container(txn, &container, id.clone(), block, mint);
+    let tree: Vec<BlockIds> = blocks
+        .iter()
+        .zip(ids)
+        .map(|(block, id)| BlockIds {
+            id: id.clone(),
+            children: mint_tree(&block.children, mint),
+        })
+        .collect();
+    write_group_at(txn, group, index, blocks, &tree);
+}
+
+/// Inserts `blocks` at fixed `index` in reverse order.
+///
+/// `yrs::Branch` has no tail pointer, so inserting at `index + offset` walks
+/// the sibling list in `O(N^2)`. Inserting at fixed `index` in reverse is
+/// `O(1)` per block for every empty group (`index == 0`) and eliminates the
+/// `O(N^2)` growth when splicing into a non-empty group.
+fn write_group_at(
+    txn: &mut TransactionMut,
+    group: &XmlElementRef,
+    index: u32,
+    blocks: &[SeedBlock],
+    ids: &[BlockIds],
+) {
+    for (block, block_ids) in blocks.iter().zip(ids).rev() {
+        let container = group.insert(txn, index, XmlElementPrelim::empty("blockContainer"));
+        write_container(txn, &container, block_ids, block);
     }
 }
 
 fn write_container(
     txn: &mut TransactionMut,
     container: &XmlElementRef,
-    id: String,
+    ids: &BlockIds,
     block: &SeedBlock,
-    mint: &mut dyn FnMut() -> String,
 ) {
-    container.insert_attribute(txn, "id", id);
-    write_block(txn, container, block);
+    container.insert_attribute(txn, "id", ids.id.as_str());
     if !block.children.is_empty() {
-        let children = container.push_back(txn, XmlElementPrelim::empty("blockGroup"));
-        write_group(txn, &children, &block.children, mint);
+        let children = container.push_front(txn, XmlElementPrelim::empty("blockGroup"));
+        write_group_at(txn, &children, 0, &block.children, &ids.children);
     }
+    write_block(txn, container, block);
 }
 
 fn kind_name(kind: &SeedKind) -> &'static str {
@@ -158,7 +192,7 @@ fn file_prop(file: &FileProps, name: &str) -> Option<Any> {
 
 fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &SeedBlock) {
     let name = kind_name(&block.kind);
-    let element = container.push_back(txn, XmlElementPrelim::empty(name));
+    let element = container.push_front(txn, XmlElementPrelim::empty(name));
     for prop in node_shapes::defaults_for(name).unwrap_or_default() {
         let value = block
             .style
@@ -182,7 +216,7 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
             })
             .collect();
         if !code.is_empty() {
-            element.push_back(txn, XmlTextPrelim::new(code.as_str()));
+            element.push_front(txn, XmlTextPrelim::new(code.as_str()));
         }
         return;
     }
@@ -204,15 +238,15 @@ fn write_table(
     rows: &[SeedRow],
     column_widths: &[Option<serde_json::Number>],
 ) {
-    for row in rows {
-        let row_element = table.push_back(txn, XmlElementPrelim::empty("tableRow"));
-        for (column, cell) in row.cells.iter().enumerate() {
+    for row in rows.iter().rev() {
+        let row_element = table.push_front(txn, XmlElementPrelim::empty("tableRow"));
+        for (column, cell) in row.cells.iter().enumerate().rev() {
             let name = if cell.header {
                 "tableHeader"
             } else {
                 "tableCell"
             };
-            let cell_element = row_element.push_back(txn, XmlElementPrelim::empty(name));
+            let cell_element = row_element.push_front(txn, XmlElementPrelim::empty(name));
             for prop in node_shapes::cell_defaults() {
                 let value = cell
                     .style
@@ -231,7 +265,7 @@ fn write_table(
                     Any::Array(vec![Any::Number(width)].into()),
                 );
             }
-            let paragraph = cell_element.push_back(txn, XmlElementPrelim::empty("tableParagraph"));
+            let paragraph = cell_element.push_front(txn, XmlElementPrelim::empty("tableParagraph"));
             write_inline(txn, &paragraph, &cell.content);
         }
     }
@@ -239,48 +273,55 @@ fn write_table(
 
 /// Inline content: marked `XmlText` runs, a `hardBreak` element between them.
 fn write_inline(txn: &mut TransactionMut, element: &XmlElementRef, content: &[SeedInline]) {
-    let mut run: Option<XmlTextRef> = None;
-    for piece in content {
-        match piece {
-            SeedInline::Text { text, marks } => {
-                let target = match &run {
-                    Some(target) => target.clone(),
-                    None => {
-                        let created = element.push_back(txn, XmlTextPrelim::new(""));
-                        run = Some(created.clone());
-                        created
+    let mut end = content.len();
+    while end > 0 {
+        match &content[end - 1] {
+            SeedInline::Text { .. } => {
+                let mut start = end - 1;
+                while start > 0 && matches!(content[start - 1], SeedInline::Text { .. }) {
+                    start -= 1;
+                }
+                let mut deltas = Vec::with_capacity(end - start);
+                for piece in &content[start..end] {
+                    if let SeedInline::Text { text, marks } = piece
+                        && !text.is_empty()
+                    {
+                        let attrs = attributes(marks);
+                        let attrs = (!attrs.is_empty()).then(|| Box::new(attrs));
+                        deltas.push(Delta::Inserted(Any::from(text.as_str()), attrs));
                     }
-                };
-                let end = target.len(txn);
-                // Every chunk carries its full attribute set, empty included:
-                // a plain insert would inherit the marks of the chunk before.
-                target.insert_with_attributes(txn, end, text, attributes(marks));
+                }
+                let target = element.push_front(txn, XmlTextPrelim::new(""));
+                if !deltas.is_empty() {
+                    target.apply_delta(txn, deltas);
+                }
+                end = start;
             }
             SeedInline::HardBreak { .. } => {
-                run = None;
-                element.push_back(txn, XmlElementPrelim::empty("hardBreak"));
+                element.push_front(txn, XmlElementPrelim::empty("hardBreak"));
+                end -= 1;
             }
             SeedInline::HtmlComment { source } => {
-                run = None;
-                let comment = element.push_back(txn, XmlElementPrelim::empty("htmlComment"));
+                let comment = element.push_front(txn, XmlElementPrelim::empty("htmlComment"));
                 comment.insert_attribute(txn, "source", text(source));
+                end -= 1;
             }
             SeedInline::InlineImage { src, alt, width } => {
-                run = None;
-                let image = element.push_back(txn, XmlElementPrelim::empty("inlineImage"));
+                let image = element.push_front(txn, XmlElementPrelim::empty("inlineImage"));
                 image.insert_attribute(txn, "alt", text(alt));
                 image.insert_attribute(txn, "src", text(src));
                 image.insert_attribute(txn, "width", Any::Number(f64::from(*width)));
+                end -= 1;
             }
             SeedInline::WikiLink(link) => {
-                run = None;
-                let node = element.push_back(txn, XmlElementPrelim::empty("wikiLink"));
+                let node = element.push_front(txn, XmlElementPrelim::empty("wikiLink"));
                 link.write_attributes(txn, &node);
+                end -= 1;
             }
             SeedInline::Token(token) => {
-                run = None;
-                let node = element.push_back(txn, XmlElementPrelim::empty(token.tag()));
+                let node = element.push_front(txn, XmlElementPrelim::empty(token.tag()));
                 token.write_attributes(txn, &node);
+                end -= 1;
             }
         }
     }

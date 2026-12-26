@@ -1184,26 +1184,26 @@ export const getSyncStatus = async (
   deviceId: string,
   vaultId = 'default'
 ): Promise<SyncStatus> => {
-  const deviceState = await db
+  const row = await db
     .prepare(
-      'SELECT last_cursor_seen, updated_at FROM device_sync_state WHERE device_id = ? AND user_id = ? AND vault_id = ?'
+      `SELECT
+         d.updated_at AS last_sync_at,
+         (
+           SELECT COUNT(*)
+           FROM sync_items
+           WHERE user_id = ? AND vault_id = ? AND server_cursor > COALESCE(d.last_cursor_seen, 0)
+         ) AS count
+       FROM (SELECT 1) AS _
+       LEFT JOIN device_sync_state d
+         ON d.device_id = ? AND d.user_id = ? AND d.vault_id = ?`
     )
-    .bind(deviceId, userId, vaultId)
-    .first<{ last_cursor_seen: number; updated_at: number }>()
-
-  const lastCursor = deviceState?.last_cursor_seen ?? 0
-
-  const pending = await db
-    .prepare(
-      'SELECT COUNT(*) as count FROM sync_items WHERE user_id = ? AND vault_id = ? AND server_cursor > ?'
-    )
-    .bind(userId, vaultId, lastCursor)
-    .first<{ count: number }>()
+    .bind(userId, vaultId, deviceId, userId, vaultId)
+    .first<{ last_sync_at: number | null; count: number | null }>()
 
   return {
     connected: true,
-    lastSyncAt: deviceState?.updated_at,
-    pendingItems: pending?.count ?? 0,
+    lastSyncAt: row?.last_sync_at ?? undefined,
+    pendingItems: row?.count ?? 0,
     serverTime: Math.floor(Date.now() / 1000)
   }
 }
@@ -1216,26 +1216,27 @@ export interface ManifestPage {
   limit: number
 }
 
-export const getManifest = async (
+export interface ManifestRow {
+  item_id: string
+  item_type: string
+  version: number
+  updated_at: number
+  size_bytes: number
+  state_vector: string | null
+  server_cursor: number
+}
+
+export const prepareManifestStatement = (
   db: D1Database,
   userId: string,
   vaultId = 'default',
   types: readonly RecordSyncItemType[] = LEGACY_RECORD_SYNC_ITEM_TYPES,
   page?: ManifestPage
-): Promise<RecordSyncManifest> => {
-  if (types.length === 0) {
-    return { items: [], serverTime: Math.floor(Date.now() / 1000) }
-  }
+): { statement: D1PreparedStatement; effectiveLimit: number | null } | null => {
+  if (types.length === 0) return null
 
-  // Pagination keys on server_cursor: it is unique per user and only ever
-  // grows, so pages can neither skip nor split rows. A row updated BETWEEN
-  // pages gets a new cursor greater than any page already served — it may
-  // appear twice across the run (once at its old cursor, again at its new one),
-  // never zero times; the client's (type, id) map dedups the repeat. Old
-  // clients pass no page and get the complete single response they always did.
   const effectiveLimit = page ? Math.min(page.limit, MAX_MANIFEST_PAGE_LIMIT) : null
-
-  const rows = await db
+  const statement = db
     .prepare(
       `SELECT item_id, item_type, version, updated_at, size_bytes, state_vector, server_cursor
        FROM sync_items
@@ -1251,17 +1252,14 @@ export const getManifest = async (
       // +1 row probes for another page without a COUNT query.
       ...(page && effectiveLimit !== null ? [page.cursor, effectiveLimit + 1] : [])
     )
-    .all<{
-      item_id: string
-      item_type: string
-      version: number
-      updated_at: number
-      size_bytes: number
-      state_vector: string | null
-      server_cursor: number
-    }>()
 
-  const allRows = rows.results ?? []
+  return { statement, effectiveLimit }
+}
+
+export const buildManifestResponse = (
+  allRows: readonly ManifestRow[],
+  effectiveLimit: number | null
+): RecordSyncManifest => {
   const hasMore = effectiveLimit !== null && allRows.length > effectiveLimit
   const pageRows = hasMore ? allRows.slice(0, effectiveLimit) : allRows
 
@@ -1289,6 +1287,28 @@ export const getManifest = async (
     serverTime: Math.floor(Date.now() / 1000),
     ...(hasMore && lastRow ? { nextCursor: lastRow.server_cursor } : {})
   }
+}
+
+export const getManifest = async (
+  db: D1Database,
+  userId: string,
+  vaultId = 'default',
+  types: readonly RecordSyncItemType[] = LEGACY_RECORD_SYNC_ITEM_TYPES,
+  page?: ManifestPage
+): Promise<RecordSyncManifest> => {
+  // Pagination keys on server_cursor: it is unique per user and only ever
+  // grows, so pages can neither skip nor split rows. A row updated BETWEEN
+  // pages gets a new cursor greater than any page already served — it may
+  // appear twice across the run (once at its old cursor, again at its new one),
+  // never zero times; the client's (type, id) map dedups the repeat. Old
+  // clients pass no page and get the complete single response they always did.
+  const prepared = prepareManifestStatement(db, userId, vaultId, types, page)
+  if (!prepared) {
+    return { items: [], serverTime: Math.floor(Date.now() / 1000) }
+  }
+
+  const rows = await prepared.statement.all<ManifestRow>()
+  return buildManifestResponse(rows.results ?? [], prepared.effectiveLimit)
 }
 
 /** One `sync_items` row as the changes feed reads it: the ref columns plus the pull columns. */
@@ -1514,7 +1534,11 @@ export const listUserVaults = async (
   const { results } = await db
     .prepare(
       `SELECT sv.vault_id AS vaultUuid,
-              COALESCE(cnt.itemCount, 0) AS itemCount,
+              (SELECT COUNT(*)
+               FROM sync_items si
+               WHERE si.user_id = sv.user_id
+                 AND si.vault_id = sv.vault_id
+                 AND si.deleted_at IS NULL) AS itemCount,
               sv.created_at AS createdAt,
               sv.encrypted_name AS encryptedName,
               sv.name_nonce AS nameNonce,
@@ -1522,12 +1546,6 @@ export const listUserVaults = async (
               sv.icon_nonce AS iconNonce,
               sv.icon_updated_at AS iconUpdatedAt
        FROM sync_vaults sv
-       LEFT JOIN (
-         SELECT user_id, vault_id, COUNT(*) AS itemCount
-         FROM sync_items
-         WHERE deleted_at IS NULL
-         GROUP BY user_id, vault_id
-       ) cnt ON cnt.user_id = sv.user_id AND cnt.vault_id = sv.vault_id
        WHERE sv.user_id = ?
        ORDER BY itemCount DESC`
     )
@@ -1643,23 +1661,34 @@ export const pullItems = async (
 
   // 95 D1 bind params, minus user_id + vault_id, minus one per negotiated type.
   const BATCH_SIZE = D1_MAX_BIND_PARAMS - 2 - types.length
+  const typePlaceholders = placeholdersFor(types)
 
-  const allDbRows: StoredSyncItemPullRow[] = []
-
+  // Omit SQL ORDER BY server_cursor ASC so SQLite does not scan the entire
+  // vault via idx_sync_user_cursor (allDbRows.sort restores ascending order).
+  // Unary +item_type is SQLite's documented no-op index-disqualification hint:
+  // without it SQLite picks UNIQUE(user_id, vault_id, item_type, item_id) and
+  // probes |types| x |itemIds| index entries instead of seeking once per item_id
+  // via idx_sync_items_user_vault_item.
+  const statements: D1PreparedStatement[] = []
   for (let i = 0; i < itemIds.length; i += BATCH_SIZE) {
     const batch = itemIds.slice(i, i + BATCH_SIZE)
     const placeholders = batch.map(() => '?').join(', ')
-    const rows = await db
-      .prepare(
-        `SELECT id, item_id, item_type, blob_key, crypto_version, operation, signer_device_id, signature,
-                state_vector, clock, deleted_at, server_cursor, delete_attestation
-         FROM sync_items
-         WHERE user_id = ? AND vault_id = ? AND item_type IN (${placeholdersFor(types)})
-           AND item_id IN (${placeholders})
-         ORDER BY server_cursor ASC`
-      )
-      .bind(userId, vaultId, ...types, ...batch)
-      .all<StoredSyncItemPullRow>()
+    statements.push(
+      db
+        .prepare(
+          `SELECT id, item_id, item_type, blob_key, crypto_version, operation, signer_device_id, signature,
+                  state_vector, clock, deleted_at, server_cursor, delete_attestation
+           FROM sync_items
+           WHERE user_id = ? AND vault_id = ? AND +item_type IN (${typePlaceholders})
+             AND item_id IN (${placeholders})`
+        )
+        .bind(userId, vaultId, ...types, ...batch)
+    )
+  }
+
+  const allDbRows: StoredSyncItemPullRow[] = []
+  const batchResults = await db.batch<StoredSyncItemPullRow>(statements)
+  for (const rows of batchResults) {
     allDbRows.push(...(rows.results ?? []))
   }
 
@@ -1720,11 +1749,14 @@ export const getItem = async (
   payload: EncryptedItemPayload
   serverCursor: number
 }> => {
+  // Unary +item_type disables index use on item_type so SQLite seeks
+  // idx_sync_items_user_vault_item once instead of probing every item_type in
+  // UNIQUE(user_id, vault_id, item_type, item_id).
   const row = await db
     .prepare(
       `SELECT item_id, item_type, version, blob_key, server_cursor
        FROM sync_items
-       WHERE user_id = ? AND vault_id = ? AND item_type IN (${placeholdersFor(RECORD_SYNC_ITEM_TYPES)})
+       WHERE user_id = ? AND vault_id = ? AND +item_type IN (${placeholdersFor(RECORD_SYNC_ITEM_TYPES)})
          AND item_id = ? AND deleted_at IS NULL`
     )
     .bind(userId, vaultId, ...RECORD_SYNC_ITEM_TYPES, itemId)

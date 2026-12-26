@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import { ChevronLeft, ChevronRight } from '@/lib/icons'
 import {
   addLocalMonths,
   getMonthGridDays,
+  getTodayDateKey,
   getWeekdayLabels,
-  isToday,
   isSameMonth,
   parseLocalDate,
   spanDateKeys
@@ -30,17 +31,30 @@ export function CalendarMiniMonth({
   const { t, i18n } = useT('calendar')
   const weekStartsOn = useWeekStartsOn()
   const date = parseLocalDate(anchorDate)
-  const monthLabel = new Intl.DateTimeFormat(i18n.language, {
-    month: 'long',
-    year: 'numeric'
-  }).format(date)
+  const monthLabel = getCachedDateTimeFormat(
+    i18n.language,
+    { month: 'long', year: 'numeric' },
+    'month=long&year=numeric'
+  ).format(date)
   const dayHeaders = useMemo(
     () => getWeekdayLabels(i18n.language, weekStartsOn),
     [i18n.language, weekStartsOn]
   )
 
-  const gridDays = getMonthGridDays(anchorDate, weekStartsOn)
-  const daysWithEvents = new Set(items.flatMap((item) => spanDateKeys(item)))
+  const gridDays = useMemo(
+    () => getMonthGridDays(anchorDate, weekStartsOn),
+    [anchorDate, weekStartsOn]
+  )
+  const daysWithEvents = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of items) {
+      for (const key of spanDateKeys(item)) {
+        set.add(key)
+      }
+    }
+    return set
+  }, [items])
+  const todayKey = getTodayDateKey()
 
   return (
     <div className="px-6 py-5">
@@ -75,7 +89,7 @@ export function CalendarMiniMonth({
       <div className="grid grid-cols-7">
         {gridDays.map((day) => {
           const inMonth = isSameMonth(day, anchorDate)
-          const today = isToday(day)
+          const today = day === todayKey
           const hasEvent = daysWithEvents.has(day)
           const dayNum = parseInt(day.slice(-2), 10)
 

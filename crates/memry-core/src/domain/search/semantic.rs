@@ -6,7 +6,8 @@
 //! before collapsing to one hit per note, so a note with many near chunks
 //! cannot crowd the others out; window 0 here is desktop's head vector.
 
-use std::collections::HashMap;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -14,7 +15,7 @@ use super::{Groups, MatchKind, SearchFilter, SearchHit, SearchType, failed, hit_
 use crate::api::errors::StorageError;
 use crate::domain::journal_rules::js_trim;
 use crate::semantic::Vector;
-use crate::storage::vector_db::VectorBytes;
+use crate::storage::vector_db::{VectorBytes, VectorStore};
 
 /// UTF-16 units of the query, trimmed as JavaScript's `trim` does.
 pub const MIN_QUERY_LENGTH: usize = 3;
@@ -57,6 +58,134 @@ pub struct SemanticHit {
     pub cosine: f32,
 }
 
+/// Heap entry ordered so the *worst* candidate in the top-`NEIGHBOURS` window
+/// sits at the top of Rust's max-heap: lowest cosine first, then largest
+/// `note_id` (matching the final tie-break where smaller `note_id` wins).
+#[derive(Debug, Clone)]
+struct WorstFirst {
+    cosine: f32,
+    note_id: String,
+}
+
+impl PartialEq for WorstFirst {
+    fn eq(&self, other: &Self) -> bool {
+        self.cosine.to_bits() == other.cosine.to_bits() && self.note_id == other.note_id
+    }
+}
+
+impl Eq for WorstFirst {}
+
+impl Ord for WorstFirst {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .cosine
+            .total_cmp(&self.cosine)
+            .then_with(|| self.note_id.cmp(&other.note_id))
+    }
+}
+
+impl PartialOrd for WorstFirst {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn push_top_k(heap: &mut BinaryHeap<WorstFirst>, cosine: f32, note_id: &str) {
+    if heap.len() < NEIGHBOURS {
+        heap.push(WorstFirst {
+            cosine,
+            note_id: note_id.to_owned(),
+        });
+        return;
+    }
+    let Some(mut worst) = heap.peek_mut() else {
+        return;
+    };
+    let better = match cosine.total_cmp(&worst.cosine) {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => note_id < worst.note_id.as_str(),
+    };
+    if better {
+        worst.cosine = cosine;
+        worst.note_id.clear();
+        worst.note_id.push_str(note_id);
+    }
+}
+
+/// Bounded streaming accumulator for [`nearest_in`] and [`nearest`]. Keeps at
+/// most [`NEIGHBOURS`] head windows and [`NEIGHBOURS`] chunk windows live at
+/// once, regardless of vault size.
+struct Nearest<'q> {
+    query: &'q Vector,
+    heads: BinaryHeap<WorstFirst>,
+    chunks: BinaryHeap<WorstFirst>,
+}
+
+impl<'q> Nearest<'q> {
+    fn new(query: &'q Vector) -> Self {
+        Self {
+            query,
+            heads: BinaryHeap::with_capacity(NEIGHBOURS),
+            chunks: BinaryHeap::with_capacity(NEIGHBOURS),
+        }
+    }
+
+    fn push(&mut self, note_id: &str, window: u32, bytes: &[u8]) -> Result<(), StorageError> {
+        let vector = Vector::from_le_bytes(bytes).ok_or_else(|| StorageError::Failed {
+            what: format!("vectors.db holds an unreadable vector for {note_id}"),
+        })?;
+        let cosine = self.query.dot(&vector);
+        if cosine.is_nan() || cosine < QUERY_FLOOR {
+            return Ok(());
+        }
+        let heap = if window == 0 {
+            &mut self.heads
+        } else {
+            &mut self.chunks
+        };
+        push_top_k(heap, cosine, note_id);
+        Ok(())
+    }
+
+    fn finish(self) -> Vec<SemanticHit> {
+        let mut best: HashMap<String, f32> = HashMap::with_capacity(NEIGHBOURS);
+        for heap in [self.heads, self.chunks] {
+            for hit in heap {
+                let cosine = best.entry(hit.note_id).or_insert(hit.cosine);
+                *cosine = cosine.max(hit.cosine);
+            }
+        }
+        let mut hits: Vec<SemanticHit> = best
+            .into_iter()
+            .map(|(note_id, cosine)| SemanticHit { note_id, cosine })
+            .collect();
+        hits.sort_by(|a, b| {
+            b.cosine
+                .total_cmp(&a.cosine)
+                .then_with(|| a.note_id.cmp(&b.note_id))
+        });
+        hits.truncate(NEIGHBOURS);
+        hits
+    }
+}
+
+/// Streams every stored window for `vector_key` directly from `store` into a
+/// bounded top-[`NEIGHBOURS`] collector, keeping peak heap independent of vault
+/// size. A row that does not decode fails the leg, and search answers from FTS
+/// alone.
+pub fn nearest_in(
+    store: &VectorStore<'_>,
+    vector_key: &str,
+    query: &Vector,
+) -> Result<Vec<SemanticHit>, StorageError> {
+    let mut collector = Nearest::new(query);
+    store.scan_each(vector_key, |note_id, window, bytes| {
+        collector.push(note_id, window, bytes)
+    })?;
+    Ok(collector.finish())
+}
+
 /// The notes nearest `query`, best first, at most [`NEIGHBOURS`], each at or
 /// above [`QUERY_FLOOR`] by its best window. `rows` is every stored window as
 /// `(note_id, window, embedding)`. A row that does not decode fails the leg,
@@ -65,37 +194,11 @@ pub fn nearest(
     query: &Vector,
     rows: Vec<(String, u32, VectorBytes)>,
 ) -> Result<Vec<SemanticHit>, StorageError> {
-    let (mut heads, mut chunks) = (Vec::new(), Vec::new());
+    let mut collector = Nearest::new(query);
     for (note_id, window, bytes) in rows {
-        let vector = Vector::from_le_bytes(&bytes).ok_or_else(|| StorageError::Failed {
-            what: format!("vectors.db holds an unreadable vector for {note_id}"),
-        })?;
-        let class = if window == 0 { &mut heads } else { &mut chunks };
-        class.push(SemanticHit {
-            note_id,
-            cosine: query.dot(&vector),
-        });
+        collector.push(&note_id, window, &bytes)?;
     }
-    let mut best: HashMap<String, f32> = HashMap::new();
-    for class in [&mut heads, &mut chunks] {
-        class.sort_unstable_by(|a, b| b.cosine.total_cmp(&a.cosine));
-        for hit in class.drain(..).take(NEIGHBOURS) {
-            let cosine = best.entry(hit.note_id).or_insert(hit.cosine);
-            *cosine = cosine.max(hit.cosine);
-        }
-    }
-    let mut hits: Vec<SemanticHit> = best
-        .into_iter()
-        .filter(|(_, cosine)| *cosine >= QUERY_FLOOR)
-        .map(|(note_id, cosine)| SemanticHit { note_id, cosine })
-        .collect();
-    hits.sort_by(|a, b| {
-        b.cosine
-            .total_cmp(&a.cosine)
-            .then_with(|| a.note_id.cmp(&b.note_id))
-    });
-    hits.truncate(NEIGHBOURS);
-    Ok(hits)
+    Ok(collector.finish())
 }
 
 /// Fuses `hits` into the notes and journals groups by Reciprocal Rank Fusion.

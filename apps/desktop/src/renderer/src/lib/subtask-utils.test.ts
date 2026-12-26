@@ -16,6 +16,7 @@ import {
   // Helper functions
   isSubtask,
   hasSubtasks,
+  buildSubtasksMap,
   getSubtasks,
   getParentTask,
   getTopLevelTasks,
@@ -1589,6 +1590,61 @@ describe('subtask-utils', () => {
         const result = hasIncompleteSubtasks('parent-1', [sub1, sub2])
         expect(result).toBe(true)
       })
+    })
+  })
+
+  describe('buildSubtasksMap and O(N) lookup parity', () => {
+    it('matches unindexed getSubtasks across ordering, nested subtasks, orphans, duplicates, and empty lists', () => {
+      const s1 = createMockTask({ id: 's1', parentId: 'p1', subtaskIds: ['g1', 'missing-grand'] })
+      const s2 = createMockTask({ id: 's2', parentId: 'p1' })
+      const g1 = createMockTask({ id: 'g1', parentId: 's1' })
+      const p1 = createMockTask({ id: 'p1', subtaskIds: ['s2', 'orphan-sub', 's1'] })
+      const p1Duplicate = createMockTask({ id: 'p1', subtaskIds: ['s1'] })
+      const p2 = createMockTask({ id: 'p2', subtaskIds: [] })
+      const orphanChild = createMockTask({ id: 'orphan-child', parentId: 'missing-parent' })
+      const allTasks = [p1, p1Duplicate, s1, s2, g1, p2, orphanChild]
+
+      const subtasksMap = buildSubtasksMap(allTasks)
+
+      for (const id of ['p1', 's1', 's2', 'g1', 'p2', 'orphan-child', 'missing-parent']) {
+        expect(getSubtasks(id, allTasks, subtasksMap).map((t) => t.id)).toEqual(
+          getSubtasks(id, allTasks).map((t) => t.id)
+        )
+      }
+      expect(getSubtasks('p1', allTasks, subtasksMap).map((t) => t.id)).toEqual(['s2', 's1'])
+      expect(getSubtasks('s1', allTasks, subtasksMap).map((t) => t.id)).toEqual(['g1'])
+      expect(buildSubtasksMap([]).size).toBe(0)
+    })
+
+    it('builds the task tree in O(N) task-id inspections rather than O(N^2)', () => {
+      const parentCount = 200
+      let idReads = 0
+      const trackTask = (overrides: Partial<Task>): Task => {
+        const task = createMockTask(overrides)
+        const id = task.id
+        Object.defineProperty(task, 'id', {
+          enumerable: true,
+          get: () => {
+            idReads++
+            return id
+          }
+        })
+        return task
+      }
+
+      const rawTasks: Task[] = []
+      for (let i = 0; i < parentCount; i++) {
+        const subId = `sub-${i}`
+        rawTasks.push(trackTask({ id: `parent-${i}`, subtaskIds: [subId] }))
+        rawTasks.push(trackTask({ id: subId, parentId: `parent-${i}` }))
+      }
+
+      const tree = buildTaskTree(rawTasks)
+
+      expect(tree).toHaveLength(parentCount)
+      expect(tree[0].subtasks.map((s) => s.id)).toEqual(['sub-0'])
+      // O(N) indexing reads task.id a small constant number of times; O(N^2) would exceed 80,000 reads.
+      expect(idReads).toBeLessThan(rawTasks.length * 8)
     })
   })
 })

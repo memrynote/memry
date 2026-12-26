@@ -80,7 +80,7 @@ export const issueTokens = async (
 // token that rotation issued is unused, so a reuse after the successor was
 // spent is still theft. Counted from the first rotation; retries do not extend
 // it. Minutes, not seconds: the stalls that lose these responses last minutes.
-const ROTATION_GRACE_SECONDS = 15 * 60
+export const ROTATION_GRACE_SECONDS = 15 * 60
 const MAX_ROTATION_ATTEMPTS = 3
 
 /**

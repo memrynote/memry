@@ -170,12 +170,12 @@
     "linkCodeInactive": "Ez a társítási kód már nem aktív. Felhasználták, visszavonták, vagy egy újabb lépett a helyébe. Jeleníts meg egy új kódot a másik eszközödön, és olvasd be.",
     "recoveryPhraseMismatch": "A helyreállítási kifejezés nem egyezik. Próbálja újra.",
     "cannotRemoveCurrentDevice": "A jelenlegi eszköz nem távolítható el",
-    "initiateOAuthFailed": "Nem sikerült elindítani az OAuth-folyamatot",
+    "initiateOAuthFailed": "Nem sikerült elindítani a bejelentkezést a Google-fiókkal. Próbáld újra, vagy jelentkezz be e-mail-címmel.",
     "retryOAuthFailed": "Nem sikerült újra megnyitni a bejelentkezéshez használt böngészőt. Kezdje újra a bejelentkezést.",
     "oauthExpired": "A bejelentkezés lejárt. Próbálja újra.",
     "oauthInvalidResponse": "Nem sikerült érvényes bejelentkezési hivatkozást kapni. Próbálja újra.",
     "oauthCancelled": "A Google-bejelentkezés megszakadt. Próbálja újra.",
-    "setupFirstDeviceOAuthFailed": "Nem sikerült beállítani az első eszközt OAuth-tal"
+    "setupFirstDeviceOAuthFailed": "Nem sikerült befejezni a bejelentkezést a Google-fiókkal. Próbáld újra, vagy jelentkezz be e-mail-címmel."
   },
   "bookmark": {
     "alreadyBookmarked": "Az elem már a könyvjelzők között van",

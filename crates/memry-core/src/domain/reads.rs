@@ -572,29 +572,29 @@ pub fn note_comments(conn: &Connection, id: &str) -> Result<Vec<ReviewComment>, 
 }
 
 /// The body of one document, from whatever the update log already holds.
-///
-/// Chapter 07's downward body feed belongs to the sync tier, not this read.
 fn body(conn: &Connection, doc_id: &str) -> Result<NoteBody, CrdtError> {
-    let present = !update_log::load_plan(conn, doc_id)?.is_empty();
-    let document = document_of(conn, doc_id)?;
-    Ok(NoteBody {
-        text: extract_text(&document)?,
-        present,
-    })
+    let plan = update_log::load_plan(conn, doc_id)?;
+    let present = !plan.is_empty();
+    let text = if present {
+        extract_text(document_from_plan(doc_id, &plan)?.as_ref())?
+    } else {
+        String::new()
+    };
+    Ok(NoteBody { text, present })
 }
 
 /// The document a body id resolves to, rebuilt from the durable log.
-///
-/// Shared by [`body`] and [`note_blocks`], so the text preview and the rendered
-/// blocks are two readings of the **same** document rather than two loads that
-/// could disagree about which updates had arrived.
 pub(crate) fn document_of(conn: &Connection, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
-    // The document id of a note body is the note record's id (chapter 07 §7.1).
     let plan = update_log::load_plan(conn, doc_id)?;
+    document_from_plan(doc_id, &plan)
+}
+
+fn document_from_plan(
+    doc_id: &str,
+    plan: &update_log::LoadPlan,
+) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }

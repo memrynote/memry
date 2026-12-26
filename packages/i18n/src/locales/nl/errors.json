@@ -170,12 +170,12 @@
     "linkCodeInactive": "Die koppelcode is niet meer actief. Hij is gebruikt, geannuleerd of vervangen door een nieuwere. Toon een nieuwe code op je andere apparaat en scan die.",
     "recoveryPhraseMismatch": "De herstelzin komt niet overeen. Probeer het opnieuw.",
     "cannotRemoveCurrentDevice": "Kan het huidige apparaat niet verwijderen",
-    "initiateOAuthFailed": "Kan OAuth niet starten",
+    "initiateOAuthFailed": "Inloggen met Google kon niet worden gestart. Probeer het opnieuw of log in met e-mail.",
     "retryOAuthFailed": "Kan de browser voor het inloggen niet opnieuw openen. Begin opnieuw met inloggen.",
     "oauthExpired": "Inloggen is verlopen. Probeer het opnieuw.",
     "oauthInvalidResponse": "Kan geen geldige inloglink ophalen. Probeer het opnieuw.",
     "oauthCancelled": "Inloggen met Google is geannuleerd. Probeer het opnieuw.",
-    "setupFirstDeviceOAuthFailed": "Kan het eerste apparaat niet instellen via OAuth"
+    "setupFirstDeviceOAuthFailed": "Inloggen met Google kon niet worden voltooid. Probeer het opnieuw of log in met e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Dit item heeft al een bladwijzer",

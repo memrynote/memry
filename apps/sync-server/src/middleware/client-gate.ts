@@ -5,6 +5,7 @@ import { CLIENT_HEADER, parseClientIdentity } from '../lib/client-identity'
 import { ErrorCodes } from '../lib/errors'
 import { evaluateWriteAccess, getClientPolicy } from '../services/client-policies'
 import type { AppContext } from '../types'
+import { getOrInitSyncMiddlewareState, getSyncMiddlewareState } from './sync-middleware-state'
 
 // Reads are NEVER gated -- neither by the version floor nor by the kill switch
 // -- so a device dropped to read-only can still open every note it owns
@@ -33,22 +34,41 @@ const READ_POST_PATHS = new Set([
  * rather than at the top level as the contract sketch had it.
  */
 export const clientGateMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
+  const existingState = getSyncMiddlewareState(c)
+  if (existingState?.clientGateDone) {
+    return next()
+  }
+
   // Parsing is unconditional and never rejects: downstream handlers read the
   // identity for write attribution and for the policy echo on status, both of
   // which must work on read requests too.
   const identity = parseClientIdentity(c.req.header(CLIENT_HEADER))
   if (identity) c.set('client', identity)
 
+  const state = getOrInitSyncMiddlewareState(c)
   const { method, path } = c.req
-  if (isReadRequest(method, path)) return next()
+  if (isReadRequest(method, path)) {
+    if (state) state.clientGateDone = true
+    return next()
+  }
 
   // No header = legacy desktop = full access. This is the branch every
   // currently-shipped build takes, and it must stay free of DB work.
-  if (!identity) return next()
+  if (!identity) {
+    if (state) state.clientGateDone = true
+    return next()
+  }
 
-  const policy = await getClientPolicy(c.env.DB, identity.platform)
+  const prefetched = state?.prefetched
+  const policy =
+    prefetched?.clientPolicyLoaded && prefetched.clientPolicyPlatform === identity.platform
+      ? prefetched.clientPolicy
+      : await getClientPolicy(c.env.DB, identity.platform)
   const access = evaluateWriteAccess(policy, identity.version)
-  if (access.allowed) return next()
+  if (access.allowed) {
+    if (state) state.clientGateDone = true
+    return next()
+  }
 
   if (access.reason === 'kill_switch') {
     return c.json(

@@ -146,6 +146,13 @@ pub(crate) fn record_fire(
 /// instant: desktop's `countPendingReminders`, which counts those statuses
 /// after a fire has moved the reminder to `triggered`. The badge shows it.
 pub fn pending_count(conn: &Connection) -> Result<u32, StorageError> {
+    Ok(pending_and_has_due(conn, i64::MIN)?.0)
+}
+
+/// Single-pass read returning `(pending_count, any_due_at_or_before_now)` so an
+/// idle scheduler tick scans `reminders` and `reminder_fires` once instead of
+/// three times.
+pub fn pending_and_has_due(conn: &Connection, now_ms: i64) -> Result<(u32, bool), StorageError> {
     let fired = fired_instants(conn)?;
     let mut statement = conn
         .prepare(
@@ -160,16 +167,21 @@ pub fn pending_count(conn: &Connection) -> Result<u32, StorageError> {
             let remind_at: String = row.get(2)?;
             let snoozed_until: Option<String> = row.get(3)?;
             let instant = fire_instant(&status, &remind_at, snoozed_until.as_deref());
-            Ok(instant.is_none_or(|at| !fired.contains(&(id, at))))
+            let unfired = instant.is_none_or(|at| !fired.contains(&(id, at)));
+            let is_due = unfired && instant.is_some_and(|at| at <= now_ms);
+            Ok((unfired, is_due))
         })
         .map_err(failed)?;
     let mut count = 0u32;
-    for unfired in rows {
-        if unfired.map_err(failed)? {
+    let mut has_due = false;
+    for row in rows {
+        let (unfired, is_due) = row.map_err(failed)?;
+        if unfired {
             count = count.saturating_add(1);
         }
+        has_due |= is_due;
     }
-    Ok(count)
+    Ok((count, has_due))
 }
 
 /// Forgets this device's fire record of `reminder_id`, inside the caller's

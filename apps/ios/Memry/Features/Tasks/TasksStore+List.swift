@@ -37,6 +37,49 @@ struct TaskListSection: Identifiable, Equatable {
     let dropBucket: TaskDueBucket?
     /// Empty while collapsed.
     let rows: [TaskListRow]
+    /// Offsets of every top-level (`depth == 0`) row in `rows`, in order.
+    let topRowIndices: [Int]
+
+    init(
+        id: String,
+        kind: Kind,
+        title: String?,
+        color: String?,
+        count: Int,
+        isCollapsed: Bool,
+        dropBucket: TaskDueBucket?,
+        rows: [TaskListRow]
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.color = color
+        self.count = count
+        self.isCollapsed = isCollapsed
+        self.dropBucket = dropBucket
+        self.rows = rows
+
+        var tops: [Int] = []
+        tops.reserveCapacity(rows.isEmpty ? 0 : max(0, min(count, rows.count)))
+        for (offset, row) in rows.enumerated() where row.depth == 0 {
+            tops.append(offset)
+        }
+        self.topRowIndices = tops
+    }
+
+    /// O(1) VoiceOver move targets for the `topPlace`-th top-level row in this section.
+    func moveTargets(topPlace: Int) -> TaskRowMoveTargets? {
+        guard topRowIndices.indices.contains(topPlace) else { return nil }
+        let index = topRowIndices[topPlace]
+        let up = topPlace > 0 ? topRowIndices[topPlace - 1] : nil
+        let down: Int?
+        if topPlace + 1 < topRowIndices.count {
+            down = topPlace + 2 < topRowIndices.count ? topRowIndices[topPlace + 2] : rows.count
+        } else {
+            down = nil
+        }
+        return TaskRowMoveTargets(index: index, upDestination: up, downDestination: down)
+    }
 }
 
 /// Which empty state the list shows.

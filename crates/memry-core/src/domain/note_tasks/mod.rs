@@ -24,7 +24,8 @@
 
 use rusqlite::Connection;
 
-use crate::crdt::blocks::Block;
+use crate::crdt::Document;
+use crate::crdt::blocks::{Block, extract_block};
 use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
 use crate::domain::reads;
@@ -271,6 +272,38 @@ pub fn read_task_lines(
     Ok(reads::note_blocks(conn, note_id)?.map(|blocks| task_lines(&blocks)))
 }
 
+/// [`checkbox_flip`] against an already-open document — call it **before**
+/// applying `edit`. Inspects only the target block instead of extracting the
+/// whole document.
+pub fn checkbox_flip_in_doc(
+    document: &Document,
+    edit: &BlockEdit,
+) -> Result<Option<TaskCheckboxFlip>, CrdtError> {
+    let BlockEdit::SetProp {
+        block_id,
+        name,
+        value,
+    } = edit
+    else {
+        return Ok(None);
+    };
+    if name != "checked" {
+        return Ok(None);
+    }
+    let checked = value == "true";
+    let Some(block) = extract_block(document, block_id)? else {
+        return Ok(None);
+    };
+    let Some(seen) = recognise(&block) else {
+        return Ok(None);
+    };
+    Ok((seen.checked != checked).then_some(TaskCheckboxFlip {
+        task_id: seen.task_id,
+        block_id: block_id.clone(),
+        checked,
+    }))
+}
+
 /// [`checkbox_flip`] against the note's current body — call it **before**
 /// applying `edit`. `None` also when the note is not here.
 pub fn detect_checkbox_flip(
@@ -282,7 +315,11 @@ pub fn detect_checkbox_flip(
     if !matches!(edit, BlockEdit::SetProp { name, .. } if name == "checked") {
         return Ok(None);
     }
-    Ok(reads::note_blocks(conn, note_id)?.and_then(|blocks| checkbox_flip(&blocks, edit)))
+    if !reads::document_exists(conn, note_id) {
+        return Ok(None);
+    }
+    let document = reads::document_of(conn, note_id)?;
+    checkbox_flip_in_doc(&document, edit)
 }
 
 /// Every [`conversion_candidates`] entry of one note's current body; `None`

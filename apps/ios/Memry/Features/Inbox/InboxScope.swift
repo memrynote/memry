@@ -235,6 +235,10 @@ struct VaultInboxScope<Content: View>: View {
             made.shareRoot = ShareQueue.groupRoot()
             made.requestSync = requestVaultSync
             store = made
+            // Yield once so the active tab's `.task` enqueues its first read on
+            // `CoreExecutor.shared` ahead of the background inbox load.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
             await made.load()
         } catch {
             Log.core.error("the inbox could not be opened", .code(ErrorMapping.userFacing(error).code))

@@ -2,7 +2,7 @@ import { CRDT_SNAPSHOT_NOT_COVERED } from '@memry/contracts/sync-api'
 import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { adjustStorageUsed, reserveStorage } from './quota'
-import { D1_MAX_BIND_PARAMS, refundReservation } from './crdt-shared'
+import { D1_MAX_BIND_PARAMS, NOTE_MAX_SEQUENCE_SQL, refundReservation } from './crdt-shared'
 import { DEAD } from './document-body-purge'
 import type { ClientIdentity } from '../lib/client-identity'
 import { AppError, ErrorCodes } from '../lib/errors'
@@ -257,10 +257,10 @@ const writeSnapshots = async (
     return new Map(reread.flatMap((r) => r.results ?? []).map((row) => [row.note_id, row]))
   }
 
-  // Stage 1: metadata. The watermark chunk binds the triple three times (one
-  // per UNION arm), so it is a third of the size of the existing-row chunk.
+  // Stage 1: metadata. Each note's max_seq uses three scalar MAX() seeks
+  // inside the same batch so SQLite reads one leaf entry per table instead of
+  // scanning every stored update for the note.
   const existingChunks = chunk(noteIds, D1_MAX_BIND_PARAMS - 2)
-  const watermarkChunks = chunk(noteIds, Math.floor((D1_MAX_BIND_PARAMS - 6) / 3))
   const metaResults = await db.batch([
     ...existingChunks.map((ids) =>
       db
@@ -270,22 +270,11 @@ const writeSnapshots = async (
         )
         .bind(userId, vaultId, ...ids)
     ),
-    ...watermarkChunks.map((ids) => {
-      const placeholders = ids.map(() => '?').join(', ')
-      return db
-        .prepare(
-          `SELECT note_id, COALESCE(MAX(sequence_num), 0) as max_seq
-           FROM (
-             SELECT note_id, sequence_num FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id IN (${placeholders})
-             UNION ALL
-             SELECT note_id, sequence_num FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id IN (${placeholders})
-             UNION ALL
-             SELECT note_id, floor FROM crdt_sequence_floors WHERE user_id = ? AND vault_id = ? AND note_id IN (${placeholders})
-           )
-           GROUP BY note_id`
-        )
-        .bind(userId, vaultId, ...ids, userId, vaultId, ...ids, userId, vaultId, ...ids)
-    }),
+    ...noteIds.map((noteId) =>
+      db
+        .prepare(`SELECT ? AS note_id, ${NOTE_MAX_SEQUENCE_SQL} AS max_seq`)
+        .bind(noteId, userId, vaultId, noteId, userId, vaultId, noteId, userId, vaultId, noteId)
+    ),
     // The dead documents (`DEAD`, #5367), for the early refusal below.
     ...existingChunks.map((ids) =>
       db
@@ -308,7 +297,7 @@ const writeSnapshots = async (
     }
   }
   const maxSeqByNote = new Map<string, number>()
-  const deadFrom = existingChunks.length + watermarkChunks.length
+  const deadFrom = existingChunks.length + noteIds.length
   for (const result of metaResults.slice(existingChunks.length, deadFrom)) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
     for (const row of (result as D1Result<{ note_id: string; max_seq: number | null }>).results ??

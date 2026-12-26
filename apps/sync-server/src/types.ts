@@ -1,4 +1,5 @@
 import type { SyncSubscription } from './lib/sync-types'
+import type { SyncMiddlewareState } from './middleware/sync-middleware-state'
 import type { PackCompactionMessageBody } from './services/pack-queue'
 import type { SyncEntitlement } from './services/entitlements'
 import type { ClientIdentity } from './lib/client-identity'
@@ -106,5 +107,6 @@ export type AppContext = {
     syncEntitlement?: SyncEntitlement
     syncSubscription?: SyncSubscription
     client?: ClientIdentity
+    syncMiddlewareState?: SyncMiddlewareState
   }
 }
