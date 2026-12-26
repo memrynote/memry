@@ -245,7 +245,11 @@ const handleRecordStatus = async (c: Context<AppContext>): Promise<Response> => 
   const client = c.get('client')
   if (!client) return c.json(status)
 
-  const policy = await getClientPolicy(c.env.DB, client.platform)
+  const prefetched = c.get('syncMiddlewareState')?.prefetched
+  const policy =
+    prefetched?.clientPolicyLoaded && prefetched.clientPolicyPlatform === client.platform
+      ? prefetched.clientPolicy
+      : await getClientPolicy(c.env.DB, client.platform)
   return c.json({ ...status, clientPolicy: toPolicySnapshot(client.platform, policy) })
 }
 

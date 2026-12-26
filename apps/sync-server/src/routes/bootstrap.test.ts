@@ -554,7 +554,7 @@ describe('POST /sync/bootstrap pack coverage (#5230)', () => {
     )
     expect(res.status).toBe(200)
     await Promise.all(background)
-    expect(calls).toBe(9)
+    expect(calls).toBe(6)
     expect(backfills.sent).toHaveLength(1)
   })
 

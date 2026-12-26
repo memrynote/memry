@@ -107,7 +107,7 @@ export async function ensureLocalAdminPaidSyncAccessForUser(
   userId: string,
   adminEmails?: string
 ): Promise<void> {
-  if (environment !== 'development') return
+  if (environment !== 'development' || !adminEmails?.trim()) return
 
   const user = await db
     .prepare('SELECT email FROM users WHERE id = ?')
@@ -129,10 +129,7 @@ export function isPaidSyncEntitlementActive(
   return true
 }
 
-export async function getSyncEntitlement(db: D1Database, userId: string): Promise<SyncEntitlement> {
-  const row = await db
-    .prepare(
-      `SELECT
+export const SYNC_ENTITLEMENT_SQL = `SELECT
          u.id as user_id,
          u.storage_used,
          COALESCE(e.plan, 'free') as plan,
@@ -151,9 +148,9 @@ export async function getSyncEntitlement(db: D1Database, userId: string): Promis
        FROM users u
        LEFT JOIN sync_entitlements e ON e.user_id = u.id
        WHERE u.id = ?`
-    )
-    .bind(userId)
-    .first<SyncEntitlement>()
+
+export async function getSyncEntitlement(db: D1Database, userId: string): Promise<SyncEntitlement> {
+  const row = await db.prepare(SYNC_ENTITLEMENT_SQL).bind(userId).first<SyncEntitlement>()
 
   if (!row) {
     throw new AppError(ErrorCodes.NOT_FOUND, 'User not found', 404)
@@ -195,11 +192,11 @@ export async function assertFileSizeAllowed(
   }
 }
 
+export const VAULT_EXISTS_SQL =
+  'SELECT vault_id FROM sync_vaults WHERE user_id = ? AND vault_id = ?'
+
 const findExistingVault = (db: D1Database, userId: string, vaultId: string) =>
-  db
-    .prepare('SELECT vault_id FROM sync_vaults WHERE user_id = ? AND vault_id = ?')
-    .bind(userId, vaultId)
-    .first<{ vault_id: string }>()
+  db.prepare(VAULT_EXISTS_SQL).bind(userId, vaultId).first<{ vault_id: string }>()
 
 /**
  * Read-only half of {@link ensureSyncVaultAllowed}: the same 402 when the vault
