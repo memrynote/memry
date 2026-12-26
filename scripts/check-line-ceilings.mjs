@@ -46,6 +46,18 @@ export const RULES = [
   { dir: 'apps/ios/Memry/Features', extension: '.swift', max: 400, recursive: true },
   { dir: 'apps/ios/MemryWidgets', extension: '.swift', max: 400, recursive: true },
   { dir: 'apps/ios/MemryWidgetsShared', extension: '.swift', max: 400, recursive: true },
+  {
+    dir: 'apps/android/app/src/main/kotlin/com/memrynote/app/features',
+    extension: '.kt',
+    max: 400,
+    recursive: true
+  },
+  {
+    dir: 'apps/android/app/src/main/kotlin/com/memrynote/app/editor',
+    extension: '.kt',
+    max: 400,
+    recursive: true
+  },
   { dir: 'packages/contracts/scripts', extension: '.ts', max: 300, recursive: false }
 ]
 

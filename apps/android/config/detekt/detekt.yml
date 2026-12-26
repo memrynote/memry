@@ -1,0 +1,45 @@
+config:
+  validation: true
+  warningsAsErrors: true
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - 'Composable'
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    active: true
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+  LateinitUsage:
+    active: true
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+  ElseCaseInsteadOfExhaustiveWhen:
+    active: true
+
+style:
+  ForbiddenMethodCall:
+    active: true
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+    methods:
+      - value: 'kotlinx.coroutines.runBlocking'
+        reason: 'Core calls run off the main thread; never call runBlocking in app code.'
+      - value: 'kotlin.io.println'
+        reason: 'Log through core/Log.kt, not println.'
+      - value: 'kotlin.io.print'
+        reason: 'Log through core/Log.kt, not print.'
+  ForbiddenImport:
+    active: true
+    excludes:
+      - '**/core/Log.kt'
+      - '**/test/**'
+      - '**/androidTest/**'
+    forbiddenImports:
+      - value: 'android.util.Log'
+        reason: 'Log through core/Log.kt, not android.util.Log.'

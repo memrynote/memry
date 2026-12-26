@@ -19,5 +19,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "memry-android"
+include(":app")
 include(":memry-core")
 project(":memry-core").projectDir = file("../../packages/kotlin/MemryCore")
