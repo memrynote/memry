@@ -33,11 +33,13 @@ pub(super) struct EncryptionStateFacts {
     pub is_paid: Option<bool>,
     pub key_state: Option<EncryptionKeyState>,
     pub recovery_confirmed: Option<bool>,
-    pub has_master_key: bool,
 }
 
 /// Derives the device's encryption lifecycle state from account, billing, and key facts.
-pub(super) fn derive_encryption_state(facts: EncryptionStateFacts) -> EncryptionState {
+pub(super) fn derive_encryption_state(
+    facts: EncryptionStateFacts,
+    has_master_key: impl FnOnce() -> bool,
+) -> EncryptionState {
     if !facts.signed_in || facts.is_paid == Some(false) {
         return EncryptionState::NotRequired;
     }
@@ -46,7 +48,7 @@ pub(super) fn derive_encryption_state(facts: EncryptionStateFacts) -> Encryption
     {
         return EncryptionState::SetupNeeded;
     }
-    if facts.has_master_key {
+    if has_master_key() {
         return EncryptionState::Ready;
     }
     if facts.is_paid == Some(true) || facts.key_state == Some(EncryptionKeyState::Configured) {
@@ -159,9 +161,8 @@ pub(super) fn account_expects_master_key_with_cache(
         is_paid: cache.get().map(|c| c.is_paid),
         key_state: cache.encryption_key_state(),
         recovery_confirmed,
-        has_master_key: had_local_key,
     };
-    derive_encryption_state(facts) == EncryptionState::Ready
+    derive_encryption_state(facts, || had_local_key) == EncryptionState::Ready
 }
 
 impl AccountService {
@@ -317,13 +318,14 @@ impl AccountService {
         let plan = cached
             .as_ref()
             .and_then(|c| (!c.plan.is_empty()).then(|| c.plan.clone()));
-        let has_master_key = !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None));
-        let encryption_state = derive_encryption_state(EncryptionStateFacts {
+        let facts = EncryptionStateFacts {
             signed_in,
             is_paid: cached.as_ref().map(|c| c.is_paid),
             key_state: cached_key_state,
             recovery_confirmed: confirmed,
-            has_master_key,
+        };
+        let encryption_state = derive_encryption_state(facts, || {
+            !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None))
         });
         AccountInfo {
             signed_in,
