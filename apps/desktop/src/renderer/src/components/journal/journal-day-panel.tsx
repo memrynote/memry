@@ -250,6 +250,18 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
     (projectId: string) => projectMap.get(projectId)?.statuses ?? [],
     [projectMap]
   )
+  const taskRowHandlers = useMemo(
+    () => ({
+      onStatusChange: (id: string, statusId: string) => void handleStatusChange(id, statusId),
+      onPriorityChange: (id: string, priority: Priority) => void handlePriorityChange(id, priority),
+      onNavigate: handleNavigateToTask
+    }),
+    [handleStatusChange, handlePriorityChange, handleNavigateToTask]
+  )
+  const handleUnscheduleTask = useCallback(
+    (id: string) => void handleScheduleTask(id, null),
+    [handleScheduleTask]
+  )
 
   if (!showTimeline && !(showTasks && tasks.length > 0)) return null
 
@@ -309,12 +321,8 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
                   </button>
                 )
               }
-              handlers={{
-                onStatusChange: (...args) => void handleStatusChange(...args),
-                onPriorityChange: (...args) => void handlePriorityChange(...args),
-                onNavigate: handleNavigateToTask
-              }}
-              onUnscheduleTask={(id) => void handleScheduleTask(id, null)}
+              handlers={taskRowHandlers}
+              onUnscheduleTask={handleUnscheduleTask}
             />
           )}
         </>
