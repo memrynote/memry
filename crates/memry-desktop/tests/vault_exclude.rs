@@ -38,7 +38,7 @@ use memry_desktop::vault::consumer::identity::NoteIdentity;
 use memry_desktop::vault::watch::VaultEvent;
 use serde_json::json;
 use tokio::sync::broadcast::error::TryRecvError;
-use vault_env::{Env, QUIET, WAIT, creates, env, indexed};
+use vault_env::{Env, QUIET, WAIT, at_once, creates, env, indexed};
 
 use crate::journal_change_crash::{change_killed, reopened};
 use crate::journal_folder::{DAY, crossed, daily, outbox, quiet, reopen, row, try_day};
@@ -223,7 +223,7 @@ fn an_exclude_change_killed_at_any_step_keeps_every_note() {
     assert!(!killed);
     assert!(steps >= 2, "saved, then the watcher stopped: {steps}");
     drop(e);
-    for kill_at in 1..=steps {
+    at_once(1..=steps, |kill_at| {
         let (mut e, ..) = two_notes();
         let rows = e.rows();
         let (_, killed) = change_killed(&e, excludes(&["archive"]), Some(kill_at));
@@ -237,7 +237,7 @@ fn an_exclude_change_killed_at_any_step_keeps_every_note() {
         let facts = changed(&mut e, excludes(&[]));
         assert!(!crossed(&facts), "step {kill_at}: {facts:?}");
         kept(&e, &rows);
-    }
+    });
 }
 
 /// No fact removed `id`.

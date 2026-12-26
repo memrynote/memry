@@ -44,3 +44,9 @@ retries = 2
 
 [profile.scheduled.junit]
 path = "junit.xml"
+
+# These compare the wall time of a small and a large input, so another test on the same CPU can turn a
+# linear pass into a failure. rust-ci.yml runs more tests than CPUs at once; these run alone.
+[[profile.default.overrides]]
+filter = 'test(/_in_linear_time$/)'
+threads-required = "num-test-threads"

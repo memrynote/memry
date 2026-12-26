@@ -2,9 +2,9 @@
 -- query: desktop-performance-summary
 -- unit: measurement events (sample_count) and distinct installations (properties.install_hash)
 -- denominator: valid numeric samples per (runtime, app_version, platform, launch_kind, metric_name)
--- comparability: fresh Tauri baseline; separates first migration (launch_kind = 'upgrade') from
---   routine launches (launch_kind = 'routine') and fresh installs. Always emits sample_count and
---   suppresses p50 (< {{min_n_p50}}), p95 (< {{min_n_p95}}), and p99 (< {{min_n_p99}}) on sparse samples.
+-- comparability: first_migration and migration_retry require a same-session Tauri migration start.
+--   upgrade means a version change with no observed startup migration. Migration status is unknown.
+--   Reports sample_count. Suppresses p50 (< {{min_n_p50}}), p95 (< {{min_n_p95}}), and p99 (< {{min_n_p99}}) on sparse samples.
 --
 -- Parameters:
 --   {{lookback_days}}  default 14
@@ -14,11 +14,17 @@
 WITH
   launches AS (
     SELECT properties.install_hash AS installation, properties.$session_id AS session_key,
-      argMin(properties.launch_kind, timestamp) AS kind
+      CASE
+        WHEN countIf(event = 'migration_started' AND properties.migration_mode = 'first') > 0 THEN 'first_migration'
+        WHEN countIf(event = 'migration_started') > 0 THEN 'migration_retry'
+        ELSE argMin(properties.launch_kind, timestamp)
+      END AS kind
     FROM events
     WHERE timestamp >= now() - INTERVAL {{lookback_days}} DAY
       AND properties.environment = 'production' AND properties.platform IN ('darwin', 'win32', 'linux')
-      AND event = 'app_started'
+      AND coalesce(properties.$session_id, '') != ''
+      AND (event = 'app_started' OR (event = 'migration_started' AND properties.runtime = 'tauri'
+        AND properties.migration_mode IN ('first', 'retry', 'sign_in_retry')))
     GROUP BY installation, session_key
   ),
   samples AS (
@@ -26,7 +32,7 @@ WITH
       coalesce(properties.runtime, 'electron') AS runtime,
       properties.app_version AS app_version,
       properties.platform AS platform,
-      coalesce(l.kind, properties.launch_kind, 'unknown') AS launch_kind,
+      coalesce(nullIf(l.kind, ''), properties.launch_kind, 'unknown') AS launch_kind,
       properties.install_hash AS install_key,
       multiIf(
         event = 'app_launch_phase_completed', concat('launch_', coalesce(properties.action, 'phase'), '_ms'),

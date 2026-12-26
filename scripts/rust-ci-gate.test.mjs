@@ -344,7 +344,7 @@ describe('Rust CI gate', () => {
       const legs = linuxTests(rustLegs(prArgs))
       assert.deepEqual(
         legs.map((l) => `${l.group} ${l.partition}`),
-        ['core 1/1', ...Array.from({ length: 8 }, (_, i) => `desktop ${i + 1}/8`), 'app 1/1']
+        ['core 1/1', ...Array.from({ length: 5 }, (_, i) => `desktop ${i + 1}/5`), 'app 1/1']
       )
       const groups = Object.groupBy(legs, (l) => l.group)
       // Every package of the suite is in exactly one group, and each group's slices cover it whole.

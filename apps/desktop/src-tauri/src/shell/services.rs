@@ -50,7 +50,7 @@ use crate::commands::error::{CommandError, ErrorKind, register_sink};
 use crate::events::{SyncCertificatePinFailedEvent, broadcast};
 use crate::shell::telemetry_runtime::{self, ShellFailureSink};
 use crate::shell::vault_boot::CONFIG_FILE;
-use crate::startup::{self, Stage, StartupState, node_platform};
+use crate::startup::{self, Stage, StageFailure, StartupState, node_platform};
 
 /// `option_env!` of the `MEMRY_BUILD_<NAME>` value `build.rs` compiled in.
 macro_rules! built {
@@ -93,7 +93,7 @@ pub fn register_stages() {
     );
     startup::register(Stage::Telemetry, "start telemetry", start_telemetry);
     startup::register(Stage::Handlers, "manage settings", manage_settings);
-    startup::register(Stage::Handlers, "manage account", manage_account);
+    startup::register(Stage::Handlers, ACCOUNT_STAGE, restore_account);
 }
 
 fn failed(code: &str, error: impl std::fmt::Display) -> CommandError {
@@ -425,6 +425,39 @@ impl BearerProvider for AccountBearerProvider {
         let account = Arc::clone(&self.0);
         Box::pin(async move { account.telemetry_bearer_token().await })
     }
+}
+
+const ACCOUNT_STAGE: &str = "manage account";
+
+/// The keychain can wait for a prompt. Keep the event loop running, but do not
+/// let the vault open or sync start until the account has been restored.
+fn restore_account(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    startup::suspend_boot();
+    let worker = app.clone();
+    let task = tauri::async_runtime::spawn_blocking(move || manage_account(&worker));
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let outcome = task
+            .await
+            .unwrap_or_else(|error| Err(failed("account_service", error)))
+            .map_err(|error| StageFailure {
+                stage: Stage::Handlers,
+                name: ACCOUNT_STAGE,
+                error,
+            });
+        let main = app.clone();
+        if let Err(error) = app.run_on_main_thread(move || {
+            if let Err(failure) = startup::resume_boot(&main, outcome) {
+                crate::windows::startup_error::on_startup_failure(&main, &failure);
+            }
+        }) {
+            tracing::error!(
+                scope = "Startup",
+                "could not resume after account restore: {error}"
+            );
+        }
+    });
+    Ok(())
 }
 
 /// The app's one `AuthSession`, over the keychain `manage_settings` opened and the pinned

@@ -113,7 +113,8 @@ function isBinary(bytes) {
 }
 
 /**
- * @param {{ files: string[], read: (file: string) => Buffer, allowlist: unknown[] }} input
+ * @param {{ files: string[], read: (file: string) => Buffer | null, allowlist: unknown[] }} input
+ *   `read` returns null for a tracked file with no text on disk.
  * @returns {{ violations: { file: string, line: number | null, pattern: string }[], problems: string[] }}
  */
 export function checkNoElectron({ files, read, allowlist }) {
@@ -146,6 +147,12 @@ export function checkNoElectron({ files, read, allowlist }) {
     }
     if (CONTENT_SKIP.some((skip) => skip.test(file))) continue
     const bytes = read(file)
+    if (bytes === null) {
+      // Its content is unknown, so an entry that covers it cannot be called stale. The full
+      // checkout in CI still can.
+      for (const entry of entries) if (entry.matcher.test(file)) entry.used = true
+      continue
+    }
     if (isBinary(bytes)) continue
     const historyTree = HISTORY_TREES.some((tree) => tree.test(file))
     bytes
@@ -186,9 +193,9 @@ function readTracked(root, file) {
   try {
     return readFileSync(join(root, file))
   } catch (error) {
-    // Deleted from the working tree but still in the index, or a tracked
-    // symlink to a directory: there is no text to scan.
-    if (error.code === 'ENOENT' || error.code === 'EISDIR') return Buffer.alloc(0)
+    // Left out by a sparse checkout (agent worktrees skip `marketing/`), deleted from the working
+    // tree but still in the index, or a tracked symlink to a directory: there is no text to scan.
+    if (error.code === 'ENOENT' || error.code === 'EISDIR') return null
     throw error
   }
 }

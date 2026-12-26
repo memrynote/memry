@@ -615,7 +615,10 @@ describe('AuthProvider', () => {
     })
   })
 
-  it('signs a known device back in from the email code alone (#2612)', async () => {
+  it('keeps a known device signed back in by email when its old launch refresh returns late', async () => {
+    const refresh = Promise.withResolvers<{ success: boolean; sessionEnded: boolean }>()
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce(signedIn)
+    serviceMocks.authService.refreshToken.mockReturnValueOnce(refresh.promise)
     serviceMocks.authService.verifyOtp.mockResolvedValue({
       success: true,
       needsSetup: false,
@@ -623,7 +626,9 @@ describe('AuthProvider', () => {
       deviceId: 'current-device'
     })
     const { result } = renderHook(() => useAuth(), { wrapper })
-    await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
+    await waitFor(() => expect(serviceMocks.authService.refreshToken).toHaveBeenCalled())
+    act(() => sessionExpiredCallback?.({ reason: 'refresh_rejected' }))
+    expect(result.current.state.status).toBe('unauthenticated')
     await act(async () => {
       await result.current.requestOtp('kaan@example.com')
     })
@@ -642,6 +647,12 @@ describe('AuthProvider', () => {
     expect(result.current.state.status).toBe('authenticated')
     expect(result.current.state.deviceId).toBe('current-device')
     expect(result.current.state.wizardStep).toBe('idle')
+
+    await act(async () => {
+      refresh.resolve({ success: false, sessionEnded: true })
+    })
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.deviceId).toBe('current-device')
   })
 
   it('keeps existing devices in recovery setup when recovery confirmation is pending', async () => {

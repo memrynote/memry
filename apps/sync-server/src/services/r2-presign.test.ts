@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 import {
   DEFAULT_PRESIGN_TTL_SECONDS,
@@ -101,6 +101,47 @@ describe('presignR2Url (policy layer)', () => {
       }
     )
     expect(new URL(url).pathname).toBe('/bkt/user/vaults/chunks/a%20b%2Bc~d.e_f')
+  })
+
+  it('derives and imports the SigV4 kSigning key once per (secret, date, region) across concurrent batches', async () => {
+    const uniqueConfig = {
+      ...CONFIG,
+      secretAccessKey: `unique-secret-${crypto.randomUUID()}`
+    }
+    const day1 = new Date('2026-02-01T12:00:00Z')
+    const day2 = new Date('2026-02-02T00:00:00Z')
+    const importKeySpy = vi.spyOn(crypto.subtle, 'importKey')
+
+    try {
+      // Cold concurrent batch of 50 URLs: 4 HMAC derivation imports + 1 kSigning import = 5 total.
+      const urls = await Promise.all(
+        Array.from({ length: 50 }, (_, i) =>
+          presignR2Url(uniqueConfig, { method: 'GET', key: `k/${i}`, now: day1 })
+        )
+      )
+      expect(urls).toHaveLength(50)
+      expect(importKeySpy).toHaveBeenCalledTimes(5)
+
+      // Subsequent batch on the same UTC date reuses the cached CryptoKey with zero importKey calls.
+      await Promise.all(
+        Array.from({ length: 20 }, (_, i) =>
+          presignR2Url(uniqueConfig, { method: 'PUT', key: `p/${i}`, now: day1 })
+        )
+      )
+      expect(importKeySpy).toHaveBeenCalledTimes(5)
+
+      // Crossing UTC midnight derives a new date-scoped signing key (+5 importKey calls).
+      const nextDayUrl = await presignR2Url(uniqueConfig, {
+        method: 'GET',
+        key: 'k/0',
+        now: day2
+      })
+      expect(importKeySpy).toHaveBeenCalledTimes(10)
+      expect(new URL(nextDayUrl).searchParams.get('X-Amz-Date')).toBe('20260202T000000Z')
+      expect(nextDayUrl).not.toBe(urls[0])
+    } finally {
+      importKeySpy.mockRestore()
+    }
   })
 })
 

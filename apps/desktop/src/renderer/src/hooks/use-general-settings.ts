@@ -1,12 +1,17 @@
-import { onSettingsChanged, settingsService } from '@/services/settings-service'
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
+import { getI18n } from 'react-i18next'
 import { GENERAL_SETTINGS_DEFAULTS, type GeneralSettings } from '@memry/contracts/settings-schemas'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import { mergeSettingsPatch } from '@/lib/settings-patch'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
-import { getI18n } from 'react-i18next'
+import { settingsService } from '@/services/settings-service'
+import { useVaultSettings } from './use-vault-settings'
 
-const DEFAULTS: GeneralSettings = GENERAL_SETTINGS_DEFAULTS
+function loadError(err: unknown): string {
+  return extractErrorMessage(
+    err,
+    getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadGeneralSettings')
+  )
+}
 
 interface UseGeneralSettingsReturn {
   settings: GeneralSettings
@@ -16,50 +21,19 @@ interface UseGeneralSettingsReturn {
 }
 
 export function useGeneralSettings(): UseGeneralSettingsReturn {
-  const [settings, setSettings] = useState<GeneralSettings>(DEFAULTS)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let mounted = true
-    const load = async (): Promise<void> => {
-      try {
-        const result = await settingsService.getGeneralSettings()
-        if (mounted) setSettings(result)
-      } catch (err) {
-        if (mounted)
-          setError(
-            extractErrorMessage(
-              err,
-              getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadGeneralSettings')
-            )
-          )
-      } finally {
-        if (mounted) setIsLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = onSettingsChanged((event) => {
-      if (event.key === 'general') {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
-        setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<GeneralSettings>))
-      }
-    })
-    return unsubscribe
-  }, [])
+  const { settings, isLoading, error, setError, applyPatch } = useVaultSettings(
+    'general',
+    GENERAL_SETTINGS_DEFAULTS,
+    settingsService.getGeneralSettings,
+    loadError
+  )
 
   const updateSettings = useCallback(
     async (updates: Partial<GeneralSettings>): Promise<boolean> => {
       try {
         const result = await settingsService.setGeneralSettings(updates)
         if (result.success) {
-          setSettings((prev) => ({ ...prev, ...updates }))
+          applyPatch(updates)
           return true
         }
         trackRendererError('settings_save', result.error ?? 'Update failed')
@@ -76,7 +50,7 @@ export function useGeneralSettings(): UseGeneralSettingsReturn {
         return false
       }
     },
-    []
+    [applyPatch, setError]
   )
 
   return { settings, isLoading, error, updateSettings }

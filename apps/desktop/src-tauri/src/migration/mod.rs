@@ -462,7 +462,7 @@ fn resume(app: &AppHandle<Wry>, backup: &Path) {
     telemetry_runtime::mark_migration_finished(now_ms);
     let report = app.state::<AppPaths>().data_dir.join(REPORT_FILE);
     let completion::Completion { body, show_report } = completion::message(locale, &report, backup);
-    let result = startup::resume_boot(app);
+    let result = startup::resume_boot(app, Ok(()));
     let preboot = app.get_webview_window(&WindowKind::Preboot.label(0));
     if let Err(failure) = result {
         crate::windows::startup_error::on_startup_failure(app, &failure);

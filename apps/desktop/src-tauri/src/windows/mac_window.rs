@@ -19,7 +19,8 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationDidBecomeActiveNotification, NSEvent, NSFloatingWindowLevel,
-    NSTrackingArea, NSTrackingAreaOptions, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSTrackingArea, NSTrackingAreaOptions, NSWindow, NSWindowCollectionBehavior,
+    NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSOperationQueue, NSRect};
 use tauri::{AppHandle, WebviewWindow, Wry};
@@ -34,6 +35,15 @@ fn ns_window(window: &WebviewWindow<Wry>) -> Option<&NSWindow> {
         .ok()?;
     // SAFETY: tao's NSWindow, alive while `window` is; used on the main thread only.
     unsafe { pointer.cast::<NSWindow>().as_ref() }
+}
+
+/// AppKit can suspend a covered WKWebView even when its window is not minimized.
+pub(super) fn is_on_screen(window: &WebviewWindow<Wry>) -> bool {
+    ns_window(window).is_none_or(|window| {
+        window
+            .occlusionState()
+            .contains(NSWindowOcclusionState::Visible)
+    })
 }
 
 /// The edge tab's NSWindow, which [`panel_style_mask`] reports as a non-activating panel.

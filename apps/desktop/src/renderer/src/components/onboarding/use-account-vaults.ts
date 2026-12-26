@@ -60,7 +60,9 @@ interface OpenAccountVault {
 }
 
 /** Open the local copy when there is one, otherwise download into `parent`. */
-export function useOpenAccountVault(onOpened: () => void): OpenAccountVault {
+export function useOpenAccountVault(
+  onOpened: (path: string) => void | Promise<void>
+): OpenAccountVault {
   const { t } = useT('common')
   const [opening, setOpening] = useState(false)
   const [openError, setOpenError] = useState<string | null>(null)
@@ -73,7 +75,7 @@ export function useOpenAccountVault(onOpened: () => void): OpenAccountVault {
       const result = vault.localPath
         ? await vaultService.switch(vault.localPath)
         : await vaultService.downloadRemote(vault.vaultUuid, parent ?? undefined)
-      if (result.success) onOpened()
+      if (result.success && result.vault) await onOpened(result.vault.path)
       else setOpenError(extractErrorMessage(result.error, t(`${KEY}.openFailed`)))
     } catch (err) {
       setOpenError(extractErrorMessage(err, t(`${KEY}.openFailed`)))

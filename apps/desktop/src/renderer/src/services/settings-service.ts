@@ -38,6 +38,7 @@ import {
   type AiModelStatus,
   type AiSettings,
   type Value,
+  type VaultWrite,
   type VoiceModelStatus,
   type VoiceOpenAiKeyStatus,
   type VoiceRecordingReadiness
@@ -67,7 +68,7 @@ type Result = { success: boolean; error?: string }
 /** Groups whose renderer shape is the stored group, field for field. */
 type GroupApi<T> = {
   get: () => Promise<T>
-  set: (patch: Partial<T>) => Promise<Result>
+  set: (patch: VaultWrite<Partial<T>>) => Promise<Result>
 }
 
 function failure(error: unknown): Result {
@@ -97,8 +98,7 @@ function group<T>(name: string): GroupApi<T> {
     get: async () => asShape<T>(await readObject(name)),
     set: async (patch) => {
       try {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a Partial of a JSON object is JSON
-        await commands.settingsSetGroup(name, patch as Value)
+        await commands.settingsSetGroup(name, patch)
         return { success: true }
       } catch (error) {
         log.warn(`write of settings group ${name} failed`, error)
@@ -274,7 +274,7 @@ export const settingsService = {
   },
   getAIModelStatus: (): Promise<AiModelStatus> => commands.aiGetModelStatus(),
   getAISettings: (): Promise<AiSettings> => commands.settingsGetAi(),
-  setAISettings: async (patch: Partial<AiSettings>): Promise<Result> => {
+  setAISettings: async (patch: VaultWrite<Partial<AiSettings>>): Promise<Result> => {
     try {
       await commands.settingsSetAi(patch)
       return { success: true }

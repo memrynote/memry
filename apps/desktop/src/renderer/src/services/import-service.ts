@@ -11,7 +11,7 @@ import type {
   ImportStartResponse,
   ImportSummaryResult
 } from '@memry/contracts/import-channels'
-import { commands, events, type Value } from '../../../generated/bindings'
+import { commands, events, type Value, type VaultWrite } from '../../../generated/bindings'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { subscribeToEvent } from './tauri-event'
@@ -47,7 +47,7 @@ export const importService = {
     }
   },
   /** Resolves with the summary, or Electron's `{ success: false, error }` for a failed run. */
-  start: async (input: ImportStartInput): Promise<ImportStartResponse> => {
+  start: async (input: VaultWrite<ImportStartInput>): Promise<ImportStartResponse> => {
     try {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `skippedReasons` differs (`| null`), and Rust omits a None field
       const summary = (await commands.importStart({

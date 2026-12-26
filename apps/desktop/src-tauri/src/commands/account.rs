@@ -177,6 +177,16 @@ pub async fn auth_request_otp(
         .map_err(|e| map_error(&app, "auth_request_otp", &e))
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn auth_cancel_otp(app: AppHandle<Wry>) -> Result<(), CommandError> {
+    account(&app)
+        .cancel_otp()
+        .map_err(|e| map_error(&app, "auth_cancel_otp", &e))?;
+    app.state::<OtpClipboardWatch>().stop();
+    Ok(())
+}
+
 /// `sync:auth-resend-otp`, to the address of the pending request.
 #[tauri::command]
 #[specta::specta]

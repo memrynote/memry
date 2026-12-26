@@ -283,6 +283,7 @@ impl AuthSession {
             },
             "open a provider sheet",
         )?;
+        pending.email = None;
         pending.session_nonce = Some(random_nonce());
         pending.web_callback = web_callback;
         Ok(next)
@@ -400,12 +401,7 @@ impl AuthSession {
                 return Err(error.into());
             }
         };
-        let Some(setup_token) = response.setup_token.as_deref() else {
-            self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
-            return Err(AuthError::NoSetupToken);
-        };
-        self.tokens.store_setup_token(setup_token)?;
-        let state = self.apply(AuthEvent::SetupTokenIssued, "accept a setup token")?;
+        let state = self.accept_setup_token(response.setup_token.as_deref())?;
         Ok((state, response))
     }
 }

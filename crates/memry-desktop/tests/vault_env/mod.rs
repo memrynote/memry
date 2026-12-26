@@ -28,6 +28,17 @@ pub const WAIT: Duration = Duration::from_secs(25);
 pub const QUIET: Duration = Duration::from_millis(2500);
 const PROBE: &str = "reconcile-barrier.md";
 
+/// Runs each case on its own thread. For cases that make their own [`Env`]: they share nothing, and
+/// almost all of their time is waiting for a watcher to go quiet.
+pub fn at_once<T: Send>(cases: impl IntoIterator<Item = T>, run: impl Fn(T) + Sync) {
+    let run = &run;
+    std::thread::scope(|scope| {
+        for case in cases {
+            scope.spawn(move || run(case));
+        }
+    });
+}
+
 /// Makes a note for every file it is offered, and remembers which. Fails the first
 /// `failures` offers at once, held or not.
 pub struct Creates {

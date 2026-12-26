@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider, useAuth } from '@/contexts/auth-context'
 import type * as Bindings from '../../../../generated/bindings'
-import type { AuthOAuthStarted } from '../../../../generated/bindings'
+import {
+  commands,
+  type AuthOAuthStarted,
+  type AuthOtpVerified
+} from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
 
 const state = 'manual-browser-state'
@@ -37,6 +41,9 @@ vi.mock('../../../../generated/bindings', async () => {
     ...actual,
     commands: {
       ...actual.commands,
+      authRequestOtp: vi.fn<Commands['authRequestOtp']>().mockResolvedValue({ expiresIn: 60 }),
+      authVerifyOtp: vi.fn<Commands['authVerifyOtp']>(),
+      authCancelOtp: vi.fn<Commands['authCancelOtp']>(),
       authInitOauth: initOAuth,
       authRetryOauth: retryOAuth,
       authCancelOauth: cancelOAuthCommand,
@@ -53,6 +60,7 @@ vi.mock('../../../../generated/bindings', async () => {
     },
     events: {
       ...actual.events,
+      authOtpDetectedEvent: event('otp'),
       authSessionExpiredEvent: event('expired'),
       syncStatusChangedEvent: event('status'),
       authOauthCallbackEvent: event('callback'),
@@ -81,6 +89,52 @@ function renderSignIn() {
     </AuthProvider>
   )
 }
+
+it.each(['success', 'failure'])(
+  'ignores a late %s after leaving pending email verification and allows retry',
+  async (outcome) => {
+    const user = userEvent.setup()
+    const pending = Promise.withResolvers<AuthOtpVerified>()
+    const cancelled = Promise.withResolvers<null>()
+    vi.mocked(commands.authCancelOtp).mockReturnValueOnce(cancelled.promise)
+    const verified: AuthOtpVerified = {
+      isNewUser: false,
+      needsSetup: false,
+      needsRecoveryInput: false,
+      deviceId: 'known-device',
+      isPaid: false,
+      encryptionState: 'ready'
+    }
+    vi.mocked(commands.authVerifyOtp)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(verified)
+    renderSignIn()
+    const enterCode = async () => {
+      await user.type(await screen.findByLabelText('Email address'), 'owner@example.invalid')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await user.type(await screen.findByLabelText('6-digit verification code'), '123456')
+    }
+
+    await enterCode()
+    expect(screen.getByLabelText('6-digit verification code')).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument()
+    await act(async () => cancelled.resolve(null))
+    await waitFor(() => expect(screen.getByLabelText('Email address')).toBeEnabled())
+    await act(async () => {
+      if (outcome === 'success') pending.resolve(verified)
+      else pending.reject(new Error('Expired code'))
+    })
+
+    expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^unauthenticated$/)
+    expect(screen.getByLabelText('Email address')).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await enterCode()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
+    )
+  }
+)
 
 describe('Google sign-in browser recovery', () => {
   beforeEach(() => {

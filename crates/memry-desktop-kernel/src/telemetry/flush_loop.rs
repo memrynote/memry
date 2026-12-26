@@ -64,20 +64,13 @@ async fn wait_urgent(service: &Service, ship: &LogShip) {
 }
 
 async fn flush_both(service: &Service, ship: &LogShip, reason: FlushReason) {
-    let (service_result, _ship_result) =
-        tokio::join!(service.flush(reason), ship.flush_with_reason(reason));
-    if !service_result.success {
-        tracing::warn!(
-            scope = "Telemetry",
-            "scheduled flush failed: {:?}",
-            service_result.error
-        );
-    }
+    tokio::join!(service.flush(reason), ship.flush_with_reason(reason));
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::sync::atomic::{AtomicU16, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -93,9 +86,9 @@ mod tests {
     use crate::telemetry::logship::{Deps, LOG_QUEUE_FILE, LogOrigin, LogShip};
     use crate::telemetry::service::{Context, FLUSH_INTERVAL, Sender, Service};
 
-    #[derive(Default)]
     struct RecordingTransport {
         urls: Mutex<Vec<String>>,
+        status: AtomicU16,
     }
 
     impl RecordingTransport {
@@ -118,7 +111,7 @@ mod tests {
         async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
             self.urls.lock().unwrap().push(request.url);
             Ok(HttpResponse {
-                status: 202,
+                status: self.status.load(Ordering::Relaxed),
                 headers: HashMap::new(),
                 body: Vec::new(),
             })
@@ -144,7 +137,10 @@ mod tests {
             locale: "en".into(),
             timezone_offset_minutes: 0,
         };
-        let transport = Arc::new(RecordingTransport::default());
+        let transport = Arc::new(RecordingTransport {
+            urls: Mutex::default(),
+            status: AtomicU16::new(202),
+        });
         let service = Arc::new(Service::start(
             dir.path(),
             context.clone(),
@@ -267,6 +263,55 @@ mod tests {
         settle().await;
         assert_eq!(transport.count_path("/telemetry/batch"), 2);
 
+        handle.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn repeated_failures_are_summarized_until_delivery_recovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let (service, ship, transport) = setup(&dir);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let _guard = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_writer(file.reopen().unwrap())
+                .finish(),
+        );
+        let handle = tokio::spawn(run_flush_loop(
+            service.clone(),
+            ship,
+            FLUSH_INTERVAL,
+            ERROR_FLUSH_DEBOUNCE,
+            ERROR_FLUSH_COOLDOWN,
+        ));
+        settle().await;
+        let tick = async |status| {
+            transport.status.store(status, Ordering::Relaxed);
+            tokio::time::advance(FLUSH_INTERVAL).await;
+            settle().await;
+        };
+        let logs = || std::fs::read_to_string(file.path()).unwrap();
+        service.track(Service::event("app_started", "app", "start"));
+        tick(503).await;
+        assert_eq!(logs().matches("WARN").count(), 1, "{}", logs());
+        for _ in 0..9 {
+            tick(503).await;
+        }
+        assert_eq!(logs().matches("WARN").count(), 1);
+        tick(503).await;
+        assert!(logs().contains("repeats=10"), "{}", logs());
+        tick(429).await;
+        assert_eq!(logs().matches("WARN").count(), 3);
+        assert!(logs().contains("429"));
+        assert_eq!(transport.total(), 12);
+        assert_eq!(service.queue_depth(), 1);
+        tick(202).await;
+        assert_eq!(service.queue_depth(), 0);
+        tick(202).await;
+        assert_eq!(logs().matches("recovered").count(), 1);
+        service.track(Service::event("app_started", "app", "start"));
+        tick(429).await;
+        assert_eq!(logs().matches("WARN").count(), 4);
         handle.abort();
     }
 

@@ -61,12 +61,14 @@ pub fn transition(state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
     use AuthEvent as E;
     use AuthState as S;
     Some(match (state, event) {
-        (S::SignedOut, E::OtpRequested { email }) => S::AwaitingOtp {
+        (S::SignedOut | S::SessionExpired, E::OtpRequested { email }) => S::AwaitingOtp {
             email: email.clone(),
         },
-        (S::SignedOut, E::ProviderSheetOpened { provider }) => S::AwaitingProviderToken {
-            provider: provider.clone(),
-        },
+        (S::SignedOut | S::SessionExpired, E::ProviderSheetOpened { provider }) => {
+            S::AwaitingProviderToken {
+                provider: provider.clone(),
+            }
+        }
         // spec-defect 121. The third and last edge out of `SignedOut`, and the
         // only one that is not a user action: the other two need an OTP or a
         // consent sheet, so before this a registered user who quit the app was

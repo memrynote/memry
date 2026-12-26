@@ -89,39 +89,107 @@ export const assertPresignKeyInVault = (key: string, userId: string, vaultId: st
 
 const encoder = new TextEncoder()
 
-const toHex = (bytes: Uint8Array): string =>
-  Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
+const HEX_BYTES = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+const PERCENT_BYTES = Array.from(
+  { length: 256 },
+  (_, i) => `%${i.toString(16).toUpperCase().padStart(2, '0')}`
+)
+
+const toHex = (bytes: Uint8Array): string => {
+  let out = ''
+  for (const byte of bytes) {
+    out += HEX_BYTES[byte]
+  }
+  return out
+}
 
 const sha256Hex = async (data: string): Promise<string> => {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(data))
   return toHex(new Uint8Array(digest))
 }
 
+const importHmacKey = (key: Uint8Array): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+
 const hmac = async (key: Uint8Array, data: string): Promise<Uint8Array> => {
-  const cryptoKey = await crypto.subtle.importKey(
-    'raw',
-    key,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  )
+  const cryptoKey = await importHmacKey(key)
   return new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(data)))
 }
+
+interface CachedSigningKey {
+  secretAccessKey: string
+  dateStamp: string
+  region: string
+  keyPromise: Promise<CryptoKey>
+}
+
+// SigV4's kSigning depends solely on (secretAccessKey, dateStamp, region, SERVICE).
+// Hoisting and caching the imported CryptoKey avoids 5 importKey + 4 HMAC calls per
+// URL across presign-batch, upload/initiate, and GET /sync/packs. Bounded to 8
+// entries so UTC date rollovers and test fixtures stay constant-memory.
+const SIGNING_KEY_CACHE_LIMIT = 8
+const signingKeyCache: CachedSigningKey[] = []
+
+const deriveSigningKey = async (
+  secretAccessKey: string,
+  dateStamp: string,
+  region: string
+): Promise<CryptoKey> => {
+  // kSigning = HMAC(HMAC(HMAC(HMAC(kSecret="AWS4"+secret, date), region), service), "aws4_request")
+  const kDate = await hmac(encoder.encode(`AWS4${secretAccessKey}`), dateStamp)
+  const kRegion = await hmac(kDate, region)
+  const kService = await hmac(kRegion, SERVICE)
+  const kSigning = await hmac(kService, 'aws4_request')
+  return importHmacKey(kSigning)
+}
+
+const getSigningKey = (
+  secretAccessKey: string,
+  dateStamp: string,
+  region: string
+): Promise<CryptoKey> => {
+  for (const entry of signingKeyCache) {
+    if (
+      entry.dateStamp === dateStamp &&
+      entry.region === region &&
+      entry.secretAccessKey === secretAccessKey
+    ) {
+      return entry.keyPromise
+    }
+  }
+  const keyPromise = deriveSigningKey(secretAccessKey, dateStamp, region)
+  const entry: CachedSigningKey = { secretAccessKey, dateStamp, region, keyPromise }
+  signingKeyCache.push(entry)
+  if (signingKeyCache.length > SIGNING_KEY_CACHE_LIMIT) {
+    signingKeyCache.shift()
+  }
+  void keyPromise.catch(() => {
+    const idx = signingKeyCache.indexOf(entry)
+    if (idx !== -1) signingKeyCache.splice(idx, 1)
+  })
+  return keyPromise
+}
+
+const isUnreservedByte = (byte: number): boolean =>
+  (byte >= 0x41 && byte <= 0x5a) || // A-Z
+  (byte >= 0x61 && byte <= 0x7a) || // a-z
+  (byte >= 0x30 && byte <= 0x39) || // 0-9
+  byte === 0x2d || // -
+  byte === 0x2e || // .
+  byte === 0x5f || // _
+  byte === 0x7e // ~
 
 /** RFC 3986 strict encoding: unreserved = ALPHA / DIGIT / "-" / "." / "_" / "~". */
 const uriEncode = (value: string, encodeSlash: boolean): string => {
   const bytes = encoder.encode(value)
   let out = ''
   for (const byte of bytes) {
-    const ch = String.fromCharCode(byte)
-    if (/[A-Za-z0-9_.~-]/.test(ch)) {
-      out += ch
-    } else if (ch === '/' && !encodeSlash) {
+    if (isUnreservedByte(byte)) {
+      out += String.fromCharCode(byte)
+    } else if (byte === 0x2f && !encodeSlash) {
       out += '/'
     } else {
-      out += `%${byte.toString(16).toUpperCase().padStart(2, '0')}`
+      out += PERCENT_BYTES[byte]
     }
   }
   return out
@@ -167,19 +235,16 @@ export const presignS3Url = async (input: S3PresignInput): Promise<string> => {
   const dateStamp = amzDate.slice(0, 8)
   const credentialScope = `${dateStamp}/${input.region}/${SERVICE}/aws4_request`
 
-  const query: Array<[string, string]> = [
-    ['X-Amz-Algorithm', ALGORITHM],
-    ['X-Amz-Credential', `${input.accessKeyId}/${credentialScope}`],
-    ['X-Amz-Date', amzDate],
-    ['X-Amz-Expires', String(input.expiresInSeconds)],
-    ['X-Amz-SignedHeaders', 'host']
-  ]
-  // Canonical query string: sorted by key name, fully URI-encoded values.
-  const canonicalQuery = query
-    .map(([k, v]) => [uriEncode(k, true), uriEncode(v, true)] as const)
-    .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([k, v]) => `${k}=${v}`)
-    .join('&')
+  // The five query parameter keys are already in strict lexical order
+  // (Algorithm < Credential < Date < Expires < SignedHeaders), and only
+  // X-Amz-Credential contains reserved characters (`/`).
+  const encodedCredential = uriEncode(`${input.accessKeyId}/${credentialScope}`, true)
+  const canonicalQuery =
+    `X-Amz-Algorithm=${ALGORITHM}` +
+    `&X-Amz-Credential=${encodedCredential}` +
+    `&X-Amz-Date=${amzDate}` +
+    `&X-Amz-Expires=${input.expiresInSeconds}` +
+    `&X-Amz-SignedHeaders=host`
 
   const canonicalRequest = [
     input.method,
@@ -191,19 +256,15 @@ export const presignS3Url = async (input: S3PresignInput): Promise<string> => {
     UNSIGNED_PAYLOAD
   ].join('\n')
 
-  const stringToSign = [
-    ALGORITHM,
-    amzDate,
-    credentialScope,
-    await sha256Hex(canonicalRequest)
-  ].join('\n')
+  const [canonicalHash, signingKey] = await Promise.all([
+    sha256Hex(canonicalRequest),
+    getSigningKey(input.secretAccessKey, dateStamp, input.region)
+  ])
 
-  // kSigning = HMAC(HMAC(HMAC(HMAC(kSecret="AWS4"+secret, date), region), service), "aws4_request")
-  const kDate = await hmac(encoder.encode(`AWS4${input.secretAccessKey}`), dateStamp)
-  const kRegion = await hmac(kDate, input.region)
-  const kService = await hmac(kRegion, SERVICE)
-  const kSigning = await hmac(kService, 'aws4_request')
-  const signature = toHex(await hmac(kSigning, stringToSign))
+  const stringToSign = [ALGORITHM, amzDate, credentialScope, canonicalHash].join('\n')
+  const signature = toHex(
+    new Uint8Array(await crypto.subtle.sign('HMAC', signingKey, encoder.encode(stringToSign)))
+  )
 
   return `https://${input.host}${input.objectPath}?${canonicalQuery}&X-Amz-Signature=${signature}`
 }

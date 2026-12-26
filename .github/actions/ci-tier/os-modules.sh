@@ -47,6 +47,9 @@ printf '%s\n' "$list" | tr '\n' '\0' | xargs -0 awk '
     return s
   }
   FNR == 1 { cfg = ""; acc = ""; path = "" }
+  # Most lines hold no attribute and follow none. They cannot print or set anything, and the
+  # character loops below are too slow to run on every line of the repo.
+  acc == "" && cfg == "" && path == "" && index($0, "#[") == 0 { next }
   {
     line = uncomment((acc != "" ? acc " " : "") $0); acc = ""
     # Attributes, on their own lines or before the item, gather the cfgs and the path that apply

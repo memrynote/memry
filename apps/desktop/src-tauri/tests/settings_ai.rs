@@ -114,6 +114,23 @@ fn an_empty_patch_announces_ai_and_tracks_nothing() {
 }
 
 #[test]
+fn a_wizard_write_for_the_previous_vault_cannot_change_the_new_one() {
+    let f = opened();
+    let first = f.mocked.session().current().unwrap().path;
+    let other = tempfile::tempdir().unwrap();
+    f.mocked.session().switch(other.path()).unwrap();
+    let error = f
+        .mocked
+        .invoke(
+            "settings_set_ai",
+            json!({ "patch": { "expectedVaultPath": first, "enabled": false } }),
+        )
+        .expect_err("the wizard still targets the first vault");
+    assert_eq!(error["code"], "vault_changed");
+    assert!(f.heard().is_empty());
+}
+
+#[test]
 fn a_save_with_no_vault_open_says_so_in_the_users_language() {
     let f = opened();
     f.mocked.session().close();

@@ -234,7 +234,7 @@ impl VaultNotices {
         let board = self.clone();
         session.on_open(
             "vault-notices",
-            OpenStage::Settings,
+            OpenStage::Local,
             Arc::new(move |vault| {
                 board.open(&vault.path);
                 Ok(())

@@ -124,7 +124,7 @@ node scripts/check-test-timing.mjs
 
 ## Authority and safety
 
-- Ask before each of these, every time: deploys you start by hand, releases, store submissions, sending email, a direct push to `main`, resetting or deleting staging data, and deleting branches, worktrees, or data you did not create. An approval covers the action it named.
+- Ask before each of these, every time: deploys you start by hand, releases, store submissions, sending email, a direct push to `main`, resetting or deleting staging data, and deleting branches, worktrees, or data you did not create. An approval covers the action it named. An `/epic` run is approved to deploy staging and to change or delete its test data while it holds the staging lock, and to reset staging fully only while no other epic is live.
 - Merging a PR into `main` needs no approval when a review returned MERGE on its head and its required checks are green. The merge deploys (next item), so check the deploy runs it starts and stop merging into an area whose deploy fails.
 - A push to `main` deploys. Docs and landing go to Vercel production. Changes to the sync server or the packages it bundles deploy to staging, after their D1 migrations apply to the remote staging database. Production sync-server deploys run only by manual dispatch. The extension publishes from an `extension-v*` tag, and desktop releases run through `pnpm release`.
 - Use `git status` and `git diff` to inspect repo changes. Do not run `xargs shasum -a 256` or pass large file lists to `shasum`. If bulk checksums are required, confirm the workflow with Kaan before proceeding.

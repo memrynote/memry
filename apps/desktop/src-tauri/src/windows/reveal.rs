@@ -1,5 +1,5 @@
 //! Showing the main window. Tauri has no `ready-to-show`: the renderer calls
-//! `shell_first_paint` from the first animation frame after React mounted, and a 10 s timer
+//! `shell_first_paint` after React mounts, and a 10 s timer
 //! reveals anyway so a page that never paints cannot leave an invisible window.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,7 +29,6 @@ struct HeartbeatState {
     origin: Option<Instant>,
     monitor: HeartbeatMonitor,
     suspended: bool,
-    watcher: Option<tauri::async_runtime::JoinHandle<()>>,
 }
 
 #[derive(Default)]
@@ -72,7 +71,7 @@ pub fn resume(app: &AppHandle<Wry>) {
     }
 }
 
-/// Called once the main window exists: records what to apply at reveal and starts the timers.
+/// Called once the main window exists: records what to apply at reveal and starts the fallback.
 /// A window rebuilt by a macOS Dock reopen is revealed again, as Electron keeps
 /// `mainWindowShown` per window (`electron-final:src/main/index.ts:894`).
 pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
@@ -91,45 +90,51 @@ pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
             show(&for_timer, RevealReason::FallbackTimeout);
         }
     });
-    let for_watch = app.clone();
-    let handle = tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_millis(BEAT_INTERVAL_MS));
-        loop {
-            tick.tick().await;
-            let reveal = state(&for_watch);
-            let unresponsive = {
-                let mut guard = reveal
-                    .heartbeat
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                if guard.suspended {
-                    false
-                } else if let Some(origin) = guard.origin {
-                    guard.monitor.poll(elapsed_ms(origin))
-                } else {
-                    false
-                }
-            };
-            if unresponsive {
-                tracing::warn!(scope = "Window", "main window renderer unresponsive");
-                if let Some(service) = telemetry(&for_watch) {
-                    telemetry_runtime::emit_hang_detected(
-                        &service,
-                        "unresponsive",
-                        "renderer_unresponsive",
-                        BEAT_INTERVAL_MS * MISSED_BEATS,
-                        None,
-                    );
-                }
-            }
-        }
-    });
     let mut guard = reveal
         .heartbeat
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if let Some(previous) = guard.watcher.replace(handle) {
-        previous.abort();
+    guard.origin = None;
+    guard.monitor = HeartbeatMonitor::default();
+}
+
+/// Runs on the main thread with the watchdog acknowledgement. A visible window
+/// can still be in use without keyboard focus.
+pub(crate) fn poll_heartbeat(app: &AppHandle<Wry>, main_recovered: bool) {
+    let Some(window) = app.get_webview_window(MAIN_LABEL) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let visible = super::mac_window::is_on_screen(&window);
+    #[cfg(not(target_os = "macos"))]
+    let visible = window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false);
+
+    let reveal = state(app);
+    let mut guard = reveal
+        .heartbeat
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let Some(origin) = guard.origin else {
+        return;
+    };
+    // Heartbeat IPC queues behind a blocked main thread, even for a responsive page.
+    if guard.suspended
+        || !guard
+            .monitor
+            .poll(elapsed_ms(origin), visible && !main_recovered)
+    {
+        return;
+    }
+    drop(guard);
+    tracing::warn!(scope = "Window", "main window renderer unresponsive");
+    if let Some(service) = telemetry(app) {
+        telemetry_runtime::emit_hang_detected(
+            &service,
+            "unresponsive",
+            "renderer_unresponsive",
+            BEAT_INTERVAL_MS * MISSED_BEATS,
+            None,
+        );
     }
 }
 

@@ -133,7 +133,7 @@ pub async fn e2e_seed_calendar_projection(
     settings::settings_set_group(
         app.clone(),
         "calendar.google".to_owned(),
-        json!({ "agentReadEventsConsent": false }),
+        shaped(json!({ "agentReadEventsConsent": false }))?,
     )
     .await?;
 

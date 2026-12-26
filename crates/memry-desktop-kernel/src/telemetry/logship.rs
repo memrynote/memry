@@ -28,7 +28,7 @@ use super::logship_breadcrumbs::{
 use super::service::{
     BearerProvider, Captured, Context, FlushReason, FlushResult, RUNTIME, Sender,
 };
-use super::ship_queue::ShipQueue;
+use super::ship_queue::{QueueKind, ShipQueue};
 use super::time::{iso, now_ms};
 use crate::redact::{RedactOptions, cap, is_safe_token, redact_log_line, salted_hash};
 
@@ -193,7 +193,7 @@ impl LogShip {
             salt: deps.salt,
             errors_only: deps.level.as_deref() == Some("error"),
             ships: deps.ships,
-            queue: ShipQueue::restore(deps.queue_path, deps.sender, queue_enabled)
+            queue: ShipQueue::restore(deps.queue_path, deps.sender, queue_enabled, QueueKind::Logs)
                 .group_by(Captured::same_batch),
             ring: Mutex::new(Ring {
                 lines: VecDeque::new(),

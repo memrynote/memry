@@ -1,5 +1,5 @@
 import * as settings from '@/services/settings-service'
-import { commands } from '../../../generated/bindings'
+import { commands, events } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useFeatureFlags } from './use-feature-flags'
@@ -34,6 +34,30 @@ describe('useFeatureFlags', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.isEnabled('inbox')).toBe(false)
     expect(result.current.isEnabled('tasks')).toBe(true)
+  })
+
+  it('restores the open vault’s disabled modules after Keychain recovery without remounting', async () => {
+    const status = {
+      isOpen: true,
+      path: '/notes',
+      isIndexing: false,
+      indexProgress: 0,
+      error: null
+    }
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({ ...status, revision: 1 })
+    vi.mocked(commands.settingsGetGroup).mockRejectedValue(new Error('Keychain locked'))
+    const { result } = renderHook(() => useFeatureFlags())
+    await waitFor(() => expect(result.current.error).toBe('Keychain locked'))
+
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({ tasks: false, calendar: false })
+    await act(async () => {
+      for (const [notify] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls) {
+        notify({ event: 'vault-status-changed-event', id: 1, payload: { ...status, revision: 2 } })
+      }
+    })
+    expect(result.current.isEnabled('tasks')).toBe(false)
+    expect(result.current.isEnabled('calendar')).toBe(false)
+    expect(result.current.error).toBeNull()
   })
 
   it('setFlag persists and updates optimistically', async () => {

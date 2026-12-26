@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use memry_core::api::errors::StorageError;
+use memry_core::api::auth::ensure_device_identity;
+use memry_core::api::errors::{AuthError, SecureStoreError, StorageError};
 use memry_core::api::vault::Vault;
 use memry_core::domain::notes::identity::Origin;
 use memry_core::storage::OpenOptions;
@@ -20,6 +21,7 @@ use super::{
     VaultMigrator, VaultOpened, lock,
 };
 use crate::registry::vaults::basename;
+use crate::seams::secure_store::DeviceIdentityStore;
 use crate::sync::attachments::vault_files::DesktopVaultFiles;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::vault::config::{applied_exclude_patterns, invalidate_vault_config_cache};
@@ -104,6 +106,63 @@ pub(super) fn record_origin(path: &Path, vault: &Vault) -> Result<(), StorageErr
 }
 
 impl Session {
+    /// Subscribe before the first open. Recovery queues behind the open or switch, so even
+    /// an answer arriving just after the deadline sees the pending work of the current vault.
+    pub fn use_device_identity(&self, store: Arc<DeviceIdentityStore>) {
+        let weak = Arc::downgrade(&self.inner);
+        store.subscribe_recovered(move || {
+            if let Some(inner) = weak.upgrade() {
+                Session { inner }.resume_open();
+            }
+        });
+        lock(&self.inner.hooks).identity = Some(store);
+    }
+
+    fn identity_locked(&self) -> bool {
+        let store = lock(&self.inner.hooks).identity.clone();
+        let Some(store) = store else { return false };
+        // Only a transient lock defers the hooks. Other failures keep their usual reporting.
+        matches!(
+            ensure_device_identity(store),
+            Err(AuthError::SecureStore {
+                source: SecureStoreError::Locked
+            })
+        )
+    }
+
+    fn resume_open(&self) {
+        let _queue = lock(&self.inner.lifecycle);
+        let (view, runtime) = {
+            let state = lock(&self.inner.state);
+            let Some(open) = state.open.as_ref().filter(|open| open.waiting_for_identity) else {
+                return;
+            };
+            (open.view.clone(), open.runtime.clone())
+        };
+        if self
+            .inner
+            .shutdown
+            .load(std::sync::atomic::Ordering::SeqCst)
+            || self.identity_locked()
+        {
+            return;
+        }
+        self.run_open_hooks(&view, |stage| {
+            stage != OpenStage::Local && stage.before_open()
+        });
+        let status = {
+            let mut state = lock(&self.inner.state);
+            state
+                .open
+                .as_mut()
+                .expect("lifecycle held")
+                .waiting_for_identity = false;
+            state.status()
+        };
+        self.emit(SessionEvent::StatusChanged(status));
+        self.start_services(&view, &runtime);
+    }
+
     pub(super) fn open_locked(
         &self,
         path: &Path,
@@ -238,7 +297,10 @@ impl Session {
             })?,
         );
 
-        self.run_open_hooks(&view, |stage| stage.before_open());
+        let waiting_for_identity = self.identity_locked();
+        self.run_open_hooks(&view, |stage| {
+            stage == OpenStage::Local || (!waiting_for_identity && stage.before_open())
+        });
         if let Some(warning) = missing {
             let board = lock(&self.inner.hooks).notices.clone();
             let on_board = board.is_some_and(|board| {
@@ -263,6 +325,7 @@ impl Session {
                 view: view.clone(),
                 runtime: runtime.clone(),
                 background: Vec::new(),
+                waiting_for_identity,
                 moves_recovered: moves_recovered.clone(),
             });
         }
@@ -280,7 +343,21 @@ impl Session {
         });
         self.emit(SessionEvent::ListChanged);
 
-        self.run_open_hooks(&view, |stage| !stage.before_open());
+        if waiting_for_identity {
+            tracing::warn!("vault writers are waiting for the device identity");
+        } else {
+            self.start_services(&view, &runtime);
+        }
+        tracing::info!(elapsed = ?started.elapsed(), "vault open");
+        Ok(VaultOpened {
+            vault: view,
+            stored,
+            index_recovered: index_reason,
+        })
+    }
+
+    fn start_services(&self, view: &OpenVault, runtime: &ProjectionRuntime) {
+        self.run_open_hooks(view, |stage| !stage.before_open());
         let session = self.clone();
         let chained = runtime.start_reconcile(Arc::new(move |projector, error| {
             session.emit(SessionEvent::ProjectionReconcileFailed {
@@ -291,13 +368,7 @@ impl Session {
         if let Err(error) = chained {
             tracing::error!(%error, "could not start the reconcile chain");
         }
-        self.spawn_background_hooks(&view, &runtime);
-        tracing::info!(elapsed = ?started.elapsed(), "vault open");
-        Ok(VaultOpened {
-            vault: view,
-            stored,
-            index_recovered: index_reason,
-        })
+        self.spawn_background_hooks(view, runtime);
     }
 
     /// Runs the hooks of the stages `select` accepts, in stage order then registration

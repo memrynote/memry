@@ -32,7 +32,12 @@ impl HeartbeatMonitor {
     /// A check at `now_ms`. True once, when the renderer first counts as unresponsive. The
     /// monitor stays quiet until the first beat, because the page starts beating at first
     /// paint.
-    pub fn poll(&mut self, now_ms: u64) -> bool {
+    pub fn poll(&mut self, now_ms: u64, observable: bool) -> bool {
+        // Webview timers or IPC delivery paused. Re-arm without inventing a recovery.
+        if !observable {
+            self.resume(now_ms);
+            return false;
+        }
         let Some(last) = self.last_beat_ms else {
             return false;
         };
@@ -53,16 +58,16 @@ mod tests {
     #[test]
     fn quiet_before_the_first_beat() {
         let mut m = HeartbeatMonitor::default();
-        assert!(!m.poll(60_000));
+        assert!(!m.poll(60_000, true));
         m.resume(61_000);
-        assert!(!m.poll(70_000));
+        assert!(!m.poll(70_000, true));
     }
 
     #[test]
     fn wake_leaves_a_reported_hang_open_until_the_first_renderer_beat() {
         let mut m = HeartbeatMonitor::default();
         assert_eq!(m.beat(1_000), None);
-        assert!(m.poll(7_000));
+        assert!(m.poll(7_000, true));
         m.resume(67_000);
         assert_eq!(m.beat(68_000), Some(67_000));
         assert_eq!(m.beat(70_000), None);
@@ -73,20 +78,31 @@ mod tests {
         let mut m = HeartbeatMonitor::default();
         assert_eq!(m.beat(1_000), None);
         m.resume(67_000);
-        assert!(!m.poll(72_999));
+        assert!(!m.poll(72_999, true));
         assert_eq!(m.beat(73_000), None);
-        assert!(m.poll(79_000));
+        assert!(m.poll(79_000, true));
+    }
+
+    #[test]
+    fn hidden_time_is_not_a_hang_but_a_renderer_still_stuck_after_show_is_reported() {
+        let mut m = HeartbeatMonitor::default();
+        m.beat(1_000);
+        assert!(!m.poll(121_000, false));
+        assert!(!m.poll(122_000, true));
+        assert!(m.poll(127_000, true));
+        assert!(!m.poll(128_000, false));
+        assert_eq!(m.beat(129_000), Some(8_000));
     }
 
     #[test]
     fn three_missed_beats_flag_once_and_recovery_reports_the_duration() {
         let mut m = HeartbeatMonitor::default();
         assert_eq!(m.beat(1_000), None);
-        assert!(!m.poll(6_999));
-        assert!(m.poll(7_000));
-        assert!(!m.poll(9_000));
+        assert!(!m.poll(6_999, true));
+        assert!(m.poll(7_000, true));
+        assert!(!m.poll(9_000, true));
         assert_eq!(m.beat(12_000), Some(11_000));
-        assert!(!m.poll(13_000));
+        assert!(!m.poll(13_000, true));
         assert_eq!(m.beat(14_000), None);
     }
 }

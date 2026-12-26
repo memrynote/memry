@@ -8,8 +8,9 @@ import { vi, afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { use as addI18nextPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { IcuFormatter } from '@memry/i18n/shared'
-import { RESOURCES } from '@memry/i18n/locales'
+import { I18N_NAMESPACES, IcuFormatter } from '@memry/i18n/shared'
+import { EN_BUNDLE } from '@memry/i18n/locales/en-bundle'
+import { createLocaleBackend } from '@memry/i18n/locales/load'
 import { resetVaultStatusCache } from '@/lib/vault-status-cache'
 import { resetBindings } from './utils/binding-mocks'
 
@@ -17,17 +18,21 @@ import { resetBindings } from './utils/binding-mocks'
 // i18n singleton: initialize English so components using useT without an
 // explicit <I18nextProvider> get real translations (not raw keys). Tests that
 // need a specific locale wrap the render in their own <I18nextProvider>.
-// initAsync: false makes init synchronous.
+// initAsync: false makes init synchronous. Only English is bundled: this file runs once per test
+// file, and the other locales are about 300 JSON modules. `changeLanguage` loads one on demand
+// through the app's own backend, so tests must await it.
 // ============================================================================
 
 void addI18nextPlugin(IcuFormatter)
+  .use(createLocaleBackend())
   .use(initReactI18next)
   .init({
     lng: 'en',
     fallbackLng: 'en',
-    ns: ['common', 'inbox', 'notes', 'journal', 'calendar', 'settings', 'errors', 'menu'],
+    ns: I18N_NAMESPACES,
     defaultNS: 'common',
-    resources: RESOURCES,
+    resources: { en: EN_BUNDLE },
+    partialBundledLanguages: true,
     interpolation: { escapeValue: false },
     react: { useSuspense: false },
     initAsync: false

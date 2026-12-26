@@ -81,7 +81,7 @@ impl Session {
                 }),
             );
         }
-        if let Some(open) = self.current() {
+        if let Some(open) = self.initialized() {
             self.start_sync(&open);
         }
     }

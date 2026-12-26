@@ -14,16 +14,14 @@ export type WriteAccess =
   | { allowed: false; reason: 'kill_switch' }
   | { allowed: false; reason: 'below_floor'; minVersion: string }
 
+export const CLIENT_POLICY_SQL =
+  'SELECT platform, min_write_version, writes_enabled, updated_at FROM client_policies WHERE platform = ?'
+
 export const getClientPolicy = async (
   db: D1Database,
   platform: ClientPlatform
 ): Promise<ClientPolicyRow | null> =>
-  db
-    .prepare(
-      'SELECT platform, min_write_version, writes_enabled, updated_at FROM client_policies WHERE platform = ?'
-    )
-    .bind(platform)
-    .first<ClientPolicyRow>()
+  db.prepare(CLIENT_POLICY_SQL).bind(platform).first<ClientPolicyRow>()
 
 /**
  * The decision table from contracts/sync-protocol-additions.md §2. Every

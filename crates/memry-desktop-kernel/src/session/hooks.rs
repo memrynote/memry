@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
+use memry_core::seams::secure_store::SecureStore;
+
 use super::projection::CancelToken;
 use super::{OpenVault, SessionError};
 use crate::vault::notices::VaultNotices;
@@ -13,9 +15,11 @@ use crate::vault::notices::VaultNotices;
 /// in registration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum OpenStage {
+    /// Notices and disk protection run even while the device identity is locked.
+    Local,
     /// Settings migrations (Step 09).
     Settings,
-    /// Vault lock guard (Step 12).
+    /// Reconcilers and subscriptions that must precede the watcher.
     LockGuard,
     /// Watcher and activity log (Step 12).
     Watcher,
@@ -52,6 +56,7 @@ pub(super) struct Hooks {
     pub background: Vec<(String, BackgroundHook)>,
     pub migrate: Option<VaultMigrator>,
     pub notices: Option<Arc<VaultNotices>>,
+    pub identity: Option<Arc<dyn SecureStore>>,
 }
 
 impl Hooks {
@@ -62,6 +67,7 @@ impl Hooks {
             background: Vec::new(),
             migrate: None,
             notices: None,
+            identity: None,
         }
     }
 }

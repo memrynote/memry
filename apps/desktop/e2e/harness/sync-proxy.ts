@@ -87,6 +87,8 @@ export interface FaultRule {
   delayMs?: number
   /** Forward the real request when the spec releases it (receives 1-based hit index when a function). */
   holdUntil?: Promise<void> | ((hit: number) => Promise<void>)
+  /** Record the real status, then wait before delivering the response. */
+  holdResponseUntil?: Promise<void>
   /**
    * Destroy the connection without an answer, as a network that is down does. The upstream is
    * not called; the request is still recorded, with status 0.
@@ -269,8 +271,20 @@ export async function startSyncProxy(
         record.status = upstreamRes.statusCode ?? 0
 
         if (!severing) {
-          res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
-          upstreamRes.pipe(res)
+          const forward = () => {
+            if (res.destroyed) {
+              upstreamRes.destroy()
+              return
+            }
+            res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers)
+            upstreamRes.pipe(res)
+          }
+          if (rule?.holdResponseUntil) {
+            void rule.holdResponseUntil.then(forward, () => {
+              upstreamRes.destroy()
+              res.destroy()
+            })
+          } else forward()
           return
         }
 

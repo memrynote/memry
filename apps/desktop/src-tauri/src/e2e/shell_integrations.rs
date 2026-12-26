@@ -125,7 +125,10 @@ async fn set_tray_setting(app: &AppHandle<Wry>, enabled: bool) -> Result<(), Com
     crate::commands::settings::settings_set_group(
         app.clone(),
         "general".to_owned(),
-        serde_json::json!({ "minimizeToTray": enabled }),
+        crate::commands::VaultWrite {
+            expected_vault_path: None,
+            payload: serde_json::json!({ "minimizeToTray": enabled }),
+        },
     )
     .await
 }

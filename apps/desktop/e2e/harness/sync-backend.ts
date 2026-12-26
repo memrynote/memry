@@ -1,3 +1,4 @@
+import { createHmac, randomUUID } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
 import sodium from 'libsodium-wrappers-sumo'
 import { SignJWT } from 'jose'
@@ -37,6 +38,24 @@ export interface SharedSyncBootstrap {
   vaultId: string
   deviceA: SyncTestDeviceBootstrap
   deviceB: SyncTestDeviceBootstrap
+}
+
+export const OTP_CODE = '123456'
+const OTP_HMAC_KEY = 'test-otp-hmac-key'
+
+// The statements of the Worker's `storeOtp` (apps/sync-server/src/services/otp.ts:51-77). Not an
+// import: the sync-server package is CommonJS to the spec loader, which drops its named exports.
+export async function seedOtp(syncBootstrap: SharedSyncBootstrap, email: string): Promise<void> {
+  const db = await syncBootstrap.server.getD1()
+  const now = Math.floor(Date.now() / 1000)
+  const codeHash = createHmac('sha256', OTP_HMAC_KEY).update(OTP_CODE).digest('hex')
+  await db.prepare('UPDATE otp_codes SET used = 1 WHERE email = ? AND used = 0').bind(email).run()
+  await db
+    .prepare(
+      'INSERT INTO otp_codes (id, email, code_hash, expires_at, attempts, used, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)'
+    )
+    .bind(randomUUID(), email, codeHash, now + 600, now)
+    .run()
 }
 
 function toBase64(bytes: Uint8Array): string {
