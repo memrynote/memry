@@ -455,6 +455,12 @@ pub fn write_fragment(
     write_children(schema, txn, fragment, doc)
 }
 
+/// Inserts `node`'s children into an empty `parent`.
+///
+/// `yrs::Branch` has no tail pointer, so `push_back` walks the sibling linked
+/// list from index 0 on every insert (`O(N^2)`). Walking `children` in reverse
+/// and calling `push_front` (index 0) hits `Branch::insert_at`'s O(1) fast path
+/// while producing the identical XML child order.
 fn write_children<F: XmlFragment>(
     schema: &Schema,
     txn: &mut TransactionMut,
@@ -462,26 +468,26 @@ fn write_children<F: XmlFragment>(
     node: &Node,
 ) -> Result<(), YxmlError> {
     let children = node.children();
-    let mut index = 0;
-    while index < children.len() {
-        let child = &children[index];
-        if child.is_text() {
-            let run_end = children[index..]
-                .iter()
-                .position(|n| !n.is_text())
-                .map_or(children.len(), |offset| index + offset);
-            write_text_run(schema, txn, parent, &children[index..run_end])?;
-            index = run_end;
+    let mut end = children.len();
+    while end > 0 {
+        if children[end - 1].is_text() {
+            let mut start = end - 1;
+            while start > 0 && children[start - 1].is_text() {
+                start -= 1;
+            }
+            write_text_run(schema, txn, parent, &children[start..end])?;
+            end = start;
         } else {
+            end -= 1;
+            let child = &children[end];
             let name = schema.node_ty(child.ty).name;
-            let element = parent.push_back(txn, XmlElementPrelim::empty(name));
+            let element = parent.push_front(txn, XmlElementPrelim::empty(name));
             for (key, value) in &child.attrs {
                 if !matches!(value, Any::Null) {
                     element.insert_attribute(txn, key.as_str(), value.clone());
                 }
             }
             write_children(schema, txn, &element, child)?;
-            index += 1;
         }
     }
     Ok(())
@@ -503,7 +509,7 @@ fn write_text_run<F: XmlFragment>(
         let attrs = (!attributes.is_empty()).then(|| Box::new(attributes));
         deltas.push(Delta::Inserted(Any::from(content), attrs));
     }
-    let text = parent.push_back(txn, XmlTextPrelim::new(""));
+    let text = parent.push_front(txn, XmlTextPrelim::new(""));
     if !deltas.is_empty() {
         text.apply_delta(txn, deltas);
     }
