@@ -235,3 +235,26 @@ test('the CLI prints file:line pattern, exits 1, and passes once the hit is allo
   assert.equal(passing.status, 0, passing.stderr)
   assert.match(passing.stdout, /check-no-electron: passed/)
 })
+
+test('an allowlist entry for a file a sparse checkout leaves out is not stale', () => {
+  const allowlist = [
+    { path: 'marketing/scenes.mjs', pattern: 'window.api', reason: 'quotes the removed bridge' }
+  ]
+  const dir = repo({
+    'marketing/scenes.mjs': 'await window.api.ping()\n',
+    'scripts/check-no-electron.mjs': readFileSync(script),
+    [ALLOWLIST_PATH]: JSON.stringify(allowlist)
+  })
+  const run = () =>
+    spawnSync(process.execPath, [join(dir, 'scripts/check-no-electron.mjs')], { encoding: 'utf8' })
+  const git = (...args) => execFileSync('git', args, { cwd: dir })
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed')
+
+  git('sparse-checkout', 'set', '--no-cone', '/*', '!/marketing/')
+  const sparse = run()
+  assert.equal(sparse.status, 0, sparse.stderr)
+
+  git('sparse-checkout', 'disable')
+  writeFileSync(join(dir, 'marketing/scenes.mjs'), 'nothing left\n')
+  assert.match(run().stderr, /allowlist entry 0 \(marketing\/scenes\.mjs\): matches nothing/)
+})
