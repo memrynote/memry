@@ -5,11 +5,10 @@
 
 use std::collections::HashSet;
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use memry_core::api::calendar_providers::CalendarFeedZones;
-use memry_core::api::calendar_records::{CalendarZone, CalendarZoneTransition};
 use memry_core::domain::calendar_items::ical;
+use memry_desktop_kernel::tasks::zone_cache;
 
 const DAY_MS: i64 = 86_400_000;
 /// Wider than the mirror's ahead window (365 days), as the iOS shell takes it.
@@ -48,39 +47,27 @@ pub(crate) fn zones_between(
     let named = ids
         .into_iter()
         .filter_map(|id| {
+            if from == 0 {
+                return zone_cache::cached_zone_from_epoch(&id, to);
+            }
             let zone = TimeZone::get(&id).ok()?;
-            Some(table(id, &zone, from, to))
+            Some(zone_cache::jiff_zone_table(id, &zone, from, to))
         })
         .collect();
     let system = TimeZone::system();
     let local_name = system.iana_name().unwrap_or("UTC").to_owned();
-    CalendarFeedZones {
-        named,
-        local: table(local_name, &system, from, to),
-    }
-}
-
-/// The offset at `from_ms`, then every transition up to `to_ms`.
-fn table(identifier: String, zone: &TimeZone, from_ms: i64, to_ms: i64) -> CalendarZone {
-    let at = |ms: i64| Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH);
-    let (from, to) = (at(from_ms), at(to_ms));
-    let transitions = zone
-        .following(from)
-        .take_while(|t| t.timestamp() <= to)
-        .map(|t| CalendarZoneTransition {
-            at_ms: t.timestamp().as_millisecond(),
-            offset_ms: i64::from(t.offset().seconds()) * 1000,
-        })
-        .collect();
-    CalendarZone {
-        identifier,
-        base_offset_ms: i64::from(zone.to_offset(from).seconds()) * 1000,
-        transitions,
-    }
+    let local = if from == 0 {
+        zone_cache::cached_zone_from_epoch(&local_name, to)
+            .unwrap_or_else(|| zone_cache::jiff_zone_table(local_name, &system, from, to))
+    } else {
+        zone_cache::jiff_zone_table(local_name, &system, from, to)
+    };
+    CalendarFeedZones { named, local }
 }
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
     use memry_core::domain::calendar_items::zone::LocalZone;
 
     use super::*;

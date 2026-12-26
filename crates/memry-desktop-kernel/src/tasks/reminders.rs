@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{Local, Offset, TimeZone};
-use memry_core::api::calendar_records::{CalendarZone, CalendarZoneTransition};
+use memry_core::api::calendar_records::CalendarZone;
 use memry_core::api::errors::StorageError;
 use memry_core::domain::app_settings;
 pub use memry_core::domain::calendar_items::alerts::CalendarEventAlert;
@@ -27,6 +27,7 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
+use super::zone_cache;
 use crate::i18n::{self, Args};
 use crate::session::{OpenStage, Session};
 
@@ -41,7 +42,6 @@ pub const CALENDAR_ALERT_CLICK_HANDLER: &str = "calendar-alert-clicked";
 /// Notification key for the on-demand test reminder notification.
 pub const TEST_REMINDER_KEY: &str = "reminder-test";
 
-const ZONE_STEP_MS: i64 = 12 * 3_600_000;
 const ZONE_PAD_MS: i64 = 2 * 86_400_000;
 
 /// Wall clock in epoch milliseconds; tests drive their own.
@@ -81,44 +81,6 @@ fn system_timezone_name() -> String {
     iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".to_owned())
 }
 
-fn tz_zone_over(name: &str, tz: chrono_tz::Tz, start_ms: i64, end_ms: i64) -> CalendarZone {
-    let offset = |utc_ms: i64| {
-        tz.timestamp_millis_opt(utc_ms).single().map_or(0, |at| {
-            i64::from(at.offset().fix().local_minus_utc()) * 1000
-        })
-    };
-    let (from, to) = (start_ms - ZONE_PAD_MS, end_ms.max(start_ms) + ZONE_PAD_MS);
-    let base_offset_ms = offset(from);
-    let mut transitions = Vec::new();
-    let (mut at, mut current) = (from, base_offset_ms);
-    while at < to {
-        let next = (at + ZONE_STEP_MS).min(to);
-        let next_offset = offset(next);
-        if next_offset != current {
-            let (mut lo, mut hi) = (at, next);
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if offset(mid) == current {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            transitions.push(CalendarZoneTransition {
-                at_ms: hi,
-                offset_ms: next_offset,
-            });
-            current = next_offset;
-        }
-        at = next;
-    }
-    CalendarZone {
-        identifier: name.to_owned(),
-        base_offset_ms,
-        transitions,
-    }
-}
-
 fn build_named_zones(
     conn: &rusqlite::Connection,
     now_ms: i64,
@@ -133,14 +95,51 @@ fn build_named_zones(
     }
     names.insert(local_timezone.to_owned());
     let until_ms = now_ms.saturating_add(i64::from(MAX_REMINDER_MINUTES) * 60_000 + ZONE_PAD_MS);
-    let mut out = HashMap::new();
+    let mut out = HashMap::with_capacity(names.len());
     for name in names {
-        if let Ok(tz) = name.parse::<chrono_tz::Tz>() {
-            let zone = tz_zone_over(&name, tz, 0, until_ms);
+        if let Some(zone) = zone_cache::cached_zone_from_epoch(&name, until_ms) {
             out.insert(name, zone);
         }
     }
     out
+}
+
+struct TickSettings {
+    notifications_enabled: bool,
+    repeat_interval_ms: Option<i64>,
+    default_event_reminder_minutes: Option<i32>,
+    notify_external_events: bool,
+}
+
+fn read_tick_settings(conn: &rusqlite::Connection) -> Result<TickSettings, StorageError> {
+    let rem_settings = app_settings::read_group_in(conn, "reminders")?;
+    let notifications_enabled = rem_settings
+        .get("notificationsEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let repeat_interval_ms = rem_settings
+        .get("repeatIntervalMinutes")
+        .and_then(Value::as_i64)
+        .filter(|&mins| mins > 0)
+        .map(|mins| mins.saturating_mul(60_000));
+
+    let cal_settings = app_settings::read_group_in(conn, "calendar")?;
+    let default_event_reminder_minutes = cal_settings
+        .get("defaultEventReminderMinutes")
+        .and_then(Value::as_i64)
+        .and_then(|m| i32::try_from(m).ok())
+        .filter(|m| (0..=MAX_REMINDER_MINUTES).contains(m));
+    let notify_external_events = cal_settings
+        .get("notifyExternalEvents")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    Ok(TickSettings {
+        notifications_enabled,
+        repeat_interval_ms,
+        default_event_reminder_minutes,
+        notify_external_events,
+    })
 }
 
 /// One tick over a vault's data database:
@@ -148,7 +147,9 @@ fn build_named_zones(
 /// 2. Repeated reminders if `reminders.repeatIntervalMinutes` is set
 /// 3. Due & repeated calendar event alerts (`calendar_items::alerts::process_due_alerts`)
 ///
-/// Nothing here reads the device identity, so a locked keychain does not stop reminders.
+/// Idle ticks (nothing due) complete entirely on the read pool without acquiring
+/// the `data.db` writer lock. Nothing here reads the device identity, so a locked
+/// keychain does not stop reminders.
 pub fn tick(db: &Db, now_ms: i64) -> Result<TickReport, StorageError> {
     let local_timezone = system_timezone_name();
     tick_in_zone(db, now_ms, &SystemLocalZone, &local_timezone, None)
@@ -163,7 +164,6 @@ pub fn tick_in_zone(
     named_zones: Option<HashMap<String, CalendarZone>>,
 ) -> Result<TickReport, StorageError> {
     let local_tz = local_timezone.to_owned();
-    // Copy zone offsets by running synchronously on the blocking worker; `LocalZone` is Sync.
     let zone_ref: &(dyn LocalZone + Sync) = zone;
     let mut report: Result<TickReport, StorageError> = Ok(TickReport {
         notifications_enabled: true,
@@ -173,31 +173,66 @@ pub fn tick_in_zone(
         pending: 0,
     });
     std::thread::scope(|_| {
+        // Read-first pass on the pooled reader so idle ticks never take the writer lock.
+        let read_pass = db.read_blocking(|conn| {
+            let settings = read_tick_settings(conn)?;
+            let (pending, has_due_rem) = fire::pending_and_has_due(conn, now_ms)?;
+            let has_due_repeat = if has_due_rem {
+                false
+            } else if let Some(interval_ms) = settings.repeat_interval_ms {
+                !fire::due_repeats(conn, now_ms, interval_ms)?.is_empty()
+            } else {
+                false
+            };
+            let zones = match &named_zones {
+                Some(provided) => provided.clone(),
+                None => build_named_zones(conn, now_ms, &local_tz),
+            };
+            let has_due_cal = if has_due_rem || has_due_repeat {
+                false
+            } else {
+                alerts::has_due_alerts(
+                    conn,
+                    &AlertEvalOptions {
+                        now_ms,
+                        default_event_reminder_minutes: settings.default_event_reminder_minutes,
+                        notify_external_events: settings.notify_external_events,
+                        repeat_interval_ms: settings.repeat_interval_ms,
+                        zone: zone_ref,
+                        local_timezone: &local_tz,
+                        named_zones: &zones,
+                    },
+                )?
+            };
+            let any_due = has_due_rem || has_due_repeat || has_due_cal;
+            Ok((settings.notifications_enabled, pending, any_due, zones))
+        });
+
+        let (notifications_enabled, pending, any_due, prebuilt_zones) = match read_pass {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                report = Err(error);
+                return;
+            }
+        };
+
+        if !any_due {
+            report = Ok(TickReport {
+                notifications_enabled,
+                fired: Vec::new(),
+                repeated: Vec::new(),
+                calendar_alerts: Vec::new(),
+                pending,
+            });
+            return;
+        }
+
+        // At least one reminder, repeat, or calendar alert is due: run atomically on the writer.
         report = db.call_blocking(move |conn| {
-            let rem_settings = app_settings::read_group_in(conn, "reminders")?;
-            let notifications_enabled = rem_settings
-                .get("notificationsEnabled")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let repeat_interval_ms = rem_settings
-                .get("repeatIntervalMinutes")
-                .and_then(Value::as_i64)
-                .filter(|&mins| mins > 0)
-                .map(|mins| mins.saturating_mul(60_000));
-
-            let cal_settings = app_settings::read_group_in(conn, "calendar")?;
-            let default_event_reminder_minutes = cal_settings
-                .get("defaultEventReminderMinutes")
-                .and_then(Value::as_i64)
-                .and_then(|m| i32::try_from(m).ok())
-                .filter(|m| (0..=MAX_REMINDER_MINUTES).contains(m));
-            let notify_external_events = cal_settings
-                .get("notifyExternalEvents")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-
+            let settings = read_tick_settings(conn)?;
+            let (pending_before, has_due_rem) = fire::pending_and_has_due(conn, now_ms)?;
             let mut fired = Vec::new();
-            if fire::pending_count(conn)? > 0 {
+            if has_due_rem {
                 for due in fire::due(conn, now_ms)? {
                     match fire::fire(conn, &due, now_ms) {
                         Ok(Some(_)) => fired.push(due),
@@ -212,7 +247,7 @@ pub fn tick_in_zone(
             }
 
             let mut repeated = Vec::new();
-            if let Some(interval_ms) = repeat_interval_ms {
+            if let Some(interval_ms) = settings.repeat_interval_ms {
                 for due in fire::due_repeats(conn, now_ms, interval_ms)? {
                     match fire::mark_repeat_notified(conn, &due.reminder.id, due.fire_at_ms, now_ms)
                     {
@@ -226,26 +261,32 @@ pub fn tick_in_zone(
                 }
             }
 
-            let zones = named_zones.unwrap_or_else(|| build_named_zones(conn, now_ms, &local_tz));
+            let zones = named_zones.unwrap_or(prebuilt_zones);
             let calendar_alerts = alerts::process_due_alerts(
                 conn,
                 &AlertEvalOptions {
                     now_ms,
-                    default_event_reminder_minutes,
-                    notify_external_events,
-                    repeat_interval_ms,
+                    default_event_reminder_minutes: settings.default_event_reminder_minutes,
+                    notify_external_events: settings.notify_external_events,
+                    repeat_interval_ms: settings.repeat_interval_ms,
                     zone: zone_ref,
                     local_timezone: &local_tz,
                     named_zones: &zones,
                 },
             )?;
 
+            let pending_after = if fired.is_empty() {
+                pending_before
+            } else {
+                fire::pending_count(conn)?
+            };
+
             Ok(TickReport {
-                notifications_enabled,
+                notifications_enabled: settings.notifications_enabled,
                 fired,
                 repeated,
                 calendar_alerts,
-                pending: fire::pending_count(conn)?,
+                pending: pending_after,
             })
         });
     });
