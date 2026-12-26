@@ -193,7 +193,8 @@ final class VaultSelectionViewModel {
             if session?.state() == .sessionExpired, await reopenAfterExpiry() { return }
             // A network fault is not a refusal. Revocation, version gates and
             // other account refusals still keep their own handling.
-            if Self.localFirstCodes.contains(mapped.code), let last = snapshot.lastVaultSummary {
+            if Self.localFirstCodes.contains(mapped.code),
+               let last = session == nil ? snapshot.lastVaultSummary : snapshot.accountVault(store: secureStore) {
                 await open(registry.named(last), source: "auto")
                 if case .opened = phase { registryNotice = mapped }
                 return
@@ -220,10 +221,9 @@ final class VaultSelectionViewModel {
         await open(pick, source: "auto")
     }
 
-    /// The unlocked account can keep using an existing copy, even when its
-    /// server session cannot be refreshed. Never mint a new account vault here.
+    /// Never mint a new account vault or reopen another account's copy on expiry.
     private func reopenAfterExpiry() async -> Bool {
-        if let last = snapshot.lastVaultSummary, opener.hasLocalData(last.id) {
+        if let last = snapshot.accountVault(store: secureStore), opener.hasLocalData(last.id) {
             await open(registry.named(last), source: "auto")
         } else if let localVault = local.summary, !local.isAttached {
             await open(localVault, source: "auto")
@@ -284,7 +284,8 @@ final class VaultSelectionViewModel {
         registryNotice = nil
         isSwitchable = summaries.count > 1
         if row != open {
-            snapshot.vaultOpened(row)
+            let verifier = syncable(row.id) ? LaunchSnapshot.verifier(for: row.id, store: secureStore) : nil
+            snapshot.vaultOpened(row, verifier: verifier)
             phase = .opened(row)
         }
         // The local vault opened with no filler and may have joined the
@@ -327,15 +328,14 @@ final class VaultSelectionViewModel {
         loadGeneration += 1
         phase = .opening(summary)
         do {
-            // T237. The filler is taken before the screen says the vault is
-            // open, so that a vault which cannot be **filled** is never
-            // presented as a vault that can only be read.
-            let canSync = session?.state() != .sessionExpired && syncable(summary.id)
+            let state = session?.state()
+            let canSync = state != .sessionExpired && syncable(summary.id)
+            // Reconnect can replace the key while the open is suspended.
+            let verifier = canSync && state == .registered
+                ? LaunchSnapshot.verifier(for: summary.id, store: secureStore) : nil
             let opened = try await opener.open(summary.id, named: VaultLabel(summary).text, mint: canSync ? mint : nil)
             filler = session?.state() == .sessionExpired ? nil : opened.filler
-            // Before `vault` is published, so the shell built from it reads
-            // this vault's saved tab and stacks.
-            snapshot.vaultOpened(summary)
+            snapshot.vaultOpened(summary, verifier: verifier)
             vault = opened.vault
             // After the new lease, so a re-pick of the same vault keeps its handle.
             if let lease { opener.release(lease) }

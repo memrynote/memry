@@ -526,9 +526,100 @@ struct T165WiringTests {
             #expect((AuthRootView.shownVaults(selection, in: model.state) != nil) == confirmed)
         }
 
-        @Test("a refused refresh reopens local data but does not create a missing account vault", arguments: [true, false])
+        @Test("An expired launch after reconnect opens only the account that cached the vault", arguments: [true, false])
         @MainActor
-        func refusedRefreshKeepsTheExistingVault(downloaded: Bool) async throws {
+        func expiredAfterReconnect(sameAccount: Bool) async throws {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+            let confirmation = AccountKeyConfirmationStore(defaults: defaults)
+            let id = UUID().uuidString.lowercased()
+            let events = CoreEvents()
+            let files = VaultFiles(emitter: events.emitter, root: root)
+            let items = SeededKeychainItems()
+            let store = Keychain(emitter: events.emitter, items: items)
+            let snapshot = LaunchSnapshot(defaults: defaults)
+            defer {
+                do { try FileManager.default.removeItem(at: root) }
+                catch { Issue.record("Could not remove the vault fixture: \(error)") }
+            }
+            func launch(key: Data) async throws -> AuthStartup {
+                try store.set(key: .masterKey, value: key)
+                let session = UUID().uuidString
+                try store.set(key: .accessToken, value: Data("access-\(session)".utf8))
+                try store.set(key: .refreshToken, value: Data("refresh-\(session)".utf8))
+                confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+                let startup = AuthStartup(
+                    emitter: events.emitter, transportConfiguration: stubbedConfiguration(),
+                    keychainItems: items, vaultFiles: files, keyConfirmation: confirmation
+                )
+                await startup.begin()
+                return startup
+            }
+
+            let firstKey = Data(repeating: 1, count: 32)
+            let first = try await launch(key: firstKey)
+            let registry = #"{"vaults":[{"vaultUuid":"\#(id)"}]}"#
+            T165StubURLProtocol.reset(status: 200, body: registry)
+            let picker = try #require(first.vaultModel(for: .registered, snapshot: snapshot))
+            await picker.load()
+            try #require(picker.vault?.id() == id)
+            T165StubURLProtocol.reset(status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#)
+            let gate = try #require(first.encryptionGate(for: .registered))
+            await gate.checkInitial()
+            guard case let .ready(model) = first.phase else {
+                Issue.record("Expected a session after refused refresh")
+                return
+            }
+            try #require(model.state == .sessionExpired)
+            if sameAccount {
+                let vault = try #require(picker.vault)
+                _ = try vault.notesWriter(store: store).create(title: "Pending", folderPath: nil)
+            }
+            picker.dropVault()
+            await model.run(.startOver)
+            try #require(try store.get(key: .masterKey) == nil)
+            let nextKey = sameAccount ? firstKey : Data(repeating: 2, count: 32)
+            if !sameAccount { #expect(!confirmation.isConfirmed(for: nextKey)) }
+            let next = try await launch(key: nextKey)
+            try #require(snapshot.lastVault == id)
+            let check = try #require(next.encryptionGate(for: .registered))
+            await check.checkInitial()
+            guard case let .ready(expired) = next.phase else {
+                Issue.record("Expected a session after cold launch")
+                return
+            }
+            try #require(expired.state == .sessionExpired)
+            let reopened = next.vaultModel(for: expired.state, snapshot: LaunchSnapshot(defaults: defaults))
+            await reopened?.load()
+            #expect(reopened?.filler == nil)
+            #expect(next.vaultHandles.hasLocalData(id))
+            if !sameAccount {
+                #expect(reopened?.vault == nil)
+                #expect(AuthRootView.shownVaults(reopened, in: expired.state) == nil)
+                return
+            }
+
+            let vault = try #require(reopened?.vault)
+            #expect(try vault.notes().list().map(\.title) == ["Pending"])
+            let session = try #require(next.coreSession)
+            let pending = try vault.sync(session: session).pendingChanges()
+            #expect(pending > 0)
+            reopened?.dropVault()
+            await expired.run(.startOver)
+            let recovered = try await launch(key: firstKey)
+            T165StubURLProtocol.reset(status: 200, body: registry)
+            let online = try #require(recovered.vaultModel(for: .registered, snapshot: LaunchSnapshot(defaults: defaults)))
+            await online.load()
+            let restored = try #require(online.vault)
+            #expect(try restored.notes().list().map(\.title) == ["Pending"])
+            let recoveredSession = try #require(recovered.coreSession)
+            #expect(try restored.sync(session: recoveredSession).pendingChanges() == pending)
+        }
+
+        @Test("a refused refresh reopens only a verified existing vault", arguments: [(true, true), (true, false), (false, true)])
+        @MainActor
+        func refusedRefreshKeepsTheExistingVault(downloaded: Bool, verified: Bool) async throws {
             T165StubURLProtocol.reset(
                 status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#
             )
@@ -553,7 +644,7 @@ struct T165WiringTests {
                 _ = try vault.notesWriter(store: store).create(title: "Already on device", folderPath: nil)
             }
             let snapshot = isolatedSnapshot()
-            snapshot.vaultOpened(row)
+            snapshot.vaultOpened(row, verifier: verified ? LaunchSnapshot.verifier(for: row.id, store: store) : nil)
 
             let startup = AuthStartup(
                 emitter: events.emitter,
@@ -567,7 +658,7 @@ struct T165WiringTests {
             let local = LocalVaultStore(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
             let selection = VaultSelectionViewModel(
                 registry: CoreVaultRegistry(session: session), opener: startup.vaultHandles,
-                session: session, snapshot: snapshot, local: local
+                secureStore: store, session: session, snapshot: snapshot, local: local
             )
             await selection.load()
 
@@ -579,7 +670,7 @@ struct T165WiringTests {
             #expect(model.state == .sessionExpired)
             #expect(startup.isAlreadyUnlocked())
             #expect(selection.filler == nil)
-            if downloaded {
+            if downloaded && verified {
                 #expect(AuthRootView.shownVaults(selection, in: model.state) === selection)
                 #expect(selection.phase == .opened(row))
                 let vault = try #require(selection.vault)
@@ -589,7 +680,7 @@ struct T165WiringTests {
             } else {
                 #expect(AuthRootView.shownVaults(selection, in: model.state) == nil)
                 #expect(selection.vault == nil)
-                #expect(!startup.vaultHandles.hasLocalData(row.id))
+                #expect(startup.vaultHandles.hasLocalData(row.id) == downloaded)
             }
         }
 

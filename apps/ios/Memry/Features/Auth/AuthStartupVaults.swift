@@ -19,7 +19,7 @@ extension AuthStartup {
     /// screen opens a local database that nothing has ever filled and reports
     /// "no notes" against an account holding ninety-four; with it, the browse
     /// surface sits on the far side of `VaultSync.firstSync`.
-    func vaultModel(for state: AuthState) -> VaultSelectionViewModel? {
+    func vaultModel(for state: AuthState, snapshot: LaunchSnapshot = .shared) -> VaultSelectionViewModel? {
         guard let session else { return nil }
         switch state {
         case .registered: break
@@ -49,6 +49,7 @@ extension AuthStartup {
             // read the vault but never write to it.
             secureStore: secureStore,
             session: session,
+            snapshot: snapshot,
             syncable: { !local.isUnattached($0) },
             local: local,
             localMerge: content.map { content in
