@@ -170,12 +170,12 @@
     "linkCodeInactive": "Dieser Kopplungscode ist nicht mehr aktiv. Er wurde verwendet, abgebrochen oder durch einen neueren ersetzt. Zeige auf deinem anderen Gerät einen neuen Code an und scanne ihn.",
     "recoveryPhraseMismatch": "Die Wiederherstellungsphrase stimmt nicht überein. Bitte versuch es erneut.",
     "cannotRemoveCurrentDevice": "Das aktuelle Gerät kann nicht entfernt werden",
-    "initiateOAuthFailed": "OAuth konnte nicht gestartet werden",
+    "initiateOAuthFailed": "Die Anmeldung mit Google konnte nicht gestartet werden. Versuche es erneut oder melde dich per E-Mail an.",
     "retryOAuthFailed": "Der Browser für die Anmeldung konnte nicht erneut geöffnet werden. Starte die Anmeldung neu.",
     "oauthExpired": "Die Anmeldung ist abgelaufen. Bitte versuche es erneut.",
     "oauthInvalidResponse": "Es konnte kein gültiger Anmeldelink abgerufen werden. Bitte versuche es erneut.",
     "oauthCancelled": "Die Anmeldung mit Google wurde abgebrochen. Bitte versuche es erneut.",
-    "setupFirstDeviceOAuthFailed": "Das erste Gerät konnte nicht über OAuth eingerichtet werden"
+    "setupFirstDeviceOAuthFailed": "Die Anmeldung mit Google konnte nicht abgeschlossen werden. Versuche es erneut oder melde dich per E-Mail an."
   },
   "bookmark": {
     "alreadyBookmarked": "Das Element ist bereits als Lesezeichen gespeichert",

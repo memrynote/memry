@@ -170,12 +170,12 @@
     "linkCodeInactive": "Mã liên kết này không còn hiệu lực. Mã đã được dùng, bị hủy hoặc bị thay bằng mã mới hơn. Hãy hiển thị mã mới trên thiết bị kia của bạn và quét mã đó.",
     "recoveryPhraseMismatch": "Cụm từ khôi phục không khớp. Vui lòng thử lại.",
     "cannotRemoveCurrentDevice": "Không thể gỡ thiết bị hiện tại",
-    "initiateOAuthFailed": "Không thể bắt đầu OAuth",
+    "initiateOAuthFailed": "Không thể bắt đầu đăng nhập bằng Google. Hãy thử lại hoặc đăng nhập bằng email.",
     "retryOAuthFailed": "Không thể mở lại trình duyệt đăng nhập. Hãy bắt đầu đăng nhập lại.",
     "oauthExpired": "Phiên đăng nhập đã hết hạn. Vui lòng thử lại.",
     "oauthInvalidResponse": "Không thể nhận liên kết đăng nhập hợp lệ. Vui lòng thử lại.",
     "oauthCancelled": "Đã hủy đăng nhập bằng Google. Vui lòng thử lại.",
-    "setupFirstDeviceOAuthFailed": "Không thể thiết lập thiết bị đầu tiên qua OAuth"
+    "setupFirstDeviceOAuthFailed": "Không thể hoàn tất đăng nhập bằng Google. Hãy thử lại hoặc đăng nhập bằng email."
   },
   "bookmark": {
     "alreadyBookmarked": "Mục này đã được đánh dấu trang",

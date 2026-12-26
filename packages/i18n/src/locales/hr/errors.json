@@ -170,12 +170,12 @@
     "linkCodeInactive": "Taj kôd za povezivanje više nije aktivan. Iskorišten je, otkazan ili zamijenjen novijim. Prikažite novi kôd na drugom uređaju i skenirajte ga.",
     "recoveryPhraseMismatch": "Fraza za oporavak se ne podudara. Pokušajte ponovno.",
     "cannotRemoveCurrentDevice": "Trenutni uređaj nije moguće ukloniti",
-    "initiateOAuthFailed": "Pokretanje OAuth prijave nije uspjelo",
+    "initiateOAuthFailed": "Nije moguće pokrenuti prijavu putem Googlea. Pokušajte ponovno ili se prijavite e-poštom.",
     "retryOAuthFailed": "Ponovno otvaranje preglednika za prijavu nije uspjelo. Pokrenite prijavu ispočetka.",
     "oauthExpired": "Prijava je istekla. Pokušajte ponovno.",
     "oauthInvalidResponse": "Nije moguće dobiti valjanu poveznicu za prijavu. Pokušajte ponovno.",
     "oauthCancelled": "Prijava putem Googlea je otkazana. Pokušajte ponovno.",
-    "setupFirstDeviceOAuthFailed": "Postavljanje prvog uređaja putem OAuth-a nije uspjelo"
+    "setupFirstDeviceOAuthFailed": "Nije moguće dovršiti prijavu putem Googlea. Pokušajte ponovno ili se prijavite e-poštom."
   },
   "bookmark": {
     "alreadyBookmarked": "Stavka je već u favoritima",

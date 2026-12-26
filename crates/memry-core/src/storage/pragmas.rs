@@ -120,6 +120,7 @@ pub fn configure_reader(conn: &Connection, profile: Profile) -> Result<(), Stora
     common(conn, profile)?;
     conn.pragma_update(None, "query_only", true)
         .map_err(|err| fail("query_only", err))?;
+    conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
     register_functions(conn)
 }
 

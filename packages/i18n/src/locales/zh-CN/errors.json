@@ -170,12 +170,12 @@
     "linkCodeInactive": "该关联码已失效。它已被使用、取消或被更新的代码取代。请在另一台设备上显示新的代码并扫描。",
     "recoveryPhraseMismatch": "恢复短语不匹配，请重试。",
     "cannotRemoveCurrentDevice": "无法移除当前设备",
-    "initiateOAuthFailed": "发起 OAuth 失败",
+    "initiateOAuthFailed": "无法启动 Google 登录。请重试或使用电子邮箱登录。",
     "retryOAuthFailed": "无法重新打开登录浏览器。请重新开始登录。",
     "oauthExpired": "登录已过期。请重试。",
     "oauthInvalidResponse": "无法获取有效的登录链接。请重试。",
     "oauthCancelled": "已取消 Google 登录。请重试。",
-    "setupFirstDeviceOAuthFailed": "通过 OAuth 设置首台设备失败"
+    "setupFirstDeviceOAuthFailed": "无法完成 Google 登录。请重试或使用电子邮箱登录。"
   },
   "bookmark": {
     "alreadyBookmarked": "该条目已添加书签",

@@ -33,6 +33,7 @@ impl Session {
         let data_db = open::core_dir(vault_path).join("data.db");
         let verified = memry_core::storage::OpenOptions {
             verify_integrity: true,
+            ..Default::default()
         };
         match memry_core::storage::open_data_with(&data_db, verified) {
             Ok(db) => {

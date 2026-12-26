@@ -1,12 +1,16 @@
 //! Ports of `apps/desktop/src/main/sync/note-sync-state.test.ts` and
 //! `large-notes.test.ts` over a migrated `data.db`.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use rusqlite::{Connection, params};
 
 use super::*;
 use crate::domain::owed_file_body;
 use crate::storage::test_support::{TempDir, temp_dir};
 use crate::storage::{Db, open_data};
+use crate::sync::outbox::OP_CRDT_UPDATE;
 
 const T0: i64 = 1_760_000_000_000;
 
@@ -376,4 +380,201 @@ fn large_notes_are_capped() {
     let candidates = vault.with(large_note_candidates);
     let result = large_notes(candidates, |_| Some(NOTE_SYNC_MAX_BYTES as u64 + 1));
     assert_eq!(result.notes.len(), MAX_LARGE_NOTES);
+}
+
+#[test]
+fn batched_states_match_single_reads_across_chunks_and_edge_cases() {
+    let vault = Vault::new();
+    let total = NOTE_SYNC_BATCH_CHUNK * 2 + 137;
+    vault.with(move |conn| {
+        let tx = crate::storage::nested_tx::begin(conn).map_err(failed)?;
+        let queue_in = |item_type: &str, id: &str, op: &str, at: i64| -> Result<(), StorageError> {
+            tx.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![item_type, id, op, at],
+            )
+            .map(|_| ())
+            .map_err(failed)
+        };
+        for i in 0..total {
+            let id = format!("n-{i:04}");
+            tx.execute(
+                "INSERT INTO notes (id, title, deleted_at) VALUES (?1, ?2, ?3)",
+                params![id, format!("Title {i}"), (i % 29 == 0).then_some(1i64)],
+            )
+            .map_err(failed)?;
+            tx.execute(
+                "INSERT INTO note_files (note_id, path, local_only, indexed_at)
+                 VALUES (?1, ?2, ?3, 0)",
+                params![id, format!("notes/{id}.md"), i % 11 == 0],
+            )
+            .map_err(failed)?;
+            match i % 9 {
+                0 => queue_in("note", &id, BODY, T0 + i as i64)?,
+                1 => {
+                    queue_in("note", &id, RECORD, T0 + 100 + i as i64)?;
+                    record(&tx, &id, PushEvent::Sent, T0 + 200 + i as i64)?;
+                }
+                2 => {
+                    record(&tx, &id, PushEvent::Sent, T0 + i as i64)?;
+                    record(&tx, &id, PushEvent::Confirmed, T0 + 500 + i as i64)?;
+                }
+                3 => {
+                    record(&tx, &id, PushEvent::Confirmed, T0)?;
+                    queue_in("note", &id, BODY, T0 + 2000 + i as i64)?;
+                    record(&tx, &id, PushEvent::Failed, T0 + 3000 + i as i64)?;
+                }
+                4 => record(&tx, &id, PushEvent::Rejected, T0 + 4000 + i as i64)?,
+                5 => {
+                    record(&tx, &id, PushEvent::Rejected, T0 + 4000)?;
+                    record(&tx, &id, PushEvent::Snapshot, T0 + 5000 + i as i64)?;
+                }
+                6 => owed_file_body::record(&tx, &id, T0 + 6000 + i as i64)?,
+                7 => {
+                    queue_in("note", &id, BODY, T0 + 7000 + i as i64)?;
+                    owed_file_body::record(&tx, &id, T0 + 1000 + i as i64)?;
+                }
+                _ => {}
+            }
+        }
+        tx.execute(
+            "INSERT INTO journal_entries (id, date) VALUES ('day-live', '2026-01-02')",
+            [],
+        )
+        .map_err(failed)?;
+        tx.execute(
+            "INSERT INTO note_files (note_id, path, local_only, indexed_at)
+             VALUES ('day-live', 'journal/2026-01-02.md', 0, 0)",
+            [],
+        )
+        .map_err(failed)?;
+        queue_in("journal", "day-live", BODY, T0 + 50)?;
+        tx.commit().map_err(failed)?;
+        Ok(())
+    });
+
+    let mut ids: Vec<String> = (0..total).map(|i| format!("n-{i:04}")).collect();
+    ids.push("day-live".to_owned());
+    ids.push("missing-1".to_owned());
+    ids.push("n-0001".to_owned()); // duplicate id
+
+    for eligible in [true, false] {
+        let ids_clone = ids.clone();
+        vault.with(move |conn| {
+            let refs: Vec<&str> = ids_clone.iter().map(String::as_str).collect();
+            let batched = note_sync_states(conn, &refs, eligible)?;
+            for id in &refs {
+                assert_eq!(
+                    batched.get(*id).cloned(),
+                    note_sync_state(conn, id, eligible)?,
+                    "mismatch for id={id} eligible={eligible}"
+                );
+            }
+            assert!(!batched.contains_key("missing-1"));
+            assert!(!batched.contains_key("n-0000")); // deleted (0 % 29 == 0)
+            assert!(batched.contains_key("day-live"));
+            Ok(())
+        });
+    }
+}
+
+#[test]
+fn batched_lookup_runs_constant_statements_per_chunk_and_uses_indexes() {
+    static STATEMENTS: AtomicUsize = AtomicUsize::new(0);
+    fn count(event: TraceEvent<'_>) {
+        if matches!(event, TraceEvent::Stmt(_, sql) if !sql.starts_with("-- ")) {
+            STATEMENTS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let vault = Vault::new();
+    let total = NOTE_SYNC_BATCH_CHUNK * 2 + 50;
+    vault.with(move |conn| {
+        let tx = crate::storage::nested_tx::begin(conn).map_err(failed)?;
+        for i in 0..total {
+            let id = format!("b-{i:04}");
+            tx.execute("INSERT INTO notes (id, title) VALUES (?1, ?1)", [&id])
+                .map_err(failed)?;
+            tx.execute(
+                "INSERT INTO note_files (note_id, path, local_only, indexed_at)
+                 VALUES (?1, ?2, 0, 0)",
+                params![id, format!("notes/{id}.md")],
+            )
+            .map_err(failed)?;
+        }
+        tx.commit().map_err(failed)?;
+
+        // Empty slice issues zero statements.
+        STATEMENTS.store(0, Ordering::SeqCst);
+        conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count));
+        let empty = note_sync_states(conn, &[], true)?;
+        conn.trace_v2(TraceEventCodes::empty(), None);
+        assert!(empty.is_empty());
+        assert_eq!(STATEMENTS.load(Ordering::SeqCst), 0);
+
+        // 3 chunks -> at most 4 statements per chunk = 12 (vs 4 * 1050 = 4200 for N+1).
+        let ids: Vec<String> = (0..total).map(|i| format!("b-{i:04}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        STATEMENTS.store(0, Ordering::SeqCst);
+        conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count));
+        let states = note_sync_states(conn, &refs, true)?;
+        conn.trace_v2(TraceEventCodes::empty(), None);
+        let stmt_count = STATEMENTS.load(Ordering::SeqCst);
+        let chunks = total.div_ceil(NOTE_SYNC_BATCH_CHUNK);
+        assert_eq!(states.len(), total);
+        assert!(
+            stmt_count <= chunks * 4,
+            "expected <= {} statements for {total} notes ({chunks} chunks), got {stmt_count}",
+            chunks * 4
+        );
+
+        // Every batched query must seek via its index, never full-scan a table.
+        for (name, sql) in [
+            (
+                "live_notes_for_ids",
+                "EXPLAIN QUERY PLAN SELECT f.note_id, f.local_only FROM note_files f \
+                 LEFT JOIN notes n ON n.id = f.note_id \
+                 LEFT JOIN journal_entries j ON j.id = f.note_id \
+                 WHERE f.note_id IN (SELECT value FROM json_each('[\"b-0000\"]')) \
+                   AND n.deleted_at IS NULL AND j.deleted_at IS NULL",
+            ),
+            (
+                "waiting_for_ids",
+                "EXPLAIN QUERY PLAN SELECT item_id, op = 'crdt_update', MIN(enqueued_at) \
+                 FROM outbox WHERE item_type IN ('note', 'journal') \
+                   AND item_id IN (SELECT value FROM json_each('[\"b-0000\"]')) \
+                 GROUP BY item_id, op = 'crdt_update'",
+            ),
+            (
+                "pushes_for_ids",
+                "EXPLAIN QUERY PLAN SELECT note_id, last_sent_at, last_confirmed_at, \
+                 last_failed_at, last_rejected_at, last_snapshot_at \
+                 FROM note_body_sync WHERE note_id IN (SELECT value FROM json_each('[\"b-0000\"]'))",
+            ),
+            (
+                "owed_file_body",
+                "EXPLAIN QUERY PLAN SELECT substr(key, 22), value FROM meta \
+                 WHERE key IN (SELECT 'vault.owed_file_body:' || value FROM json_each('[\"b-0000\"]'))",
+            ),
+        ] {
+            let mut stmt = conn.prepare(sql).map_err(failed)?;
+            let details: Vec<String> = stmt
+                .query_map([], |row| row.get::<_, String>(3))
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)?;
+            let joined = details.join(" | ");
+            assert!(
+                details.iter().any(|line| line.starts_with("SEARCH ")),
+                "{name} did not use an index: {joined}"
+            );
+            assert!(
+                !details.iter().any(|line| line.starts_with("SCAN ")
+                    && !line.contains("json_each")),
+                "{name} full-scanned a table: {joined}"
+            );
+        }
+        Ok(())
+    });
 }

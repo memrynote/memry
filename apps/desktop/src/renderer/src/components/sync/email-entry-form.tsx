@@ -12,6 +12,7 @@ interface EmailEntryFormProps {
   onSubmit: (email: string) => void
   isLoading: boolean
   error: string | null
+  onErrorChange: (error: string | null) => void
   defaultEmail?: string
 }
 
@@ -19,27 +20,24 @@ export function EmailEntryForm({
   onSubmit,
   isLoading,
   error,
+  onErrorChange,
   defaultEmail
 }: EmailEntryFormProps): React.JSX.Element {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
   const [email, setEmail] = useState(defaultEmail ?? '')
-  const [validationError, setValidationError] = useState<string | null>(null)
-
-  const displayError = error ?? validationError
 
   const handleSubmit = useCallback(
     (e: SyntheticEvent) => {
       e.preventDefault()
-      setValidationError(null)
       const result = emailSchema.safeParse(email.trim())
       if (!result.success) {
-        setValidationError(t('setup.email.invalid'))
+        onErrorChange(t('setup.email.invalid'))
         return
       }
       onSubmit(result.data)
     },
-    [email, onSubmit, t]
+    [email, onSubmit, onErrorChange, t]
   )
 
   return (
@@ -55,18 +53,18 @@ export function EmailEntryForm({
           value={email}
           onChange={(e) => {
             setEmail(e.target.value)
-            setValidationError(null)
+            onErrorChange(null)
           }}
           disabled={isLoading}
-          aria-describedby={displayError ? 'email-error' : undefined}
-          aria-invalid={!!displayError}
+          aria-describedby={error ? 'email-error' : undefined}
+          aria-invalid={!!error}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
           autoFocus
           className="h-9 text-sm focus-visible:border-[var(--tint)]/50"
         />
-        {displayError && (
+        {error && (
           <p id="email-error" className="text-sm text-destructive" role="alert">
-            {displayError}
+            {error}
           </p>
         )}
       </div>

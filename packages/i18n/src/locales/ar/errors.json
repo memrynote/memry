@@ -170,12 +170,12 @@
     "linkCodeInactive": "رمز الربط هذا لم يعد نشطًا. فقد استُخدم أو أُلغي أو استُبدل برمز أحدث. اعرض رمزًا جديدًا على جهازك الآخر وامسحه.",
     "recoveryPhraseMismatch": "عبارة الاسترداد غير مطابقة. حاول مرة أخرى.",
     "cannotRemoveCurrentDevice": "لا يمكن إزالة الجهاز الحالي",
-    "initiateOAuthFailed": "تعذّر بدء OAuth",
+    "initiateOAuthFailed": "تعذّر بدء تسجيل الدخول باستخدام Google. حاول مرة أخرى أو استخدم البريد الإلكتروني.",
     "retryOAuthFailed": "تعذّرت إعادة فتح متصفح تسجيل الدخول. ابدأ تسجيل الدخول من جديد.",
     "oauthExpired": "انتهت صلاحية تسجيل الدخول. حاول مرة أخرى.",
     "oauthInvalidResponse": "تعذّر الحصول على رابط تسجيل دخول صالح. حاول مرة أخرى.",
     "oauthCancelled": "أُلغي تسجيل الدخول عبر Google. حاول مرة أخرى.",
-    "setupFirstDeviceOAuthFailed": "تعذّر إعداد الجهاز الأول عبر OAuth"
+    "setupFirstDeviceOAuthFailed": "تعذّر إكمال تسجيل الدخول باستخدام Google. حاول مرة أخرى أو استخدم البريد الإلكتروني."
   },
   "bookmark": {
     "alreadyBookmarked": "العنصر مضاف بالفعل إلى الإشارات المرجعية",

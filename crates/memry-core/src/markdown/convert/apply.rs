@@ -58,7 +58,7 @@ pub fn apply_fragment_seed(
     apply_built_seed(prepared, &doc, txn, fragment, CriticMarks::FromMarkdown)
 }
 
-fn apply_built_seed(
+pub(super) fn apply_built_seed(
     prepared: &PreparedSeed,
     doc: &Node,
     txn: &mut TransactionMut,
@@ -88,8 +88,7 @@ fn apply_built_seed(
 /// nothing when the source already is house style, or when doc plus source
 /// would not fit the snapshot budget.
 pub fn record_markdown_source(env: &Env, txn: &mut TransactionMut, source: &str, fragment: &str) {
-    let canonical = serialize_canonical(&*txn, fragment, env, None);
-    if canonical.as_deref().is_none_or(|c| c == source) {
+    if source.len() > MARKDOWN_SOURCE_SNAPSHOT_BUDGET_BYTES {
         write_markdown_source(txn, None);
         return;
     }
@@ -98,7 +97,31 @@ pub fn record_markdown_source(env: &Env, txn: &mut TransactionMut, source: &str,
         write_markdown_source(txn, None);
         return;
     }
+    let canonical = serialize_canonical(&*txn, fragment, env, None);
+    if canonical.as_deref().is_none_or(|c| c == source) {
+        write_markdown_source(txn, None);
+        return;
+    }
     write_markdown_source(txn, Some(source));
+}
+
+pub(super) fn prepare_seed_for_fragment(
+    env: &Env,
+    markdown: &str,
+    note_path: Option<&str>,
+    writing: Option<WritingFrontmatter>,
+) -> Option<(PreparedSeed, Node)> {
+    let seed_env = SeedEnv {
+        callout_types: env.callout_types,
+        embeds: env.embeds,
+        serializer: &BlockNoteSerializer,
+        html_comments: true,
+        lossless_blocks: true,
+        literal_html: true,
+    };
+    let prepared = prepare_fragment_seed(&seed_env, markdown, note_path, writing).ok()?;
+    let doc = build_seed_doc(env, &prepared)?;
+    Some((prepared, doc))
 }
 
 /// `seedFragment` with `recordSource`: parse `markdown`, write it into the
@@ -112,18 +135,10 @@ pub fn seed_fragment(
     fragment: &XmlFragmentRef,
     record_source: bool,
 ) -> bool {
-    let seed_env = SeedEnv {
-        callout_types: env.callout_types,
-        embeds: env.embeds,
-        serializer: &BlockNoteSerializer,
-        html_comments: true,
-        lossless_blocks: true,
-        literal_html: true,
-    };
-    let Ok(prepared) = prepare_fragment_seed(&seed_env, markdown, note_path, writing) else {
+    let Some((prepared, doc)) = prepare_seed_for_fragment(env, markdown, note_path, writing) else {
         return false;
     };
-    if !apply_fragment_seed(env, &prepared, txn, fragment) {
+    if !apply_built_seed(&prepared, &doc, txn, fragment, CriticMarks::FromMarkdown) {
         return false;
     }
     if record_source {
