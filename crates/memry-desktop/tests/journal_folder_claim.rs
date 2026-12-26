@@ -32,7 +32,7 @@ use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::config::config_path;
 use memry_desktop::vault::consumer::Applied;
 use memry_desktop::vault::move_dir::{Step, simulated_hold};
-use vault_env::{Env, indexed};
+use vault_env::{Env, at_once, indexed};
 
 use crate::journal_folder::{
     DAY, crashed_after_disk, crossed, daily, dated_note, journal_vault, outbox, quiet, reopen, row,
@@ -96,26 +96,29 @@ fn stays_moved(notes: &NotesService, e: &mut Env) {
 /// crossed under the followed setting.
 #[test]
 fn a_journal_folder_that_stays_moved_keeps_its_notes_through_a_rescan() {
-    for (forget, edit) in [(false, false), (true, false), (true, true)] {
-        let (mut e, notes) =
-            journal_vault(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
-        let note = dated_note(&notes, &mut e);
-        stays_moved(&notes, &mut e);
-        if edit {
-            e.write("Diary/2025-01-05.md", "Edited outside\n");
-            quiet(&mut e);
-        }
-        rescanned(&mut e, forget);
-        assert_eq!(stored(&e.vault)["journalFolder"], "Diary");
-        settles(&mut e, &notes, &note, "Diary");
-        if edit {
-            assert!(
-                e.body(&note).contains("Edited outside"),
-                "{}",
-                e.body(&note)
-            );
-        }
-    }
+    at_once(
+        [(false, false), (true, false), (true, true)],
+        |(forget, edit)| {
+            let (mut e, notes) =
+                journal_vault(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
+            let note = dated_note(&notes, &mut e);
+            stays_moved(&notes, &mut e);
+            if edit {
+                e.write("Diary/2025-01-05.md", "Edited outside\n");
+                quiet(&mut e);
+            }
+            rescanned(&mut e, forget);
+            assert_eq!(stored(&e.vault)["journalFolder"], "Diary");
+            settles(&mut e, &notes, &note, "Diary");
+            if edit {
+                assert!(
+                    e.body(&note).contains("Edited outside"),
+                    "{}",
+                    e.body(&note)
+                );
+            }
+        },
+    );
 }
 
 /// N2p: the same for a plain folder, whose move back fails because a file took its old name.
@@ -276,7 +279,7 @@ fn a_folder_move_whose_old_name_a_file_took_waits_with_its_notes() {
 /// day and the dated note edited outside, and the next open cannot read the settings.
 #[test]
 fn a_journal_folder_move_a_crash_cut_short_keeps_its_edited_notes_while_the_settings_are_unread() {
-    for config in ["journal", "Diary"] {
+    at_once(["journal", "Diary"], |config| {
         let (mut e, store) =
             opened_keeping(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
         let notes = NotesService::new(e.tier.clone(), store.clone());
@@ -289,7 +292,7 @@ fn a_journal_folder_move_a_crash_cut_short_keeps_its_edited_notes_while_the_sett
         settles(&mut e, &notes, &note, "Diary");
         assert!(e.body(&note).contains("Note edited outside"), "{config}");
         assert!(e.body(DAY).contains("Day edited outside"), "{config}");
-    }
+    });
 }
 
 /// N1c: the journal folder stays moved, the dated note is edited outside in the session, and

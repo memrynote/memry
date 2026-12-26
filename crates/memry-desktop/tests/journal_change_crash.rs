@@ -35,7 +35,7 @@ use memry_desktop::vault::config::settings::{SettingsError, update_vault_setting
 use memry_desktop::vault::config::{VaultConfigPatch, config_path};
 use memry_desktop::vault::journal_format::JournalDays;
 use serde_json::Value;
-use vault_env::{Env, QUIET};
+use vault_env::{Env, QUIET, at_once};
 
 use crate::journal_change::folder;
 use crate::journal_folder::{
@@ -138,13 +138,13 @@ fn killed_at_every_step(patch: &VaultConfigPatch) {
     let (steps, killed) = change_killed(&e, patch.clone(), None);
     assert!(!killed);
     drop(e);
-    for kill_at in 1..=steps {
+    at_once(1..=steps, |kill_at| {
         let (mut e, notes, store, note) = two_days();
         let (_, killed) = change_killed(&e, patch.clone(), Some(kill_at));
         assert!(killed, "step {kill_at} of {steps}");
         reopened(&mut e);
         settled(&mut e, &notes, &store, &note);
-    }
+    });
 }
 
 /// Recorded, each day's row moved, each day moved, the setting saved. The dated note stays.
@@ -179,7 +179,7 @@ fn killed_and_edited_while_unreadable(patch: &VaultConfigPatch) {
     let (e, ..) = two_days();
     let (steps, _) = change_killed(&e, patch.clone(), None);
     drop(e);
-    for kill_at in 1..=steps {
+    at_once(1..=steps, |kill_at| {
         let (mut e, notes, store, note) = two_days();
         let (_, killed) = change_killed(&e, patch.clone(), Some(kill_at));
         assert!(killed, "step {kill_at} of {steps}");
@@ -196,7 +196,7 @@ fn killed_and_edited_while_unreadable(patch: &VaultConfigPatch) {
             let (_, at) = rows.iter().find(|(row, _)| row == id).unwrap();
             assert!(e.read(at).ends_with(EDIT), "step {kill_at}: {id} at {at}");
         }
-    }
+    });
 }
 
 const EDIT: &str = "Edited outside.\n";
@@ -227,7 +227,7 @@ fn a_saved_journal_changes_record_leaves_a_file_moved_by_hand_alone() {
     let (e, ..) = two_days();
     let (steps, _) = change_killed(&e, folder("Diary"), None);
     drop(e);
-    for replaced in [false, true] {
+    at_once([false, true], |replaced| {
         let (mut e, ..) = two_days();
         let (_, killed) = change_killed(&e, folder("Diary"), Some(steps));
         assert!(killed);
@@ -261,7 +261,7 @@ fn a_saved_journal_changes_record_leaves_a_file_moved_by_hand_alone() {
         );
         assert_eq!(edits(&e), before, "{replaced}");
         assert_eq!(stored(&e.vault)["journalFolder"], "Diary");
-    }
+    });
 }
 
 /// Stopped between a day's two steps (its row in the new folder, its file still in the old),
@@ -296,7 +296,7 @@ fn a_refused_journal_change_killed_on_its_way_back_keeps_every_day() {
     assert!(!killed);
     assert_eq!(stored(&e.vault)["journalFolder"], "journal");
     drop(e);
-    for kill_at in 1..=steps {
+    at_once(1..=steps, |kill_at| {
         let (mut e, notes, store, note) = two_days();
         e.write("Diary/2025-01-03.md", "A note\n");
         std::thread::sleep(QUIET);
@@ -307,7 +307,7 @@ fn a_refused_journal_change_killed_on_its_way_back_keeps_every_day() {
         assert_eq!(stored(&e.vault)["journalFolder"], "journal");
         assert_eq!(e.read("Diary/2025-01-03.md"), "A note\n");
         settled(&mut e, &notes, &store, &note);
-    }
+    });
 }
 
 /// Stopped after its first day moved (P2): the next open puts that day back, so a later change
