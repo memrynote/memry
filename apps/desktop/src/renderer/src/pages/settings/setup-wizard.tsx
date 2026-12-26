@@ -77,6 +77,7 @@ export function SetupWizard({
   } = useAuth()
 
   const [isLoading, setIsLoading] = useState(false)
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [isResending, setIsResending] = useState(false)
   const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null)
   const [recoveryPhraseError, setRecoveryPhraseError] = useState(false)
@@ -140,6 +141,7 @@ export function SetupWizard({
   const handleEmailSubmit = useCallback(
     (submittedEmail: string) => {
       setIsLoading(true)
+      setEmailError(null)
       clearWizardError()
       requestOtp(submittedEmail)
         .then((result) => {
@@ -150,10 +152,10 @@ export function SetupWizard({
         })
         .catch((err: unknown) => {
           setIsLoading(false)
-          setWizardError(extractErrorMessage(err, t('setup.signIn.errors.sendCode')))
+          setEmailError(extractErrorMessage(err, t('setup.signIn.errors.sendCode')))
         })
     },
-    [requestOtp, setWizardStep, setWizardError, clearWizardError, t]
+    [requestOtp, setWizardStep, clearWizardError, t]
   )
 
   const handleOtpVerify = useCallback(
@@ -193,6 +195,7 @@ export function SetupWizard({
 
   const handleGoogleClick = useCallback(() => {
     if (isLoading || isOAuthBusy) return
+    setEmailError(null)
     clearWizardError()
     void initOAuth()
   }, [isLoading, isOAuthBusy, initOAuth, clearWizardError])
@@ -278,7 +281,11 @@ export function SetupWizard({
               <EmailEntryForm
                 onSubmit={handleEmailSubmit}
                 isLoading={signInLoading}
-                error={wizardError}
+                error={emailError}
+                onErrorChange={(error) => {
+                  if (wizardError) clearWizardError()
+                  setEmailError(error)
+                }}
               />
 
               <div className="relative py-1">
