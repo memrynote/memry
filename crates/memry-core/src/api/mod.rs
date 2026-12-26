@@ -71,6 +71,8 @@ pub mod tag_schemas;
 pub mod task_conformance;
 pub mod task_extras;
 pub mod task_fields;
+mod task_page;
+mod task_page_tree;
 pub mod task_records;
 pub mod task_store;
 pub mod task_tree;
