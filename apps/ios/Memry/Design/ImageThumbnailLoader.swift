@@ -16,10 +16,16 @@ enum ImageDownsampler {
 
     /// Converts a layout point size and display scale into a bounded pixel cap.
     static func pixelSize(points: CGFloat, scale: CGFloat, ceiling: Int = maxPreviewPixelSize) -> Int {
+        let safeCeiling = max(ceiling, 1)
         let safeScale = scale.isFinite && scale > 0 ? scale : 1
+        if points == .infinity { return safeCeiling }
         let safePoints = points.isFinite && points > 0 ? points : 1
-        let pixels = Int(ceil(safePoints * safeScale))
-        return min(max(pixels, 1), max(ceiling, 1))
+        let raw = safePoints * safeScale
+        let maxDimension = CGFloat(safeCeiling)
+        if !raw.isFinite || raw >= maxDimension {
+            return safeCeiling
+        }
+        return max(Int(ceil(raw)), 1)
     }
 
     /// Reads the upright pixel dimensions of encoded image bytes without decoding
@@ -104,8 +110,13 @@ final class ImageThumbnailCache: @unchecked Sendable {
     static let shared = ImageThumbnailCache()
 
     private let cache = NSCache<NSString, UIImage>()
+    private let decode: @Sendable (URL, Int) -> UIImage?
 
-    init(totalCostLimit: Int = 20 * 1024 * 1024) {
+    init(
+        totalCostLimit: Int = 20 * 1024 * 1024,
+        decode: @escaping @Sendable (URL, Int) -> UIImage? = { ImageDownsampler.decode(url: $0, maxPixelSize: $1) }
+    ) {
+        self.decode = decode
         cache.totalCostLimit = totalCostLimit
     }
 
@@ -122,11 +133,17 @@ final class ImageThumbnailCache: @unchecked Sendable {
             return hit
         }
         let task = Task.detached(priority: .userInitiated) { [self] () -> UIImage? in
-            if Task.isCancelled { return nil }
-            guard let image = ImageDownsampler.decode(url: url, maxPixelSize: maxPixelSize) else {
+            guard !Task.isCancelled,
+                  let keyBefore = cacheKey(url: url, maxPixelSize: maxPixelSize)
+            else { return nil }
+            guard let image = decode(url, maxPixelSize) else {
                 return nil
             }
-            store(image, url: url, maxPixelSize: maxPixelSize)
+            guard !Task.isCancelled else { return nil }
+            // Only cache if the file identity (inode, size, mtime) did not change mid-decode.
+            if cacheKey(url: url, maxPixelSize: maxPixelSize) == keyBefore {
+                store(image, forKey: keyBefore)
+            }
             return image
         }
         return await withTaskCancellationHandler {
@@ -140,18 +157,17 @@ final class ImageThumbnailCache: @unchecked Sendable {
         cache.removeAllObjects()
     }
 
-    private func store(_ image: UIImage, url: URL, maxPixelSize: Int) {
-        guard let key = cacheKey(url: url, maxPixelSize: maxPixelSize) else { return }
+    private func store(_ image: UIImage, forKey key: NSString) {
         let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
         cache.setObject(image, forKey: key, cost: cost)
     }
 
-    /// Incorporates file size and mtime so an overwritten path never serves a
-    /// stale decoded bitmap.
+    /// Incorporates inode, file size, and mtime so an overwritten or replaced
+    /// path never serves a stale decoded bitmap.
     private func cacheKey(url: URL, maxPixelSize: Int) -> NSString? {
         let path = url.path(percentEncoded: false)
         var st = stat()
         guard stat(path, &st) == 0 else { return nil }
-        return "\(path)#\(maxPixelSize)#\(st.st_size)#\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)" as NSString
+        return "\(path)#\(maxPixelSize)#\(st.st_ino)#\(st.st_size)#\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)" as NSString
     }
 }

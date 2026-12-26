@@ -229,11 +229,9 @@ struct InboxThumbnail: View {
                 loaded = nil
                 return
             }
-            if let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels) {
-                loaded = (url, maxPixels, decoded)
-            } else {
-                loaded = nil
-            }
+            let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
+            loaded = decoded.map { (url, maxPixels, $0) }
         }
         .accessibilityHidden(true)
     }

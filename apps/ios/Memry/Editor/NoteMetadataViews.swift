@@ -58,8 +58,9 @@ struct NoteCoverView: View {
                             NoteCoverPlaceholder(waiting: true)
                         }
                     }
-                    .task(id: url) {
+                    .task(id: CoverTaskKey(url: url, maxPixels: maxPixels)) {
                         let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels)
+                        guard !Task.isCancelled else { return }
                         loaded = (url, maxPixels, decoded)
                     }
                 } else {
@@ -78,6 +79,11 @@ struct NoteCoverView: View {
             return loaded.image
         }
         return ImageThumbnailCache.shared.cached(url: url, maxPixelSize: maxPixels)
+    }
+
+    private struct CoverTaskKey: Equatable {
+        let url: URL
+        let maxPixels: Int
     }
 }
 

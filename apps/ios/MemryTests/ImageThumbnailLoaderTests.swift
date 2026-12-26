@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import os
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -155,13 +156,102 @@ struct ImageThumbnailLoaderTests {
         #expect(secondCG.width == 64 && secondCG.height == 64)
     }
 
-    @Test("pixelSize computes bounded positive pixel dimensions")
-    func pixelSizeBounds() {
+    @Test("pixelSize and LensImageImport clamp extreme and invalid values without overflow")
+    func pixelSizeBounds() throws {
         #expect(ImageDownsampler.pixelSize(points: 44, scale: 3) == 132)
         #expect(ImageDownsampler.pixelSize(points: 44, scale: 2) == 88)
         #expect(ImageDownsampler.pixelSize(points: 720, scale: 3) == ImageDownsampler.maxPreviewPixelSize)
+        #expect(ImageDownsampler.pixelSize(points: .greatestFiniteMagnitude, scale: 3) == ImageDownsampler.maxPreviewPixelSize)
+        #expect(ImageDownsampler.pixelSize(points: 1e200, scale: 1e200) == ImageDownsampler.maxPreviewPixelSize)
+        #expect(ImageDownsampler.pixelSize(points: .infinity, scale: 3) == ImageDownsampler.maxPreviewPixelSize)
         #expect(ImageDownsampler.pixelSize(points: 0, scale: 3) == 3)
+        #expect(ImageDownsampler.pixelSize(points: -50, scale: 3) == 3)
         #expect(ImageDownsampler.pixelSize(points: .nan, scale: .nan) == 1)
+
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("lens-small.png")
+        try writePNG(makePatternImage(width: 64, height: 64), to: url)
+        let data = try Data(contentsOf: url)
+
+        let extreme = try #require(LensImageImport.downsample(data, maxLongEdge: .greatestFiniteMagnitude))
+        #expect(try #require(extreme.cgImage).width == 64)
+        #expect(LensImageImport.downsample(data, maxLongEdge: 0) == nil)
+        #expect(LensImageImport.downsample(data, maxLongEdge: -10) == nil)
+        #expect(LensImageImport.downsample(data, maxLongEdge: .nan) == nil)
+    }
+
+    @Test("LocalImage falls back to reading width when synced previewWidth is non-positive or non-finite")
+    func localImageNonPositivePreviewWidth() {
+        let readingMax = ImageDownsampler.pixelSize(points: Tokens.Size.reading, scale: 3)
+        #expect(LocalImage.targetPixelSize(maxWidth: nil, displayScale: 3) == readingMax)
+        #expect(LocalImage.targetPixelSize(maxWidth: 0, displayScale: 3) == readingMax)
+        #expect(LocalImage.targetPixelSize(maxWidth: -120, displayScale: 3) == readingMax)
+        #expect(LocalImage.targetPixelSize(maxWidth: .nan, displayScale: 3) == readingMax)
+        #expect(LocalImage.targetPixelSize(maxWidth: .infinity, displayScale: 3) == readingMax)
+        #expect(LocalImage.targetPixelSize(maxWidth: 200, displayScale: 3) == 600)
+    }
+
+    @Test("replacing a file mid-decode never poisons the cache for the new file")
+    func midDecodeReplacementDoesNotPoisonCache() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = dir.appendingPathComponent("swapped.png")
+        try writePNG(makePatternImage(width: 200, height: 150), to: url)
+
+        let replacement = dir.appendingPathComponent("replacement.png")
+        try writePNG(makePatternImage(width: 64, height: 64), to: replacement)
+
+        let swapped = OSAllocatedUnfairLock(initialState: false)
+        let cache = ImageThumbnailCache(totalCostLimit: 4 * 1024 * 1024) { targetURL, maxPixels in
+            let image = ImageDownsampler.decode(url: targetURL, maxPixelSize: maxPixels)
+            let shouldSwap = swapped.withLock { done -> Bool in
+                if done { return false }
+                done = true
+                return true
+            }
+            if shouldSwap {
+                // Atomically swap in a brand-new inode and dimensions before load() stores.
+                _ = try? FileManager.default.replaceItemAt(targetURL, withItemAt: replacement)
+            }
+            return image
+        }
+
+        _ = await cache.load(url: url, maxPixelSize: 132)
+        // New file must NOT receive the stale 132x99 decoded bitmap under its cache key.
+        #expect(cache.cached(url: url, maxPixelSize: 132) == nil)
+
+        let fresh = try #require(await cache.load(url: url, maxPixelSize: 132))
+        let freshCG = try #require(fresh.cgImage)
+        #expect(freshCG.width == 64 && freshCG.height == 64)
+        #expect(cache.cached(url: url, maxPixelSize: 132) === fresh)
+    }
+
+    @Test("a cancelled load returns nil and does not populate the cache")
+    func cancelledLoadDoesNotPopulateCache() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = dir.appendingPathComponent("cancel.png")
+        try writePNG(makePatternImage(width: 200, height: 150), to: url)
+
+        let (started, markStarted) = AsyncStream.makeStream(of: Void.self)
+        let release = DispatchSemaphore(value: 0)
+        let cache = ImageThumbnailCache(totalCostLimit: 4 * 1024 * 1024) { targetURL, maxPixels in
+            markStarted.yield()
+            _ = release.wait(timeout: .now() + 5)
+            return ImageDownsampler.decode(url: targetURL, maxPixelSize: maxPixels)
+        }
+
+        let loadTask = Task { await cache.load(url: url, maxPixelSize: 132) }
+        for await _ in started { break }
+        loadTask.cancel()
+        release.signal()
+
+        let result = await loadTask.value
+        #expect(result == nil)
+        #expect(cache.cached(url: url, maxPixelSize: 132) == nil)
     }
 
     // MARK: - Helpers

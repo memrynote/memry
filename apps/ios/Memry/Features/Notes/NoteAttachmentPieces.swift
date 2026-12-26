@@ -123,7 +123,16 @@ struct LocalImage: View {
     @State private var loaded: (path: URL, maxPixels: Int, image: UIImage?)?
 
     private var maxPixels: Int {
-        let targetPoints = maxWidth.map { min(CGFloat($0), Tokens.Size.reading) } ?? Tokens.Size.reading
+        Self.targetPixelSize(maxWidth: maxWidth, displayScale: displayScale)
+    }
+
+    static func targetPixelSize(maxWidth: Double?, displayScale: CGFloat) -> Int {
+        let targetPoints: CGFloat
+        if let maxWidth, maxWidth.isFinite, maxWidth > 0 {
+            targetPoints = min(CGFloat(maxWidth), Tokens.Size.reading)
+        } else {
+            targetPoints = Tokens.Size.reading
+        }
         return ImageDownsampler.pixelSize(points: targetPoints, scale: displayScale)
     }
 
@@ -174,6 +183,7 @@ struct LocalImage: View {
         }
         .task(id: TaskKey(path: path, maxPixels: maxPixels)) {
             let decoded = await ImageThumbnailCache.shared.load(url: path, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
             loaded = (path, maxPixels, decoded)
         }
     }

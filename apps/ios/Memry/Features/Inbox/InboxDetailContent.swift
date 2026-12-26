@@ -115,12 +115,13 @@ struct InboxDetailContent: View {
             .overlay {
                 RoundedRectangle(cornerRadius: Tokens.Radius.card).strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
             }
-            .task(id: localHero) {
+            .task(id: HeroTaskKey(url: localHero, maxPixels: heroMaxPixels)) {
                 guard let url = localHero else {
                     loadedHero = nil
                     return
                 }
                 let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: heroMaxPixels)
+                guard !Task.isCancelled else { return }
                 loadedHero = (url, heroMaxPixels, decoded)
             }
             if article, let text = item.content, !text.isEmpty {
@@ -304,6 +305,10 @@ struct InboxDetailContent: View {
             }
         }
     }
+    private struct HeroTaskKey: Equatable {
+        let url: URL?
+        let maxPixels: Int
+    }
 }
 
 /// An image that zooms with a pinch and opens full screen on tap (Paper 12).
@@ -366,6 +371,7 @@ private struct InboxLocalZoomableImage<Fallback: View>: View {
         }
         .task(id: file) {
             let decoded = await ImageThumbnailCache.shared.load(url: file, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
             loaded = (file, decoded)
         }
     }

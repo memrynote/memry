@@ -326,7 +326,7 @@ struct NoteCoverBand: View {
             picture = .remote(url)
         case let .attachment(owners, url):
             let mine = generation, read = await resolve(owners: owners, url: url, fetching: true)
-            guard mine == generation else { return }
+            guard !Task.isCancelled, mine == generation else { return }
             (picture, provisional) = NoteCoverRead.settle(read, shown: shown, held: provisional)
         }
     }
@@ -353,10 +353,9 @@ struct NoteCoverBand: View {
         if let path = attachment.intactPath {
             let points = height.map { max($0 * 1.5, Tokens.Size.minimumHitArea) } ?? Tokens.Size.reading
             let maxPixels = ImageDownsampler.pixelSize(points: points, scale: displayScale)
-            let image = await ImageThumbnailCache.shared.load(
-                url: AttachmentPaths.url(for: path), maxPixelSize: maxPixels
-            ).map(NoteCoverPicture.image)
-            return NoteCoverRead(picture: image ?? .missing, binding: bound)
+            let image = await ImageThumbnailCache.shared.load(url: AttachmentPaths.url(for: path), maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return nil }
+            return NoteCoverRead(picture: image.map(NoteCoverPicture.image) ?? .missing, binding: bound)
         }
         guard fetching, let filler else { return NoteCoverRead(picture: .waiting, binding: bound) }
         do {

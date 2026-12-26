@@ -110,7 +110,13 @@ enum LensPermissionBlock: Equatable, Sendable, Identifiable {
 /// library pick never holds full-resolution bitmaps in memory.
 enum LensImageImport {
     static func downsample(_ data: Data, maxLongEdge: CGFloat = VisionLensOCR.maxPDFRenderLongEdge) -> UIImage? {
-        ImageDownsampler.decode(data: data, maxPixelSize: Int(ceil(maxLongEdge)))
+        guard maxLongEdge > 0 else { return nil }
+        let maxPixels = ImageDownsampler.pixelSize(
+            points: maxLongEdge,
+            scale: 1,
+            ceiling: Int(VisionLensOCR.maxPDFRenderLongEdge)
+        )
+        return ImageDownsampler.decode(data: data, maxPixelSize: maxPixels)
     }
 }
 
