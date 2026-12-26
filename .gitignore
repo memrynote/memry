@@ -79,6 +79,16 @@ Thumbs.db
 # Built by crates/memry-core/build-xcframework.sh; the generated Swift next to it
 # IS committed, the binary is not (rust-ci rebuilds it).
 packages/swift/MemryCore/MemryCoreFFI.xcframework/
+# Built by crates/memry-core/build-android.sh; the generated Kotlin next to it
+# IS committed, the native libraries are not (rust-ci rebuilds them).
+packages/kotlin/MemryCore/src/main/jniLibs/
+# Android Gradle and Kotlin caches and build outputs.
+packages/kotlin/MemryCore/build/
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/**/build/
+# Machine-local Android SDK path written by Android Studio / Gradle.
+apps/android/local.properties
 crates/target/
 apps/ios/**/xcuserdata/
 apps/ios/**/*.xcuserdatad/
