@@ -22,6 +22,8 @@ on:
       - scripts/check-architecture-boundaries.js
       - scripts/dev-android.sh
       - .github/workflows/android-ci.yml
+  schedule:
+    - cron: '41 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -157,3 +159,223 @@ jobs:
             apps/android/app/build/outputs/apk/debug/app-debug.apk
             apps/android/app/build/outputs/mapping/staging/mapping.txt
           retention-days: 7
+
+      - name: Upload emulator inputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-build
+          path: |
+            packages/kotlin/MemryCore/src/main/jniLibs
+            apps/android/app/build/outputs/apk/staging/app-staging.apk
+          retention-days: 1
+
+  emulator:
+    name: Emulator tests (API 37, 16 KB)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Install Android NDK 30.0.16248370
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Download emulator inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: android-ci-build
+          path: .
+
+      - name: Run conformance, UI, and launch smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MEMRY_ANDROID_AVD: memry-ci
+        with:
+          api-level: '37.0'
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: medium_phone
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          avd-name: memry-ci
+          disable-animations: true
+          script: bash apps/android/scripts/ci-emulator.sh
+
+      - name: Upload emulator test results and smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-api37
+          path: |
+            apps/android/app/build/outputs/androidTest-results/
+            apps/android/app/build/reports/androidTests/
+            packages/kotlin/MemryCore/build/outputs/androidTest-results/
+            packages/kotlin/MemryCore/build/reports/androidTests/
+            apps/android/build/smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  emulator-min:
+    name: Emulator tests (API 31)
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Install Android NDK 30.0.16248370
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Download emulator inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: android-ci-build
+          path: .
+
+      - name: Run conformance, UI, and launch smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MEMRY_ANDROID_AVD: memry-ci
+        with:
+          api-level: '31'
+          target: google_apis
+          arch: x86_64
+          profile: medium_phone
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          avd-name: memry-ci
+          disable-animations: true
+          script: bash apps/android/scripts/ci-emulator.sh
+
+      - name: Upload emulator test results and smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-api31
+          path: |
+            apps/android/app/build/outputs/androidTest-results/
+            apps/android/app/build/reports/androidTests/
+            packages/kotlin/MemryCore/build/outputs/androidTest-results/
+            packages/kotlin/MemryCore/build/reports/androidTests/
+            apps/android/build/smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report-failure:
+    name: Open issue on failure
+    needs: [check, build, emulator, emulator-min]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open or update tracking issue
+        uses: actions/github-script@v7
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        with:
+          script: |
+            const failed = Object.entries(JSON.parse(process.env.JOB_RESULTS))
+              .filter(([, job]) => job.result !== 'success')
+              .map(([name, job]) => `${name} (${job.result})`);
+            const titlePrefix = '[android-nightly] Android nightly failed';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              `Android nightly CI failed on \`${context.ref}\` at ${new Date().toISOString()}.`,
+              '',
+              `Run: ${runUrl}`,
+              'API levels covered: API 37 (16 KB) and API 31.',
+              `Failed jobs: ${failed.join(', ')}`,
+            ].join('\n');
+
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const existing = issues.find((issue) => issue.title.startsWith(titlePrefix));
+
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+              core.info(`Commented on existing issue #${existing.number}`);
+            } else {
+              const { data: created } = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: titlePrefix,
+                body,
+              });
+              core.info(`Opened issue #${created.number}`);
+            }
