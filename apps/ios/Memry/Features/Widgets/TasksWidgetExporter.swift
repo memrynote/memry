@@ -26,11 +26,26 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
     let carriesContent = true
 
     func build(_ context: WidgetExportContext) throws -> TasksSnapshot {
+        // Retry once or twice if a concurrent foreground write on
+        // `CoreExecutor.shared` committed between `core.all()` and the batch
+        // view query, so a torn row/list completion state never hits disk.
+        var latest: TasksSnapshot?
+        for attempt in 0 ..< 3 {
+            let (file, consistent) = try buildAttempt(context)
+            if consistent || attempt == 2 { return file }
+            latest = file
+        }
+        return latest ?? TasksSnapshot(
+            vaultId: context.vault.id(), writtenAt: context.now, days: [], lists: [:], tasks: [:]
+        )
+    }
+
+    private func buildAttempt(_ context: WidgetExportContext) throws -> (TasksSnapshot, Bool) {
         var file = TasksSnapshot(
             vaultId: context.vault.id(), writtenAt: context.now, days: [], lists: [:], tasks: [:]
         )
         // With Tasks off the file holds no list: the widget draws module-off.
-        guard context.device.features.tasks else { return file }
+        guard context.device.features.tasks else { return (file, true) }
         let core = try context.vault.tasks(store: context.secureStore)
         let defaults = defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
         var view = TasksViewState.saved(vaultId: file.vaultId, defaults: defaults) ?? TasksViewState()
@@ -63,6 +78,12 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             .map { TaskListSelection.project(id: $0.id) }
             .filter { installed.contains($0) }
             .prefix(TasksSnapshot.projectLimit).map(\.id)).sorted()
+        let queriedProjects = context.scopeTaskListsToInstalled
+            ? projectCatalog.filter { installed.contains(.project(id: $0.id)) }
+            : projectCatalog
+        let queriedFilters = context.scopeTaskListsToInstalled
+            ? filterCatalog.filter { installed.contains(.filter(id: $0.id)) }
+            : filterCatalog
         let calendar = TaskDates.calendar(in: context.timeZone)
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
@@ -76,28 +97,37 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             for key in TaskListKey.allCases where key.isDaily {
                 plan.tab(TasksTab(key), now: day, into: .day(offset, key.rawValue))
             }
-            for filter in filterCatalog {
+            for filter in queriedFilters {
                 plan.filter(filter, now: day, into: .day(offset, TaskListSelection.filter(id: filter.id).id))
             }
         }
         plan.tab(.all, now: context.now, into: .file(TaskListKey.all.rawValue))
-        for project in projectCatalog {
+        for project in queriedProjects {
             plan.project(project.id, now: context.now, into: .file(TaskListSelection.project(id: project.id).id))
         }
-        for (slot, list) in try plan.answer(core) {
+        var consistent = true
+        for (slot, list, activeRowsOnly) in try plan.answer(core) {
             switch slot {
             case let .day(offset, key): file.days[offset].lists[key] = list
             case let .file(key): file.lists[key] = list
             }
-            for id in list.rows + list.done where file.tasks[id] == nil {
-                file.tasks[id] = table.row(id)
+            for id in list.rows {
+                guard let item = table.items[id] else { consistent = false; continue }
+                if activeRowsOnly, item.isDone { consistent = false }
+                if file.tasks[id] == nil { file.tasks[id] = table.row(id) }
+            }
+            for id in list.done {
+                guard let item = table.items[id] else { consistent = false; continue }
+                if !item.isDone { consistent = false }
+                if file.tasks[id] == nil { file.tasks[id] = table.row(id) }
             }
         }
+        guard consistent else { return (file, false) }
         for action in context.outbox.pending(now: context.now) where action.vaultId == file.vaultId
             && context.now.timeIntervalSince(action.createdAt) <= WidgetOutbox.maxAge {
             file = file.toggling(action.taskId, done: action.kind == .completeTask)
         }
-        return file
+        return (file, true)
     }
 }
 
@@ -138,6 +168,7 @@ private struct TaskListPlan {
     private struct Request {
         let slot: Slot
         let query: TaskViewQuery
+        let activeRowsOnly: Bool
         let layout: (TaskViewResult) -> TasksSnapshot.List
     }
 
@@ -175,6 +206,7 @@ private struct TaskListPlan {
             query: TaskListRules.projectQuery(
                 id, now: TaskDates.localInstant(now, zone: timeZone), weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
+            activeRowsOnly: true,
             layout: { result in
                 TasksSnapshot.List(
                     open: TaskListRules.projectRowIds(result.taskIds, items: items),
@@ -185,9 +217,11 @@ private struct TaskListPlan {
     }
 
     /// Every list, from one core call over one read of the vault.
-    func answer(_ core: Tasks) throws -> [(Slot, TasksSnapshot.List)] {
+    func answer(_ core: Tasks) throws -> [(Slot, TasksSnapshot.List, Bool)] {
         let results = try core.views(queries: requests.map(\.query))
-        return zip(requests, results).map { request, result in (request.slot, request.layout(result)) }
+        return zip(requests, results).map { request, result in
+            (request.slot, request.layout(result), request.activeRowsOnly)
+        }
     }
 
     private mutating func page(_ view: TasksViewState, now: Date, into slot: Slot) {
@@ -198,6 +232,7 @@ private struct TaskListPlan {
             query: TaskListRules.query(
                 view, now: now, zone: timeZone, weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
+            activeRowsOnly: view.filters.completion == "active",
             layout: { result in
                 let sections = TaskListRules.sections(
                     result, view: view, items: items, today: today, orders: orders
