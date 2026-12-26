@@ -3,6 +3,7 @@ import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { useT } from '@memry/i18n/renderer'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, Plus } from '@/lib/icons'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { parseLocalDate } from './date-utils'
@@ -51,7 +52,9 @@ export function CalendarToolbar({
   const prefersReducedMotion = useReducedMotion()
   const layoutGroupId = useId()
   const anchorParsed = parseLocalDate(anchorDate)
-  const monthName = new Intl.DateTimeFormat(i18n.language, { month: 'long' }).format(anchorParsed)
+  const monthName = getCachedDateTimeFormat(i18n.language, { month: 'long' }, 'month=long').format(
+    anchorParsed
+  )
   const yearStr = String(anchorParsed.getFullYear())
 
   return (
