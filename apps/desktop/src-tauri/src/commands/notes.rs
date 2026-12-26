@@ -19,6 +19,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Instant;
 
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
@@ -47,7 +48,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use crate::events::{NoteTagsChangedEvent, broadcast};
-use crate::shell::{external, services};
+use crate::shell::{external, services, telemetry_hooks};
 
 /// The open vault, or the localized "no vault is open".
 pub(crate) fn open_vault<R: Runtime>(app: &AppHandle<R>) -> Result<OpenVault, CommandError> {
@@ -140,10 +141,13 @@ pub async fn notes_rename<R: Runtime>(
     new_title: String,
 ) -> Result<NoteView, CommandError> {
     blocking("notes_rename", move || {
+        let started = Instant::now();
         let open = open_vault(&app)?;
-        service(&app)?
+        let note = service(&app)?
             .rename(&open, &id, &new_title)
-            .map_err(|error| failed(&error))
+            .map_err(|error| failed(&error))?;
+        telemetry_hooks::note_action_since(&app, &id, "renamed", started);
+        Ok(note)
     })
     .await
 }
@@ -182,10 +186,15 @@ pub async fn notes_update<R: Runtime>(
     input: NoteUpdateInput,
 ) -> Result<NoteUpdatedView, CommandError> {
     blocking("notes_update", move || {
+        let started = Instant::now();
+        let note_id = input.id.clone();
         let open = open_vault(&app)?;
-        let updated = service(&app)?
-            .update(&open, input)
-            .map_err(|error| failed(&error))?;
+        let updated = service(&app)?.update(&open, input).map_err(|error| {
+            let err = failed(&error);
+            telemetry_hooks::note_ipc_failed(&app, &note_id, &err.code);
+            err
+        })?;
+        telemetry_hooks::note_ipc_updated(&app, &note_id, started);
         if updated.tags_changed {
             broadcast(&app, NoteTagsChangedEvent);
         }
@@ -272,10 +281,13 @@ pub async fn notes_move<R: Runtime>(
     new_folder: String,
 ) -> Result<MovedNoteView, CommandError> {
     blocking("notes_move", move || {
+        let started = Instant::now();
         let open = open_vault(&app)?;
-        service(&app)?
+        let moved = service(&app)?
             .move_to_folder(&open, &id, &new_folder)
-            .map_err(|error| failed(&error))
+            .map_err(|error| failed(&error))?;
+        telemetry_hooks::note_action_since(&app, &id, "moved", started);
+        Ok(moved)
     })
     .await
 }
@@ -324,11 +336,12 @@ pub async fn notes_get_positions<R: Runtime>(
 #[specta::specta]
 pub async fn notes_get(app: AppHandle<Wry>, id: String) -> Result<Option<NoteView>, CommandError> {
     blocking("notes_get", move || {
+        let started = Instant::now();
         let telemetry = services::telemetry(&app);
         let note = read::get(&open_vault(&app)?, &id, telemetry.as_deref())
             .map_err(|error| failed(&error))?;
         if note.is_some() {
-            track(&app, "note_opened", "opened");
+            telemetry_hooks::track_note_opened(&app, telemetry_hooks::elapsed_ms(started));
         }
         Ok(note)
     })

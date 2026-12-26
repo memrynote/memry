@@ -158,6 +158,7 @@ mod place;
 mod reconcile;
 mod schedule;
 mod task_status;
+pub(crate) mod telemetry;
 #[cfg(test)]
 mod tests;
 mod unfiled;
@@ -172,3 +173,4 @@ pub use schedule::{
     COOLDOWN_FACTOR, DEBOUNCE, Failure, MAX_COOLDOWN, MAX_RETRY_AFTER, RETRY_AFTER, WriteBack,
     WriteBackFailed,
 };
+pub use telemetry::TelemetrySlot;

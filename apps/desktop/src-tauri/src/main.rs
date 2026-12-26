@@ -78,6 +78,27 @@ fn launch_env() -> LaunchEnv {
             eprintln!("ERROR e2e control file: {error}");
             std::process::exit(2);
         }
+        // Only a development E2E build advertises this capability to the offline runner.
+        // Check the effective control-file overlay before any shell service can start.
+        if env.get("MEMRY_TELEMETRY_REHEARSAL").is_some() {
+            if option_env!("MEMRY_BUILD_ENV") != Some("development") {
+                std::process::exit(2);
+            }
+            let base = env.get("SYNC_SERVER_URL").unwrap_or_default();
+            if !memry_desktop::e2e::E2eGate::from_env(&env).is_open()
+                || env.get("MEMRY_TELEMETRY_REHEARSAL") != Some("memry-isolated-e2e-telemetry-v1")
+                || env.get("MEMRY_APP_DATA_DIR")
+                    != std::env::var("MEMRY_APP_DATA_DIR").ok().as_deref()
+                || !base.starts_with("http://127.0.0.1:")
+                || base
+                    .trim_start_matches("http://127.0.0.1:")
+                    .parse::<u16>()
+                    .is_err()
+                || env.get("TELEMETRY_ENDPOINT") != Some(format!("{base}/telemetry/batch").as_str())
+            {
+                std::process::exit(2);
+            }
+        }
         env
     }
     #[cfg(not(feature = "e2e"))]

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
 use super::pass::{Keep, Outcome, Pass};
+use super::telemetry::{TelemetrySlot, WriteBackTelemetry, log_outcome};
 
 const SCOPE: &str = "vault_writeback";
 
@@ -185,19 +186,38 @@ pub struct WriteBack {
 }
 
 impl WriteBack {
+    #[cfg(test)]
     pub(crate) fn start(
         runner: impl Runner,
         failures: broadcast::Sender<WriteBackFailed>,
     ) -> std::io::Result<Self> {
-        Self::start_retrying_after(runner, failures, RETRY_AFTER)
+        Self::start_with_telemetry_and_retry(runner, failures, RETRY_AFTER, None)
+    }
+
+    pub(crate) fn start_with_telemetry(
+        runner: impl Runner,
+        failures: broadcast::Sender<WriteBackFailed>,
+        telemetry: Option<TelemetrySlot>,
+    ) -> std::io::Result<Self> {
+        Self::start_with_telemetry_and_retry(runner, failures, RETRY_AFTER, telemetry)
     }
 
     /// [`Self::start`] whose first retry comes `first_retry` after a failed write, the last one
     /// scaled with it: the retry tests' clock.
+    #[cfg(test)]
     pub(crate) fn start_retrying_after(
         runner: impl Runner,
         failures: broadcast::Sender<WriteBackFailed>,
         first_retry: Duration,
+    ) -> std::io::Result<Self> {
+        Self::start_with_telemetry_and_retry(runner, failures, first_retry, None)
+    }
+
+    pub(crate) fn start_with_telemetry_and_retry(
+        runner: impl Runner,
+        failures: broadcast::Sender<WriteBackFailed>,
+        first_retry: Duration,
+        telemetry: Option<TelemetrySlot>,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue {
@@ -206,13 +226,14 @@ impl WriteBack {
             }),
             changed: Condvar::new(),
         });
+        let telemetry = WriteBackTelemetry::new(telemetry);
         let thread = {
             let shared = shared.clone();
             std::thread::Builder::new()
                 .name("vault-writeback".into())
                 .spawn(move || {
                     let _closed = Closed(&shared);
-                    work(&shared, &runner, &failures);
+                    work(&shared, &runner, &failures, telemetry);
                 })?
         };
         Ok(Self {
@@ -361,7 +382,12 @@ impl Drop for WriteBack {
     }
 }
 
-fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<WriteBackFailed>) {
+fn work(
+    shared: &Shared,
+    runner: &impl Runner,
+    failures: &broadcast::Sender<WriteBackFailed>,
+    mut telemetry: WriteBackTelemetry,
+) {
     let mut queue = shared.lock();
     loop {
         if queue.due.is_empty() && !queue.later.is_empty() {
@@ -406,12 +432,12 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                 let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| runner.run(&note_id)))
                     .unwrap_or_else(|_| Outcome::Broken("the pass panicked".into()));
                 let finished = Instant::now();
-                log(&note_id, &outcome, retrying);
+                log_outcome(SCOPE, &note_id, &outcome, retrying);
                 let cost = Cost {
                     finished,
                     took: finished - started,
                 };
-                let tell = {
+                let (tell, attempts, retry_scheduled) = {
                     let mut queue = shared.lock();
                     queue.cost.insert(note_id.clone(), cost);
                     #[cfg(feature = "e2e")]
@@ -435,25 +461,26 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                         Outcome::FrontmatterUnreadable(_) => Some(Failure::Frontmatter),
                         _ => None,
                     };
+                    let prior_failures = queue.retries.get(&note_id).map_or(0, |retry| retry.1);
                     // A failed read or write may succeed later (a full disk, a file held open),
                     // so it is retried for a while; a pass that cannot finish, or a frontmatter
                     // that does not parse, waits for a change and the note's next schedule.
                     let retry = match &outcome {
-                        Outcome::Failed(reason) => {
-                            let failed = queue.retries.get(&note_id).map_or(0, |retry| retry.1) + 1;
+                        Outcome::Failed(_) => {
+                            let failed = prior_failures + 1;
                             let delay = retry_after(queue.first_retry, failed);
                             if delay.is_none() {
                                 tracing::warn!(
                                     scope = SCOPE,
-                                    note_id,
                                     failed,
-                                    "the write-back gave up retrying the failed write: {reason}"
+                                    "the write-back gave up retrying the failed write"
                                 );
                             }
                             delay.map(|delay| (finished + delay, failed))
                         }
                         _ => None,
                     };
+                    let retry_scheduled = retry.is_some();
                     match retry {
                         Some(retry) => queue.retries.insert(note_id.clone(), retry),
                         None => queue.retries.remove(&note_id),
@@ -468,15 +495,22 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                     if edited && (failure.is_some() || waits) {
                         queue.edited.insert(note_id.clone());
                     }
-                    match failure {
+                    let tell = match failure {
                         Some(reason) if queue.failing.insert(note_id.clone()) => Some(reason),
                         Some(_) => None,
                         None => {
                             queue.failing.remove(&note_id);
                             None
                         }
-                    }
+                    };
+                    let attempts = if failure.is_some() {
+                        prior_failures + 1
+                    } else {
+                        prior_failures
+                    };
+                    (tell, attempts, retry_scheduled)
                 };
+                telemetry.record_outcome(&note_id, &outcome, cost.took, attempts, retry_scheduled);
                 if edited && matches!(outcome, Outcome::Wrote { .. }) {
                     runner.edited(&note_id);
                 }
@@ -534,43 +568,5 @@ impl Drop for Closed<'_> {
     fn drop(&mut self) {
         self.0.lock().closed = true;
         self.0.changed.notify_all();
-    }
-}
-
-/// `retrying`: the note's last write failed too, which was logged.
-fn log(note_id: &str, outcome: &Outcome, retrying: bool) {
-    match outcome {
-        Outcome::Wrote { .. } | Outcome::Unchanged => {
-            tracing::debug!(scope = SCOPE, note_id, outcome = ?outcome);
-        }
-        // Nothing heals a forked body on its own: the file stays until someone looks.
-        Outcome::Kept(Keep::Forked(fork)) => {
-            tracing::error!(
-                scope = SCOPE,
-                note_id,
-                fork = ?fork,
-                "the note's body forked, so its file was kept"
-            );
-        }
-        Outcome::Kept(keep) => {
-            tracing::info!(scope = SCOPE, note_id, keep = ?keep, "the file was kept");
-        }
-        Outcome::Failed(reason) if retrying => {
-            tracing::debug!(
-                scope = SCOPE,
-                note_id,
-                "the write-back retry failed: {reason}"
-            );
-        }
-        Outcome::Failed(reason) | Outcome::Broken(reason) => {
-            tracing::error!(scope = SCOPE, note_id, "the write-back failed: {reason}");
-        }
-        Outcome::FrontmatterUnreadable(reason) => {
-            tracing::warn!(
-                scope = SCOPE,
-                note_id,
-                "the file's frontmatter does not parse, so it is kept: {reason}"
-            );
-        }
     }
 }

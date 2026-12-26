@@ -19,6 +19,22 @@ pub fn dir(data_dir: &Path) -> PathBuf {
     data_dir.join(DIR_NAME)
 }
 
+/// Returns `true` if `dir` holds a completed `.dmp` file modified at or after `since`.
+pub fn has_dump_since(dir: &Path, since: SystemTime) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        let path = entry.path();
+        path.extension().is_some_and(|e| e == EXTENSION)
+            && entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .is_some_and(|modified| modified >= since)
+    })
+}
+
 /// A new, unique path in `dir` for a dump being written (`<uuid>.dmp.part`). `complete` gives it
 /// its `.dmp` name once it is written, so a `.dmp` file is always a whole dump.
 pub fn new_partial_path(dir: &Path) -> PathBuf {
@@ -191,5 +207,9 @@ mod tests {
         assert_eq!(done.extension().and_then(|e| e.to_str()), Some("dmp"));
         assert_eq!(fs::read_to_string(&done).expect("read"), "written");
         assert!(!a.exists());
+        let before = SystemTime::now() - Duration::from_secs(60);
+        let future = SystemTime::now() + Duration::from_secs(60);
+        assert!(has_dump_since(tmp.path(), before));
+        assert!(!has_dump_since(tmp.path(), future));
     }
 }

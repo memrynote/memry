@@ -58,7 +58,9 @@ pub async fn search_query<R: Runtime>(
     input: SearchQueryInput,
 ) -> Result<SearchResponse, CommandError> {
     blocking("search_query", move || {
-        searching(&app, |searcher| searcher.query(input))
+        searching(&app, |searcher| searcher.query(input)).inspect_err(|error| {
+            crate::shell::telemetry_hooks::track_search_failed(&app, "global", &error.code);
+        })
     })
     .await
 }
@@ -73,7 +75,9 @@ pub async fn search_quick<R: Runtime>(
     note_file_types: Option<Vec<String>>,
 ) -> Result<QuickSearchResponse, CommandError> {
     blocking("search_quick", move || {
-        searching(&app, |searcher| searcher.quick(&text, note_file_types))
+        searching(&app, |searcher| searcher.quick(&text, note_file_types)).inspect_err(|error| {
+            crate::shell::telemetry_hooks::track_search_failed(&app, "quick", &error.code);
+        })
     })
     .await
 }

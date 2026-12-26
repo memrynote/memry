@@ -28,7 +28,7 @@ use crate::vault::journal_rename::{JournalVault, finish_journal_change};
 use crate::vault::watch::HoldFn;
 use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::{EchoGuard, NewFiles, VaultWatcher, WatchHandle};
-use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed};
+use crate::vault::writeback::{Pass, TelemetrySlot, WriteBack, WriteBackFailed};
 
 mod canvas_hooks;
 mod headless;
@@ -79,6 +79,7 @@ pub struct VaultTier {
     /// The editor the windows type in, which holds their typing while an outside edit of a
     /// note they have open is applied; unset in a test that serves no windows.
     editor: Mutex<Weak<EditorHost>>,
+    telemetry: TelemetrySlot,
     /// Where a test holds a stop or a start, each run once: [`VaultTier::hold_at`].
     #[cfg(test)]
     holds: Mutex<Vec<(Hold, HoldFn)>>,
@@ -163,6 +164,7 @@ impl VaultTier {
             echo: Mutex::new(None),
             own_files: Arc::default(),
             editor: Mutex::new(Weak::new()),
+            telemetry: Arc::default(),
             #[cfg(test)]
             holds: Mutex::default(),
         })
@@ -405,9 +407,13 @@ impl VaultTier {
             self.own_files.clone(),
             self.store.clone(),
         ));
-        let writeback = WriteBack::start(pass.clone(), self.failures.clone())
-            .map(Arc::new)
-            .map_err(|error| error.to_string())?;
+        let writeback = WriteBack::start_with_telemetry(
+            pass.clone(),
+            self.failures.clone(),
+            Some(self.telemetry.clone()),
+        )
+        .map(Arc::new)
+        .map_err(|error| error.to_string())?;
         let owed = Arc::new(OwedFiles {
             root: vault.path.clone(),
             vault: vault.vault.clone(),

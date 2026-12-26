@@ -224,6 +224,8 @@ mod task_header_status;
 mod task_push;
 #[path = "task_search.rs"]
 mod task_search;
+#[path = "telemetry_shell.rs"]
+mod telemetry_shell;
 #[path = "terminal_shim.rs"]
 mod terminal_shim;
 #[path = "vault_config.rs"]

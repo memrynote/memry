@@ -87,11 +87,13 @@ fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                     if let Some(stall) = handle.try_state::<StallMonitor>() {
                         stall.suspend();
                     }
+                    crate::windows::reveal::suspend(&handle);
                 }
                 Ok(PowerEvent::Resume) => {
                     if let Some(stall) = handle.try_state::<StallMonitor>() {
                         stall.resume();
                     }
+                    crate::windows::reveal::resume(&handle);
                 }
                 // Handled at the source: the Windows and Linux handlers start the shutdown
                 // sequence, and the macOS observer only turns install-on-quit off, because
@@ -107,6 +109,7 @@ fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                     if let Some(stall) = handle.try_state::<StallMonitor>() {
                         stall.resume();
                     }
+                    crate::windows::reveal::resume(&handle);
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             }

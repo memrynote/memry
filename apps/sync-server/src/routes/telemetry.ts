@@ -1,7 +1,12 @@
 import { Hono } from 'hono'
 
 import { DiagnosticLogBatchSchema } from '@memry/contracts/diagnostics-api'
-import { TelemetryBatchSchema } from '@memry/contracts/telemetry-api'
+import {
+  TelemetryBatchEnvelopeSchema,
+  TelemetryEventSchema,
+  type TelemetryBatch,
+  type TelemetryEvent
+} from '@memry/contracts/telemetry-api'
 
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
@@ -21,7 +26,8 @@ import {
   hashTelemetryId,
   resolveTelemetryAccount,
   resolveTelemetryAccountHash,
-  resolveTelemetryPlan
+  resolveTelemetryPlan,
+  telemetryInstallRateLimitIdentifier
 } from '../services/telemetry'
 import { claimIdentifySession } from '../services/telemetry-identify'
 import type { AppContext } from '../types'
@@ -32,25 +38,63 @@ export const telemetry = new Hono<AppContext>()
 
 telemetry.use(
   '/batch',
-  createRateLimiter({ maxRequests: 60, windowSeconds: 60, keyPrefix: 'telemetry' })
+  createRateLimiter({
+    maxRequests: 60,
+    windowSeconds: 60,
+    keyPrefix: 'telemetry',
+    identifier: telemetryInstallRateLimitIdentifier
+  })
 )
 
 telemetry.post('/batch', async (c) => {
+  const receivedAtMs = Date.now()
   const body = await c.req.json().catch(() => null)
-  const parsed = TelemetryBatchSchema.safeParse(body)
-  if (!parsed.success) {
-    // Surface which fields failed (path + zod code only — never the values, which
-    // may hold the raw identifiers the schema is designed to reject) so the 400 is
-    // diagnosable in logs instead of an opaque VALIDATION_ERROR.
+  const parsedEnvelope = TelemetryBatchEnvelopeSchema.safeParse(body)
+  if (!parsedEnvelope.success) {
     logger.warn('Invalid telemetry payload', {
-      issues: parsed.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      metric: 'telemetry_health',
+      outcome: 'envelope_rejected',
+      issues: parsedEnvelope.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid telemetry payload', 400)
   }
 
-  const batch = parsed.data
+  const envelope = parsedEnvelope.data
+  const validEvents: TelemetryEvent[] = []
+  const rejectedIssues: string[] = []
+  let rejectedCount = 0
+
+  for (let i = 0; i < envelope.events.length; i += 1) {
+    const parsedEvent = TelemetryEventSchema.safeParse(envelope.events[i])
+    if (parsedEvent.success) {
+      validEvents.push(parsedEvent.data)
+    } else {
+      rejectedCount += 1
+      for (const issue of parsedEvent.error.issues) {
+        if (rejectedIssues.length >= 10) break
+        // Nested Zod paths can include arbitrary client-supplied record keys.
+        const field =
+          issue.path[0] === 'id' ? 'id' : issue.path[0] === 'action' ? 'action' : 'other'
+        rejectedIssues.push(`events.${i}.${field}:${issue.code}`)
+      }
+    }
+  }
+
+  if (rejectedCount > 0) {
+    logger.warn('Invalid telemetry events rejected', {
+      metric: 'telemetry_health',
+      outcome: validEvents.length === 0 ? 'batch_rejected' : 'events_rejected',
+      accepted: validEvents.length,
+      rejected: rejectedCount,
+      issues: rejectedIssues
+    })
+  }
+
+  if (validEvents.length === 0) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid telemetry payload', 400)
+  }
+
+  const batch: TelemetryBatch = { ...envelope, events: validEvents }
   const [installHash, account] = await Promise.all([
     hashTelemetryId(c.env.TELEMETRY_HMAC_KEY, batch.installId),
     // /telemetry/* still bypasses the auth middleware — a bad or absent bearer
@@ -85,26 +129,31 @@ telemetry.post('/batch', async (c) => {
     accountHash,
     environment: c.env.ENVIRONMENT ?? 'unknown',
     plan: plan?.plan,
-    planStatus: plan?.planStatus
+    planStatus: plan?.planStatus,
+    receivedAtMs
   }
   const distinctId = resolveDistinctId(ctx)
 
   // Pre-fix desktops (< 2026.821) ship the per-mutation drop tripwire
   // unthrottled; those events are dropped before ALL THREE sinks below, not
   // demoted — see isLegacyMutationDropNoise. The 202 still reports the raw
-  // count so old clients keep flushing normally.
+  // accepted count so old clients keep flushing normally.
   const forwardable = batch.events.filter((event) => !isLegacyMutationDropNoise(batch, event))
 
   const events = forwardable.map((event) => productEvent(batch, event, ctx))
   let exceptions = forwardable
     .map((event) => exceptionEvent(batch, event, ctx))
     .filter((event): event is NonNullable<typeof event> => event !== null)
+  let trimmedExceptions = 0
   if (exceptions.length > 0) {
     // Per-install hourly cap on the `$exception` stream only — the product
     // events and log lines for the same failures still forward, so a capped
     // install stays diagnosable while Error Tracking stays affordable.
     const granted = await claimExceptionBudget(c.env.DB, installHash, exceptions.length)
-    if (granted < exceptions.length) exceptions = exceptions.slice(0, granted)
+    if (granted < exceptions.length) {
+      trimmedExceptions = exceptions.length - granted
+      exceptions = exceptions.slice(0, granted)
+    }
   }
 
   // identifyEvent still returns null for an anonymous batch, which is why the
@@ -119,24 +168,55 @@ telemetry.post('/batch', async (c) => {
   // Desktop error events also become PostHog log lines (redacted stack frames
   // only — see TelemetryErrorDetailSchema) so they are searchable in the Logs tab.
   const errorEvents = forwardable.filter((event) => event.errorCode || event.error)
-  if (errorEvents.length > 0) {
-    safeWaitUntil(
-      c,
-      pushPostHogLogs(
-        c.env,
-        // distinctId, not installHash: log records must carry the same identity
-        // as events so they surface on the right person profile.
-        errorEvents.map((event) => desktopErrorRecord(batch, event, distinctId))
-      )
-    )
+  const logRecords = errorEvents.map((event) =>
+    desktopErrorRecord(batch, event, distinctId, installHash)
+  )
+  if (trimmedExceptions > 0) {
+    logRecords.push({
+      level: 'warn',
+      app: 'server',
+      kind: 'log',
+      distinctId,
+      line: {
+        metric: 'telemetry_health',
+        action: 'exception_budget_trimmed',
+        install_hash: installHash,
+        session_id: batch.sessionId,
+        app_version: batch.appVersion,
+        platform: batch.platform,
+        ...(batch.runtime ? { runtime: batch.runtime } : {}),
+        trimmed_count: trimmedExceptions
+      }
+    })
+  }
+  if (logRecords.length > 0) {
+    safeWaitUntil(c, pushPostHogLogs(c.env, logRecords))
   }
 
-  return c.json({ accepted: batch.events.length }, 202)
+  logger.info('Telemetry batch ingested', {
+    metric: 'telemetry_health',
+    outcome: 'batch_ingested',
+    accepted: batch.events.length,
+    rejected: rejectedCount,
+    forwarded: forwardable.length,
+    exceptions: exceptions.length,
+    trimmedExceptions,
+    platform: batch.platform,
+    appVersion: batch.appVersion,
+    ...(batch.runtime ? { runtime: batch.runtime } : {})
+  })
+
+  return c.json({ accepted: batch.events.length, rejected: rejectedCount }, 202)
 })
 
 telemetry.use(
   '/logs',
-  createRateLimiter({ maxRequests: 120, windowSeconds: 60, keyPrefix: 'telemetry-logs' })
+  createRateLimiter({
+    maxRequests: 120,
+    windowSeconds: 60,
+    keyPrefix: 'telemetry-logs',
+    identifier: telemetryInstallRateLimitIdentifier
+  })
 )
 
 // Redacted diagnostic log lines (client already ran redactLogLine) → PostHog
@@ -147,9 +227,9 @@ telemetry.post('/logs', async (c) => {
   const parsed = DiagnosticLogBatchSchema.safeParse(body)
   if (!parsed.success) {
     logger.warn('Invalid diagnostic log batch', {
-      issues: parsed.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      metric: 'telemetry_health',
+      outcome: 'logs_rejected',
+      issues: parsed.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid diagnostic log batch', 400)
   }
@@ -159,7 +239,9 @@ telemetry.post('/logs', async (c) => {
     appVersion: batch.appVersion,
     buildChannel: batch.buildChannel,
     platform: batch.platform,
-    arch: batch.arch
+    arch: batch.arch,
+    sessionId: batch.sessionId,
+    runtime: batch.runtime
   }
   const authHeader = c.req.header('Authorization')
   safeWaitUntil(
@@ -176,15 +258,16 @@ telemetry.post('/logs', async (c) => {
         })
         return pushPostHogLogs(
           c.env,
-          batch.lines.map((line) => desktopLogRecord(line, meta, distinctId))
+          batch.lines.map((line) => desktopLogRecord(line, meta, distinctId, installHash))
         )
       })
       // safeWaitUntil only guards the synchronous waitUntil() call, not this
       // promise — hashTelemetryId throws when TELEMETRY_HMAC_KEY is missing/
       // empty, which would otherwise surface as an unhandled rejection.
-      .catch((error: unknown) => {
+      .catch(() => {
         logger.warn('Diagnostic log capture failed', {
-          error: error instanceof Error ? error.message : String(error)
+          metric: 'telemetry_health',
+          outcome: 'logs_capture_failed'
         })
       })
   )

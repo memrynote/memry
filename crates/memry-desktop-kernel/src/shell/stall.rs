@@ -25,6 +25,7 @@ pub struct StallDetector {
     reports: u32,
     /// The stall in progress has been reported: one report per stall, not one per poll.
     reported: bool,
+    recovery: Option<StallReport>,
     suspended: bool,
 }
 
@@ -34,14 +35,26 @@ impl StallDetector {
             last_ack_ms: now_ms,
             reports: 0,
             reported: false,
+            recovery: None,
             suspended: false,
         }
     }
 
     /// The main thread answered.
     pub fn ack(&mut self, now_ms: u64) {
+        if self.reported {
+            self.recovery = Some(StallReport {
+                duration_ms: now_ms.saturating_sub(self.last_ack_ms),
+                count: self.reports,
+            });
+            self.reported = false;
+        }
         self.last_ack_ms = now_ms;
-        self.reported = false;
+    }
+
+    /// The watchdog drains the first acknowledgement of a reported stall off the main thread.
+    pub fn take_recovery(&mut self) -> Option<StallReport> {
+        self.recovery.take()
     }
 
     /// System sleep stops the main thread too: the first poll after wake would read as a stall as
@@ -108,8 +121,18 @@ mod tests {
         let mut d = StallDetector::new(0);
         assert!(d.poll(3500).is_some());
         d.ack(4000);
+        d.ack(4001);
+        assert_eq!(
+            d.take_recovery(),
+            Some(StallReport {
+                duration_ms: 4000,
+                count: 1
+            })
+        );
+        assert_eq!(d.take_recovery(), None);
         assert_eq!(d.poll(6000), None);
-        assert_eq!(d.poll(7000).map(|r| r.count), Some(2));
+        assert_eq!(d.poll(7000), None);
+        assert_eq!(d.poll(7001).map(|r| r.count), Some(2));
     }
 
     #[test]

@@ -13,9 +13,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Wry};
 
 use super::blocking;
-use super::error::{CommandError, log_failure};
+use super::error::{CommandError, ErrorKind, log_failure, log_soft_failure};
 use super::vault::{default_parent, documents_dir, open_offering_repair};
 use crate::events::{VaultListChangedEvent, broadcast};
+use crate::shell::telemetry_runtime;
 
 /// `AccountVaultInfo` of `packages/contracts/src/vault-api.ts`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -136,7 +137,17 @@ pub async fn vault_download_remote(
             DownloadTarget::Existing(folder) => (folder, false),
             DownloadTarget::Provisioned(folder) => (folder, true),
         };
+        telemetry_runtime::mark_remote_download(&folder);
         let response = open_offering_repair(&app, &folder, |session| session.switch(&folder));
+        if !response.success {
+            telemetry_runtime::clear_remote_download();
+            log_soft_failure(
+                "vault_download_remote",
+                ErrorKind::Storage,
+                "vault_download_failed",
+                response.error.as_deref().unwrap_or("vault download failed"),
+            );
+        }
         if downloaded
             && response.success
             && let Some(supervisor) = session.sync_supervisor()

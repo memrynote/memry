@@ -3,18 +3,21 @@
 //! (`bootstrap-metrics.ts`). Everything goes through [`Service`], which drops every event while
 //! telemetry is off, so no consent check lives here.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use memry_core::api::errors::{ApiError, AuthError, SyncError};
-use memry_core::sync::driver::{AppliedRecord, ApplyObserver};
+use memry_core::api::errors::{ApiError, AuthError, StorageError, SyncError};
+use memry_core::protocol::types::RECORD_SYNC_ITEM_TYPES;
+use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver, CorruptItem};
 use tokio::time::Instant;
 
 use super::error_category::SyncErrorCategory;
 use crate::session::lock;
 use crate::telemetry::Service;
-use crate::telemetry::events::{ErrorDetail, FailureDetail, Metrics, TelemetryEvent};
+use crate::telemetry::events::{
+    ErrorDetail, FailureDetail, Metrics, TelemetryEvent, to_safe_token,
+};
 use crate::telemetry::main_warning::Level;
 
 /// `TelemetryErrorDetailSchema.message` caps at 512 UTF-16 units (`z.string().max(512)`), and
@@ -87,8 +90,129 @@ pub fn ws_error_event(action: &str) -> TelemetryEvent {
     event
 }
 
-/// One `conflict_resolved` log per record a concurrent merge decided: the conflict rate per
-/// item type is the field-merge strategy's health metric.
+/// Oldest pending outbox row's `enqueued_at` epoch ms, used to compute `syncQueueAgeMs`.
+pub fn oldest_outbox_enqueued_at(conn: &rusqlite::Connection) -> Result<Option<i64>, StorageError> {
+    conn.query_row("SELECT MIN(enqueued_at) FROM outbox", [], |row| {
+        row.get::<_, Option<i64>>(0)
+    })
+    .map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })
+}
+
+/// `sync_enabled` when the sync start gate enters `Start`.
+pub fn sync_enabled_event() -> TelemetryEvent {
+    let mut event = Service::event("sync_enabled", "sync", "enabled");
+    event.source = Some("supervisor".to_owned());
+    event.result = Some("success".to_owned());
+    event
+}
+
+/// Structured facts emitted on `sync_run_completed`.
+pub struct SyncRunFacts<'a> {
+    pub body_flush: bool,
+    pub duration_ms: u64,
+    pub item_count: usize,
+    pub queue_count: Option<u32>,
+    pub queue_age_ms: Option<u64>,
+    pub error_code: Option<&'a str>,
+    pub recovery_state: Option<&'a str>,
+}
+
+/// Timing and outbox snapshot captured at the end of a pass.
+#[derive(Clone, Copy)]
+pub struct PassTelemetryMeta {
+    pub started: Instant,
+    pub pending: Option<u32>,
+    pub queue_age_ms: Option<u64>,
+}
+
+/// Counts items processed in one sync pass.
+pub fn pass_item_count(report: &memry_core::sync::engine::PassReport) -> usize {
+    report.pushed_items + report.pull.applied + report.pull.deleted
+}
+
+/// Derives `recovery_state` for a failed sync pass from latch and pending queue depth.
+pub fn failure_recovery_state(latched: bool, pending: Option<u32>) -> Option<&'static str> {
+    if latched {
+        Some("unresolved")
+    } else if pending.is_some_and(|count| count > 0) {
+        Some("pending_local")
+    } else {
+        None
+    }
+}
+
+/// Records `sync_run_completed` on `telemetry` if present.
+pub fn record_run_completed(
+    telemetry: Option<&Arc<Service>>,
+    meta: PassTelemetryMeta,
+    body_flush: bool,
+    item_count: usize,
+    error_code: Option<&str>,
+    recovery_state: Option<&str>,
+) {
+    if let Some(telemetry) = telemetry {
+        let duration_ms = u64::try_from(meta.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        telemetry.track_main_event(sync_run_completed_event(SyncRunFacts {
+            body_flush,
+            duration_ms,
+            item_count,
+            queue_count: meta.pending,
+            queue_age_ms: meta.queue_age_ms,
+            error_code,
+            recovery_state,
+        }));
+    }
+}
+
+/// `sync_run_completed` summarizing one sync pass's latency, throughput, queue age, and recovery.
+pub fn sync_run_completed_event(facts: SyncRunFacts<'_>) -> TelemetryEvent {
+    let (action, source) = if facts.body_flush {
+        ("body_flush_completed", "body_flush")
+    } else {
+        ("full_completed", "full")
+    };
+    let mut event = Service::event("sync_run_completed", "sync", action);
+    event.source = Some(source.to_owned());
+    event.result = Some(if facts.error_code.is_some() {
+        "failed".to_owned()
+    } else {
+        "success".to_owned()
+    });
+    event.error_code = facts.error_code.map(str::to_owned);
+    event.dimensions = facts
+        .recovery_state
+        .map(|state| BTreeMap::from([("recovery_state".to_owned(), state.to_owned())]));
+    event.metrics = Some(Metrics {
+        duration_ms: Some(facts.duration_ms as f64),
+        item_count: Some(facts.item_count as f64),
+        queue_count: facts.queue_count.map(f64::from),
+        sync_queue_age_ms: facts.queue_age_ms.map(|ms| ms as f64),
+        ..Metrics::default()
+    });
+    event
+}
+
+/// `sync_skipped_unknown_type` when pull encounters an unrecognized item type or schema refusal.
+pub fn sync_skipped_unknown_type_event(
+    action: &str,
+    result: &str,
+    item_type: &str,
+) -> TelemetryEvent {
+    let mut event = Service::event("sync_skipped_unknown_type", "sync", action);
+    event.object_type = Some("sync_item".to_owned());
+    event.source = Some("pull".to_owned());
+    event.result = Some(result.to_owned());
+    event.dimensions = Some(BTreeMap::from([(
+        "itemType".to_owned(),
+        to_safe_token(item_type, "unknown"),
+    )]));
+    event
+}
+
+/// One `conflict_resolved` log per record a concurrent merge decided, plus
+/// `sync_skipped_unknown_type` when pull skips an unrecognized item type or schema refusal.
 pub struct ConflictTelemetry(pub Arc<Service>);
 
 impl ApplyObserver for ConflictTelemetry {
@@ -97,15 +221,45 @@ impl ApplyObserver for ConflictTelemetry {
     }
 
     fn records_applied(&self, batch: &[AppliedRecord]) {
-        for record in batch.iter().filter(|record| !record.conflicts.is_empty()) {
-            self.0.track_main_log(
-                Level::Info,
-                "PullCoordinator",
-                "conflict_resolved",
-                Some(&record.item_type),
-                None,
-                None,
-            );
+        for record in batch {
+            if !record.conflicts.is_empty() {
+                self.0.track_main_log(
+                    Level::Info,
+                    "PullCoordinator",
+                    "conflict_resolved",
+                    Some(&record.item_type),
+                    None,
+                    None,
+                );
+            }
+            if record.outcome == AppliedOutcome::Skipped
+                && !RECORD_SYNC_ITEM_TYPES.contains(&record.item_type.as_str())
+            {
+                self.0.track_main_event(sync_skipped_unknown_type_event(
+                    "apply_skipped",
+                    "skipped",
+                    &record.item_type,
+                ));
+            }
+        }
+    }
+
+    fn item_corrupt(&self, item: &CorruptItem) {
+        if !RECORD_SYNC_ITEM_TYPES.contains(&item.item_type.as_str()) {
+            self.0.track_main_event(sync_skipped_unknown_type_event(
+                "apply_skipped",
+                "skipped",
+                &item.item_type,
+            ));
+        } else {
+            let reason = item.reason.to_ascii_lowercase();
+            if reason.contains("schema") || reason.contains("unknown") {
+                self.0.track_main_event(sync_skipped_unknown_type_event(
+                    "schema_validation_failed",
+                    "failed",
+                    &item.item_type,
+                ));
+            }
         }
     }
 }

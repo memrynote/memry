@@ -63,7 +63,22 @@ const DIMENSIONS: Array<Record<string, string> | undefined> = [
   { setting: '😀'.repeat(32) },
   { setting: '😀'.repeat(33) },
   { setting: 'line\nbreak' },
-  { setting: ' ' }
+  { setting: ' ' },
+  { launch_kind: 'upgrade', migration_mode: 'first', prior_app_version: '2026.1217.1' },
+  {
+    crash_kind: 'confirmed_dump',
+    hang_kind: 'main_thread_stall',
+    launch_kind: 'routine',
+    recovery_state: 'recovered_after_retry',
+    save_stage: 'writeback'
+  },
+  {
+    a_unknown: 'skip',
+    migration_mode: 'deferred_open',
+    migration_validation: 'partial',
+    recovery_state: 'pending_local',
+    save_stage: 'bad/path'
+  }
 ]
 
 const FAILURES: Array<Record<string, unknown> | undefined> = [

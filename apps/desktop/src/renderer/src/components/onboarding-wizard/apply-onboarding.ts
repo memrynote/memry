@@ -118,5 +118,6 @@ export async function applyNewUser(
 
 /** The returning user's vault is already open; it brings its own synced settings. */
 export function applyReturningUser(): void {
+  void trackTelemetry('onboarding_started', { surface: 'onboarding', action: 'returning' })
   complete('returning')
 }

@@ -67,6 +67,26 @@ describe('DiagnosticLogBatchSchema', () => {
       }).success
     ).toBe(false)
   })
+  it('accepts optional runtime on log batches', () => {
+    expect(
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, runtime: 'tauri', lines: [line] }).success
+    ).toBe(true)
+  })
+  it('rejects UUID-shaped values in SafeToken fields', () => {
+    const uuid = '550e8400-e29b-41d4-a716-446655440000'
+    expect(
+      DiagnosticLogBatchSchema.safeParse({
+        ...batchBase,
+        lines: [{ ...line, scope: uuid }]
+      }).success
+    ).toBe(false)
+    expect(
+      DiagnosticLogBatchSchema.safeParse({
+        ...batchBase,
+        lines: [{ ...line, errorCode: `err_${uuid}` }]
+      }).success
+    ).toBe(false)
+  })
 })
 
 describe('DiagnosticReportSchema', () => {

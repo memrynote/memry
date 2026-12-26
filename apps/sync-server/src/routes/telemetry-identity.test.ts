@@ -171,8 +171,13 @@ describe('POST /telemetry/batch — account identity', () => {
     // #then every distinct_id is the HMAC of the account id...
     expect(response.status).toBe(202)
     const expectedHash = await hashTelemetryId(HMAC_KEY, ACCOUNT_ID)
+    const expectedInstallHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
     const events = captureEvents(fetchSpy)
     for (const event of events) expect(event.distinct_id).toBe(expectedHash)
+    // #and product events still carry the distinct opaque install_hash so
+    // installation-level counts do not collapse across multi-device accounts.
+    const product = events.filter((e) => e.event !== '$identify')
+    for (const event of product) expect(event.properties.install_hash).toBe(expectedInstallHash)
 
     // #and the raw account id appears nowhere in the payload. This is the
     // regression guard for the one-way door — a $identify merge onto a raw
@@ -525,7 +530,16 @@ describe('POST /telemetry/logs — account identity', () => {
 
     expect(response.status).toBe(202)
     const expectedHash = await hashTelemetryId(HMAC_KEY, ACCOUNT_ID)
+    const expectedInstallHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
     expect(await logsDistinctIds(fetchSpy)).toEqual([expectedHash, expectedHash])
+    const call = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/v1/logs'))
+    const logRecords = JSON.parse((call?.[1] as RequestInit | undefined)?.body as string)
+      .resourceLogs[0].scopeLogs[0].logRecords as Array<{ body: { stringValue: string } }>
+    for (const rec of logRecords) {
+      const line = JSON.parse(rec.body.stringValue) as { install_hash: string; session_id: string }
+      expect(line.install_hash).toBe(expectedInstallHash)
+      expect(line.session_id).toBe(SESSION_ID)
+    }
     expectNoRawAccountId(fetchSpy)
   })
 

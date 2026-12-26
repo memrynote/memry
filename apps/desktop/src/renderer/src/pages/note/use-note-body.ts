@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import type { NoteUpdateResponse } from '@memry/contracts/notes-api'
+import { toErrorCode } from '@memry/contracts/telemetry-api'
 import { useNote, useNoteMutations, type UseNoteResult } from '@/hooks/use-notes-query'
 import {
   notesService,
@@ -14,6 +15,7 @@ import { subscribeToEvents } from '@/services/tauri-event'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { contentHash } from '@/lib/content-hash'
 import { createLogger } from '@/lib/logger'
+import { trackTelemetry } from '@/lib/telemetry'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { useIsNoteLocked } from '@/lib/vault-locks-store'
 import { useIsNoteExcluded } from '@/lib/excluded-notes-store'
@@ -26,7 +28,7 @@ const log = createLogger('NoteBody')
  * telemetry action of a failed save where it had one.
  */
 const SURFACES = {
-  'note-page': undefined,
+  'note-page': 'note_page_save',
   'canvas-card': 'canvas_card_note_save',
   'project-overview': 'project_overview_note_save'
 } as const
@@ -151,11 +153,61 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
   const tRef = useRef(t)
   // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
   tRef.current = t
+  const failedSaveEpisodes = useRef(new Map<string, number>())
+  const trackSaveFailed = useCallback(
+    (id: string, error: unknown, refusal?: NoteUpdateResponse, closed = false) => {
+      const action = SURFACES[surface]
+      const code = refusal?.code ?? toErrorCode(error)
+      trackRendererError(action, Object.assign(new Error('Note save failed'), { code }))
+      // Windows share a session, not a counter. Never derive this number from a note ID.
+      const value =
+        failedSaveEpisodes.current.get(id) ?? crypto.getRandomValues(new Uint32Array(1))[0]
+      if (closed) failedSaveEpisodes.current.delete(id)
+      else failedSaveEpisodes.current.set(id, value)
+      void trackTelemetry('note_save_failed', {
+        surface: 'notes',
+        action: 'save_failed',
+        objectType: 'note',
+        source: action,
+        result: 'failed',
+        errorCode: code,
+        metrics: { value },
+        dimensions: {
+          save_stage: 'ipc_update',
+          recovery_state: closed ? 'unresolved' : 'pending_local'
+        }
+      })
+    },
+    [surface]
+  )
+  const trackSaveRecovered = useCallback(
+    (id: string) => {
+      const value = failedSaveEpisodes.current.get(id)
+      if (value === undefined) return
+      failedSaveEpisodes.current.delete(id)
+      void trackTelemetry('note_save_recovered', {
+        surface: 'notes',
+        action: 'save_recovered',
+        metrics: { value },
+        objectType: 'note',
+        source: SURFACES[surface],
+        result: 'success',
+        dimensions: {
+          save_stage: 'ipc_update',
+          recovery_state: 'recovered_after_retry'
+        }
+      })
+    },
+    [surface]
+  )
   const notSaved = useCallback(
     (id: string, error: unknown, refusal?: NoteUpdateResponse, closed = false) => {
-      log.error('The note was not saved:', { surface, noteId: id, error, closed })
-      const action = SURFACES[surface]
-      if (action) trackRendererError(action, error)
+      log.error('The note was not saved', {
+        surface,
+        closed,
+        errorCode: refusal?.code ?? toErrorCode(error)
+      })
+      trackSaveFailed(id, error, refusal, closed)
       // A refusal that says why the note cannot be written is shown as that. The reply of a
       // `note_excluded` refusal carries its text (`errors:note.excluded`, #4098).
       let why = tRef.current(closed ? 'page.toast.notSavedClosed' : 'page.toast.notSaved')
@@ -163,7 +215,7 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       if (refusal?.code === 'note_excluded' && refusal.error) why = refusal.error
       toast.error(why, { id: `note-not-saved:${id}` })
     },
-    [surface]
+    [surface, trackSaveFailed]
   )
 
   const lastSavedContent = useRef<string>('')
@@ -317,12 +369,17 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
         const result = await updateNoteRef.current(input)
         // The page shows another note now: its baseline and typing are not this save's.
         if (liveNoteIdRef.current !== id) {
-          if (result.success) outsideEdit.saved(id, markdown, result)
-          else notSaved(id, result.error, result, true)
+          if (result.success) {
+            trackSaveRecovered(id)
+            outsideEdit.saved(id, markdown, result)
+          } else {
+            notSaved(id, result.error, result, true)
+          }
           return result
         }
         // A refused save wrote nothing: the editor's text is still not the file's.
         if (result.success) {
+          trackSaveRecovered(id)
           const text = savedText(markdown, result)
           window.own.add(text)
           if (order > window.answered) {
@@ -345,7 +402,7 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       }
     },
     // oxlint-disable-next-line react/memo-dependencies -- dependency list is intentional; the compiler trace misreads the reply handled in `try`/`finally` (`settleSaves` runs there)
-    [noteId, editor, outsideEdit, settleSaves, notSaved, overUnseen]
+    [noteId, editor, outsideEdit, settleSaves, notSaved, overUnseen, trackSaveRecovered]
   )
 
   // A save after the note's save lifecycle ended: nothing is left to keep its typing if it is
@@ -361,13 +418,17 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       updateNoteRef
         .current({ id, content: markdown, editor, ...(keepReplaced && { keepReplaced }) })
         .then((result) => {
-          if (result.success) outsideEdit.saved(id, markdown, result)
-          else refused(result.error, result)
+          if (result.success) {
+            trackSaveRecovered(id)
+            outsideEdit.saved(id, markdown, result)
+          } else {
+            refused(result.error, result)
+          }
           return undefined
         })
         .catch((err: unknown) => refused(err))
     },
-    [editor, notSaved, outsideEdit, overUnseen]
+    [editor, notSaved, outsideEdit, overUnseen, trackSaveRecovered]
   )
 
   // A note opened from the query's cache shows the cache's text until its read on mount
@@ -542,7 +603,8 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
                 onSavedRef.current?.()
               })
             } catch (err) {
-              log.error('Failed to save note, trying again:', err)
+              log.error('Failed to save note, trying again', { errorCode: toErrorCode(err) })
+              trackSaveFailed(noteId, err, undefined, false)
               // Unless newer typing has its own save, or the note's lifecycle has flushed.
               const unsaved = pendingMarkdownRef.current === markdown
               if (unsaved && !saveTimeoutRef.current && liveNoteIdRef.current === noteId) armSave()
@@ -552,7 +614,7 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       }
       armSave()
     },
-    [noteId, note, deleted, t, saveText, saveDetached]
+    [noteId, note, deleted, t, saveText, saveDetached, trackSaveFailed]
   )
 
   // A restored version replaced the note: a save of the typing would write over it. The

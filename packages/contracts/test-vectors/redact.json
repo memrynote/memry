@@ -7,7 +7,7 @@
     "implementation": "packages/contracts/src/redact.ts",
     "salt": "00112233445566778899aabbccddeeff",
     "textCases": 354,
-    "lineCases": 62,
+    "lineCases": 64,
     "sensitiveCases": 28
   },
   "hashes": [
@@ -4036,6 +4036,68 @@
         "message": "Bearer <redacted>",
         "fields": {
           "text": "<redacted> <redacted>"
+        }
+      }
+    },
+    {
+      "mode": "hash",
+      "options": {
+        "hash": true
+      },
+      "input": {
+        "message": "x",
+        "fields": {
+          "userId": "user-42",
+          "user_id": "user-43",
+          "accountId": "acct-99",
+          "account_id": "acct-100",
+          "note_id": "n-123",
+          "vault_id": "v-456",
+          "device_id": "d-789",
+          "signer_device_id": "sd-001"
+        }
+      },
+      "expected": {
+        "message": "x",
+        "fields": {
+          "userId": "ad38da2945",
+          "user_id": "e6a9811d19",
+          "accountId": "efad801b39",
+          "account_id": "0e226063ab",
+          "note_id": "f275fb8d92",
+          "vault_id": "61bbe84200",
+          "device_id": "eb7d159847",
+          "signer_device_id": "940f9ddf0a"
+        }
+      }
+    },
+    {
+      "mode": "mask",
+      "options": {},
+      "input": {
+        "message": "x",
+        "fields": {
+          "userId": "user-42",
+          "user_id": "user-43",
+          "accountId": "acct-99",
+          "account_id": "acct-100",
+          "note_id": "n-123",
+          "vault_id": "v-456",
+          "device_id": "d-789",
+          "signer_device_id": "sd-001"
+        }
+      },
+      "expected": {
+        "message": "x",
+        "fields": {
+          "userId": "<id>",
+          "user_id": "<id>",
+          "accountId": "<id>",
+          "account_id": "<id>",
+          "note_id": "<id>",
+          "vault_id": "<id>",
+          "device_id": "<id>",
+          "signer_device_id": "<id>"
         }
       }
     }

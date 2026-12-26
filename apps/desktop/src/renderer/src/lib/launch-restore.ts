@@ -11,10 +11,11 @@ import { STORAGE_KEY, tabStateStorageKey } from '@/contexts/tabs/persistence'
 import type { PersistedTabGroup, PersistedTabState } from '@/contexts/tabs/persistence'
 import type { TabType } from '@/contexts/tabs/types'
 import { vaultService } from '@/services/vault-service'
-import { trackNoteReadable } from './telemetry-diagnostics'
+import { trackNoteReadable, trackSurfaceReady } from './telemetry-diagnostics'
 
 /** Reported to `scripts/launch-bench.mjs`; renaming it breaks that bench. */
 export const NOTE_READABLE_MARK = 'memry:note-readable'
+export const SURFACE_USABLE_MARK = 'memry:surface-usable'
 
 const readTabState = (key: string): Partial<PersistedTabState> | null => {
   const raw = localStorage.getItem(key)
@@ -75,6 +76,7 @@ export const prefetchRestoredTabPage = (): void => {
 }
 
 let noteReadableMarked = false
+let surfaceUsableMarked = false
 
 export const markLaunchNoteReadable = (noteId: string | null | undefined): void => {
   if (noteReadableMarked) return
@@ -84,8 +86,24 @@ export const markLaunchNoteReadable = (noteId: string | null | undefined): void 
   if (!noteId || noteId !== LAUNCH_NOTE_ID) return
 
   noteReadableMarked = true
+  surfaceUsableMarked = true
   if (typeof performance?.mark !== 'function') return
 
   performance.mark(NOTE_READABLE_MARK)
   trackNoteReadable(performance.now())
+}
+
+/**
+ * Stamps launch usability for non-note landing screens (Home, Journal, Tasks, Inbox, etc.)
+ * once per launch so startup-to-usable telemetry covers vaults that do not restore a note tab.
+ */
+export const markLaunchSurfaceReady = (tabType: string | null | undefined): void => {
+  if (surfaceUsableMarked || LAUNCH_NOTE_ID !== null) return
+  if (!tabType || tabType === 'note') return
+
+  surfaceUsableMarked = true
+  if (typeof performance?.mark !== 'function') return
+
+  performance.mark(SURFACE_USABLE_MARK)
+  trackSurfaceReady(tabType, performance.now())
 }

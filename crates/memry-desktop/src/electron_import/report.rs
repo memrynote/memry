@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::ImportError;
+use super::orchestrator::MigrationValidation;
 
 pub const REPORT_FILE: &str = "electron-import-report.json";
 pub const REPORT_VERSION: u64 = 1;
@@ -29,6 +30,9 @@ pub struct VerificationReport {
     /// Why the last run stopped; `None` once a run finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<Failure>,
+    /// Validation outcome summary of the completed run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<MigrationValidation>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -137,6 +141,7 @@ impl Default for VerificationReport {
             secrets: None,
             vaults: Vec::new(),
             failure: None,
+            validation: None,
             extra: Map::new(),
         }
     }
@@ -205,6 +210,8 @@ pub struct TelemetryReport {
     pub install_id_carried: bool,
     /// Opt-out flags (`enabled`, `autoSendDiagnostics` set to false) carried.
     pub opt_outs_carried: usize,
+    /// Electron's `lastRunVersion` was carried so the first Tauri launch records the upgrade.
+    pub last_run_version_carried: bool,
     /// Fields of a later build, kept as they are.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

@@ -62,6 +62,10 @@ describe('buildChecklist', () => {
     ])
     assert.deepEqual(lines(page, 'inv99#1'), [])
     assert.equal(lines(page, 'rel:assert-payload').length, 3)
+    assert.equal(lines(page, 'rel:telemetry-upgrade-vs-clean').length, 1)
+    assert.equal(lines(page, 'rel:telemetry-save-recovery').length, 1)
+    assert.equal(lines(page, 'rel:telemetry-opt-out-upgrade').length, 1)
+    assert.equal(lines(page, 'rel:telemetry-alert-rehearsal').length, 1)
   })
 
   it('gives a per-OS row one line per platform, the installed candidate included', () => {
