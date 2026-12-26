@@ -1167,7 +1167,13 @@ async fn sign_out_surfaces_warning_and_keeps_markers_when_delete_persists() {
 
     let relaunched = s.relaunch();
     assert_eq!(relaunched.session().state(), AuthState::SignedOut);
+    let reads = s.rig.fake.reads.load(Ordering::SeqCst);
     assert!(!relaunched.info().signed_in);
+    assert_eq!(
+        s.rig.fake.reads.load(Ordering::SeqCst) - reads,
+        0,
+        "a signed-out account summary must not prompt for leftover secrets"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
