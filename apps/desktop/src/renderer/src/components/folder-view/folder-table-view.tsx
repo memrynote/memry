@@ -191,6 +191,12 @@ interface FolderTableViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  /** Whether additional pages exist on the server for on-demand infinite scroll */
+  hasMore?: boolean
+  /** Whether a next-page fetch is already in flight */
+  isLoadingMore?: boolean
+  /** Triggered when the virtualizer approaches the end of loaded rows */
+  onLoadMore?: () => void
   /** Additional CSS classes */
   className?: string
 }
@@ -314,6 +320,9 @@ export function FolderTableView({
   summaries = EMPTY_SUMMARIES,
   exitingRowIds = EMPTY_ROW_IDS,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
   className
 }: FolderTableViewProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
@@ -837,6 +846,17 @@ export function FolderTableView({
 
   const virtualRows = rowVirtualizer.getVirtualItems()
 
+  // Viewport-driven infinite scroll: request the next page once the scroll position
+  // approaches the tail of loaded rows rather than eagerly draining every page on mount.
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = tableContainerRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 800) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
   /** Total height of all rows (for scroll container sizing) */
   const totalSize = rowVirtualizer.getTotalSize()
 
@@ -1193,6 +1213,7 @@ export function FolderTableView({
         className={cn('w-full max-w-full overflow-auto outline-none', className)}
         tabIndex={0}
         onKeyDown={handleKeyDown}
+        onScroll={handleScroll}
       >
         {/* Table with CSS Grid layout for virtualization compatibility */}
         {/* Use minWidth to allow horizontal scroll when columns exceed viewport */}

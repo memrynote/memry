@@ -39,6 +39,13 @@ import { rereadQueries } from './use-notes-query'
 
 const log = createLogger('Hook:FolderView')
 
+/**
+ * Maximum page size accepted by `folder_view_list` (`memry_desktop::folder_view::MAX_ROWS`).
+ * Used when a view requires all rows (filter, search, groupBy, summaries, chart, formula sort)
+ * so the remaining pages load in large chunks outside React and commit once.
+ */
+export const FOLDER_VIEW_BULK_PAGE_SIZE = 1000
+
 // ============================================================================
 // Types (mirrored from preload for renderer use)
 // ============================================================================
@@ -198,8 +205,14 @@ interface UseFolderViewResult {
   notes: NoteWithProperties[]
   /** Total note count */
   totalNotes: number
+  /** Server-reported total rows in the scope (even when only the first page is loaded) */
+  serverTotal: number
   /** Whether there are more notes to load */
   hasMore: boolean
+  /** Whether an incremental or bulk page fetch is currently in flight */
+  isFetchingMore: boolean
+  /** Timestamp of the last notes query data update (used to re-check bulk load after refresh) */
+  notesDataUpdatedAt: number
   /** Available properties for column selector */
   availableProperties: AvailableProperty[]
   /** Built-in columns info */
@@ -254,6 +267,8 @@ interface UseFolderViewResult {
   deleteFormula: (name: string) => Promise<void>
   /** Load more notes (pagination) */
   loadMore: () => Promise<void>
+  /** Load all remaining pages in large batches and commit them in one cache update */
+  loadAll: () => Promise<void>
   /** Refresh all data */
   refresh: () => Promise<void>
   /** Optimistically remove notes from local state (for immediate UI feedback) */
@@ -891,14 +906,87 @@ export function useFolderView({
     [activeView, activeViewIndex, scope, queryClient, flushViewWrites]
   )
 
-  /**
-   * Load more notes (pagination)
-   */
+  /** Load more notes (pagination) */
   const loadMore = useCallback(async () => {
     if (notesQuery.hasNextPage && !notesQuery.isFetchingNextPage) {
       await notesQuery.fetchNextPage()
     }
   }, [notesQuery])
+
+  const [isLoadingAll, setIsLoadingAll] = useState(false)
+  const bulkLoadIdRef = useRef(0)
+  const currentScopeKey = scopeKey(scope)
+
+  useEffect(() => {
+    return () => {
+      bulkLoadIdRef.current += 1
+    }
+  }, [currentScopeKey])
+
+  /**
+   * Fetch every remaining page in `FOLDER_VIEW_BULK_PAGE_SIZE` batches outside React state and
+   * commit them in a single cache write, avoiding N intermediate table rebuilds when client-side
+   * filtering, search, grouping, summaries, charts, or formula sorts require the full set.
+   */
+  const loadAll = useCallback(async () => {
+    const key = folderViewKeys.notes(scope)
+    const existing = queryClient.getQueryData<InfiniteData<ListWithPropertiesResponse>>(key)
+    if (!existing || existing.pages.length === 0) return
+    const lastPage = existing.pages[existing.pages.length - 1]
+    if (!lastPage.hasMore) return
+
+    const loadId = ++bulkLoadIdRef.current
+    const startUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
+    setIsLoadingAll(true)
+
+    try {
+      let offset = existing.pages.reduce((acc, page) => acc + page.notes.length, 0)
+      let hasMoreRemaining: boolean = lastPage.hasMore
+      const addedPages: ListWithPropertiesResponse[] = []
+      const addedParams: number[] = []
+
+      while (hasMoreRemaining) {
+        if (bulkLoadIdRef.current !== loadId) return
+        const result = await folderViewService.listWithProperties({
+          scope,
+          properties: undefined,
+          limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+          offset
+        })
+        if (bulkLoadIdRef.current !== loadId) return
+        const page: ListWithPropertiesResponse = {
+          notes: result.notes,
+          hasMore: result.hasMore,
+          total: result.total
+        }
+        addedPages.push(page)
+        addedParams.push(offset)
+        if (page.notes.length === 0) break
+        offset += page.notes.length
+        hasMoreRemaining = page.hasMore
+      }
+
+      if (bulkLoadIdRef.current !== loadId || addedPages.length === 0) return
+      const currentUpdatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
+      if (currentUpdatedAt !== startUpdatedAt) return
+
+      queryClient.setQueryData<InfiniteData<ListWithPropertiesResponse>>(key, (current) => {
+        if (!current) return current
+        const currentLoaded = current.pages.reduce((acc, page) => acc + page.notes.length, 0)
+        if (currentLoaded !== addedParams[0]) return current
+        return {
+          pages: [...current.pages, ...addedPages],
+          pageParams: [...current.pageParams, ...addedParams]
+        }
+      })
+    } catch (err) {
+      log.error('loadAll failed:', err)
+    } finally {
+      if (bulkLoadIdRef.current === loadId) {
+        setIsLoadingAll(false)
+      }
+    }
+  }, [queryClient, scope])
 
   /**
    * Optimistically remove notes from the query cache
@@ -1296,8 +1384,11 @@ export function useFolderView({
     activeView,
     notes: filteredNotes,
     totalNotes: filteredNotes.length,
+    serverTotal: notesQuery.data?.pages[0]?.total ?? notes.length,
     unfilteredCount: notes.length,
     hasMore: notesQuery.hasNextPage ?? false,
+    isFetchingMore: notesQuery.isFetchingNextPage || isLoadingAll,
+    notesDataUpdatedAt: notesQuery.dataUpdatedAt,
     availableProperties,
     builtInColumns,
     formulas,
@@ -1332,6 +1423,7 @@ export function useFolderView({
     updateFormula,
     deleteFormula,
     loadMore,
+    loadAll,
     refresh,
     removeNotesOptimistically,
     updateNoteProperty,

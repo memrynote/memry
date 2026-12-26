@@ -60,6 +60,9 @@ export interface FolderGalleryViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  hasMore?: boolean
+  isLoadingMore?: boolean
+  onLoadMore?: () => void
   className?: string
 }
 
@@ -113,6 +116,9 @@ export function FolderGalleryView({
   onClearAll,
   rowActions,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
   className
 }: FolderGalleryViewProps): React.JSX.Element {
   const { t } = useT('notes')
@@ -138,6 +144,15 @@ export function FolderGalleryView({
     enabled: scrollKey !== undefined && visible.length > 0
   })
 
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = scrollRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
   if (visible.length === 0) {
     return (
       <FolderViewEmptyState
@@ -152,6 +167,7 @@ export function FolderGalleryView({
   return (
     <div
       ref={scrollRef}
+      onScroll={handleScroll}
       className={cn('flex h-full flex-wrap content-start gap-4 overflow-auto p-[18px]', className)}
     >
       {visible.map((note) => {

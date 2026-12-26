@@ -4,7 +4,12 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type React from 'react'
 import { toast } from 'sonner'
-import { useFolderView, folderViewKeys, resolveViewIndex } from './use-folder-view'
+import {
+  FOLDER_VIEW_BULK_PAGE_SIZE,
+  useFolderView,
+  folderViewKeys,
+  resolveViewIndex
+} from './use-folder-view'
 import type { ViewConfig, ViewScope } from '@memry/contracts/folder-view-api'
 
 const workScope: ViewScope = { kind: 'folder', path: 'Work' }
@@ -754,6 +759,62 @@ describe('useFolderView', () => {
     await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalled())
 
     expect(mocks.onTagNotesChanged).not.toHaveBeenCalled()
+  })
+
+  it('loadAll fetches remaining pages in bulk batches and commits them in one cache write', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const makeRow = (i: number) => ({
+      id: `bulk-${i}`,
+      path: `notes/Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: [],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: { status: 'draft' }
+    })
+    const allRows = Array.from({ length: 2150 }, (_, i) => makeRow(i))
+    mocks.evaluateFilter.mockReturnValue(true)
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result } = renderHook(() => useFolderView({ scope: workScope, pageSize: 100 }), {
+      wrapper
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.notes).toHaveLength(100)
+    expect(result.current.serverTotal).toBe(2150)
+    expect(result.current.hasMore).toBe(true)
+
+    const setDataSpy = vi.spyOn(client, 'setQueryData')
+    await act(async () => {
+      await result.current.loadAll()
+    })
+
+    // 1 initial 100-row call + 3 bulk 1000-row calls (100..1100, 1100..2100, 2100..2150) = 4 total
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(4)
+    expect(folder.listWithProperties).toHaveBeenNthCalledWith(2, {
+      scope: workScope,
+      properties: undefined,
+      limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+      offset: 100
+    })
+    expect(setDataSpy).toHaveBeenCalledTimes(1)
+    expect(result.current.notes).toHaveLength(2150)
+    expect(result.current.hasMore).toBe(false)
   })
 })
 

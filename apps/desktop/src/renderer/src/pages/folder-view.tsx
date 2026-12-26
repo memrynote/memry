@@ -75,7 +75,7 @@ import {
   deleteNoteTasks,
   useNoteTasksChoice
 } from '@/components/note/delete-note-tasks'
-import { useFolderView } from '@/hooks/use-folder-view'
+import { useFolderView, type ViewConfig } from '@/hooks/use-folder-view'
 import { useFolderNoteIcons } from '@/hooks/use-folder-note-icons'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import {
@@ -96,6 +96,7 @@ import {
   type FilterExpression,
   type ColumnConfig,
   type GroupByConfig,
+  type SummaryConfig,
   type ViewScope
 } from '@memry/contracts/folder-view-api'
 import { createLogger } from '@/lib/logger'
@@ -113,6 +114,39 @@ interface FolderViewPageProps {
 
 /** Stable empty selection, so folder scope never produces a new array identity. */
 const EMPTY_TAG_SELECTION: string[] = []
+
+/**
+ * True when the active folder view configuration requires every row loaded client-side
+ * (filters, search, grouping, summaries, chart, or formula sorting). Standard incremental
+ * views load on demand as the user scrolls.
+ */
+export function folderViewRequiresAllRows(params: {
+  activeView: ViewConfig | null
+  extraFilter: string | null | undefined
+  searchQuery: string
+  summaries: Record<string, SummaryConfig>
+  chartActive: boolean
+}): boolean {
+  const { activeView, extraFilter, searchQuery, summaries, chartActive } = params
+  if (chartActive) return true
+  if (extraFilter) return true
+  if (searchQuery.trim().length > 0) return true
+  if (!activeView) return false
+  if (activeView.filters !== undefined && activeView.filters !== null) {
+    if (typeof activeView.filters === 'string') {
+      if (activeView.filters.trim().length > 0) return true
+    } else if (
+      typeof activeView.filters === 'object' &&
+      Object.keys(activeView.filters).length > 0
+    ) {
+      return true
+    }
+  }
+  if (activeView.groupBy !== undefined && activeView.groupBy !== null) return true
+  if (activeView.showSummaries && Object.keys(summaries).length > 0) return true
+  if (activeView.order?.some((entry) => entry.property.startsWith('formula.'))) return true
+  return false
+}
 
 /**
  * Folder View Page Component
@@ -154,6 +188,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     activeView,
     notes,
     totalNotes,
+    serverTotal,
     unfilteredCount,
     isLoading,
     error,
@@ -184,32 +219,21 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     updateNoteHeaderTags,
     updateNoteIcons,
     hasMore,
-    loadMore
+    isFetchingMore,
+    notesDataUpdatedAt,
+    loadMore,
+    loadAll
   } = useFolderView({
     scope,
     initialViewName: storedViewName ?? undefined,
     extraFilter: tagFields.linkedFilter
   })
 
-  // Filters, sorts, groups and summaries run over the loaded rows, so a folder
-  // past the first page must load every page or its later entries never show.
-  useEffect(() => {
-    if (hasMore) void loadMore()
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- dependency is an intentional re-run trigger (token/identity), not read by the effect
-  }, [hasMore, loadMore, notes.length])
-
   // Get first note for formula preview in editor
   const sampleNote = notes.length > 0 ? notes[0] : null
 
   // Active view render mode (table / list / grid) — persisted via the view config.
   const viewType = activeView?.type ?? 'table'
-
-  // The tables sort themselves through TanStack; list and gallery get the rows
-  // pre-sorted by the same view order.
-  const sortedNotes = useMemo(
-    () => sortNotes(notes, activeView?.order, formulasMap),
-    [notes, activeView?.order, formulasMap]
-  )
 
   // The chart layout, when on. Tab state, not the view config: see
   // FOLDER_VIEW_STATE_KEYS.chart for why `.folder.md` must not hold it.
@@ -218,6 +242,14 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     defaultValue: null,
     parse: parseChartState
   })
+
+  // The tables sort themselves through TanStack; list and gallery get the rows
+  // pre-sorted by the same view order. Skip sorting in table/chart mode.
+  const needsPreSortedNotes = !chartState && (viewType === 'list' || viewType === 'grid')
+  const sortedNotes = useMemo(
+    () => (needsPreSortedNotes ? sortNotes(notes, activeView?.order, formulasMap) : notes),
+    [needsPreSortedNotes, notes, activeView?.order, formulasMap]
+  )
 
   // Only one of the four scrollers is mounted at a time, and the tab holds ONE
   // scroll record, so the key says which one wrote it. Without that, turning on
@@ -278,21 +310,27 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
    * filter parameter) so a selection that stays fully visible across an
    * unrelated filter change is left untouched.
    */
-  const visibleNoteIdsKey = notes.map((note) => note.id).join(',')
   const noteIds = useMemo(
     () => notes.filter((note) => (note.kind ?? 'note') === 'note').map((note) => note.id),
     [notes]
   )
   const noteTasks = useNoteTasks(noteIds)
-  const [lastVisibleNoteIdsKey, setLastVisibleNoteIdsKey] = useState(visibleNoteIdsKey)
-  if (lastVisibleNoteIdsKey !== visibleNoteIdsKey) {
-    setLastVisibleNoteIdsKey(visibleNoteIdsKey)
-    setSelectedRowIds((prev) => {
-      if (prev.size === 0) return prev
+  const [lastNotesForSelection, setLastNotesForSelection] = useState(notes)
+  if (lastNotesForSelection !== notes) {
+    setLastNotesForSelection(notes)
+    if (selectedRowIds.size > 0) {
       const visibleIds = new Set(notes.map((n) => n.id))
-      const next = new Set([...prev].filter((id) => visibleIds.has(id)))
-      return next.size === prev.size ? prev : next
-    })
+      let hasStale = false
+      for (const id of selectedRowIds) {
+        if (!visibleIds.has(id)) {
+          hasStale = true
+          break
+        }
+      }
+      if (hasStale) {
+        setSelectedRowIds(new Set([...selectedRowIds].filter((id) => visibleIds.has(id))))
+      }
+    }
   }
 
   /**
@@ -318,6 +356,35 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     parse: parseSearchQuery
   })
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 200)
+
+  // Only bulk-load remaining pages when client-side filtering, search, grouping,
+  // summaries, chart aggregation, or formula sorting genuinely require all rows.
+  // Standard views stay on viewport-driven infinite scroll.
+  const requiresAllRows = useMemo(
+    () =>
+      folderViewRequiresAllRows({
+        activeView,
+        extraFilter: tagFields.linkedFilter,
+        searchQuery: debouncedSearchQuery,
+        summaries,
+        chartActive: Boolean(chartState)
+      }),
+    [activeView, tagFields.linkedFilter, debouncedSearchQuery, summaries, chartState]
+  )
+
+  useEffect(() => {
+    if (!requiresAllRows || !hasMore) return
+    void (loadAll ? loadAll() : loadMore())
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- notesDataUpdatedAt re-checks after an external refresh
+  }, [requiresAllRows, hasMore, loadAll, loadMore, notesDataUpdatedAt])
+
+  const displayTotalNotes =
+    !requiresAllRows && typeof serverTotal === 'number' && serverTotal > totalNotes
+      ? serverTotal
+      : totalNotes
+  const handleLoadMore = useCallback(() => {
+    void loadMore()
+  }, [loadMore])
 
   // Search icon toggles an inline input; stays open while a query is active.
   const [searchOpen, setSearchOpen] = useTabViewState<boolean>({
@@ -1038,7 +1105,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
                 ) : totalNotes < unfilteredCount ? (
                   `${totalNotes} of ${unfilteredCount} notes`
                 ) : (
-                  `${totalNotes} notes`
+                  `${displayTotalNotes} notes`
                 )}
               </span>
             </div>
@@ -1080,7 +1147,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
                 ) : totalNotes < unfilteredCount ? (
                   t('page.itemsCountFiltered', { shown: totalNotes, total: unfilteredCount })
                 ) : (
-                  t('page.itemsCount', { count: totalNotes })
+                  t('page.itemsCount', { count: displayTotalNotes })
                 )}
               </span>
               <TagFieldsCount tag={fieldTag} />
@@ -1334,6 +1401,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               onCreateNote={() => void handleCreateNote()}
               onClearAll={handleClearAll}
               rowActions={rowActions}
+              hasMore={!requiresAllRows && hasMore}
+              isLoadingMore={isFetchingMore}
+              onLoadMore={handleLoadMore}
               className="h-full"
             />
           ) : viewType === 'grid' ? (
@@ -1348,6 +1418,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               onCreateNote={() => void handleCreateNote()}
               onClearAll={handleClearAll}
               rowActions={rowActions}
+              hasMore={!requiresAllRows && hasMore}
+              isLoadingMore={isFetchingMore}
+              onLoadMore={handleLoadMore}
               className="h-full"
             />
           ) : activeView?.groupBy ? (
@@ -1427,6 +1500,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               summaries={summaries}
               exitingRowIds={exitingRowIds}
               scrollKey={activeScrollKey}
+              hasMore={!requiresAllRows && hasMore}
+              isLoadingMore={isFetchingMore}
+              onLoadMore={handleLoadMore}
               className="h-full"
             />
           )}
