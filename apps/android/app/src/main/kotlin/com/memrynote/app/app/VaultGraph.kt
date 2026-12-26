@@ -6,11 +6,17 @@ import androidx.compose.runtime.remember
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 class VaultGraph(val app: AppGraph, val vaultId: String, val directory: File) : AutoCloseable {
-    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val scope: CoroutineScope =
+        CoroutineScope(
+            SupervisorJob(app.scope.coroutineContext[Job]) +
+                Dispatchers.Main.immediate +
+                app.exceptionHandler
+        )
     internal val screenStores = ScreenStores()
 
     @Composable

@@ -19,15 +19,23 @@ sealed interface ScaffoldState {
 
 class ScaffoldStore(
     private val readVersion: () -> String = ::coreVersion,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val runWork: suspend (() -> String) -> String
 ) {
+    constructor(
+        readVersion: () -> String = ::coreVersion,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ) : this(
+        readVersion = readVersion,
+        runWork = { work -> withContext(dispatcher) { work() } }
+    )
+
     private val value = MutableStateFlow<ScaffoldState>(ScaffoldState.Loading)
     val state: StateFlow<ScaffoldState> = value.asStateFlow()
 
     suspend fun load() {
         value.value =
             try {
-                ScaffoldState.Ready(withContext(dispatcher) { readVersion() })
+                ScaffoldState.Ready(runWork(readVersion))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: UnsatisfiedLinkError) {
