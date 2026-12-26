@@ -21,7 +21,9 @@ pub(super) fn unicode61_fold_into(token: &str, out: &mut String) {
         if ('\u{0300}'..='\u{036F}').contains(&c) {
             continue;
         }
-        if matches!(
+        if c == '\u{03C2}' {
+            out.push('\u{03C3}');
+        } else if matches!(
             c,
             '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}' | '\u{212A}'..='\u{212B}'
         ) {
@@ -50,7 +52,7 @@ pub(super) fn porter_stem_in_place(word: &mut String) {
     if bytes.len() <= 2 || !bytes.iter().all(|b| b.is_ascii_lowercase()) {
         return;
     }
-    let mut b: Vec<u8> = bytes.to_vec();
+    let mut b = std::mem::take(word).into_bytes();
 
     // Step 1a
     if ends_with(&b, b"sses") || ends_with(&b, b"ies") {
@@ -180,9 +182,8 @@ pub(super) fn porter_stem_in_place(word: &mut String) {
         b.pop();
     }
 
-    word.clear();
     // Safety: `b` started as ASCII lowercase and only had ASCII lowercase bytes pushed/popped.
-    word.push_str(std::str::from_utf8(&b).expect("ASCII stem"));
+    *word = String::from_utf8(b).expect("ASCII stem");
 }
 
 fn ends_with(word: &[u8], suffix: &[u8]) -> bool {
@@ -266,6 +267,7 @@ mod tests {
         assert_eq!(stem("şifre"), stem("sifre"));
         assert_eq!(stem("naïve"), stem("naive"));
         assert_eq!(stem("İstanbul"), stem("istanbul"));
+        assert_eq!(stem("οδυσσευς"), stem("ΟΔΥΣΣΕΥΣ"));
         assert!(stem("日本語の勉強").starts_with(&stem("日本語")));
     }
 }

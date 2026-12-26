@@ -309,7 +309,7 @@ fn body_hits_notes_and_journals(
 
         if !took {
             skipped_for_remaining += 1;
-            if skipped_for_remaining == SKIP_BEFORE_ROWID_INDEX && allowed_rowids.is_none() {
+            if skipped_for_remaining >= SKIP_BEFORE_ROWID_INDEX && allowed_rowids.is_none() {
                 let need_notes = kept_notes.len() < note_limit;
                 let need_journals = kept_journals.len() < effective_journal_limit;
                 if need_journals && !need_notes {

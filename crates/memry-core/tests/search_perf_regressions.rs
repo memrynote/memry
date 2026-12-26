@@ -12,7 +12,7 @@ use memry_core::api::vault::Vault;
 use memry_core::domain::journal_ops::links;
 use memry_core::domain::notes::names::name_key;
 use memry_core::domain::search::grouped::{self, GroupedQuery};
-use memry_core::domain::search::{self, SearchFilter, snippet_tokens_scanned};
+use memry_core::domain::search::{self, SearchFilter, SearchType, snippet_tokens_scanned};
 use memry_core::domain::tags;
 use memry_core::domain::unlinked_mentions::{
     MIN_MENTION_NAME_LENGTH, PlainMention, find_plain_mentions,
@@ -444,6 +444,68 @@ fn search_uses_bounded_rust_snippets_single_pass_and_skips_note_rowids_for_journ
         title_scans, 1,
         "Note+Journal fuzzy fallback must scan fts_notes_content once, got {title_scans}"
     );
+}
+
+#[test]
+fn grouped_search_returns_both_groups_when_journal_precedes_note() {
+    let (mut data, mut index) = databases();
+    let tx = data.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO notes (id, title, folder_path, file_type, created_at, modified_at)
+         VALUES ('n1', 'Quartz note', 'f0', 'markdown', ?1, ?1)",
+        params![NOW],
+    )
+    .unwrap();
+    tx.execute(
+        "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+         VALUES ('note', 'n1', '{\"title\":\"Quartz note\"}', 'present', ?1)",
+        params![NOW],
+    )
+    .unwrap();
+    tx.execute(
+        "INSERT INTO journal_entries (id, date, created_at, modified_at)
+         VALUES ('j2026-04-16', '2026-04-16', ?1, ?1)",
+        params![NOW],
+    )
+    .unwrap();
+    tx.execute(
+        "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+         VALUES ('journal', 'j2026-04-16', '{\"date\":\"2026-04-16\"}', 'present', ?1)",
+        params![NOW],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+
+    let tx = index.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO fts_notes (id, title, content, tags)
+         VALUES ('n1', 'Quartz note', 'quartz in note body', ''),
+                ('j2026-04-16', '2026-04-16', 'quartz in journal body', '')",
+        [],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+
+    let resp = grouped::search_all(
+        &data,
+        &index,
+        &GroupedQuery {
+            text: "quartz".to_owned(),
+            filter: SearchFilter {
+                types: vec![SearchType::Journal, SearchType::Note],
+                ..SearchFilter::default()
+            },
+            limit: 10,
+            ..GroupedQuery::default()
+        },
+        &[],
+    );
+    let kinds: Vec<SearchType> = resp.groups.iter().map(|g| g.kind).collect();
+    assert_eq!(kinds, vec![SearchType::Journal, SearchType::Note]);
+    assert_eq!(resp.groups[0].results.len(), 1);
+    assert_eq!(resp.groups[0].results[0].id, "j2026-04-16");
+    assert_eq!(resp.groups[1].results.len(), 1);
+    assert_eq!(resp.groups[1].results[0].id, "n1");
 }
 
 #[test]

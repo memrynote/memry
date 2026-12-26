@@ -185,22 +185,21 @@ pub fn search_all(
     let mut failed = Vec::new();
     let combined_notes_journals =
         active.contains(&SearchType::Note) && active.contains(&SearchType::Journal);
-    let mut precomputed_journals: Option<Result<Vec<GroupedItem>, StorageError>> = None;
+    let mut combined = combined_notes_journals.then(|| {
+        let (notes_res, journals_res) = group_notes_and_journals(data, index, text, query);
+        (Some(notes_res), Some(journals_res))
+    });
 
     for kind in &active {
-        if combined_notes_journals && *kind == SearchType::Note {
-            let (notes_res, journals_res) = group_notes_and_journals(data, index, text, query);
-            precomputed_journals = Some(journals_res);
-            push_group(&mut groups, &mut failed, SearchType::Note, notes_res);
-            continue;
-        }
-        if combined_notes_journals && *kind == SearchType::Journal {
-            if let Some(journals_res) = precomputed_journals.take() {
-                push_group(&mut groups, &mut failed, SearchType::Journal, journals_res);
+        let res = match (kind, combined.as_mut()) {
+            (SearchType::Note, Some((notes_res, _))) => {
+                notes_res.take().unwrap_or_else(|| Ok(Vec::new()))
             }
-            continue;
-        }
-        let res = group(data, index, text, query, *kind);
+            (SearchType::Journal, Some((_, journals_res))) => {
+                journals_res.take().unwrap_or_else(|| Ok(Vec::new()))
+            }
+            _ => group(data, index, text, query, *kind),
+        };
         push_group(&mut groups, &mut failed, *kind, res);
     }
     if !semantic.is_empty() {
