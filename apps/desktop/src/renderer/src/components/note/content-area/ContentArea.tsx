@@ -32,7 +32,11 @@ import { ImageCropDialog } from './image-crop-dialog'
 import { ImageLightbox } from './image-lightbox'
 import { parseImageCrop, withImageCrop, type ImageCrop } from '@memry/editor-schema/blocks'
 import { useTheme } from 'next-themes'
-import { AIMenuController, getAISlashMenuItems } from '@blocknote/xl-ai'
+import {
+  AIExtension as createAIExtension,
+  AIMenuController,
+  getAISlashMenuItems
+} from '@blocknote/xl-ai'
 import { getDiagramSlashMenuItems } from '@blocknote/diagram-block'
 import { multiColumnDropCursor } from '@blocknote/xl-multi-column'
 import { getColumnSlashMenuItems } from './columns-slash-menu'
@@ -65,14 +69,15 @@ import { useWikiLinkHover } from '@/hooks/use-wiki-link-hover'
 import { useLinkMentionHover } from '@/hooks/use-link-mention-hover'
 import { useAIInlineContext } from '@/contexts/ai-inline-context'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
-import type { ContentAreaProps } from './types'
+import type { ContentAreaProps, WikiLinkOpenTarget } from './types'
 import { WikiLinkMenu } from './wiki-link-menu'
 import { AddNameDialog } from '../names/add-name-dialog'
 import { useAddNameFlow } from '../names/use-add-name-flow'
 import { BodyNotPulledNotice, DatabaseReadOnlyNotice } from '../locked-note-notice'
 import { TagSuggestionPopover } from './tag-suggestion-popover'
 import { WikiLinkPreviewCard } from './wiki-link-preview-card'
-import { FootnoteHoverCard, useFootnotes } from './footnote-hover-card'
+import { FootnoteHoverCard } from './footnote-hover-card'
+import type { FootnoteHover } from './footnote-decorations'
 import { LinkMentionPreviewCard } from './link-mention-preview-card'
 import { BlockDropIndicator, EmptyDocumentDropIndicator } from './block-drop-indicator'
 import { BodySyncPendingHint } from './body-sync-pending-hint'
@@ -120,21 +125,21 @@ import {
   ReviewFormattingToolbarController,
   getEditorSelectionFromState
 } from './review-formatting-toolbar'
-import { createCriticMarkupDecorationPlugin } from './critic-markup-decorations'
-import { Plugin } from 'prosemirror-state'
+import {
+  CRITIC_MARKUP_PLUGIN_KEY,
+  createCriticMarkupDecorationPlugin
+} from './critic-markup-decorations'
 import { isMac } from '@/lib/shortcut-catalog'
 import { checkboxLineMarkdown } from './markdown-utils'
-import { registerEditorPlugin } from './register-editor-plugin'
-import { createTypingHoldPlugin } from './typing-hold-plugin'
-import { createWindowFocusPlugin } from './window-focus-plugin'
-import { registerNotePlugins } from './register-note-plugins'
-import { BlockSideMenuController, duplicateBlock } from './block-side-menu'
+import { hasEditorPlugin, registerEditorPlugin } from './register-editor-plugin'
+import { TYPING_HOLD_PLUGIN_KEY, createTypingHoldPlugin } from './typing-hold-plugin'
+import { createNoteEditorExtensions } from './note-editor-extensions'
+import { BlockSideMenuController } from './block-side-menu'
 import { LinkAddressToolbarController } from './link-address-toolbar'
 import { registerBlockSelection } from './marquee-block-registry'
 import { MoveBlockDialog } from './move-block-dialog'
 import { moveBlockToJournalDay, moveBlockToNote } from './move-block'
 import { journalDayLabel, MoveToJournalPopover } from './move-to-journal-popover'
-import { createChecklistCancelPlugin } from './checklist-cancel'
 import { PortalFlowsLayer } from './portal-flows/portal-flows-layer'
 import { getPortalSlashMenuItems } from './portal-flows/portal-slash-items'
 import { usePortalAncestryNotes } from './portal-flows/use-portal-ancestry'
@@ -151,12 +156,10 @@ import {
 import { insertTemplateBlocks, type TemplateAnchor } from './insert-template'
 import { TemplateSelector } from '@/components/note/template-selector'
 import { useTemplates } from '@/hooks/use-templates'
-import { createMultiBlockIndentPlugin } from './multi-block-indent-plugin'
-import { createBulletCollapsePlugin, BULLET_FOLD_GUTTER } from './bullet-collapse-plugin'
-import {
-  createCollapsedHeadingShiftPlugin,
-  withCollapsedSectionDropCursor
-} from './collapsed-heading-drag'
+import { BULLET_FOLD_GUTTER } from './bullet-collapse-plugin'
+import { withCollapsedSectionDropCursor } from './collapsed-heading-drag'
+import { defaultTagColorName } from '@/components/note/tags-row/tag-colors'
+import { TauriChatTransport } from '@/lib/ai/tauri-chat-transport'
 
 import {
   useBlockNoteSetup,
@@ -183,13 +186,8 @@ import { extractYouTubeVideoId } from '@/lib/youtube-utils'
 import { extractDomain, fetchLinkPreview } from '@/lib/url-metadata'
 import { createLinkMentionContent } from './link-mention'
 import { buildDateSuggestions } from './date-suggestions'
-import {
-  createDateMentionGhostPlugin,
-  isDateMentionActive,
-  dateMentionHasGhostFill
-} from './date-mention-ghost-plugin'
-import { createAutoCloseBracketsPlugin } from './auto-close-brackets-plugin'
-import { createWikiLinkEditPlugin, editWikiLinkAt, wikiLinkAtCoords } from './wiki-link-edit-plugin'
+import { isDateMentionActive, dateMentionHasGhostFill } from './date-mention-ghost-plugin'
+import { editWikiLinkAt, wikiLinkAtCoords } from './wiki-link-edit-plugin'
 import {
   WikiLinkContextMenu,
   type WikiLinkMenuAction,
@@ -197,7 +195,6 @@ import {
 } from './wiki-link-context-menu'
 import { wikiLinkToText } from './wiki-link'
 import { setWikiLinkDisplayAt, wikiLinkDisplayAt } from './wiki-link-display'
-import { createInlineCheckboxPlugin } from './inline-checkbox-plugin'
 import { createDateMentionContent, createInlineCheckboxContent } from '@memry/editor-schema/inline'
 import { useFiredDatePillAnchors, useTriggeredDatePills } from './use-triggered-date-pills'
 import { useDateMentionPrefs } from '@/hooks/use-date-mention-prefs'
@@ -717,6 +714,38 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     [resolveFileUrl]
   )
 
+  const [footnoteHover, setFootnoteHover] = useState<FootnoteHover | null>(null)
+  const tagColorMapRef = useRef(tagColorMap)
+  useEffect(() => {
+    tagColorMapRef.current = tagColorMap
+  }, [tagColorMap])
+  const getTagColor = useCallback((tag: string): string => {
+    return tagColorMapRef.current?.get(foldTag(tag)) || defaultTagColorName(tag)
+  }, [])
+  const onAcceptDatePillRef = useRef<(from: number, to: number, value: DateMentionValue) => void>(
+    () => {}
+  )
+  const getTaskIndentOptions = useCallback(
+    () => ({
+      nested: nestedSubtasksRef.current,
+      parents: taskParentsRef.current
+    }),
+    []
+  )
+  const handleInternalLinkNavigate = useCallback((target: string, open?: WikiLinkOpenTarget) => {
+    onInternalLinkClickRef.current?.(target, open)
+  }, [])
+  const handleAcceptDatePill = useCallback((from: number, to: number, value: DateMentionValue) => {
+    onAcceptDatePillRef.current(from, to, value)
+  }, [])
+  const getReviewMarks = useCallback(() => reviewMarksRef.current, [])
+  const getReviewPlainMarkdown = useCallback(() => reviewPlainMarkdownRef.current, [])
+  const getReviewEditorOffset = useCallback(
+    (sourceOffset: number) => reviewMarkdownToEditorOffsetRef.current?.(sourceOffset) ?? null,
+    []
+  )
+  const translateLabel = useCallback((key: Parameters<typeof t>[0]) => tRef.current(key), [])
+
   // Create the BlockNote editor instance. `withCollaborationIfLive` is what
   // binds it to the Y.Doc — see that module for why a bare `collaboration`
   // option compiles but does nothing from BlockNote 0.52 on.
@@ -727,7 +756,50 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // option. Without it a code block renders its text uncoloured.
       // The AI suggestion marks must be in the schema from the start; the AI
       // extension itself is registered later and cannot add them (#2527).
-      extensions: [memrySyntaxHighlighter, aiSuggestionMarksExtension],
+      // All static MemryNote ProseMirror plugins register here too so editor
+      // mount runs a single Yjs render instead of reconfiguring 18 times.
+      extensions: [
+        memrySyntaxHighlighter,
+        aiSuggestionMarksExtension,
+        ...(aiEnabled && aiInlineReady
+          ? [createAIExtension({ transport: new TauriChatTransport() })]
+          : []),
+        // oxlint-disable-next-line react/refs -- callbacks read latest refs only inside ProseMirror plugin event/transaction handlers, never during render
+        createNoteEditorExtensions({
+          noteId,
+          yjsDoc,
+          yjsFragment,
+          isReviewEnabled,
+          writingTools,
+          getTaskIndentOptions,
+          onInternalLinkClick: handleInternalLinkNavigate,
+          onAcceptDatePill: handleAcceptDatePill,
+          getReviewMarks,
+          getReviewPlainMarkdown,
+          getReviewEditorOffset,
+          onFootnoteHover: setFootnoteHover,
+          getTagColor,
+          bulletCollapseLabels: {
+            get expand() {
+              return translateLabel('editor.bulletFold.expand')
+            },
+            get collapse() {
+              return translateLabel('editor.bulletFold.collapse')
+            },
+            get expandSection() {
+              return translateLabel('editor.bulletFold.expandSection')
+            },
+            get collapseSection() {
+              return translateLabel('editor.bulletFold.collapseSection')
+            }
+          },
+          checklistCancelLabels: {
+            get canceled() {
+              return translateLabel('editor.blockMenu.canceledItem')
+            }
+          }
+        })
+      ],
       setIdAttribute: true,
       // All off by default in BlockNote 0.47. `headers` leaves the table handle
       // menu with no way to make a header row at all — while markdown storage
@@ -830,9 +902,12 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   }, [editor, onReviewEditorReady])
 
   useEffect(() => {
-    reviewMarksRef.current = review?.marks ?? []
+    const hadMarks = reviewMarksRef.current.length > 0
+    const nextMarks = review?.marks ?? []
+    reviewMarksRef.current = nextMarks
     reviewPlainMarkdownRef.current = review?.plainMarkdown ?? ''
     reviewMarkdownToEditorOffsetRef.current = review?.getEditorOffsetForMarkdownSourceOffset
+    if (!hadMarks && nextMarks.length === 0) return
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const tiptap = (editor as any)._tiptapEditor
     if (!tiptap?.view?.dispatch) return
@@ -882,7 +957,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc, yjsFragment])
 
   useEffect(() => {
-    if (!isReviewEnabled) return undefined
+    if (!isReviewEnabled || hasEditorPlugin(editor, CRITIC_MARKUP_PLUGIN_KEY)) return undefined
 
     const plugin = createCriticMarkupDecorationPlugin(
       () => reviewMarksRef.current,
@@ -903,17 +978,14 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // Hook #3b: Broken wiki-link styling — one batch resolve per mount, kept
   // live by note created/renamed/deleted events (#1716).
   useWikiLinkBroken(editor, useObjectIdentityLookup())
-  useEffect(() => registerNotePlugins(editor), [editor])
-  // While the host applies an outside edit of the note, typing waits for the edit's frame.
+  // Late-bound fallback if `yjsDoc` arrives after editor construction.
   useEffect(
     () =>
-      yjsDoc
+      yjsDoc && !hasEditorPlugin(editor, TYPING_HOLD_PLUGIN_KEY)
         ? registerEditorPlugin(editor, createTypingHoldPlugin(typingHoldOf(yjsDoc)))
         : undefined,
     [editor, yjsDoc]
   )
-
-  const footnoteHover = useFootnotes(editor)
 
   // Hook #4: Tag suggestions + inline plugin
   const { onTagClick: onInlineObjectTagClick, overlay: inlineTagObjectOverlay } =
@@ -1210,42 +1282,10 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     },
     [editor, insertDatePill]
   )
-
-  // Tab / Shift+Tab over a selection spanning two or more blocks. Prepended
-  // because BlockNote's own keymap hands Tab back to the browser while any
-  // non-empty selection is live, so nothing indents without this. It registers
-  // before the date ghost below on purpose: each prepend goes to the front, so
-  // the ghost ends up ahead of it and keeps Tab while a date is being typed.
   useEffect(() => {
-    const plugin = createMultiBlockIndentPlugin(editor, () => ({
-      nested: nestedSubtasksRef.current,
-      parents: taskParentsRef.current
-    }))
-    return registerEditorPlugin(editor, plugin, (p, plugins) => [p, ...plugins])
-  }, [editor])
+    onAcceptDatePillRef.current = insertDatePillAtRange
+  }, [insertDatePillAtRange])
 
-  // A window switch is not an editor blur: keeps the `/` menu and the other
-  // suggestion menus open across alt-tab (#3967). Prepended so it runs before
-  // TipTap's focusEvents plugin.
-  useEffect(
-    () => registerEditorPlugin(editor, createWindowFocusPlugin(), (p, plugins) => [p, ...plugins]),
-    [editor]
-  )
-
-  // Inline `@`-date ghost text + Tab completion. Prepend the plugin so its Tab
-  // handler wins over block-indent keymaps while a date mention is active.
-  useEffect(() => {
-    const plugin = createDateMentionGhostPlugin({ onAcceptPill: insertDatePillAtRange })
-    return registerEditorPlugin(editor, plugin, (p, plugins) => [p, ...plugins])
-  }, [editor, insertDatePillAtRange])
-
-  // Backspace/ArrowLeft next to a wiki-link chip opens it as raw `[[…]]` text so
-  // a heading can be typed into it. Prepended for the same reason as above: the
-  // default Backspace keymap would delete the chip before we saw the key.
-  // `deleteTriggerCharacter: false` because the `[[` is already in the
-  // document — the slash item above passes `true` precisely because there it
-  // is not. Without this the heading picker is unreachable from the path
-  // users actually take: pick a note from the dropdown, then try to add `#`.
   const openWikiLinkSuggestions = useCallback(
     () =>
       editor.getExtension(SuggestionMenu)?.openSuggestionMenu('[[', {
@@ -1253,72 +1293,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       }),
     [editor]
   )
-
-  useEffect(() => {
-    const plugin = createWikiLinkEditPlugin({
-      openMenu: openWikiLinkSuggestions,
-      // Following a link lives in the plugin rather than in a DOM click
-      // listener — `handleDOMEvents` there says why, and why it fires at
-      // mousedown. Both halves of what the listener did, in the same order, so
-      // nothing downstream can tell the difference: the callback opens the note,
-      // and the window event is kept because it was broadcast before (nothing in
-      // the renderer subscribes to it today, so dropping it would be a silent
-      // contract change for anything outside).
-      onNavigate: (target, open) => {
-        window.dispatchEvent(new CustomEvent('wikilink:click', { detail: { target } }))
-        onInternalLinkClickRef.current?.(target, open)
-      }
-    })
-    return registerEditorPlugin(editor, plugin, (p, plugins) => [p, ...plugins])
-  }, [editor, openWikiLinkSuggestions])
-
-  // `(` and `[[` write their closing half. Prepended so its Backspace and
-  // type-over handling runs before the default keymap deletes one character.
-  useEffect(
-    () =>
-      registerEditorPlugin(editor, createAutoCloseBracketsPlugin(), (p, plugins) => [
-        p,
-        ...plugins
-      ]),
-    [editor]
-  )
-
-  // A chevron beside every bullet that has nested blocks and every heading
-  // that has a section, folding them away.
-  // Appended, not prepended: it handles mousedown on its own button only, and
-  // its `handleDrop` must run after `MultiColumnDropHandlerExtension` so
-  // left/right edge drops still form columns from the full section slice.
-  useEffect(() => {
-    return registerEditorPlugin(
-      editor,
-      createBulletCollapsePlugin({
-        expand: t('editor.bulletFold.expand'),
-        collapse: t('editor.bulletFold.collapse'),
-        expandSection: t('editor.bulletFold.expandSection'),
-        collapseSection: t('editor.bulletFold.collapseSection')
-      })
-    )
-  }, [editor, t])
-
-  // Prepended so it intercepts Shift+Mod+ArrowUp/Down before BlockNote's
-  // default block-move keymap.
-  useEffect(
-    () =>
-      registerEditorPlugin(editor, createCollapsedHeadingShiftPlugin(), (p, plugins) => [
-        p,
-        ...plugins
-      ]),
-    [editor]
-  )
-
-  // `[ ] ` typed at the head of a table cell becomes an inline checkbox.
-  // BlockNote's own input rules own that gesture everywhere else and cannot
-  // fire inside a cell, so this never competes with them — see the plugin.
-  // Appended rather than prepended: it is an `appendTransaction`, so nothing
-  // about key handling order applies to it.
-  useEffect(() => {
-    return registerEditorPlugin(editor, createInlineCheckboxPlugin())
-  }, [editor])
 
   const { openCreate: openMentionCreate, overlay: mentionCreateOverlay } = useMentionCreate(
     editor,
@@ -2278,38 +2252,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     },
     [editor, journalMove, noteId]
   )
-
-  // ⌘⇧X cancels or restores the checklist item under the caret, and a click on
-  // a canceled item's box restores it.
-  useEffect(
-    () =>
-      registerEditorPlugin(
-        editor,
-        createChecklistCancelPlugin(editor, { canceled: t('editor.blockMenu.canceledItem') })
-      ),
-    [editor, t]
-  )
-
-  // ⌘D duplicates the block under the caret, matching the side menu's item.
-  // Registered as a ProseMirror keymap plugin so it only fires inside the
-  // editor and never steals the chord from the rest of the app.
-  useEffect(() => {
-    const plugin = new Plugin({
-      props: {
-        handleKeyDown: (_view, event) => {
-          const mod = isMac ? event.metaKey : event.ctrlKey
-          if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'd') {
-            return false
-          }
-          const blockId = editor.getTextCursorPosition?.()?.block?.id
-          if (!blockId) return false
-          event.preventDefault()
-          return duplicateBlock(editor, blockId)
-        }
-      }
-    })
-    return registerEditorPlugin(editor, plugin, (p, plugins) => [p, ...plugins])
-  }, [editor])
 
   // A context-menu click on an image block opens the attachment menu (reveal /
   // open / copy path — issue #1709). The built-in image block has no custom

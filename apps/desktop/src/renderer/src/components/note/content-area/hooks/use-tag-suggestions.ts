@@ -2,8 +2,8 @@
 
 import { foldTag } from '@memry/shared/tag-fold'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { createHashTagInlinePlugin } from '../hash-tag-inline-plugin'
-import { registerEditorPlugin } from '../register-editor-plugin'
+import { createHashTagInlinePlugin, HASH_TAG_INLINE_PLUGIN_KEY } from '../hash-tag-inline-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../register-editor-plugin'
 import { defaultTagColorName } from '@/components/note/tags-row/tag-colors'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 
@@ -48,8 +48,10 @@ export function useTagSuggestions({
     return tagColorMapRef.current?.get(foldTag(tag)) || defaultTagColorName(tag)
   }, [])
 
-  // Register hashTag inline plugin on editor's tiptap instance
+  // Register hashTag inline plugin on editor's tiptap instance (skipped when
+  // already registered at editor construction via `createNoteEditorExtensions`).
   useEffect(() => {
+    if (hasEditorPlugin(editor, HASH_TAG_INLINE_PLUGIN_KEY)) return undefined
     const plugin = createHashTagInlinePlugin(getTagColor)
     return registerEditorPlugin(editor, plugin)
   }, [editor, getTagColor])

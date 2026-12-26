@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../hash-tag-inline-plugin', () => ({
+  HASH_TAG_INLINE_PLUGIN_KEY: { get: () => undefined },
   createHashTagInlinePlugin: mocks.createHashTagInlinePlugin
 }))
 

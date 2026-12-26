@@ -9,7 +9,7 @@
  * acts: picking a variant swaps the anchored text in place, Stash moves the selection into the overflow list.
  */
 
-import { TextSelection } from '@tiptap/pm/state'
+import { TextSelection, type Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type * as Y from 'yjs'
 import {
@@ -29,7 +29,7 @@ import {
   type WritingVariant
 } from '@memry/shared'
 import type { WritingAssistInput, WritingAssistResult } from '@memry/contracts/writing-tools-api'
-import { registerEditorPlugin } from '../content-area/register-editor-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../content-area/register-editor-plugin'
 import {
   anchorsForRange,
   createWritingToolsPlugin,
@@ -181,13 +181,8 @@ export class WritingToolsSession {
   // Attach / detach
   // -------------------------------------------------------------------------
 
-  attach({ editor, doc, container }: AttachOptions): () => void {
-    this.editor = editor
-    this.doc = doc
-    this.container = container
-    this.readRecords()
-
-    const plugin = createWritingToolsPlugin({
+  createPlugin(): Plugin {
+    return createWritingToolsPlugin({
       getAlternatives: () =>
         this.alternativeRecords.map((record) => ({
           ...record,
@@ -200,7 +195,21 @@ export class WritingToolsSession {
       formatHint: this.formatHint,
       onViewUpdate: () => this.onViewUpdate()
     })
-    const unregister = registerEditorPlugin(editor, plugin)
+  }
+
+  attach({ editor, doc, container }: AttachOptions): () => void {
+    this.editor = editor
+    this.doc = doc
+    this.container = container
+    this.readRecords()
+
+    const alreadyRegistered = hasEditorPlugin(editor, writingToolsPluginKey)
+    const unregister = alreadyRegistered
+      ? undefined
+      : registerEditorPlugin(editor, this.createPlugin())
+    if (alreadyRegistered && (this.alternativeRecords.length > 0 || this.ghostRecords.length > 0)) {
+      this.dispatchMeta({ type: 'refresh' })
+    }
 
     const arrays = [WRITING_ALTERNATIVES_ARRAY, WRITING_GHOSTS_ARRAY, WRITING_OVERFLOW_ARRAY].map(
       (name) => doc.getArray(name)

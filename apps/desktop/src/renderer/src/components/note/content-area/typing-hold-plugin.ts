@@ -46,6 +46,8 @@ interface PendingComposition {
   entries: readonly BlockDiffEntry[]
 }
 
+export const TYPING_HOLD_PLUGIN_KEY = new PluginKey('typingHold')
+
 export function createTypingHoldPlugin(hold: TypingHold): Plugin {
   const owner = Symbol('typingHoldComposer')
   let view: EditorView | null = null
@@ -53,7 +55,7 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
   let pendingComposition: PendingComposition | null = null
   const refused = new RefusedTyping()
   return new Plugin({
-    key: new PluginKey('typingHold'),
+    key: TYPING_HOLD_PLUGIN_KEY,
     view(editorView) {
       view = editorView
       views++
