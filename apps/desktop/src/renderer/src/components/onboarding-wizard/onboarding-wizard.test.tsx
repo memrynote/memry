@@ -175,6 +175,48 @@ describe('first-run wizard', () => {
     }
   )
 
+  it('retries a returning user’s completion without opening the vault twice', async () => {
+    authState.status = 'authenticated'
+    vi.mocked(commands.vaultListAccount).mockResolvedValue([
+      {
+        vaultUuid: 'cloud-vault',
+        name: 'Notes',
+        itemCount: 12,
+        createdAt: 1,
+        localPath: '/notes',
+        suggestedPath: '/notes'
+      }
+    ])
+    vi.mocked(commands.vaultSwitch).mockResolvedValue({
+      success: true,
+      vault: {
+        path: '/notes',
+        name: 'Notes',
+        noteCount: 12,
+        taskCount: 0,
+        lastOpened: '2026-09-01T00:00:00.000Z',
+        isDefault: false
+      }
+    })
+    services.setGeneralSettings.mockResolvedValueOnce({ success: false })
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/notes',
+      isIndexing: false,
+      indexProgress: 100,
+      error: null,
+      revision: 1
+    })
+    await press(/button\.retry/)
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
+    expect(commands.vaultSwitch).toHaveBeenCalledTimes(1)
+    expect(services.setFeaturesSettings).not.toHaveBeenCalled()
+  })
+
   it('shows why the account vaults could not load', async () => {
     authState.status = 'authenticated'
     authState.email = 'user@example.test'
@@ -409,6 +451,30 @@ describe('first-run wizard', () => {
     expect(vi.mocked(trackTelemetry).mock.invocationCallOrder[startedAt]).toBeGreaterThan(
       Math.max(consentAt, openAt)
     )
+  })
+
+  it('keeps the draft after a failed save and retries only in the vault it created', async () => {
+    services.setFeaturesSettings.mockResolvedValueOnce({ success: false })
+    render(<FirstRunGate />)
+    await toReady()
+    await press(/ready\.open/)
+
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(trackTelemetry).not.toHaveBeenCalled()
+    const status = { isOpen: true, isIndexing: false, indexProgress: 100, error: null }
+    vi.mocked(commands.vaultGetStatus)
+      .mockResolvedValueOnce({ ...status, path: '/other', revision: 1 })
+      .mockResolvedValue({ ...status, path: '/x', revision: 2 })
+    await press(/button\.retry/)
+    expect(services.setFeaturesSettings).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
+
+    await press(/button\.retry/)
+    expect(commands.vaultCreate).toHaveBeenCalledTimes(1)
+    expect(services.setFeaturesSettings).toHaveBeenCalledTimes(2)
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
+    expect(startedCalls()).toHaveLength(1)
   })
 
   it('stores the metrics choice before the vault opens, and marks onboarding complete', async () => {

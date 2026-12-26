@@ -6,6 +6,7 @@ import { FolderField } from '@/components/onboarding/folder-field'
 import { useAccountVaults, useOpenAccountVault } from '@/components/onboarding/use-account-vaults'
 import { useAuth } from '@/contexts/auth-context'
 import { Loader2 } from '@/lib/icons'
+import { vaultService } from '@/services/vault-service'
 import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { applyReturningUser } from '../apply-onboarding'
 import { ContinueButton, OptionCard, OptionList, StepHeading, useDeviceLabel } from '../wizard-ui'
@@ -19,7 +20,23 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
   const device = useDeviceLabel()
   const email = useAuth().state.email ?? ''
   const { load, reload } = useAccountVaults()
-  const { opening, openError, open } = useOpenAccountVault(applyReturningUser)
+  const [pending, setPending] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const finish = async (path: string): Promise<void> => {
+    setSaving(true)
+    try {
+      if (pending) {
+        const current = await vaultService.getStatus()
+        if (!current.isOpen || current.path !== path) return
+      }
+      await applyReturningUser()
+    } catch {
+      setPending(path)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const { opening, openError, open } = useOpenAccountVault(finish)
   const [selected, setSelected] = useState<string | null>(null)
   const [parent, setParent] = useState<string | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
@@ -39,6 +56,22 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
   }, [load, open])
 
   const heading = <StepHeading title={t(`${K}.title`)} body={t(`${K}.body`, { email, device })} />
+
+  if (pending) {
+    return (
+      <>
+        {heading}
+        <p role="alert" className="pt-6 text-xs text-destructive">
+          {t('inbox:sticky.saveFailed')}
+        </p>
+        <ContinueButton
+          label={t('button.retry')}
+          loading={saving}
+          onClick={() => void finish(pending)}
+        />
+      </>
+    )
+  }
 
   if (load.kind === 'loading' || (vaults.length === 1 && !openError)) {
     return (

@@ -6,8 +6,12 @@ import { settingsService } from '@/services/settings-service'
  */
 export const TOUR_KEY = 'memry:onboarding:tour:v1'
 
-/** Marks this install and vault as past onboarding, so the tour does not run. */
-export async function recordOnboarded(): Promise<void> {
-  localStorage.setItem(TOUR_KEY, '1')
-  await settingsService.setGeneralSettings({ onboardingCompleted: true })
+/** Dismissing the tour is local. The wizard must save the vault before declaring success. */
+export async function recordOnboarded(source: 'tour' | 'wizard' = 'tour'): Promise<void> {
+  if (source === 'tour') localStorage.setItem(TOUR_KEY, '1')
+  const result = await settingsService.setGeneralSettings({ onboardingCompleted: true })
+  if (source === 'wizard') {
+    if (!result.success) throw new Error('Could not save onboarding completion')
+    localStorage.setItem(TOUR_KEY, '1')
+  }
 }

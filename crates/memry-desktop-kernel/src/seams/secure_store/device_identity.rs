@@ -200,6 +200,10 @@ impl DeviceIdentityStore {
         }
     }
 
+    pub(crate) fn subscribe_recovered(&self, listener: impl Fn() + Send + Sync + 'static) {
+        self.keyring.subscribe_recovered(listener);
+    }
+
     fn keychain_get(&self) -> Result<Option<Key>, SecureStoreError> {
         self.keyring
             .raw(SERVICE, &self.account, Op::Get)?

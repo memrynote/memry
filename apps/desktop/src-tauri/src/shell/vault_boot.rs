@@ -379,6 +379,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let config = app.state::<Arc<AppConfig>>().inner().clone();
     let session = Session::new(VaultRegistry::new(config));
     crate::migration::electron::install_vault_migrator(app, &session);
+    session.use_device_identity(app.state::<Arc<DeviceIdentityStore>>().inner().clone());
     register_settings_hook(app, &session);
     if super::terminal_shim::this_launch_may_refresh() {
         super::terminal_shim::register(&session, memrynote_cli::shim::ShimOptions::current);

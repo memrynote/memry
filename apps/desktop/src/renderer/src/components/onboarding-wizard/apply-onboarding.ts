@@ -1,4 +1,3 @@
-import type { SelectVaultResponse } from '@memry/contracts/vault-api'
 import { toast } from 'sonner'
 import { persistAgentModelPreference } from '@/agent-chat/agent-model-preference'
 import { recordOnboarded } from '@/components/onboarding/onboarding-record'
@@ -21,19 +20,9 @@ const log = createLogger('Onboarding:Apply')
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-export type ApplyResult = { ok: true } | { ok: false; error: SelectVaultResponse }
-
-async function settle(
-  label: string,
-  write: Promise<{ success: boolean; error?: string }>
-): Promise<void> {
-  try {
-    const result = await write
-    if (!result.success) log.warn(`Onboarding could not save ${label}`, result.error)
-  } catch (error) {
-    log.warn(`Onboarding could not save ${label}`, error)
-  }
-}
+type ApplyResult =
+  | { kind: 'complete' | 'open-failed' }
+  | { kind: 'opened'; path: string; existingVault: boolean }
 
 function startImport(choice: ImportChoice, t: Translate): void {
   importService
@@ -52,19 +41,13 @@ function startImport(choice: ImportChoice, t: Translate): void {
     })
 }
 
-function markOnboarded(): void {
-  // The wizard replaces the sidebar tour; the star card still gets its turn.
-  recordOnboarded().catch((error: unknown) => log.warn('Recording onboarding failed', error))
+function complete(path: 'new' | 'returning'): void {
   try {
     if (localStorage.getItem(STAR_PROMPT_KEY) === null)
       localStorage.setItem(STAR_PROMPT_KEY, 'pending')
   } catch (error) {
     log.warn('Arming the star prompt failed', error)
   }
-}
-
-function complete(path: 'new' | 'returning'): void {
-  markOnboarded()
   void trackTelemetry('onboarding_completed', {
     surface: 'onboarding',
     action: path,
@@ -78,31 +61,44 @@ function complete(path: 'new' | 'returning'): void {
  * app mounts. A folder that is already a Memry vault keeps its own settings and
  * gets no imports.
  */
-export async function applyNewUser(
-  draft: WizardDraft,
-  existingVault: boolean,
-  t: Translate
-): Promise<ApplyResult> {
+export async function applyNewUser(draft: WizardDraft, t: Translate): Promise<ApplyResult> {
   const folder = draft.folder
-  if (!folder) return { ok: false, error: { success: false, vault: null, error: 'no-folder' } }
+  if (!folder) return { kind: 'open-failed' }
 
-  await telemetryService.setEnabled(draft.telemetry)
+  const metrics = await telemetryService.setEnabled(draft.telemetry)
+  if (!metrics.success) return { kind: 'open-failed' }
+  const existingVault = folder.kind !== 'new' && folder.existingVault
+  let path: string
+  if (folder.kind === 'opened') {
+    path = folder.path
+    const current = await vaultService.getStatus()
+    if (!current.isOpen || current.path !== path) return { kind: 'opened', path, existingVault }
+  } else {
+    const opened =
+      folder.kind === 'new'
+        ? await vaultService.create(folder.parent, folder.name)
+        : await vaultService.select(folder.path)
+    if (!opened.success || !opened.vault) return { kind: 'open-failed' }
+    path = opened.vault.path
+  }
 
-  const opened =
-    folder.kind === 'new'
-      ? await vaultService.create(folder.parent, folder.name)
-      : await vaultService.select(folder.path)
-  if (!opened.success) return { ok: false, error: opened }
-
+  try {
+    if (!existingVault) {
+      const writes = await Promise.allSettled([
+        settingsService.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme)),
+        settingsService.setFeaturesSettings(draft.features),
+        settingsService.setAISettings({ enabled: draft.aiEnabled })
+      ])
+      if (writes.some((write) => write.status === 'rejected' || !write.value.success)) {
+        return { kind: 'opened', path, existingVault }
+      }
+    }
+    await recordOnboarded('wizard')
+  } catch {
+    log.warn('Recording onboarding failed')
+    return { kind: 'opened', path, existingVault }
+  }
   if (!existingVault) {
-    await Promise.all([
-      settle(
-        'appearance',
-        settingsService.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme))
-      ),
-      settle('modules', settingsService.setFeaturesSettings(draft.features)),
-      settle('AI setting', settingsService.setAISettings({ enabled: draft.aiEnabled }))
-    ])
     for (const choice of activeImports(draft)) startImport(choice, t)
   }
   if (draft.aiEnabled && draft.agent) {
@@ -113,10 +109,11 @@ export async function applyNewUser(
     void trackTelemetry('onboarding_started', { surface: 'onboarding', action: 'wizard' })
   }
   complete('new')
-  return { ok: true }
+  return { kind: 'complete' }
 }
 
 /** The returning user's vault is already open; it brings its own synced settings. */
-export function applyReturningUser(): void {
+export async function applyReturningUser(): Promise<void> {
+  await recordOnboarded('wizard')
   complete('returning')
 }
