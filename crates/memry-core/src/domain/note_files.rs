@@ -572,12 +572,8 @@ pub(crate) fn set_local_only(
 /// for a note.
 pub fn is_local_only(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
     let flag: Option<i64> = conn
-        .query_row(
-            "SELECT local_only FROM note_files WHERE note_id = ?1",
-            params![note_id],
-            |row| row.get(0),
-        )
-        .optional()
+        .prepare_cached("SELECT local_only FROM note_files WHERE note_id = ?1")
+        .and_then(|mut s| s.query_row(params![note_id], |row| row.get(0)).optional())
         .map_err(failed)?;
     Ok(flag.is_some_and(|flag| flag != 0))
 }

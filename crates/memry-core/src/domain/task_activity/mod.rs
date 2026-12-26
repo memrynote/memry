@@ -116,13 +116,34 @@ pub fn record_created(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
+    record_created_with_prune(conn, task_id, title, device_id, now_ms, true)
+}
+
+pub(crate) fn record_created_unpruned(
+    conn: &Connection,
+    task_id: &str,
+    title: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    record_created_with_prune(conn, task_id, title, device_id, now_ms, false)
+}
+
+fn record_created_with_prune(
+    conn: &Connection,
+    task_id: &str,
+    title: &str,
+    device_id: &str,
+    now_ms: i64,
+    prune: bool,
+) -> Result<Vec<String>, StorageError> {
     let row = NewActivity {
         action: ACTION_CREATED,
         field: None,
         old_value: None,
         new_value: encode(&json!(title)),
     };
-    record(conn, task_id, &[row], device_id, now_ms)
+    record(conn, task_id, &[row], device_id, now_ms, prune)
 }
 
 /// `recordTaskUpdated`: a `completed`/`uncompleted` row when `completedAt`
@@ -134,7 +155,31 @@ pub fn record_updated(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
-    record(conn, task_id, &updated_rows(changes), device_id, now_ms)
+    record(
+        conn,
+        task_id,
+        &updated_rows(changes),
+        device_id,
+        now_ms,
+        true,
+    )
+}
+
+pub(crate) fn record_updated_unpruned(
+    conn: &Connection,
+    task_id: &str,
+    changes: &[FieldChange<'_>],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    record(
+        conn,
+        task_id,
+        &updated_rows(changes),
+        device_id,
+        now_ms,
+        false,
+    )
 }
 
 /// [`record_updated`] for a single field.
@@ -169,7 +214,7 @@ pub fn record_completion(
     let rows: Vec<NewActivity> = completion_row(old_completed_at, new_completed_at)
         .into_iter()
         .collect();
-    record(conn, task_id, &rows, device_id, now_ms)
+    record(conn, task_id, &rows, device_id, now_ms, true)
 }
 
 /// `recordTaskMoved`: one `moved` row per changed field (`projectId`,
@@ -187,6 +232,24 @@ pub fn record_moved(
         &field_rows(ACTION_MOVED, changes),
         device_id,
         now_ms,
+        true,
+    )
+}
+
+pub(crate) fn record_moved_unpruned(
+    conn: &Connection,
+    task_id: &str,
+    changes: &[FieldChange<'_>],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    record(
+        conn,
+        task_id,
+        &field_rows(ACTION_MOVED, changes),
+        device_id,
+        now_ms,
+        false,
     )
 }
 
@@ -199,13 +262,34 @@ pub fn record_deleted(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
+    record_deleted_with_prune(conn, task_id, title, device_id, now_ms, true)
+}
+
+pub(crate) fn record_deleted_unpruned(
+    conn: &Connection,
+    task_id: &str,
+    title: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    record_deleted_with_prune(conn, task_id, title, device_id, now_ms, false)
+}
+
+fn record_deleted_with_prune(
+    conn: &Connection,
+    task_id: &str,
+    title: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+    prune: bool,
+) -> Result<Vec<String>, StorageError> {
     let row = NewActivity {
         action: ACTION_DELETED,
         field: None,
         old_value: title.and_then(|title| encode(&json!(title))),
         new_value: None,
     };
-    record(conn, task_id, &[row], device_id, now_ms)
+    record(conn, task_id, &[row], device_id, now_ms, prune)
 }
 
 /// Drops every row past the 90-day horizon: its projection, its stored
@@ -216,15 +300,16 @@ pub fn prune_expired(conn: &Connection, now_ms: i64) -> Result<usize, StorageErr
 }
 
 /// Writes `rows` (possibly none) in one transaction, each with its outbox
-/// row, and prunes expired rows alongside. Runs inside the caller's
-/// transaction when one is open, so a caller can commit the task write and its
-/// activity together; otherwise opens and commits its own.
+/// row, and optionally prunes expired rows alongside. Runs inside the caller's
+/// transaction when one is open, avoiding per-row savepoint overhead during
+/// bulk bookkeeping; otherwise opens and commits its own.
 fn record(
     conn: &Connection,
     task_id: &str,
     rows: &[NewActivity],
     device_id: &str,
     now_ms: i64,
+    prune: bool,
 ) -> Result<Vec<String>, StorageError> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -237,7 +322,9 @@ fn record(
             insert_row(tx, &id, task_id, row, ACTOR_USER, device_id, now_ms)?;
             ids.push(id);
         }
-        prune_in(tx, now_ms)?;
+        if prune {
+            prune_in(tx, now_ms)?;
+        }
         Ok(ids)
     })
 }

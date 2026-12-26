@@ -278,18 +278,15 @@ pub fn get(conn: &Connection, task_id: &str) -> Result<Option<TaskRecord>, Stora
     record(task_id, &payload, &types).map(Some)
 }
 
-/// `(project_id, status_id) -> type` for every live status.
+/// `(project_id, status_id) -> type` for every live status, in one query.
 fn status_types(conn: &Connection) -> Result<HashMap<(String, String), StatusType>, StorageError> {
-    let mut map = HashMap::new();
-    for project in projects::list(conn, true)? {
-        for status in projects::statuses(conn, &project.id)? {
-            map.insert(
-                (project.id.clone(), status.id.clone()),
-                status.status_type(),
-            );
-        }
-    }
-    Ok(map)
+    Ok(projects::all_statuses(conn)?
+        .into_iter()
+        .map(|status| {
+            let kind = status.status_type();
+            ((status.project_id, status.id), kind)
+        })
+        .collect())
 }
 
 /// The payload keys [`record`] reads. A payload is mostly its `clock` and

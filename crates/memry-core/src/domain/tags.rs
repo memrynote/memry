@@ -131,7 +131,7 @@ pub fn list(
     item_type: &str,
     item_id: &str,
 ) -> Result<Vec<String>, StorageError> {
-    let Some(payload) = stored(conn, item_type, item_id)? else {
+    let Some((payload, _)) = stored(conn, item_type, item_id)? else {
         return Ok(Vec::new());
     };
     read_tags(payload.object(), "tags", item_type, item_id)
@@ -151,14 +151,14 @@ pub fn add(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, deleted_at) = require(conn, item_type, item_id)?;
     let mut tags = read_tags(payload.object(), "tags", item_type, item_id)?;
     if tags.iter().any(|existing| same_tag(existing, tag)) {
         return Ok(tags);
     }
     tags.push(tag.to_owned());
     write(
-        conn, item_type, item_id, &payload, tags, None, device_id, now_ms,
+        conn, item_type, item_id, payload, deleted_at, tags, None, device_id, now_ms,
     )
 }
 
@@ -176,7 +176,7 @@ pub fn remove(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, deleted_at) = require(conn, item_type, item_id)?;
     let mut tags = read_tags(payload.object(), "tags", item_type, item_id)?;
     let Some(at) = tags.iter().position(|existing| same_tag(existing, tag)) else {
         return Ok(tags);
@@ -184,7 +184,7 @@ pub fn remove(
     tags.remove(at);
     let pinned = unpin(payload.object(), &tags, item_type, item_id)?;
     write(
-        conn, item_type, item_id, &payload, tags, pinned, device_id, now_ms,
+        conn, item_type, item_id, payload, deleted_at, tags, pinned, device_id, now_ms,
     )
 }
 
@@ -197,7 +197,7 @@ pub fn set(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, deleted_at) = require(conn, item_type, item_id)?;
     let current = read_tags(payload.object(), "tags", item_type, item_id)?;
     let next = dedupe(tags.iter().cloned());
     if next == current {
@@ -205,7 +205,7 @@ pub fn set(
     }
     let pinned = unpin(payload.object(), &next, item_type, item_id)?;
     write(
-        conn, item_type, item_id, &payload, next, pinned, device_id, now_ms,
+        conn, item_type, item_id, payload, deleted_at, next, pinned, device_id, now_ms,
     )
 }
 
@@ -245,7 +245,7 @@ pub fn rename_with(
         Err(StorageError::NotFound { .. }) => return Ok(false),
         Err(error) => return Err(error),
     };
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, deleted_at) = require(conn, item_type, item_id)?;
     let object = payload.object();
     let tags = read_tags(object, "tags", item_type, item_id)?;
     let pins = match object.contains_key("pinnedTags") {
@@ -258,7 +258,7 @@ pub fn rename_with(
         return Ok(false);
     }
     write(
-        conn, item_type, item_id, &payload, next, pinned, device_id, now_ms,
+        conn, item_type, item_id, payload, deleted_at, next, pinned, device_id, now_ms,
     )?;
     Ok(true)
 }
@@ -296,7 +296,7 @@ pub fn lists(
         Err(StorageError::NotFound { .. }) => return Ok(None),
         Err(error) => return Err(error),
     };
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, _) = require(conn, item_type, item_id)?;
     let object = payload.object();
     let tags = read_tags(object, "tags", item_type, item_id)?;
     let pins = match object.contains_key("pinnedTags") {
@@ -378,7 +378,7 @@ pub fn set_pinned(
     now_ms: i64,
 ) -> Result<bool, StorageError> {
     let item_type = live_type(conn, item_id)?;
-    let payload = require(conn, item_type, item_id)?;
+    let (payload, deleted_at) = require(conn, item_type, item_id)?;
     let object = payload.object();
     let mut pins = read_tags(object, "pinnedTags", item_type, item_id)?;
     let before = pins.len();
@@ -407,7 +407,9 @@ pub fn set_pinned(
         ("pinnedTags", Change::set(pins)),
         ("clock", Change::set(clock_value(&ticked))),
     ];
-    publish(conn, item_type, item_id, changes, now_ms)?;
+    publish(
+        conn, item_type, item_id, payload, deleted_at, changes, now_ms,
+    )?;
     Ok(true)
 }
 
@@ -418,6 +420,8 @@ fn publish(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
+    payload: StoredPayload,
+    deleted_at: Option<i64>,
     mut changes: PayloadChanges,
     now_ms: i64,
 ) -> Result<(), StorageError> {
@@ -425,7 +429,9 @@ fn publish(
         changes.push(("content", Change::Set(Value::Null)));
     }
     let write = |tx: &Connection| {
-        sync_items::apply_local_edit_in(tx, item_type, item_id, &changes, now_ms)?;
+        sync_items::apply_local_edit_with_stored_in(
+            tx, item_type, item_id, payload, deleted_at, &changes, now_ms,
+        )?;
         outbox::enqueue(tx, &outbox::Change::upsert(item_type, item_id), now_ms).map(drop)
     };
     if !conn.is_autocommit() {
@@ -447,7 +453,8 @@ fn write(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
-    payload: &StoredPayload,
+    payload: StoredPayload,
+    deleted_at: Option<i64>,
     tags: Vec<String>,
     pinned: Option<Vec<String>>,
     device_id: &str,
@@ -469,16 +476,18 @@ fn write(
     if let Some(pinned) = pinned {
         changes.push(("pinnedTags", Change::set(pinned)));
     }
-    publish(conn, item_type, item_id, changes, now_ms)?;
+    publish(
+        conn, item_type, item_id, payload, deleted_at, changes, now_ms,
+    )?;
     Ok(tags)
 }
 
-/// The stored payload of a taggable item, or `None` when there is no row yet.
+/// The stored payload and `deleted_at` of a taggable item, or `None` when absent.
 fn stored(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
-) -> Result<Option<StoredPayload>, StorageError> {
+) -> Result<Option<(StoredPayload, Option<i64>)>, StorageError> {
     if !TAGGABLE_TYPES.contains(&item_type) {
         return Err(StorageError::Failed {
             what: format!("`{item_type}` does not carry document-level tags"),
@@ -490,11 +499,10 @@ fn stored(
     let Some(stored) = row.payload else {
         return Ok(None);
     };
-    StoredPayload::parse(&stored)
-        .map(Some)
-        .map_err(|error| StorageError::Failed {
-            what: format!("{item_type}/{item_id} payload will not parse: {error}"),
-        })
+    let parsed = StoredPayload::parse(&stored).map_err(|error| StorageError::Failed {
+        what: format!("{item_type}/{item_id} payload will not parse: {error}"),
+    })?;
+    Ok(Some((parsed, row.deleted_at)))
 }
 
 /// Which of [`TAGGABLE_TYPES`] the live item `item_id` is.
@@ -516,7 +524,7 @@ fn require(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
-) -> Result<StoredPayload, StorageError> {
+) -> Result<(StoredPayload, Option<i64>), StorageError> {
     stored(conn, item_type, item_id)?.ok_or_else(|| StorageError::Failed {
         what: format!("no {item_type}/{item_id} payload to tag"),
     })
