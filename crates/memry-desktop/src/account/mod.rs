@@ -480,7 +480,8 @@ impl AccountService {
                 tracing::warn!(scope = "Account", "token refresh failed: {error}");
                 RefreshOutcome {
                     success: false,
-                    session_ended: self.session.state() == AuthState::SessionExpired,
+                    // The state is also SessionExpired during a retryable RefreshBlocked window.
+                    session_ended: matches!(error, AuthError::SessionExpired),
                 }
             }
         }
