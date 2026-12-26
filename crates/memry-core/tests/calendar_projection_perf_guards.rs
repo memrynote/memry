@@ -256,13 +256,16 @@ fn projection_range_avoids_n_plus_one_series_push_and_matches_per_series_routing
         }
 
         // Seed notes covering SQL JSON1 filtering edge cases:
-        // normal property, dotted/spaced property, \u-escaped key, non-string value, malformed JSON,
+        // normal property, dotted/spaced property, \u-escaped key, \/-escaped slash key,
+        // non-string value, malformed JSON (including malformed JSON matching `instr`!),
         // and same-day created_at deduplication.
         let note_cases = [
             ("n-match", "Match", r#"{"due.date v2":"2026-11-10"}"#, ms("2026-11-10T08:00:00.000Z")),
             ("n-escaped", "Escaped", r#"{"\u0064ue.date v2":"2026-11-11"}"#, ms("2025-01-01T00:00:00.000Z")),
+            ("n-slash", "SlashEscaped", r#"{"work\/due":"2026-11-12"}"#, ms("2025-01-01T00:00:00.000Z")),
             ("n-num", "NonString", r#"{"due.date v2":20261112}"#, ms("2025-01-01T00:00:00.000Z")),
             ("n-bad", "BadJson", r#"{not-json"#, ms("2025-01-01T00:00:00.000Z")),
+            ("n-bad-instr", "BadJsonPassesInstr", r#"{"due.date v2": broken"#, ms("2025-01-01T00:00:00.000Z")),
             ("n-created", "CreatedOnly", r#"{"other":"2026-11-13"}"#, ms("2026-11-14T10:00:00.000Z")),
         ];
         for (id, title, props, created) in note_cases {
@@ -293,7 +296,7 @@ fn projection_range_avoids_n_plus_one_series_push_and_matches_per_series_routing
         include_completed_tasks: false,
         include_external: true,
         external_providers: None,
-        enabled_property_names: vec!["due.date v2".to_owned()],
+        enabled_property_names: vec!["due.date v2".to_owned(), "work/due".to_owned()],
         show_notes_by_created: true,
         local_timezone: "UTC".to_owned(),
         include_task_occurrences: false,
@@ -345,6 +348,7 @@ fn projection_range_avoids_n_plus_one_series_push_and_matches_per_series_routing
         [
             "note:n-match:due.date v2",
             "note:n-escaped:due.date v2",
+            "note:n-slash:work/due",
             "note-created:n-created",
         ]
     );

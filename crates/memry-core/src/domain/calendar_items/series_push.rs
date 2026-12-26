@@ -96,9 +96,14 @@ pub(crate) fn writes_to_provider_batch(
     }
 
     // 3. Batch-resolve provider for all referenced remote calendar ids (Google wins collisions).
+    // Numbered placeholders `?1..?n` reuse the same bound values across all three branches so the
+    // total bind-parameter count stays at most `SQL_IN_CHUNK` (500 < SQLite's 999 convention).
     let mut provider_by_remote: HashMap<String, String> = HashMap::new();
     for chunk in remote_ids.chunks(SQL_IN_CHUNK) {
-        let placeholders = vec!["?"; chunk.len()].join(",");
+        let placeholders = (1..=chunk.len())
+            .map(|idx| format!("?{idx}"))
+            .collect::<Vec<_>>()
+            .join(",");
         let sql = format!(
             "SELECT remote_id, provider FROM calendar_sources
               WHERE kind = 'calendar' AND remote_id IN ({placeholders})
@@ -112,9 +117,8 @@ pub(crate) fn writes_to_provider_batch(
               WHERE remote_id IN ({placeholders})"
         );
         let mut stmt = conn.prepare(&sql).map_err(failed)?;
-        let params_iter = chunk.iter().chain(chunk.iter()).chain(chunk.iter());
         let rows = stmt
-            .query_map(params_from_iter(params_iter), |row| {
+            .query_map(params_from_iter(chunk.iter()), |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })
             .map_err(failed)?;

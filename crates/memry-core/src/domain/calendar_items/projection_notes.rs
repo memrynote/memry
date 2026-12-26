@@ -126,8 +126,11 @@ fn load_property_items_sql(
         bound.push(format!("\"{name}\""));
         instr_preds.push(format!("instr(properties, ?{q}) > 0"));
     }
-    // Keep `\u`-escaped JSON keys sound even if a peer serialized an ASCII key with `\uXXXX`.
+    // Keep RFC 8259 `\uXXXX` and `\/` key escapes sound under the literal `instr` prefilter.
     instr_preds.push("instr(properties, '\\u') > 0".to_owned());
+    if names.iter().any(|name| name.contains('/')) {
+        instr_preds.push("instr(properties, '\\/') > 0".to_owned());
+    }
 
     let sql = format!(
         "SELECT id, title{select_cols} FROM notes
@@ -135,8 +138,7 @@ fn load_property_items_sql(
             AND {}
             AND properties IS NOT NULL AND properties != '{{}}' AND properties != ''
             AND ({})
-            AND json_valid(properties)
-            AND ({})",
+            AND CASE WHEN json_valid(properties) THEN ({}) ELSE 0 END",
         journal::not_a_journal_day("id"),
         instr_preds.join(" OR "),
         range_preds.join(" OR "),

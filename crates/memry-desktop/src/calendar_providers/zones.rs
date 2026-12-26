@@ -55,12 +55,12 @@ pub(crate) fn zones_between(
         })
         .collect();
     let system = TimeZone::system();
-    let local_name = system.iana_name().unwrap_or("UTC").to_owned();
-    let local = if from == 0 {
-        zone_cache::cached_zone_from_epoch(&local_name, to)
-            .unwrap_or_else(|| zone_cache::jiff_zone_table(local_name, &system, from, to))
-    } else {
-        zone_cache::jiff_zone_table(local_name, &system, from, to)
+    let local = match (from == 0, system.iana_name()) {
+        (true, Some(iana)) => zone_cache::cached_zone_from_epoch(iana, to)
+            .unwrap_or_else(|| zone_cache::jiff_zone_table(iana.to_owned(), &system, from, to)),
+        (_, iana) => {
+            zone_cache::jiff_zone_table(iana.unwrap_or("UTC").to_owned(), &system, from, to)
+        }
     };
     CalendarFeedZones { named, local }
 }

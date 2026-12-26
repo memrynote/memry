@@ -184,13 +184,17 @@ pub fn tick_in_zone(
             } else {
                 false
             };
-            let zones = match &named_zones {
-                Some(provided) => provided.clone(),
-                None => build_named_zones(conn, now_ms, &local_tz),
-            };
             let has_due_cal = if has_due_rem || has_due_repeat {
                 false
             } else {
+                let built;
+                let zones = match &named_zones {
+                    Some(provided) => provided,
+                    None => {
+                        built = build_named_zones(conn, now_ms, &local_tz);
+                        &built
+                    }
+                };
                 alerts::has_due_alerts(
                     conn,
                     &AlertEvalOptions {
@@ -200,15 +204,15 @@ pub fn tick_in_zone(
                         repeat_interval_ms: settings.repeat_interval_ms,
                         zone: zone_ref,
                         local_timezone: &local_tz,
-                        named_zones: &zones,
+                        named_zones: zones,
                     },
                 )?
             };
             let any_due = has_due_rem || has_due_repeat || has_due_cal;
-            Ok((settings.notifications_enabled, pending, any_due, zones))
+            Ok((settings.notifications_enabled, pending, any_due))
         });
 
-        let (notifications_enabled, pending, any_due, prebuilt_zones) = match read_pass {
+        let (notifications_enabled, pending, any_due) = match read_pass {
             Ok(outcome) => outcome,
             Err(error) => {
                 report = Err(error);
@@ -261,7 +265,7 @@ pub fn tick_in_zone(
                 }
             }
 
-            let zones = named_zones.unwrap_or(prebuilt_zones);
+            let zones = named_zones.unwrap_or_else(|| build_named_zones(conn, now_ms, &local_tz));
             let calendar_alerts = alerts::process_due_alerts(
                 conn,
                 &AlertEvalOptions {
