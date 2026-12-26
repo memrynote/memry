@@ -124,4 +124,22 @@ impl Vault {
     pub fn inbox_tag_counts(&self) -> Result<Vec<(String, i64)>, StorageError> {
         self.db.read_blocking(crate::domain::inbox::all_tags)
     }
+
+    /// Live filed notes and journal days in `modified_at DESC, id` order with fresh
+    /// `note_stats.header_tags` attached read-only from `index.db` when present and current, for
+    /// the command line's `tags list` and `tags notes`. Not part of the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn filed_note_tags(
+        &self,
+    ) -> Result<Vec<crate::domain::note_stats::FiledNoteTagRow>, StorageError> {
+        let mut rows = self
+            .db
+            .read_blocking(crate::domain::note_stats::filed_tags::read_data_rows)?;
+        crate::domain::note_stats::filed_tags::attach_index_headers(
+            &self.directory().join("index.db"),
+            &mut rows,
+        );
+        Ok(rows)
+    }
 }

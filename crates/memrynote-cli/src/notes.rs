@@ -12,7 +12,7 @@ use memry_core::api::vault::Vault;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
 use serde_json::{Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::folders::normalize_path;
 use crate::note_record::record;
 use crate::output::print;
@@ -90,7 +90,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResul
                 .vault
                 .note_files()
                 .local_only_count()
-                .map_err(|error| CliError(error.to_string()))?;
+                .map_err(storage_error)?;
             print(io, parsed.json, Some(&json!({ "count": count })));
             Ok(())
         }
@@ -119,7 +119,7 @@ pub(crate) fn list(
         .vault
         .note_files()
         .list_notes(query)
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     records(&vault.root, &page.notes)
 }
 
@@ -158,8 +158,7 @@ fn records(root: &Path, rows: &[ListedNote]) -> Result<Vec<Value>, CliError> {
 /// `notes/`, under `journal/`. Its `noteMetadata` holds the days too.
 pub fn find(vault: &Vault, id_or_path: &str) -> Result<Option<ListedNote>, CliError> {
     let files = vault.note_files();
-    let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
-    if let Some(note) = files.entry_by_id(id_or_path).map_err(fail)? {
+    if let Some(note) = files.entry_by_id(id_or_path).map_err(storage_error)? {
         return Ok(Some(note));
     }
     let normalized = normalize_path(id_or_path);
@@ -182,7 +181,7 @@ pub fn find(vault: &Vault, id_or_path: &str) -> Result<Option<ListedNote>, CliEr
         },
     ];
     for candidate in candidates {
-        if let Some(note) = files.entry_by_path(&candidate).map_err(fail)? {
+        if let Some(note) = files.entry_by_path(&candidate).map_err(storage_error)? {
             return Ok(Some(note));
         }
     }
