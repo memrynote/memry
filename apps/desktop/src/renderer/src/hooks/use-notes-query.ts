@@ -48,6 +48,7 @@ import { tagsService } from '@/services/tags-service'
 import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 import type { NoteEventSource } from '../../../generated/bindings'
+import { patchNoteRenamedInLists } from './note-cache-patch'
 
 /**
  * Minimum spacing between notes-list refetches driven by background index-build
@@ -225,17 +226,24 @@ export const bySource =
   (event: { source: NoteEventSource }): void =>
     request(event.source !== 'sync')
 
-const noteListTriggers: RefreshTriggers = (request) =>
-  subscribeToEvents(
-    [
-      (live) => onNoteCreated(bySource(request), live),
-      (live) => onNoteDeleted(bySource(request), live),
-      (live) => onNoteUpdated(bySource(request), live),
-      (live) => onNoteRenamed(() => request(true), live),
-      (live) => onNoteMoved(() => request(true), live)
-    ],
-    () => request(true)
-  )
+function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
+  return (request) =>
+    subscribeToEvents(
+      [
+        (live) => onNoteCreated(bySource(request), live),
+        (live) => onNoteDeleted(bySource(request), live),
+        (live) => onNoteUpdated(bySource(request), live),
+        (live) =>
+          onNoteRenamed((event) => {
+            if (!patchNoteRenamedInLists(queryClient, event)) {
+              request(true)
+            }
+          }, live),
+        (live) => onNoteMoved(() => request(true), live)
+      ],
+      () => request(true)
+    )
+}
 
 // =============================================================================
 // Query Keys
@@ -256,7 +264,9 @@ export const notesKeys = {
   links: (id: string) => [...notesKeys.all, 'links', id] as const,
   tags: () => [...notesKeys.all, 'tags'] as const,
   tagCategories: () => [...notesKeys.all, 'tag-categories'] as const,
-  folders: () => [...notesKeys.all, 'folders'] as const
+  folders: () => [...notesKeys.all, 'folders'] as const,
+  folderConfigs: () => [...notesKeys.all, 'folder-config'] as const,
+  folderConfig: (path: string) => [...notesKeys.folderConfigs(), path] as const
 }
 
 // =============================================================================
@@ -507,7 +517,7 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     const { request, release } = holdQueryRefresher(
       queryClient,
       notesKeys.lists(),
-      noteListTriggers
+      createNoteListTriggers(queryClient)
     )
 
     // The background index build (vault open on a not-yet-indexed vault) writes
@@ -545,7 +555,7 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     const { request, release } = holdQueryRefresher(
       queryClient,
       notesKeys.lists(),
-      noteListTriggers
+      createNoteListTriggers(queryClient)
     )
     const refresh = (): void => request(true)
     const unsubJournal = subscribeToEvents(
@@ -693,6 +703,7 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
       }),
     onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
+      void queryClient.invalidateQueries({ queryKey: notesKeys.folderConfig(folderPath) })
       if (result.success) {
         tabActions?.updateTabIconByEntityId(folderPath, 'folder', {
           ...('icon' in patch ? { emoji: patch.icon } : {}),
@@ -879,8 +890,18 @@ export function useNoteMutations() {
       unwrapIpcResult(await notesService.rename(id, newTitle), 'errors:note.renameFailed'),
     onSuccess: (result, variables) => {
       if (result.note) {
+        const previous = queryClient.getQueryData<Note | null>(notesKeys.note(variables.id))
         queryClient.setQueryData(notesKeys.note(variables.id), result.note)
-        void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        const patched = patchNoteRenamedInLists(queryClient, {
+          id: result.note.id,
+          oldPath: previous?.path,
+          newPath: result.note.path,
+          newTitle: result.note.title,
+          modified: result.note.modified
+        })
+        if (!patched) {
+          void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        }
       }
     }
   })

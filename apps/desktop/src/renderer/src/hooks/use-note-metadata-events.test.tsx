@@ -151,6 +151,30 @@ describe('useNoteMetadataEvents', () => {
     await waitFor(() => expect(result.current.folders).toEqual(['fresh']))
   })
 
+  it('skips folder list refetch on same-folder rename and refetches on cross-folder rename', async () => {
+    const { wrapper } = renderReaders(() => useNoteFoldersQuery())
+    renderHook(() => useNoteMetadataEvents(), { wrapper })
+    await settle()
+    expect(mocks.getFolders).toHaveBeenCalledTimes(2)
+
+    await act(async () =>
+      mocks.handlers.renamed[0]({
+        oldPath: 'notes/area-00/old.md',
+        newPath: 'notes/area-00/new.md'
+      } as unknown as { source: string })
+    )
+    await settle()
+    expect(mocks.getFolders).toHaveBeenCalledTimes(2)
+
+    await act(async () =>
+      mocks.handlers.renamed[0]({
+        oldPath: 'notes/area-00/new.md',
+        newPath: 'notes/area-01/new.md'
+      } as unknown as { source: string })
+    )
+    await waitFor(() => expect(mocks.getFolders).toHaveBeenCalledTimes(3))
+  })
+
   it('a first-sync stream of created notes reads the folders by cost, not once per note', async () => {
     vi.useFakeTimers()
     try {

@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSidebarSortMode } from './use-sidebar-sort-mode'
 import { useSidebarTreeViewOptions } from './use-sidebar-tree-view-options'
 import {
@@ -7,6 +8,7 @@ import {
   useNoteMutations,
   type NoteListItem
 } from '@/hooks/use-notes-query'
+import { diffNotesForPositions } from './note-cache-patch'
 import { notesService } from '@/services/notes-service'
 import { templatesService } from '@/services/templates-service'
 import {
@@ -122,26 +124,48 @@ export function useNoteTreeData(): NoteTreeData {
     refetch: refreshFolders
   } = useNoteFoldersQuery()
 
+  const queryClient = useQueryClient()
   const [folderTemplateNames, setFolderTemplateNames] = useState<Map<string, string>>(new Map())
   const [notePositions, setNotePositions] = useState<Record<string, number>>({})
 
-  useEffect(() => {
-    const loadFolderTemplateNames = async () => {
-      if (folders.length === 0) return
+  // Stable key of folder paths so a folder-list refetch with the same directories (e.g.
+  // startup reread or icon edit) skips re-fetching templates and per-folder configs.
+  const folderPathsKey = useMemo(() => folders.map((f) => f.path).join('\0'), [folders])
 
+  useEffect(() => {
+    if (!folderPathsKey) return undefined
+    const folderPaths = folderPathsKey.split('\0')
+    let cancelled = false
+
+    const loadFolderTemplateNames = async () => {
       try {
         const templatesResponse = await templatesService.list()
+        if (cancelled) return
         const templatesMap = new Map(templatesResponse.templates.map((t) => [t.id, t.name]))
+
+        // Without any templates in the vault, no folder can resolve a template name, so skip
+        // N per-folder config IPC reads altogether.
+        if (templatesMap.size === 0) {
+          setFolderTemplateNames((prev) => (prev.size === 0 ? prev : new Map()))
+          return
+        }
 
         const namesMap = new Map<string, string>()
         await Promise.all(
-          folders.map(async (f) => {
+          folderPaths.map(async (folderPath) => {
             try {
-              const config = await notesService.getFolderConfig(f.path)
+              // Deduplicate and cache per-folder config in the vault-scoped QueryClient.
+              // `useNoteMetadataEvents` invalidates only the affected path on config updates.
+              const config = await queryClient.fetchQuery({
+                queryKey: ['notes', 'folder-config', folderPath],
+                queryFn: () => notesService.getFolderConfig(folderPath),
+                staleTime: Infinity,
+                gcTime: 5 * 60 * 1000
+              })
               if (config?.template) {
                 const templateName = templatesMap.get(config.template)
                 if (templateName) {
-                  namesMap.set(f.path, templateName)
+                  namesMap.set(folderPath, templateName)
                 }
               }
             } catch {
@@ -150,14 +174,22 @@ export function useNoteTreeData(): NoteTreeData {
           })
         )
 
-        setFolderTemplateNames(namesMap)
+        if (!cancelled) {
+          setFolderTemplateNames(namesMap)
+        }
       } catch (err) {
         log.error('Failed to load folder template names', err)
       }
     }
 
     void loadFolderTemplateNames()
-  }, [folders])
+    return () => {
+      cancelled = true
+    }
+  }, [folderPathsKey, queryClient])
+
+  const hasFetchedPositionsRef = useRef(false)
+  const prevNotesForPositionsRef = useRef<NoteListItem[]>([])
 
   useEffect(() => {
     const fetchPositions = async () => {
@@ -170,7 +202,44 @@ export function useNoteTreeData(): NoteTreeData {
         log.error('Failed to fetch positions', err)
       }
     }
-    void fetchPositions()
+
+    if (!hasFetchedPositionsRef.current) {
+      hasFetchedPositionsRef.current = true
+      prevNotesForPositionsRef.current = notes
+      void fetchPositions()
+      return
+    }
+
+    const prevNotes = prevNotesForPositionsRef.current
+    prevNotesForPositionsRef.current = notes
+
+    // Initial `notes_list` resolution after the mount fetch already loaded positions.
+    if (prevNotes.length === 0) {
+      return
+    }
+
+    const diff = diffNotesForPositions(prevNotes, notes)
+    if (diff.membershipChanged) {
+      void fetchPositions()
+      return
+    }
+
+    if (diff.renamedPaths.length > 0) {
+      setNotePositions((prev) => {
+        let changed = false
+        let next = prev
+        for (const { oldPath, newPath } of diff.renamedPaths) {
+          if (!(oldPath in next)) continue
+          if (!changed) {
+            next = { ...prev }
+            changed = true
+          }
+          next[newPath] = next[oldPath]
+          delete next[oldPath]
+        }
+        return changed ? next : prev
+      })
+    }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies, react/refs -- dependency is an intentional re-run trigger (token/identity), not read by the effect; latest-value ref (callbacks/state mirrored for stable handlers); not render output
   }, [notes])
 
