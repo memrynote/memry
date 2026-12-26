@@ -41,10 +41,10 @@ final class T165StubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static let captured = Mutex<[Seen]>([])
-    static let status = Mutex<Int>(400)
+    static let status = Mutex<Int?>(400)
     static let payload = Mutex<String>(#"{"code":"AUTH_INVALID_TOKEN","message":"no"}"#)
 
-    static func reset(status code: Int, body: String) {
+    static func reset(status code: Int?, body: String) {
         captured.withLock { $0 = [] }
         status.withLock { $0 = code }
         payload.withLock { $0 = body }
@@ -64,8 +64,12 @@ final class T165StubURLProtocol: URLProtocol, @unchecked Sendable {
             $0.append(Seen(url: request.url?.absoluteString, method: request.httpMethod, body: body))
         }
         guard let url = request.url else { return }
+        guard let status = Self.status.withLock({ $0 }) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         let response = HTTPURLResponse(
-            url: url, statusCode: Self.status.withLock { $0 }, httpVersion: "HTTP/1.1",
+            url: url, statusCode: status, httpVersion: "HTTP/1.1",
             headerFields: ["content-type": "application/json"]
         )
         if let response {
@@ -553,10 +557,9 @@ struct T165WiringTests {
                 try store.set(key: .accessToken, value: Data(UUID().uuidString.utf8))
                 try store.set(key: .refreshToken, value: Data(UUID().uuidString.utf8))
                 confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
-                let configuration = stubbedConfiguration()
-                if offline { configuration.protocolClasses = [NoRequestURLProtocol.self] }
+                if offline { T165StubURLProtocol.reset(status: nil, body: "") }
                 let startup = AuthStartup(
-                    emitter: events.emitter, transportConfiguration: configuration, keychainItems: items,
+                    emitter: events.emitter, transportConfiguration: stubbedConfiguration(), keychainItems: items,
                     vaultFiles: files, keyConfirmation: confirmation
                 )
                 await startup.begin()
@@ -681,9 +684,9 @@ struct T165WiringTests {
             #expect(restored.filler != nil)
         }
 
-        @Test("A registered offline launch reopens the kept local vault without sync")
+        @Test("A kept local vault opens offline and retains pending tasks after Try again registers it", arguments: [true, false])
         @MainActor
-        func keptLocalOffline() async throws {
+        func keptLocalOffline(expires: Bool) async throws {
             let phone = try Phone()
             defer { phone.remove() }
             let id = phone.local.create()
@@ -695,7 +698,8 @@ struct T165WiringTests {
             )
             _ = try await previous.open(id)
             phone.snapshot.vaultOpened(try #require(phone.local.summary))
-            let startup = try await phone.launch(Data(repeating: 1, count: 32), offline: true)
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key, offline: true)
             let gate = try #require(startup.encryptionGate(for: .registered))
             await gate.checkInitial()
             try #require(gate.allowsSync)
@@ -705,6 +709,34 @@ struct T165WiringTests {
             #expect(picker.registryNotice?.code == "transport.offline")
             #expect(picker.filler == nil)
             #expect(phone.local.isUnattached(id))
+
+            let tasks = try #require(picker.vault).tasks(store: phone.store)
+            _ = try tasks.ensureInbox()
+            _ = try tasks.create(input: TaskDraft(title: "Pending").input(projectId: "inbox"))
+            T165StubURLProtocol.reset(status: 200, body: #"{"vaults":[]}"#)
+            await picker.registryReachable()
+            try #require(phone.local.isAttached)
+            try #require(picker.filler != nil)
+            picker.dropVault()
+
+            let cold = try await phone.launch(key, offline: !expires)
+            let state: AuthState
+            if expires {
+                state = try await phone.expire(cold).state
+            } else {
+                let offlineGate = try #require(cold.encryptionGate(for: .registered))
+                await offlineGate.checkInitial()
+                try #require(offlineGate.allowsSync)
+                state = .registered
+            }
+            let reopened = try phone.picker(cold, state: state)
+            await reopened.load()
+            if expires { #expect(reopened.filler == nil) }
+            let vault = try #require(reopened.vault)
+            #expect(vault.id() == id)
+            #expect(try vault.tasks(store: phone.store).all().map(\.title) == ["Pending"])
+            let session = try #require(cold.coreSession)
+            #expect(try vault.sync(session: session).pendingChanges() > 0)
         }
 
         @Test("a refused refresh reopens only a verified existing vault", arguments: [(true, true), (true, false), (false, true)])
