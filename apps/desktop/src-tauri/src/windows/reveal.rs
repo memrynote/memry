@@ -67,7 +67,7 @@ pub fn resume(app: &AppHandle<Wry>) {
             .unwrap_or_else(PoisonError::into_inner);
         guard.suspended = false;
         if let Some(origin) = guard.origin {
-            let _ = guard.monitor.beat(elapsed_ms(origin));
+            guard.monitor.resume(elapsed_ms(origin));
         }
     }
 }
