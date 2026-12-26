@@ -81,7 +81,8 @@ pub enum StreamError {
 }
 
 /// What a fully read file framed to, for its manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FramerSummary {
     /// Plaintext bytes read.
     pub size: u64,

@@ -2,123 +2,58 @@
 //! `uploadAttachment` (`apps/desktop/src/main/sync/attachments.ts:404-640`).
 //!
 //! `initiate` needs every chunk's ciphertext hash before the first PUT, and
-//! a desktop attachment can be 500 MiB, so the file is read twice, one chunk
-//! at a time: the first pass frames it to learn the hashes and the manifest
-//! figures and keeps only each chunk's nonce; the second frames it again with
-//! the same key and nonces, so each chunk is the same ciphertext, and uploads
-//! it. A chunk whose hash differs from the first pass means the file changed:
-//! the upload stops before that chunk leaves the device, so no two different
-//! plaintexts are ever sent under one nonce.
+//! a desktop attachment can be 500 MiB. Pass 1 frames each chunk in place once:
+//! files up to 4 chunks (`<= 32 MiB`) keep those framed chunks in memory (the
+//! same peak memory `put_chunks` holds on the wire), while larger files spool
+//! only `nonce ‖ ciphertext ‖ tag` to a private `0o600` temp file that drops
+//! with the upload ([`spool`]), keeping process memory under 64 MiB
+//! (`tests/attachment_upload_memory.rs`, #3535) without encrypting twice.
 //!
-//! The second pass frames a chunk only when a PUT is free to take it, and a
-//! PUT's retry frames it again rather than keeping a copy ([`file_chunk`]):
-//! a 500 MiB upload holds about five chunks, four on the wire and one being
-//! framed (`tests/attachment_upload_memory.rs`, #3535).
-//!
-//! Only `nonce ‖ ciphertext` and the encrypted, signed manifest go on the wire.
-//! A crash before `complete` leaves a session the server expires and no
-//! reference: the caller's queue row (`store::upload_queue`) uploads the file
-//! again from the start under a new id. Nothing on disk holds a key.
+//! Fresh `initiate` sessions have `uploadedChunks: []`, so `status()` is only
+//! queried when resuming an interrupted upload. On a transient network error,
+//! the session state is persisted (in memory, and encrypted under `vault_key`
+//! on disk when a resume directory is configured) instead of calling `cancel`,
+//! so retry uploads only the missing chunks. Permanent errors (`FileChanged`,
+//! 4xx) still cancel the server session and clear any saved state.
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{Read, Seek};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
-use tokio::task::JoinSet;
 use zeroize::Zeroizing;
 
 use super::download::blocking;
+use super::store::files;
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
 use crate::crypto::sodium;
 use crate::protocol::attachment_manifest::{self, AttachmentManifest};
 use crate::protocol::attachment_stream::{
-    ChunkFramer, FramerSummary, build_manifest_from, complete_with_manifest,
+    FramerSummary, build_manifest_from, complete_with_manifest,
 };
 use crate::protocol::attachment_upload::{
-    DEFAULT_CHUNK_SIZE, DirectChunk, UploadSession, cancel, initiate, put_chunk,
-    put_chunk_presigned, status,
+    DEFAULT_CHUNK_SIZE, DirectChunk, UploadSession, cancel, initiate, status,
 };
 use crate::protocol::attachments::{AttachmentError, fetch_manifest};
-use crate::protocol::http::{HttpClient, RetryPolicy};
-use file_chunk::{FileChunk, FileChunks};
+use crate::protocol::http::RetryPolicy;
+use file_chunk::file_changed;
+pub(crate) use progress::Progress;
+pub use progress::{OnProgress, TransferPhase, TransferProgress};
+use progress::{Step, mime_type};
+use put::put_chunks;
+pub(crate) use resume::UploadResumeStore;
+use resume::{ResumableUpload, merge_direct_chunks, now_secs, slot_key, verify_landed_chunks};
+use spool::{FramedStore, single_pass_frame};
 
 mod file_chunk;
+mod progress;
+mod put;
+mod resume;
+mod spool;
 pub(crate) mod text_in_media;
 
 /// `MAX_ATTACHMENT_SIZE`.
 pub const MAX_ATTACHMENT_SIZE: u64 = 500 * 1024 * 1024;
-/// `MAX_CONCURRENT_CHUNKS`.
-const MAX_CONCURRENT_CHUNKS: usize = 4;
 const NONCE_LEN: usize = 24;
-
-/// One step of a transfer, Electron's `TransferProgress` (`attachments.ts:160-175`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TransferProgress {
-    pub attachment_id: String,
-    /// The file the transfer reads or lands at, when known: a download's landing path, a queued
-    /// upload's vault file (`outbox`). The renderer finds a file block's transfer by it.
-    pub path: Option<PathBuf>,
-    pub phase: TransferPhase,
-    pub chunks_completed: u32,
-    pub total_chunks: u32,
-    pub bytes_transferred: u64,
-    pub total_bytes: u64,
-}
-
-/// `TransferProgress.phase`, without `waiting_network`: the core's retries tell nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TransferPhase {
-    Hashing,
-    Encrypting,
-    Uploading,
-    Decrypting,
-    Completed,
-    Failed,
-}
-
-/// Told every step of a transfer (Electron's `ProgressCallback`).
-pub type OnProgress = Arc<dyn Fn(&TransferProgress) + Send + Sync>;
-
-/// One transfer's steps: the last is kept so the end repeats its counts as `completed` or
-/// `failed` (`emitTerminal`). A transfer that ends before its first step tells nothing.
-#[derive(Clone, Default)]
-pub(super) struct Progress {
-    on_progress: Option<OnProgress>,
-    last: Arc<Mutex<Option<TransferProgress>>>,
-}
-
-impl Progress {
-    pub(super) fn new(on_progress: Option<OnProgress>) -> Self {
-        Self {
-            on_progress,
-            last: Arc::default(),
-        }
-    }
-
-    pub(super) fn tell(&self, step: TransferProgress) {
-        if let Some(on_progress) = &self.on_progress {
-            on_progress(&step);
-            *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(step);
-        }
-    }
-
-    pub(super) fn end<T>(&self, result: &Result<T, TransferError>) {
-        let last = self
-            .last
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(last) = last {
-            let phase = match result {
-                Ok(_) => TransferPhase::Completed,
-                Err(_) => TransferPhase::Failed,
-            };
-            self.tell(TransferProgress { phase, ..last });
-        }
-    }
-}
 
 /// An upload that finished.
 #[derive(Debug, Clone)]
@@ -128,6 +63,24 @@ pub struct Uploaded {
     /// so nothing was uploaded.
     pub reused: bool,
     pub manifest: AttachmentManifest,
+}
+
+/// Everything prepared for `put_chunks` + `complete`, either resumed or fresh.
+struct PreparedUpload {
+    attachment_id: String,
+    file_key: Zeroizing<Vec<u8>>,
+    nonces: Vec<Vec<u8>>,
+    summary: FramerSummary,
+    session: UploadSession,
+    landed: HashSet<u32>,
+    prior_direct: Vec<DirectChunk>,
+    store: FramedStore,
+    step: Step,
+}
+
+enum FreshOutcome {
+    Reused(Uploaded),
+    Ready(PreparedUpload),
 }
 
 impl AttachmentTransfer {
@@ -160,7 +113,8 @@ impl AttachmentTransfer {
         reusable: &[String],
         progress: &Progress,
     ) -> Result<Uploaded, TransferError> {
-        let size = file.metadata()?.len();
+        let metadata = file.metadata()?;
+        let size = metadata.len();
         if size > MAX_ATTACHMENT_SIZE {
             return Err(TransferError::TooLarge {
                 size,
@@ -170,6 +124,8 @@ impl AttachmentTransfer {
         if size == 0 {
             return Err(TransferError::EmptyFile);
         }
+        let initial_stamp = files::stamp(&metadata);
+        let resume_key = slot_key(&self.vault_id, filename, &metadata);
         let file = Arc::new(file);
         let holds_text = blocking({
             let (file, filename) = (Arc::clone(&file), filename.to_owned());
@@ -178,60 +134,78 @@ impl AttachmentTransfer {
         if holds_text.await? {
             return Err(TransferError::TextInMediaFile);
         }
-        let file_key = Zeroizing::new(sodium::random_bytes(32));
-        let attachment_id = hex::encode(sodium::random_bytes(16));
-        let step = Step {
-            progress: progress.clone(),
-            attachment_id: attachment_id.clone(),
-            total_chunks: u32::try_from(size.div_ceil(DEFAULT_CHUNK_SIZE as u64))
-                .unwrap_or(u32::MAX),
-            total_bytes: size,
+
+        let prepared = match self
+            .try_resume(
+                Arc::clone(&file),
+                &resume_key,
+                size,
+                initial_stamp.as_deref(),
+                progress,
+            )
+            .await?
+        {
+            Some(resumed) => resumed,
+            None => {
+                match self
+                    .prepare_fresh(
+                        Arc::clone(&file),
+                        filename,
+                        reusable,
+                        size,
+                        initial_stamp.as_deref(),
+                        progress,
+                    )
+                    .await?
+                {
+                    FreshOutcome::Reused(uploaded) => return Ok(uploaded),
+                    FreshOutcome::Ready(prepared) => prepared,
+                }
+            }
         };
-        let (summary, nonces) = blocking({
-            let (file, key, step) = (Arc::clone(&file), file_key.clone(), step.clone());
-            move || hash_pass(&file, &key, &step)
-        })
-        .await?;
 
-        if let Some(found) = self.find_uploaded_copy(reusable, &summary).await? {
-            return Ok(Uploaded {
-                attachment_id: found.id.clone(),
-                reused: true,
-                manifest: found,
-            });
-        }
+        let PreparedUpload {
+            attachment_id,
+            file_key,
+            nonces,
+            summary,
+            session,
+            landed,
+            prior_direct,
+            store,
+            step,
+        } = prepared;
 
-        let session = initiate(
+        let all_direct = match put_chunks(
             &self.http,
             &self.vault_id,
-            &attachment_id,
-            filename,
-            summary.size,
-            &summary.chunks,
-            RetryPolicy::polled(),
+            file,
+            (file_key.clone(), nonces.clone()),
+            &summary,
+            &session,
+            landed,
+            initial_stamp.clone(),
+            store,
+            &step,
         )
-        .await?;
-        // `checkResumableSession`: fails open, a fresh session has nothing.
-        let landed: HashSet<u32> = status(&self.http, &self.vault_id, &session.session_id)
-            .await
-            .map(|status| status.uploaded_chunks.into_iter().collect())
-            .unwrap_or_default();
-        let direct = match self
-            .put_chunks(
-                file,
-                (file_key.clone(), nonces),
-                &summary,
-                &session,
-                landed,
-                &step,
-            )
-            .await
+        .await
         {
-            Ok(direct) => direct,
-            Err(error) => {
-                // Frees the session's quota now rather than at its expiry; the
-                // outcome changes nothing for the retry.
-                let _ = cancel(&self.http, &self.vault_id, &session.session_id).await;
+            Ok(direct) => merge_direct_chunks(&prior_direct, direct),
+            Err((error, partial_direct)) => {
+                let merged = merge_direct_chunks(&prior_direct, partial_direct);
+                self.handle_upload_error(
+                    &error,
+                    &resume_key,
+                    filename,
+                    initial_stamp,
+                    &session,
+                    &attachment_id,
+                    &file_key,
+                    &nonces,
+                    &summary,
+                    merged,
+                )
+                .await;
                 return Err(error);
             }
         };
@@ -253,19 +227,228 @@ impl AttachmentTransfer {
             self.signer.device_id(),
         )
         .map_err(AttachmentError::from)?;
-        complete_with_manifest(
+        if let Err(error) = complete_with_manifest(
             &self.http,
             &self.vault_id,
             &session.session_id,
             &envelope,
-            &direct,
+            &all_direct,
         )
-        .await?;
+        .await
+        {
+            let error = TransferError::from(error);
+            self.handle_upload_error(
+                &error,
+                &resume_key,
+                filename,
+                initial_stamp,
+                &session,
+                &attachment_id,
+                &file_key,
+                &nonces,
+                &summary,
+                all_direct,
+            )
+            .await;
+            return Err(error);
+        }
+        self.upload_resume.remove(&resume_key);
         Ok(Uploaded {
             attachment_id,
             reused: false,
             manifest,
         })
+    }
+
+    async fn try_resume(
+        &self,
+        file: Arc<File>,
+        resume_key: &str,
+        size: u64,
+        initial_stamp: Option<&str>,
+        progress: &Progress,
+    ) -> Result<Option<PreparedUpload>, TransferError> {
+        let Some(saved) = self.upload_resume.load(resume_key, &self.vault_key) else {
+            return Ok(None);
+        };
+        if saved.vault_id != self.vault_id || saved.is_expired(now_secs()) {
+            self.upload_resume.remove(resume_key);
+            return Ok(None);
+        }
+        let stamp_matches = initial_stamp.is_some() && saved.file_stamp.as_deref() == initial_stamp;
+        let Some((file_key, nonces)) = saved.decode_keys() else {
+            self.upload_resume.remove(resume_key);
+            return Ok(None);
+        };
+        if saved.file_size != size || !stamp_matches {
+            // File changed on disk since the interrupted try: cancel the stale
+            // server session to free quota and start a fresh upload.
+            self.upload_resume.remove(resume_key);
+            let _ = cancel(&self.http, &self.vault_id, &saved.session_id).await;
+            return Ok(None);
+        }
+
+        let server_status = match status(&self.http, &self.vault_id, &saved.session_id).await {
+            Ok(st) => st,
+            Err(error) => {
+                let error = TransferError::from(error);
+                if error.is_resumable() {
+                    // Network is still down: preserve the saved session for the next try.
+                    return Err(error);
+                }
+                self.upload_resume.remove(resume_key);
+                return Ok(None);
+            }
+        };
+        if server_status.attachment_id != saved.attachment_id
+            || server_status.chunk_count as usize != saved.summary.chunks.len()
+            || now_secs() >= server_status.expires_at.saturating_sub(30)
+        {
+            self.upload_resume.remove(resume_key);
+            return Ok(None);
+        }
+
+        let mut landed: HashSet<u32> = server_status.uploaded_chunks.into_iter().collect();
+        for direct in &saved.direct_chunks {
+            landed.insert(direct.i);
+        }
+        // Verify already-uploaded chunks on disk without re-encrypting so even
+        // a same-tick overwrite invalidates the stale session.
+        let valid_on_disk = blocking({
+            let (file, summary, landed) = (file, saved.summary.clone(), landed.clone());
+            move || verify_landed_chunks(&file, &summary, &landed)
+        })
+        .await?;
+        if !valid_on_disk {
+            self.upload_resume.remove(resume_key);
+            let _ = cancel(&self.http, &self.vault_id, &saved.session_id).await;
+            return Ok(None);
+        }
+
+        let step = Step {
+            progress: progress.clone(),
+            attachment_id: saved.attachment_id.clone(),
+            total_chunks: saved.summary.chunks.len() as u32,
+            total_bytes: saved.summary.size,
+        };
+        let session = UploadSession {
+            session_id: saved.session_id,
+            expires_at: server_status.expires_at,
+            chunk_urls: saved.chunk_urls,
+        };
+        Ok(Some(PreparedUpload {
+            attachment_id: saved.attachment_id,
+            file_key,
+            nonces,
+            summary: saved.summary,
+            session,
+            landed,
+            prior_direct: saved.direct_chunks,
+            store: FramedStore::None,
+            step,
+        }))
+    }
+
+    async fn prepare_fresh(
+        &self,
+        file: Arc<File>,
+        filename: &str,
+        reusable: &[String],
+        size: u64,
+        initial_stamp: Option<&str>,
+        progress: &Progress,
+    ) -> Result<FreshOutcome, TransferError> {
+        let file_key = Zeroizing::new(sodium::random_bytes(32));
+        let attachment_id = hex::encode(sodium::random_bytes(16));
+        let step = Step {
+            progress: progress.clone(),
+            attachment_id: attachment_id.clone(),
+            total_chunks: u32::try_from(size.div_ceil(DEFAULT_CHUNK_SIZE as u64))
+                .unwrap_or(u32::MAX),
+            total_bytes: size,
+        };
+        let (summary, nonces, mut store) = blocking({
+            let (file, key, step) = (Arc::clone(&file), file_key.clone(), step.clone());
+            move || single_pass_frame(&file, &key, &step)
+        })
+        .await?;
+
+        if let Some(found) = self.find_uploaded_copy(reusable, &summary).await? {
+            return Ok(FreshOutcome::Reused(Uploaded {
+                attachment_id: found.id.clone(),
+                reused: true,
+                manifest: found,
+            }));
+        }
+
+        let session = initiate(
+            &self.http,
+            &self.vault_id,
+            &attachment_id,
+            filename,
+            summary.size,
+            &summary.chunks,
+            RetryPolicy::polled(),
+        )
+        .await?;
+        // Without a reliable file identity stamp, do not serve cached frames:
+        // re-framing checks every chunk against pass 1.
+        if initial_stamp.is_none() {
+            store = FramedStore::None;
+        }
+        if file_changed(&file, summary.size, initial_stamp)? {
+            let _ = cancel(&self.http, &self.vault_id, &session.session_id).await;
+            return Err(TransferError::FileChanged);
+        }
+
+        Ok(FreshOutcome::Ready(PreparedUpload {
+            attachment_id,
+            file_key,
+            nonces,
+            summary,
+            session,
+            landed: HashSet::new(),
+            prior_direct: Vec::new(),
+            store,
+            step,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn handle_upload_error(
+        &self,
+        error: &TransferError,
+        resume_key: &str,
+        filename: &str,
+        file_stamp: Option<String>,
+        session: &UploadSession,
+        attachment_id: &str,
+        file_key: &[u8],
+        nonces: &[Vec<u8>],
+        summary: &FramerSummary,
+        direct_chunks: Vec<DirectChunk>,
+    ) {
+        if error.is_resumable() {
+            let entry = ResumableUpload::new(
+                self.vault_id.clone(),
+                filename.to_owned(),
+                file_stamp,
+                session.session_id.clone(),
+                attachment_id.to_owned(),
+                session.expires_at,
+                file_key,
+                nonces,
+                summary.clone(),
+                session.chunk_urls.clone(),
+                direct_chunks,
+            );
+            self.upload_resume
+                .save(resume_key.to_owned(), entry, &self.vault_key);
+        } else {
+            self.upload_resume.remove(resume_key);
+            // Permanent abort (e.g. `FileChanged`, 4xx): free server quota now.
+            let _ = cancel(&self.http, &self.vault_id, &session.session_id).await;
+        }
     }
 
     /// `findUploadedCopy`: the first candidate holding exactly these bytes. A
@@ -302,222 +485,5 @@ impl AttachmentTransfer {
             }
         }
         Ok(None)
-    }
-
-    /// The second pass: frames the file again, in order, and PUTs each chunk
-    /// the session does not hold, four at a time, presigned first and through
-    /// the Worker when that fails. A chunk is framed once a PUT is free for it,
-    /// and every chunk is checked against the first pass before any later one
-    /// is framed. Returns the chunks that went straight to R2.
-    async fn put_chunks(
-        &self,
-        file: Arc<File>,
-        (file_key, nonces): (Zeroizing<Vec<u8>>, Vec<Vec<u8>>),
-        summary: &FramerSummary,
-        session: &UploadSession,
-        landed: HashSet<u32>,
-        step: &Step,
-    ) -> Result<Vec<DirectChunk>, TransferError> {
-        // The chunks the session already held count as sent (`bytesUploaded`).
-        let mut sent = (
-            landed.len() as u32,
-            summary
-                .chunks
-                .iter()
-                .filter(|chunk| landed.contains(&chunk.index))
-                .map(|chunk| chunk.size)
-                .sum::<u64>(),
-        );
-        let mut put = |(direct, size): (Option<DirectChunk>, u64)| {
-            sent = (sent.0 + 1, sent.1 + size);
-            step.tell(TransferPhase::Uploading, sent.0, sent.1);
-            direct
-        };
-        let chunks = Arc::new(FileChunks {
-            file,
-            file_key,
-            nonces,
-            expected: summary.clone(),
-            framing: Mutex::default(),
-        });
-        // One thread frames every chunk of the pass. glibc gives each new
-        // thread its own malloc arena and keeps a freed chunk in the arena
-        // that made it, so frames spread over the blocking pool cache a chunk
-        // per thread on top of the four in flight (#3535). Dropping `ask`
-        // ends the thread.
-        let (ask, asked) = std::sync::mpsc::channel::<u32>();
-        let (give, mut framed) = tokio::sync::mpsc::channel(1);
-        tokio::task::spawn_blocking({
-            let chunks = Arc::clone(&chunks);
-            move || {
-                for index in asked {
-                    if give.blocking_send(chunks.frame(index)).is_err() {
-                        return;
-                    }
-                }
-            }
-        });
-        let framer_stopped =
-            || TransferError::Io(std::io::Error::other("the chunk framer stopped"));
-        let mut puts = JoinSet::new();
-        let mut direct = Vec::new();
-        for reference in &summary.chunks {
-            while puts.len() >= MAX_CONCURRENT_CHUNKS {
-                direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
-            }
-            let index = reference.index;
-            ask.send(index).map_err(|_| framer_stopped())?;
-            let framed = framed.recv().await.ok_or_else(framer_stopped)??;
-            if landed.contains(&index) {
-                continue;
-            }
-            let url = session.chunk_urls.get(&reference.encrypted_hash).cloned();
-            let size = reference.size;
-            let one = put_one(
-                Arc::clone(&self.http),
-                self.vault_id.clone(),
-                session.session_id.clone(),
-                url,
-                FileChunk::new(Arc::clone(&chunks), framed),
-                DirectChunk::framed(reference),
-            );
-            puts.spawn(async move { Ok::<Put, TransferError>((one.await?, size)) });
-        }
-        while !puts.is_empty() {
-            direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
-        }
-        Ok(direct)
-    }
-}
-
-/// One upload's steps, as `uploadAttachment` counts them.
-#[derive(Clone)]
-struct Step {
-    progress: Progress,
-    attachment_id: String,
-    total_chunks: u32,
-    total_bytes: u64,
-}
-
-impl Step {
-    fn tell(&self, phase: TransferPhase, chunks_completed: u32, bytes_transferred: u64) {
-        self.progress.tell(TransferProgress {
-            attachment_id: self.attachment_id.clone(),
-            path: None,
-            phase,
-            chunks_completed,
-            total_chunks: self.total_chunks,
-            bytes_transferred,
-            total_bytes: self.total_bytes,
-        });
-    }
-}
-
-/// The first pass: frames the whole file, keeps each chunk's nonce and the
-/// manifest figures, and drops the frames. Each chunk tells `hashing` before
-/// and `encrypting` after it, with no bytes sent yet.
-fn hash_pass(
-    file: &File,
-    file_key: &[u8],
-    step: &Step,
-) -> Result<(FramerSummary, Vec<Vec<u8>>), TransferError> {
-    let mut reader = file;
-    reader.rewind()?;
-    let mut framer = ChunkFramer::new(
-        reader.take(MAX_ATTACHMENT_SIZE + 1),
-        file_key,
-        DEFAULT_CHUNK_SIZE,
-        |_| sodium::random_bytes(NONCE_LEN),
-    );
-    let mut nonces = Vec::new();
-    loop {
-        let framed = nonces.len() as u32;
-        if framed < step.total_chunks {
-            step.tell(TransferPhase::Hashing, framed, 0);
-        }
-        let Some(chunk) = framer.next_chunk()? else {
-            break;
-        };
-        nonces.push(chunk.framed[..NONCE_LEN].to_vec());
-        step.tell(TransferPhase::Encrypting, framed + 1, 0);
-    }
-    let summary = framer
-        .into_summary()
-        .ok_or_else(|| TransferError::Io(std::io::Error::other("framing did not finish")))?;
-    if summary.size > MAX_ATTACHMENT_SIZE {
-        return Err(TransferError::TooLarge {
-            size: summary.size,
-            limit: MAX_ATTACHMENT_SIZE,
-        });
-    }
-    if summary.size == 0 {
-        return Err(TransferError::EmptyFile);
-    }
-    Ok((summary, nonces))
-}
-
-/// `putChunkToPresignedUrl` once, then the Worker (`uploadChunk`).
-async fn put_one(
-    http: Arc<HttpClient>,
-    vault_id: String,
-    session_id: String,
-    url: Option<String>,
-    chunk: FileChunk,
-    direct: DirectChunk,
-) -> Result<Option<DirectChunk>, TransferError> {
-    if let Some(url) = url
-        && put_chunk_presigned(&http, &url, &chunk).await.is_ok()
-    {
-        return Ok(Some(direct));
-    }
-    // A chunk that could not be framed again fails as itself, `FileChanged`
-    // above all, not as the request's stand-in error.
-    put_chunk(&http, &vault_id, &session_id, &chunk)
-        .await
-        .map_err(|error| chunk.failure().unwrap_or_else(|| error.into()))?;
-    Ok(None)
-}
-
-/// A finished PUT: the chunk if it went straight to R2, and its plaintext size.
-type Put = (Option<DirectChunk>, u64);
-
-fn joined(
-    next: Option<Result<Result<Put, TransferError>, tokio::task::JoinError>>,
-) -> Result<Option<Put>, TransferError> {
-    match next {
-        Some(result) => result.map_err(join_failed)?.map(Some),
-        None => Ok(None),
-    }
-}
-
-fn join_failed(error: tokio::task::JoinError) -> TransferError {
-    TransferError::Io(std::io::Error::other(error.to_string()))
-}
-
-/// `guessMimeType` (`attachments.ts:1558-1579`).
-fn mime_type(filename: &str) -> &'static str {
-    // `path.extname`: the last dot of the base name, never its first byte.
-    let base = filename.rsplit(['/', '\\']).next().unwrap_or(filename);
-    let extension = match base.rfind('.') {
-        Some(dot) if dot > 0 => base[dot + 1..].to_ascii_lowercase(),
-        _ => String::new(),
-    };
-    match extension.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "pdf" => "application/pdf",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        "mp3" => "audio/mpeg",
-        "wav" => "audio/wav",
-        "zip" => "application/zip",
-        "txt" => "text/plain",
-        "md" => "text/markdown",
-        "json" => "application/json",
-        "csv" => "text/csv",
-        _ => "application/octet-stream",
     }
 }
