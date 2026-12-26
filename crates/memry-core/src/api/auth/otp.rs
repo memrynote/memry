@@ -18,18 +18,22 @@ impl AuthSession {
         &self,
         email: String,
     ) -> Result<(AuthState, Option<u64>), AuthError> {
-        let next = self.apply(
-            AuthEvent::OtpRequested {
-                email: email.clone(),
-            },
-            "request an email code",
-        )?;
-        {
+        let nonce = random_nonce();
+        let next = {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let next = self.apply(
+                AuthEvent::OtpRequested {
+                    email: email.clone(),
+                },
+                "request an email code",
+            )?;
             pending.email = Some(email.clone());
-            pending.session_nonce = Some(random_nonce());
-        }
-        match AuthRoutes::request_otp(&self.http, &email).await {
+            pending.session_nonce = Some(nonce.clone());
+            next
+        };
+        let answer = AuthRoutes::request_otp(&self.http, &email).await;
+        let _pending = self.email_attempt(Some(&nonce))?;
+        match answer {
             Ok(answer) => Ok((next, answer.expires_in)),
             Err(error) => {
                 self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
@@ -58,10 +62,12 @@ impl AuthSession {
         &self,
         code: String,
     ) -> Result<(AuthState, VerifyOtpResponse), AuthError> {
-        let email = self.awaiting_email("verify an email code")?;
-        let session_nonce = {
+        let (email, session_nonce) = {
             let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            pending.session_nonce.clone()
+            (
+                self.awaiting_email("verify an email code")?,
+                pending.session_nonce.clone(),
+            )
         };
 
         let secret = self.signing_secret_key()?;
@@ -73,7 +79,9 @@ impl AuthSession {
             device_public_key: Some(BASE64_STANDARD.encode(public)),
         };
 
-        let mut response = match AuthRoutes::verify_otp(&self.http, &request).await {
+        let answer = AuthRoutes::verify_otp(&self.http, &request).await;
+        let _pending = self.email_attempt(request.session_nonce.as_deref())?;
+        let mut response = match answer {
             Ok(response) => response,
             // A wrong, expired or spent code (`401 AUTH_*_OTP`), or a 429 that
             // judged nothing (#2940), leaves the attempt waiting for a code: a
@@ -93,15 +101,24 @@ impl AuthSession {
             }
         };
 
-        // §C.1 draws exactly two edges out of `AwaitingOtp`, and a response
-        // with no setup token is not the one to `SetupPending`.
-        let Some(setup_token) = response.setup_token.take() else {
-            self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
-            return Err(AuthError::NoSetupToken);
-        };
-        self.tokens.store_setup_token(&setup_token)?;
-        let state = self.apply(AuthEvent::SetupTokenIssued, "accept a setup token")?;
+        let state = self.accept_setup_token(response.setup_token.take().as_deref())?;
         Ok((state, response))
+    }
+
+    fn email_attempt(
+        &self,
+        nonce: Option<&str>,
+    ) -> Result<std::sync::MutexGuard<'_, PendingSignIn>, AuthError> {
+        let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        if pending.session_nonce.as_deref() != nonce
+            || !matches!(self.state_now(), AuthState::AwaitingOtp { .. })
+        {
+            return Err(AuthError::InvalidState {
+                action: "accept an email answer for an attempt that ended".into(),
+                state: state_name(&self.state_now()),
+            });
+        }
+        Ok(pending)
     }
 
     /// The address of the attempt waiting for its code; any other state is
@@ -131,7 +148,7 @@ impl AuthSession {
             _ => None,
         };
         let Some(next) =
-            expired.and_then(|expired| super::transition(&expired, &AuthEvent::SetupNotRenewable))
+            expired.and_then(|expired| self.next_state(&expired, &AuthEvent::SetupNotRenewable))
         else {
             return Err(AuthError::InvalidState {
                 action: "abandon a setup".to_string(),

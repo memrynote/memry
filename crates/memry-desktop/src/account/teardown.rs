@@ -232,15 +232,18 @@ impl AccountService {
     /// has nothing to restore, so it has no effect until a device registers and clears it.
     async fn end_session(&self) -> Result<(), AccountError> {
         match self.session.state() {
-            AuthState::Registered | AuthState::SessionExpired | AuthState::Revoked => {
+            AuthState::Registered
+            | AuthState::SessionExpired
+            | AuthState::Revoked
+            | AuthState::AwaitingOtp { .. } => {
                 self.session.sign_out().await?;
                 return Ok(());
             }
-            AuthState::AwaitingOtp { .. } => {
-                self.session.abandon_email_sign_in()?;
-            }
             AuthState::SetupPending | AuthState::SetupExpired => {
-                self.session.abandon_setup()?;
+                if self.session.abandon_setup()? == AuthState::SessionExpired {
+                    self.session.sign_out().await?;
+                    return Ok(());
+                }
             }
             AuthState::AwaitingProviderToken { .. }
             | AuthState::SignedOut

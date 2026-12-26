@@ -227,12 +227,21 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   const sessionEndedRef = useRef(false)
 
   useEffect(() => {
+    let superseded = false
+    const unsubscribe = onSessionExpired(({ reason }) => {
+      if (!isSessionEndedReason(reason)) return
+      superseded = true
+      sessionEndedRef.current = true
+      dispatch({ type: 'RESET_AUTH' })
+    })
+
     const checkAuth = async (): Promise<void> => {
       dispatch({ type: 'CHECK_START' })
       try {
         // From this device alone (keychain and config), so offline or waiting on a refresh
         // still reads as signed in.
         const result = await authService.getAccountInfo()
+        if (superseded) return
         if (result.signedIn) {
           const deviceId = result.deviceId ?? ''
           const email = result.email ?? undefined
@@ -259,6 +268,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           // Offline at launch or right after a wake is not a sign-out: main
           // keeps the tokens and refreshes again once the server answers.
           const refreshResult = await authService.refreshToken()
+          if (superseded) return
           if (!refreshResult.success && refreshResult.sessionEnded) {
             sessionEndedRef.current = true
             dispatch({ type: 'RESET_AUTH' })
@@ -268,25 +278,21 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           // it with the device list and keeps it unknown while offline.
           if (!email) {
             const devices = await deviceService.getDevices().catch(() => null)
-            if (devices?.email) dispatch({ type: 'EMAIL_RESTORED', email: devices.email })
+            if (!superseded && devices?.email)
+              dispatch({ type: 'EMAIL_RESTORED', email: devices.email })
           }
         } else {
           dispatch({ type: 'CHECK_UNAUTHENTICATED' })
         }
       } catch {
-        dispatch({ type: 'CHECK_UNAUTHENTICATED' })
+        if (!superseded) dispatch({ type: 'CHECK_UNAUTHENTICATED' })
       }
     }
     void checkAuth()
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = onSessionExpired(({ reason }) => {
-      if (!isSessionEndedReason(reason)) return
-      sessionEndedRef.current = true
-      dispatch({ type: 'RESET_AUTH' })
-    })
-    return unsubscribe
+    return () => {
+      superseded = true
+      unsubscribe()
+    }
   }, [])
 
   // A fresh token or a sync that finished after this window showed the user
