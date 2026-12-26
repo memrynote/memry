@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Task } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
@@ -12,6 +12,7 @@ import { KanbanColumn } from './kanban-column'
 import type { KanbanColumnDef } from './kanban-columns'
 
 const mocks = vi.hoisted(() => ({
+  sortableOnKeyDown: vi.fn(),
   dragState: {
     isDragging: false,
     activeId: null as string | null,
@@ -41,7 +42,7 @@ vi.mock('@dnd-kit/sortable', () => ({
   verticalListSortingStrategy: {},
   useSortable: vi.fn(() => ({
     attributes: {},
-    listeners: {},
+    listeners: { onKeyDown: mocks.sortableOnKeyDown },
     setNodeRef: vi.fn(),
     transform: null,
     transition: undefined,
@@ -125,6 +126,7 @@ describe('KanbanColumn virtualization and hoisted context menu', () => {
       configurable: true,
       get: () => 84
     })
+    mocks.sortableOnKeyDown.mockClear()
     mocks.dragState = {
       isDragging: false,
       activeId: null,
@@ -164,6 +166,7 @@ describe('KanbanColumn virtualization and hoisted context menu', () => {
 
   it('keeps an active dragged card mounted even when its index is outside the initial viewport', () => {
     const tasks = Array.from({ length: 200 }, (_, i) => makeTask(`t-${i}`))
+    mocks.sortableOnKeyDown.mockClear()
     mocks.dragState = {
       isDragging: true,
       activeId: 't-180',
@@ -187,7 +190,7 @@ describe('KanbanColumn virtualization and hoisted context menu', () => {
     expect(screen.queryByRole('button', { name: 'Task t-150' })).not.toBeInTheDocument()
   })
 
-  it('mounts zero context menus at rest and opens the shared menu on right-click and Shift+F10', () => {
+  it('mounts zero context menus at rest and opens the shared menu on right-click and Shift+F10', async () => {
     const tasks = Array.from({ length: 50 }, (_, i) => makeTask(`t-${i}`))
     const toggleComplete = vi.fn()
     const openTask = vi.fn()
@@ -237,7 +240,22 @@ describe('KanbanColumn virtualization and hoisted context menu', () => {
     expect(toggleComplete).toHaveBeenCalledWith('t-0')
 
     const secondCard = screen.getByRole('button', { name: 'Task t-1' })
+    secondCard.focus()
     fireEvent.keyDown(secondCard, { key: 'F10', shiftKey: true })
+    expect(screen.getByTestId('task-context-menu')).toBeInTheDocument()
+    // Shift+F10 must be intercepted before @dnd-kit KeyboardSensor's listeners.onKeyDown
+    expect(mocks.sortableOnKeyDown).not.toHaveBeenCalled()
+
+    // Escape closes the menu and restores focus to the card that opened it
+    fireEvent.keyDown(screen.getByTestId('task-context-menu'), { key: 'Escape' })
+    await waitFor(() => expect(secondCard).toHaveFocus())
+    await waitFor(() => expect(screen.queryByTestId('task-context-menu')).not.toBeInTheDocument())
+
+    // Non-menu keys still forward to @dnd-kit's listeners.onKeyDown
+    fireEvent.keyDown(secondCard, { key: 'ArrowDown' })
+    expect(mocks.sortableOnKeyDown).toHaveBeenCalledTimes(1)
+
+    fireEvent.keyDown(secondCard, { key: 'ContextMenu' })
     expect(screen.getByTestId('task-context-menu')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: /subtaskTree\.menu\.open/ }))
     expect(openTask).toHaveBeenCalledWith('t-1')

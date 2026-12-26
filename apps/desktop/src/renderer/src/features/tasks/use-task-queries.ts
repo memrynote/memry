@@ -35,6 +35,8 @@ const log = createLogger('Tasks:Queries')
 
 /** Batch ceiling above which external task events fall back to a full workspace refetch. */
 const INCREMENTAL_EVENT_BATCH_LIMIT = 10
+/** Coalesce window for Tauri events arriving across separate macrotasks (e.g. bulk writes). */
+const INCREMENTAL_EVENT_COALESCE_MS = 16
 
 interface WorkspaceSubscription {
   refCount: number
@@ -186,10 +188,10 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
 
     let disposed = false
     let pendingFetchIds = new Set<string>()
-    let flushScheduled = false
+    let flushTimer: ReturnType<typeof setTimeout> | null = null
 
     const flushPendingFetches = async (): Promise<void> => {
-      flushScheduled = false
+      flushTimer = null
       if (disposed) return
       const ids = [...pendingFetchIds]
       pendingFetchIds = new Set()
@@ -203,12 +205,20 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       try {
         const fetched = await Promise.all(ids.map((id) => tasksService.get(id)))
         if (disposed) return
+        bumpTaskInvalidations()
+        let needsSubtreeRefresh = false
         queryClient.setQueryData(taskKeys.tasks(), (previous: UiTask[] | undefined) => {
           if (!previous) return previous
           let next = previous
           for (let i = 0; i < ids.length; i++) {
             const dbTask = fetched[i]
             if (dbTask) {
+              const prior = next.find((candidate) => candidate.id === dbTask.id)
+              if (prior && prior.projectId !== dbTask.projectId && prior.subtaskIds.length > 0) {
+                // `bulk_move` updates subtasks in SQLite while announcing only the selected
+                // parent id, so refresh the workspace to update its descendants too.
+                needsSubtreeRefresh = true
+              }
               const uiTask = dbTaskToUiTask(dbTask)
               next = upsertTaskInCache(next, uiTask)
               updateDatedTaskIndexForTask(queryClient, uiTask.id, hasDueOrStartDate(uiTask))
@@ -219,6 +229,9 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
           }
           return next
         })
+        if (needsSubtreeRefresh) {
+          invalidateTasks()
+        }
       } catch (error) {
         log.warn('Incremental task fetch failed, falling back to full refresh:', error)
         invalidateTasks()
@@ -236,10 +249,13 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       }
 
       if (change === 'deleted') {
-        updateDatedTaskIndexForTask(queryClient, id, false)
+        bumpTaskInvalidations()
         queryClient.setQueryData(taskKeys.tasks(), (previous: UiTask[] | undefined) =>
           previous ? removeTaskFromCache(previous, id, false) : previous
         )
+        // Defer pruning until all synchronous `onTaskDeleted` subscribers (calendar, day panel)
+        // have observed whether the deleted task had a date.
+        queueMicrotask(() => updateDatedTaskIndexForTask(queryClient, id, false))
         return
       }
 
@@ -250,11 +266,10 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       }
 
       pendingFetchIds.add(id)
-      if (!flushScheduled) {
-        flushScheduled = true
-        queueMicrotask(() => {
+      if (flushTimer === null) {
+        flushTimer = setTimeout(() => {
           void flushPendingFetches()
-        })
+        }, INCREMENTAL_EVENT_COALESCE_MS)
       }
     }
 
@@ -293,6 +308,10 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       refCount: 1,
       cleanup: () => {
         disposed = true
+        if (flushTimer !== null) {
+          clearTimeout(flushTimer)
+          flushTimer = null
+        }
         pendingFetchIds.clear()
         unsubscribers.forEach((unsubscribe) => unsubscribe())
       }

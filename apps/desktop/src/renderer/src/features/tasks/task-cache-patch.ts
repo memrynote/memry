@@ -142,19 +142,31 @@ export function hasDueOrStartDate(
   return task !== undefined && (task.dueDate !== null || task.startDate !== null)
 }
 
-const SUPPRESSION_TTL_MS = 5000
+/**
+ * Short grace window when a Tauri event arrives *after* the IPC promise resolves
+ * (e.g. async mocks or queued IPC frames). If the event already arrived while in flight
+ * (the normal Tauri path where `announce` runs before the command returns), the token is
+ * removed immediately on resolve so nothing sticky lingers for later writes.
+ */
+const POST_RESOLVE_GRACE_MS = 500
 
-interface SuppressionEntry {
-  expiresAt: number
-}
-
-interface CalendarImpactEntry {
+interface LocalMutationTokenRecord {
+  change: TaskChange
+  taskId: string
   affectsCalendar: boolean
+  inFlight: boolean
+  eventConsumed: boolean
   expiresAt: number
 }
 
-const suppressedEventsByClient = new WeakMap<QueryClient, Map<string, SuppressionEntry[]>>()
-const calendarImpactByClient = new WeakMap<QueryClient, Map<string, CalendarImpactEntry>>()
+export interface LocalMutationHandle {
+  /** Call when the IPC write succeeded; removes the token immediately if its event already landed. */
+  finish: (affectsCalendar?: boolean) => void
+  /** Call on refusal or error so rollback and subsequent events are never suppressed. */
+  abort: () => void
+}
+
+const localMutationsByClient = new WeakMap<QueryClient, Map<string, LocalMutationTokenRecord[]>>()
 const datedTaskIdsByClient = new WeakMap<QueryClient, Set<string>>()
 
 function isDatedTask(task: Pick<UiTask, 'dueDate' | 'startDate'>): boolean {
@@ -163,6 +175,34 @@ function isDatedTask(task: Pick<UiTask, 'dueDate' | 'startDate'>): boolean {
 
 function eventKey(change: TaskChange, taskId: string): string {
   return `${change}\u0000${taskId}`
+}
+
+function getClientMutations(queryClient: QueryClient): Map<string, LocalMutationTokenRecord[]> {
+  let map = localMutationsByClient.get(queryClient)
+  if (!map) {
+    map = new Map()
+    localMutationsByClient.set(queryClient, map)
+  }
+  return map
+}
+
+function pruneExpired(
+  entries: LocalMutationTokenRecord[],
+  now: number
+): LocalMutationTokenRecord[] {
+  return entries.filter((entry) => entry.inFlight || entry.expiresAt > now)
+}
+
+function removeToken(
+  clientMap: Map<string, LocalMutationTokenRecord[]>,
+  key: string,
+  record: LocalMutationTokenRecord
+): void {
+  const entries = clientMap.get(key)
+  if (!entries) return
+  const remaining = entries.filter((entry) => entry !== record)
+  if (remaining.length === 0) clientMap.delete(key)
+  else clientMap.set(key, remaining)
 }
 
 /** Records the set of tasks that currently project onto the calendar for one vault QueryClient. */
@@ -186,63 +226,123 @@ export function updateDatedTaskIndexForTask(
   else dated.delete(taskId)
 }
 
-/** Records that a local mutation already patched the cache for `(change, taskId)`. */
-export function suppressTaskEvent(
+/**
+ * Registers an in-flight local mutation *before* awaiting IPC.
+ * Tauri broadcasts `announce(app, &written)` before the JS command Promise resolves, so
+ * pre-flight registration lets event subscribers match the mutation accurately without
+ * leaving stale post-write suppression windows behind.
+ */
+export function beginLocalTaskMutation(
   queryClient: QueryClient,
   change: TaskChange,
   taskId: string,
-  affectsCalendar?: boolean
-): void {
-  const now = Date.now()
+  affectsCalendar: boolean
+): LocalMutationHandle {
+  const clientMap = getClientMutations(queryClient)
   const key = eventKey(change, taskId)
+  const now = Date.now()
+  const live = pruneExpired(clientMap.get(key) ?? [], now)
 
-  let clientMap = suppressedEventsByClient.get(queryClient)
-  if (!clientMap) {
-    clientMap = new Map()
-    suppressedEventsByClient.set(queryClient, clientMap)
-  }
-  const existing = (clientMap.get(key) ?? []).filter((entry) => entry.expiresAt > now)
-  existing.push({ expiresAt: now + SUPPRESSION_TTL_MS })
-  clientMap.set(key, existing)
-
-  if (affectsCalendar !== undefined) {
-    let calMap = calendarImpactByClient.get(queryClient)
-    if (!calMap) {
-      calMap = new Map()
-      calendarImpactByClient.set(queryClient, calMap)
+  // A follow-up edit that affects the calendar (e.g. adding a dueDate right after a title edit)
+  // must never be masked by a prior settled `affectsCalendar: false` grace entry.
+  if (affectsCalendar) {
+    for (const entry of live) {
+      if (!entry.inFlight && !entry.affectsCalendar) {
+        entry.affectsCalendar = true
+      }
     }
-    calMap.set(key, { affectsCalendar, expiresAt: now + SUPPRESSION_TTL_MS })
+  }
+
+  const record: LocalMutationTokenRecord = {
+    change,
+    taskId,
+    affectsCalendar,
+    inFlight: true,
+    eventConsumed: false,
+    expiresAt: Number.POSITIVE_INFINITY
+  }
+  live.push(record)
+  clientMap.set(key, live)
+
+  let settled = false
+  return {
+    finish(finalAffectsCalendar?: boolean) {
+      if (settled) return
+      settled = true
+      if (finalAffectsCalendar !== undefined) {
+        record.affectsCalendar = record.affectsCalendar || finalAffectsCalendar
+      }
+      record.inFlight = false
+      if (record.eventConsumed) {
+        // The matching event already ran while in flight; remove after the current microtask
+        // so any sibling synchronous listener in the same event turn has finished reading it.
+        queueMicrotask(() => removeToken(clientMap, key, record))
+      } else {
+        record.expiresAt = Date.now() + POST_RESOLVE_GRACE_MS
+      }
+    },
+    abort() {
+      if (settled) return
+      settled = true
+      record.inFlight = false
+      removeToken(clientMap, key, record)
+    }
   }
 }
 
-/** Consumes one pending suppression entry for `(change, taskId)`, returning true when matched. */
+/**
+ * Registers a short post-resolve suppression only for ids that were not known before IPC
+ * (e.g. a newly created task id or repeating successor id) and whose event has not already arrived.
+ */
+export function suppressPostResolveTaskEvent(
+  queryClient: QueryClient,
+  change: TaskChange,
+  taskId: string,
+  affectsCalendar: boolean
+): void {
+  const handle = beginLocalTaskMutation(queryClient, change, taskId, affectsCalendar)
+  handle.finish(affectsCalendar)
+}
+
+/**
+ * Matches an incoming Tauri task event against a live local mutation for `(change, taskId)`.
+ * Consumes at most one unconsumed token so rapid back-to-back mutations stay paired 1:1.
+ */
 export function consumeSuppressedTaskEvent(
   queryClient: QueryClient,
   change: TaskChange,
   taskId: string
 ): boolean {
-  const clientMap = suppressedEventsByClient.get(queryClient)
+  const clientMap = localMutationsByClient.get(queryClient)
   if (!clientMap) return false
   const key = eventKey(change, taskId)
-  const entries = clientMap.get(key)
-  if (!entries || entries.length === 0) return false
+  const existing = clientMap.get(key)
+  if (!existing || existing.length === 0) return false
 
   const now = Date.now()
-  const live = entries.filter((entry) => entry.expiresAt > now)
+  const live = pruneExpired(existing, now)
   if (live.length === 0) {
     clientMap.delete(key)
     return false
   }
-  live.shift()
-  if (live.length === 0) clientMap.delete(key)
-  else clientMap.set(key, live)
+  clientMap.set(key, live)
+
+  const match = live.find((entry) => !entry.eventConsumed)
+  if (!match) return false
+
+  match.eventConsumed = true
+  if (!match.inFlight) {
+    // Keep the record alive only for synchronous sibling listeners (calendar / day panel)
+    // in this same event dispatch, then remove it on the next microtask.
+    queueMicrotask(() => removeToken(clientMap, key, match))
+  }
   return true
 }
 
 /**
- * Decides whether a task event can change any calendar projection.
- * Conservative on unknown/external events: skips invalidation only when the task is known
- * to have no due/start date before and after the change.
+ * Pure, side-effect-free predicate deciding whether a task event can change any calendar
+ * projection. Safe to call from multiple subscribers (`useCalendarChangeEvents`,
+ * `JournalDayPanel`) in any order during the same event turn.
  */
 export function doesTaskEventAffectCalendar(
   queryClient: QueryClient,
@@ -251,32 +351,32 @@ export function doesTaskEventAffectCalendar(
 ): boolean {
   if (!change || !taskId) return true
 
-  const calMap = calendarImpactByClient.get(queryClient)
+  const clientMap = localMutationsByClient.get(queryClient)
   const key = eventKey(change, taskId)
-  const calEntry = calMap?.get(key)
-  if (calMap && calEntry) {
-    if (calEntry.expiresAt > Date.now()) {
-      return calEntry.affectsCalendar
+  const entries = clientMap?.get(key)
+  if (entries && entries.length > 0) {
+    const now = Date.now()
+    const live = entries.filter((entry) => entry.inFlight || entry.expiresAt > now)
+    if (live.length > 0) {
+      return live.some((entry) => entry.affectsCalendar)
     }
-    calMap.delete(key)
   }
 
   const dated = datedTaskIdsByClient.get(queryClient)
   if (!dated) return true
 
-  if (change === 'deleted') {
-    const wasDated = dated.has(taskId)
-    dated.delete(taskId)
-    return wasDated
-  }
-
-  if (change === 'completed') {
-    // Completing an undated task never adds a dueDate/startDate (repeating tasks always have dueDate).
+  if (change === 'deleted' || change === 'completed') {
     return dated.has(taskId)
   }
 
   // External create/update/move may have added or removed a date before the task cache catches up.
   return true
+}
+
+/** Deduplicates a subtask id list while preserving first-seen order. */
+function dedupeIds(ids: readonly string[]): string[] {
+  if (ids.length <= 1) return [...ids]
+  return [...new Set(ids)]
 }
 
 /** Inserts or updates one task in the workspace cache while keeping parent `subtaskIds` consistent. */
@@ -304,7 +404,10 @@ export function upsertTaskInCache(prev: UiTask[], incoming: UiTask): UiTask[] {
   })
 }
 
-/** Replaces an optimistic task entry with its persisted server record, updating parent `subtaskIds`. */
+/**
+ * Replaces an optimistic task entry with its persisted server record, updating and deduplicating
+ * parent `subtaskIds` (even if `TaskCreatedEvent(persisted.id)` arrived before `create` resolved).
+ */
 export function replaceOptimisticTaskInCache(
   prev: UiTask[],
   optimisticId: string,
@@ -319,10 +422,16 @@ export function replaceOptimisticTaskInCache(
     return upsertTaskInCache(prev, persisted)
   }
 
+  const existingPersisted = prev.find((candidate) => candidate.id === persisted.id)
+  const mergedSubtaskIds = dedupeIds([
+    ...optimistic.subtaskIds,
+    ...(existingPersisted?.subtaskIds ?? [])
+  ])
+
   const withoutDuplicate = prev.filter((candidate) => candidate.id !== persisted.id)
   const replaced = withoutDuplicate.map((candidate) => {
     if (candidate.id === optimisticId) {
-      return { ...persisted, subtaskIds: optimistic.subtaskIds }
+      return { ...persisted, subtaskIds: mergedSubtaskIds }
     }
     if (candidate.parentId === optimisticId) {
       return { ...candidate, parentId: persisted.id }
@@ -330,7 +439,9 @@ export function replaceOptimisticTaskInCache(
     if (candidate.subtaskIds.includes(optimisticId)) {
       return {
         ...candidate,
-        subtaskIds: candidate.subtaskIds.map((id) => (id === optimisticId ? persisted.id : id))
+        subtaskIds: dedupeIds(
+          candidate.subtaskIds.map((id) => (id === optimisticId ? persisted.id : id))
+        )
       }
     }
     return candidate
@@ -367,6 +478,6 @@ export function removeTaskFromCache(prev: UiTask[], taskId: string, promote: boo
     if (candidate.parentId === taskId) return { ...candidate, parentId: task.parentId }
     if (candidate.id !== task.parentId) return candidate
     const kept = candidate.subtaskIds.filter((id) => id !== taskId)
-    return { ...candidate, subtaskIds: [...kept, ...task.subtaskIds] }
+    return { ...candidate, subtaskIds: dedupeIds([...kept, ...task.subtaskIds]) }
   })
 }

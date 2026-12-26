@@ -11,12 +11,13 @@ import {
 import { createLogger } from '@/lib/logger'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
 import {
+  beginLocalTaskMutation,
   bumpTaskInvalidations,
   dbTaskToUiTask,
   hasDueOrStartDate,
   removeTaskFromCache,
   replaceOptimisticTaskInCache,
-  suppressTaskEvent,
+  suppressPostResolveTaskEvent,
   taskKeys,
   updateDatedTaskIndexForTask,
   upsertTaskInCache
@@ -128,10 +129,22 @@ export function useTaskWorkspaceMutations() {
           invalidateTasks()
           return null
         }
+        bumpTaskInvalidations()
         if (result.task) {
           const persisted = dbTaskToUiTask(result.task)
           const persistedDated = hasDueOrStartDate(persisted)
-          suppressTaskEvent(queryClient, 'created', persisted.id, dated || persistedDated)
+          const alreadySeen =
+            queryClient
+              .getQueryData<UiTask[]>(taskKeys.tasks())
+              ?.some((candidate) => candidate.id === persisted.id) ?? false
+          if (!alreadySeen) {
+            suppressPostResolveTaskEvent(
+              queryClient,
+              'created',
+              persisted.id,
+              dated || persistedDated
+            )
+          }
           updateDatedTaskIndexForTask(queryClient, persisted.id, persistedDated)
           setTasks((prev) => replaceOptimisticTaskInCache(prev, task.id, persisted))
           return persisted.id
@@ -153,6 +166,12 @@ export function useTaskWorkspaceMutations() {
         .getQueryData<UiTask[]>(taskKeys.tasks())
         ?.find((candidate) => candidate.id === taskId)
       const wasDated = hasDueOrStartDate(previousTask)
+      const optimisticDueDate =
+        'dueDate' in updates ? (updates.dueDate ?? null) : (previousTask?.dueDate ?? null)
+      const optimisticStartDate =
+        'startDate' in updates ? (updates.startDate ?? null) : (previousTask?.startDate ?? null)
+      const optimisticDated = optimisticDueDate !== null || optimisticStartDate !== null
+      const predictedCalendarImpact = wasDated || optimisticDated
 
       // A parent change also moves the id between the parents' `subtaskIds`, so
       // the tree redraws before the write settles.
@@ -170,22 +189,48 @@ export function useTaskWorkspaceMutations() {
           let remainingUpdates: Partial<UiTask> = otherUpdates
 
           if (completedAt) {
-            const completeResult = await tasksService.complete({
-              id: taskId,
-              completedAt: completedAt.toISOString()
-            })
+            const completeHandle = beginLocalTaskMutation(
+              queryClient,
+              'completed',
+              taskId,
+              predictedCalendarImpact
+            )
+            let completeResult: Awaited<ReturnType<typeof tasksService.complete>>
+            try {
+              completeResult = await tasksService.complete({
+                id: taskId,
+                completedAt: completedAt.toISOString()
+              })
+            } catch (error) {
+              completeHandle.abort()
+              throw error
+            }
             if (!reportEnvelopeFailure('task_update', completeResult)) {
+              completeHandle.abort()
               invalidateTasks()
               return
             }
 
+            bumpTaskInvalidations()
             const persistedTask = completeResult.task ? dbTaskToUiTask(completeResult.task) : null
             const nextOccurrenceDb = completeResult.nextOccurrenceTask ?? null
             const nextOccurrenceUi = nextOccurrenceDb ? dbTaskToUiTask(nextOccurrenceDb) : null
-            const isDatedNow = persistedTask ? hasDueOrStartDate(persistedTask) : wasDated
+            const isDatedNow = persistedTask ? hasDueOrStartDate(persistedTask) : optimisticDated
 
-            suppressTaskEvent(queryClient, 'completed', taskId, wasDated || isDatedNow)
+            completeHandle.finish(wasDated || isDatedNow)
             updateDatedTaskIndexForTask(queryClient, taskId, isDatedNow)
+
+            if (nextOccurrenceUi) {
+              const alreadySeen =
+                queryClient
+                  .getQueryData<UiTask[]>(taskKeys.tasks())
+                  ?.some((candidate) => candidate.id === nextOccurrenceUi.id) ?? false
+              const nextDated = hasDueOrStartDate(nextOccurrenceUi)
+              if (!alreadySeen) {
+                suppressPostResolveTaskEvent(queryClient, 'created', nextOccurrenceUi.id, nextDated)
+              }
+              updateDatedTaskIndexForTask(queryClient, nextOccurrenceUi.id, nextDated)
+            }
 
             if (persistedTask || nextOccurrenceUi) {
               setTasks((prev) => {
@@ -197,13 +242,11 @@ export function useTaskWorkspaceMutations() {
               })
             }
 
-            if (nextOccurrenceUi) {
-              const nextDated = hasDueOrStartDate(nextOccurrenceUi)
-              suppressTaskEvent(queryClient, 'created', nextOccurrenceUi.id, nextDated)
-              updateDatedTaskIndexForTask(queryClient, nextOccurrenceUi.id, nextDated)
-            } else if (
-              completeResult.nextOccurrence?.id ||
-              ((previousTask?.isRepeating || previousTask?.repeatConfig != null) && !persistedTask)
+            if (
+              !nextOccurrenceUi &&
+              (completeResult.nextOccurrence?.id ||
+                ((previousTask?.isRepeating || previousTask?.repeatConfig != null) &&
+                  !persistedTask))
             ) {
               invalidateTasks()
             }
@@ -218,18 +261,32 @@ export function useTaskWorkspaceMutations() {
               remainingUpdates = rest
             }
           } else {
-            const uncompleteResult = await tasksService.uncomplete(taskId)
+            const uncompleteHandle = beginLocalTaskMutation(
+              queryClient,
+              'updated',
+              taskId,
+              predictedCalendarImpact
+            )
+            let uncompleteResult: Awaited<ReturnType<typeof tasksService.uncomplete>>
+            try {
+              uncompleteResult = await tasksService.uncomplete(taskId)
+            } catch (error) {
+              uncompleteHandle.abort()
+              throw error
+            }
             if (!reportEnvelopeFailure('task_update', uncompleteResult)) {
+              uncompleteHandle.abort()
               invalidateTasks()
               return
             }
 
+            bumpTaskInvalidations()
             const persistedTask = uncompleteResult.task
               ? dbTaskToUiTask(uncompleteResult.task)
               : null
-            const isDatedNow = persistedTask ? hasDueOrStartDate(persistedTask) : wasDated
+            const isDatedNow = persistedTask ? hasDueOrStartDate(persistedTask) : optimisticDated
 
-            suppressTaskEvent(queryClient, 'updated', taskId, wasDated || isDatedNow)
+            uncompleteHandle.finish(wasDated || isDatedNow)
             updateDatedTaskIndexForTask(queryClient, taskId, isDatedNow)
 
             if (persistedTask) {
@@ -246,17 +303,33 @@ export function useTaskWorkspaceMutations() {
           }
 
           if (Object.keys(remainingUpdates).length > 0) {
-            const result = await tasksService.update(toTaskUpdateInput(taskId, remainingUpdates))
+            const followUpHandle = beginLocalTaskMutation(
+              queryClient,
+              'updated',
+              taskId,
+              predictedCalendarImpact
+            )
+            let result: Awaited<ReturnType<typeof tasksService.update>>
+            try {
+              result = await tasksService.update(toTaskUpdateInput(taskId, remainingUpdates))
+            } catch (error) {
+              followUpHandle.abort()
+              throw error
+            }
             if (!reportEnvelopeFailure('task_update', result)) {
+              followUpHandle.abort()
               invalidateTasks()
               return
             }
+            bumpTaskInvalidations()
             if (result.task) {
               const persisted = dbTaskToUiTask(result.task)
               const isDatedNow = hasDueOrStartDate(persisted)
-              suppressTaskEvent(queryClient, 'updated', taskId, wasDated || isDatedNow)
+              followUpHandle.finish(wasDated || isDatedNow)
               updateDatedTaskIndexForTask(queryClient, taskId, isDatedNow)
               setTasks((prev) => upsertTaskInCache(prev, persisted))
+            } else {
+              followUpHandle.finish(predictedCalendarImpact)
             }
           }
 
@@ -264,48 +337,94 @@ export function useTaskWorkspaceMutations() {
         }
 
         if ('archivedAt' in updates) {
-          const ack = updates.archivedAt
-            ? await tasksService.archive(taskId)
-            : await tasksService.unarchive(taskId)
+          const archiveHandle = beginLocalTaskMutation(
+            queryClient,
+            'updated',
+            taskId,
+            predictedCalendarImpact
+          )
+          let ack: { success: boolean; error?: string }
+          try {
+            ack = updates.archivedAt
+              ? await tasksService.archive(taskId)
+              : await tasksService.unarchive(taskId)
+          } catch (error) {
+            archiveHandle.abort()
+            throw error
+          }
           if (!reportEnvelopeFailure('task_update', ack)) {
+            archiveHandle.abort()
             invalidateTasks()
             return
           }
-          suppressTaskEvent(queryClient, 'updated', taskId, wasDated)
+          bumpTaskInvalidations()
+          archiveHandle.finish(wasDated)
 
           const { archivedAt: _archivedAt, ...otherUpdates } = updates
           void _archivedAt
 
           if (Object.keys(otherUpdates).length > 0) {
-            const result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
+            const followUpHandle = beginLocalTaskMutation(
+              queryClient,
+              'updated',
+              taskId,
+              predictedCalendarImpact
+            )
+            let result: Awaited<ReturnType<typeof tasksService.update>>
+            try {
+              result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
+            } catch (error) {
+              followUpHandle.abort()
+              throw error
+            }
             if (!reportEnvelopeFailure('task_update', result)) {
+              followUpHandle.abort()
               invalidateTasks()
               return
             }
+            bumpTaskInvalidations()
             if (result.task) {
               const persisted = dbTaskToUiTask(result.task)
               const isDatedNow = hasDueOrStartDate(persisted)
-              suppressTaskEvent(queryClient, 'updated', taskId, wasDated || isDatedNow)
+              followUpHandle.finish(wasDated || isDatedNow)
               updateDatedTaskIndexForTask(queryClient, taskId, isDatedNow)
               setTasks((prev) => upsertTaskInCache(prev, persisted))
+            } else {
+              followUpHandle.finish(predictedCalendarImpact)
             }
           }
 
           return
         }
 
-        const result = await tasksService.update(toTaskUpdateInput(taskId, updates))
+        const updateHandle = beginLocalTaskMutation(
+          queryClient,
+          'updated',
+          taskId,
+          predictedCalendarImpact
+        )
+        let result: Awaited<ReturnType<typeof tasksService.update>>
+        try {
+          result = await tasksService.update(toTaskUpdateInput(taskId, updates))
+        } catch (error) {
+          updateHandle.abort()
+          throw error
+        }
         if (!reportEnvelopeFailure('task_update', result)) {
+          updateHandle.abort()
           invalidateTasks()
           return
         }
 
+        bumpTaskInvalidations()
         if (result.task) {
           const persisted = dbTaskToUiTask(result.task)
           const isDatedNow = hasDueOrStartDate(persisted)
-          suppressTaskEvent(queryClient, 'updated', taskId, wasDated || isDatedNow)
+          updateHandle.finish(wasDated || isDatedNow)
           updateDatedTaskIndexForTask(queryClient, taskId, isDatedNow)
           setTasks((prev) => upsertTaskInCache(prev, persisted))
+        } else {
+          updateHandle.finish(predictedCalendarImpact)
         }
       } catch (error) {
         log.error('Failed to update task:', error)
@@ -329,13 +448,17 @@ export function useTaskWorkspaceMutations() {
       const wasDated = hasDueOrStartDate(previousTask)
 
       setTasks((prev) => removeTaskFromCache(prev, taskId, subtasks === 'promote'))
+      const deleteHandle = beginLocalTaskMutation(queryClient, 'deleted', taskId, wasDated)
       const ok = await sendDelete(taskId, subtasks)
       if (!ok) {
+        deleteHandle.abort()
         invalidateTasks()
         return false
       }
-      suppressTaskEvent(queryClient, 'deleted', taskId, wasDated)
-      updateDatedTaskIndexForTask(queryClient, taskId, false)
+      bumpTaskInvalidations()
+      deleteHandle.finish(wasDated)
+      // Defer pruning so all synchronous `onTaskDeleted` subscribers observe `wasDated`.
+      queueMicrotask(() => updateDatedTaskIndexForTask(queryClient, taskId, false))
       return true
     },
     [invalidateTasks, queryClient, setTasks]

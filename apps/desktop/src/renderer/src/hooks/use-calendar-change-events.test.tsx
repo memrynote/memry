@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarChangedEvent } from '@/services/calendar-service'
 import { useCalendarChangeEvents } from './use-calendar-change-events'
 import { calendarRangeKeys } from './use-calendar-range'
-import { syncDatedTaskIndex, suppressTaskEvent } from '@/features/tasks/task-cache-patch'
+import {
+  beginLocalTaskMutation,
+  doesTaskEventAffectCalendar,
+  syncDatedTaskIndex
+} from '@/features/tasks/task-cache-patch'
 import type { Task as UiTask } from '@/data/task-model'
 
 type SyncedItems = Array<{ itemId: string; type: string; itemOperation: string }>
@@ -176,15 +180,31 @@ describe('useCalendarChangeEvents', () => {
 
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
-    suppressTaskEvent(queryClient, 'completed', 'undated-1', false)
+    const undatedHandle = beginLocalTaskMutation(queryClient, 'completed', 'undated-1', false)
     act(() => state.taskChange?.('completed', 'undated-1'))
+    undatedHandle.finish(false)
     await Promise.resolve()
     expect(invalidate).not.toHaveBeenCalled()
 
-    suppressTaskEvent(queryClient, 'completed', 'dated-1', true)
+    const datedHandle = beginLocalTaskMutation(queryClient, 'completed', 'dated-1', true)
     act(() => state.taskChange?.('completed', 'dated-1'))
+    datedHandle.finish(true)
     await waitFor(() =>
       expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
     )
+  })
+
+  it('keeps doesTaskEventAffectCalendar pure so multiple subscribers see a dated task deletion', () => {
+    const { queryClient } = mount()
+    const datedTask = {
+      id: 'dated-delete',
+      dueDate: new Date('2026-05-10T00:00:00.000Z'),
+      startDate: null
+    } as UiTask
+    syncDatedTaskIndex(queryClient, [datedTask])
+
+    // Both useCalendarChangeEvents and JournalDayPanel read this synchronously on TaskDeletedEvent.
+    expect(doesTaskEventAffectCalendar(queryClient, 'deleted', 'dated-delete')).toBe(true)
+    expect(doesTaskEventAffectCalendar(queryClient, 'deleted', 'dated-delete')).toBe(true)
   })
 })

@@ -85,7 +85,11 @@ interface VirtualizedKanbanCardListProps {
   onTaskClick?: (taskId: string) => void
   onToggleComplete?: (taskId: string) => void
   onToggleSelect?: (taskId: string) => void
-  onOpenContextMenu?: (task: Task, point: { x: number; y: number }) => void
+  onOpenContextMenu?: (
+    task: Task,
+    point: { x: number; y: number },
+    opener: HTMLElement | null
+  ) => void
 }
 
 const VirtualizedKanbanCardList = ({
@@ -237,6 +241,7 @@ export const KanbanColumn = ({
     task: Task
     x: number
     y: number
+    opener: HTMLElement | null
     seq: number
   } | null>(null)
   const contextMenuSeqRef = useRef(0)
@@ -259,9 +264,15 @@ export const KanbanColumn = ({
     return buildSubtasksMap(allTasks)
   }, [subtasksByParent, allTasks])
 
-  const handleOpenContextMenu = useCallback((task: Task, point: { x: number; y: number }) => {
-    contextMenuSeqRef.current += 1
-    setContextMenu({ task, x: point.x, y: point.y, seq: contextMenuSeqRef.current })
+  const handleOpenContextMenu = useCallback(
+    (task: Task, point: { x: number; y: number }, opener: HTMLElement | null) => {
+      contextMenuSeqRef.current += 1
+      setContextMenu({ task, x: point.x, y: point.y, opener, seq: contextMenuSeqRef.current })
+    },
+    []
+  )
+  const handleCloseContextMenu = useCallback(() => {
+    setContextMenu(null)
   }, [])
   const onOpenContextMenu = tree ? handleOpenContextMenu : undefined
 
@@ -445,7 +456,8 @@ export const KanbanColumn = ({
             x={contextMenu.x}
             y={contextMenu.y}
             canDraft={false}
-            onClose={() => setContextMenu(null)}
+            returnFocusTo={contextMenu.opener}
+            onClose={handleCloseContextMenu}
           />
         )}
 

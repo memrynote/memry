@@ -2,7 +2,13 @@ import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { taskKeys, useTaskWorkspaceData, useTaskWorkspaceMutations } from './use-task-queries'
+import {
+  doesTaskEventAffectCalendar,
+  taskKeys,
+  useTaskWorkspaceData,
+  useTaskWorkspaceMutations
+} from './use-task-queries'
+import { replaceOptimisticTaskInCache } from './task-cache-patch'
 import { tasksService } from '@/services/tasks-service'
 
 const mocks = vi.hoisted(() => ({
@@ -477,6 +483,180 @@ describe('useTaskWorkspaceData', () => {
     expect(tasksService.list).not.toHaveBeenCalled()
     expect(tasksService.listProjects).not.toHaveBeenCalled()
     expect(tasksService.listStatuses).not.toHaveBeenCalled()
+  })
+
+  it('handles Tauri events emitted BEFORE the IPC promise resolves without eating later writes or masking dueDate edits', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const undatedDb = makeTask({
+      id: 'undated-1',
+      title: 'Undated',
+      dueDate: null,
+      dueTime: null,
+      startDate: null
+    })
+    vi.mocked(tasksService.list).mockResolvedValueOnce({
+      tasks: [undatedDb],
+      total: 1,
+      hasMore: false
+    })
+
+    const wrapper = createWrapper(queryClient)
+    const { result } = renderHook(
+      () => ({
+        data: useTaskWorkspaceData({ enabled: true }),
+        mutations: useTaskWorkspaceMutations()
+      }),
+      { wrapper }
+    )
+
+    await waitFor(() => expect(result.current.data.tasks).toHaveLength(1))
+    vi.mocked(tasksService.get).mockClear()
+
+    // 1) Title edit on undated task: Tauri broadcasts `taskUpdated` BEFORE `tasksService.update` resolves.
+    const titleDeferred = Promise.withResolvers<{ success: boolean; task: typeof undatedDb }>()
+    vi.mocked(tasksService.update).mockReturnValueOnce(titleDeferred.promise as never)
+
+    let titleCalendarImpact: boolean | undefined
+    const titlePromise = act(async () => {
+      const p = result.current.mutations.updateTask('undated-1', { title: 'Renamed' })
+      // Simulate Rust `announce` firing while the IPC promise is still pending:
+      titleCalendarImpact = doesTaskEventAffectCalendar(queryClient, 'updated', 'undated-1')
+      mocks.listeners.taskUpdated('updated', 'undated-1')
+      titleDeferred.resolve({ success: true, task: { ...undatedDb, title: 'Renamed' } })
+      await p
+    })
+    await titlePromise
+    expect(titleCalendarImpact).toBe(false)
+    expect(tasksService.get).not.toHaveBeenCalled()
+
+    // 2) Immediately add a dueDate: must NOT be masked by the earlier title edit's `false` impact!
+    const dueDeferred = Promise.withResolvers<{ success: boolean; task: typeof undatedDb }>()
+    vi.mocked(tasksService.update).mockReturnValueOnce(dueDeferred.promise as never)
+    let dueCalendarImpact: boolean | undefined
+    await act(async () => {
+      const p = result.current.mutations.updateTask('undated-1', {
+        dueDate: new Date('2026-06-15T00:00:00.000Z')
+      })
+      dueCalendarImpact = doesTaskEventAffectCalendar(queryClient, 'updated', 'undated-1')
+      mocks.listeners.taskUpdated('updated', 'undated-1')
+      dueDeferred.resolve({
+        success: true,
+        task: { ...undatedDb, title: 'Renamed', dueDate: '2026-06-15' }
+      })
+      await p
+    })
+    expect(dueCalendarImpact).toBe(true)
+
+    // 3) Immediate external write (e.g. MCP/CLI) must NOT be swallowed by a sticky suppression token.
+    await Promise.resolve()
+    vi.mocked(tasksService.get).mockResolvedValueOnce({
+      ...undatedDb,
+      title: 'External edit',
+      dueDate: '2026-06-15'
+    })
+    act(() => mocks.listeners.taskUpdated('updated', 'undated-1'))
+
+    await waitFor(() => expect(result.current.data.tasks[0]?.title).toBe('External edit'))
+    expect(tasksService.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('deduplicates parent subtaskIds when TaskCreatedEvent arrives before tasksService.create resolves', () => {
+    const parent = {
+      id: 'parent-1',
+      title: 'Parent',
+      description: '',
+      projectId: 'project-1',
+      statusId: 'todo',
+      priority: 'none' as const,
+      dueDate: null,
+      dueTime: null,
+      isRepeating: false,
+      repeatConfig: null,
+      repeatFrom: null,
+      linkedNoteIds: [],
+      sourceNoteId: null,
+      tags: [],
+      parentId: null,
+      subtaskIds: ['opt-1', 'real-1'],
+      createdAt: new Date('2026-05-01T00:00:00.000Z'),
+      completedAt: null,
+      archivedAt: null
+    }
+    const optimisticChild = { ...parent, id: 'opt-1', parentId: 'parent-1', subtaskIds: [] }
+    const persistedChild = { ...parent, id: 'real-1', parentId: 'parent-1', subtaskIds: [] }
+
+    const next = replaceOptimisticTaskInCache(
+      [parent, optimisticChild, persistedChild],
+      'opt-1',
+      persistedChild
+    )
+    expect(next.find((t) => t.id === 'parent-1')?.subtaskIds).toEqual(['real-1'])
+    expect(next.filter((t) => t.id === 'real-1')).toHaveLength(1)
+  })
+
+  it('invalidates tasks when an external event moves a parent with subtasks to another project', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    vi.mocked(tasksService.get).mockResolvedValueOnce(
+      makeTask({ id: 'task-1', projectId: 'project-2', title: 'Parent' })
+    )
+
+    act(() => mocks.listeners.taskUpdated('updated', 'task-1'))
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: taskKeys.tasks() }))
+  })
+
+  it('bumps task invalidations when a mutation lands during an in-flight paginated listEveryTask', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page2 = Promise.withResolvers<{
+      tasks: ReturnType<typeof makeTask>[]
+      hasMore: boolean
+    }>()
+
+    vi.mocked(tasksService.list)
+      .mockResolvedValueOnce({
+        tasks: [makeTask({ id: 'task-1', title: 'Stale page 1' })],
+        hasMore: true
+      })
+      .mockReturnValueOnce(page2.promise as never)
+      .mockResolvedValueOnce({
+        tasks: [makeTask({ id: 'task-1', title: 'Fresh after mutation' })],
+        hasMore: false
+      })
+    vi.mocked(tasksService.update).mockResolvedValueOnce({
+      success: true,
+      task: makeTask({ id: 'task-1', title: 'Fresh after mutation' })
+    })
+
+    const wrapper = createWrapper(queryClient)
+    const { result } = renderHook(
+      () => ({
+        data: useTaskWorkspaceData({ enabled: true }),
+        mutations: useTaskWorkspaceMutations()
+      }),
+      { wrapper }
+    )
+
+    // Wait until page 1 finished and page 2 is in flight
+    await waitFor(() => expect(tasksService.list).toHaveBeenCalledTimes(2))
+
+    // Mutate while page 2 is still pending -> bumps invalidation counter
+    await act(async () => {
+      await result.current.mutations.updateTask('task-1', { title: 'Fresh after mutation' })
+    })
+
+    // Resolve stale page 2 -> listEveryTask detects the bumped counter and re-reads cleanly
+    await act(async () => {
+      page2.resolve({ tasks: [], hasMore: false })
+    })
+
+    await waitFor(() => expect(result.current.data.tasks[0]?.title).toBe('Fresh after mutation'))
+    expect(tasksService.list).toHaveBeenCalledTimes(3)
   })
 })
 

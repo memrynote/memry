@@ -168,6 +168,8 @@ interface TaskContextMenuPopoverProps {
   /** False where the card has no inline draft to open (kanban cards). */
   canDraft?: boolean
   rowAbove?: Task
+  /** Opener element to restore focus to when closing without opening a modal dialog. */
+  returnFocusTo?: HTMLElement | null
   onClose: () => void
 }
 
@@ -181,6 +183,7 @@ export const TaskContextMenuPopover = ({
   y,
   canDraft = true,
   rowAbove,
+  returnFocusTo,
   onClose
 }: TaskContextMenuPopoverProps): React.JSX.Element | null => {
   const { t } = useT('tasks')
@@ -197,11 +200,15 @@ export const TaskContextMenuPopover = ({
       closedRef.current = true
       const run = afterClose.current
       afterClose.current = null
-      run?.()
+      if (run) {
+        run()
+      } else if (returnFocusTo?.isConnected) {
+        returnFocusTo.focus()
+      }
       onClose()
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [open, onClose])
+  }, [open, onClose, returnFocusTo])
 
   if (!tree) return null
 
@@ -237,7 +244,11 @@ export const TaskContextMenuPopover = ({
           closedRef.current = true
           const run = afterClose.current
           afterClose.current = null
-          run?.()
+          if (run) {
+            run()
+          } else if (returnFocusTo?.isConnected) {
+            returnFocusTo.focus()
+          }
           onClose()
         }}
       >
