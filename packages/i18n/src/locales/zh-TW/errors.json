@@ -170,12 +170,12 @@
     "linkCodeInactive": "此連結碼已失效。它已被使用、取消或被較新的代碼取代。請在另一台裝置上顯示新的代碼並掃描。",
     "recoveryPhraseMismatch": "復原片語不相符，請再試一次。",
     "cannotRemoveCurrentDevice": "無法移除目前的裝置",
-    "initiateOAuthFailed": "無法啟動 OAuth",
+    "initiateOAuthFailed": "無法啟動 Google 登入。請再試一次，或使用電子郵件登入。",
     "retryOAuthFailed": "無法重新開啟登入瀏覽器。請重新開始登入。",
     "oauthExpired": "登入已過期。請再試一次。",
     "oauthInvalidResponse": "無法取得有效的登入連結。請再試一次。",
     "oauthCancelled": "已取消 Google 登入。請再試一次。",
-    "setupFirstDeviceOAuthFailed": "無法透過 OAuth 設定第一部裝置"
+    "setupFirstDeviceOAuthFailed": "無法完成 Google 登入。請再試一次，或使用電子郵件登入。"
   },
   "bookmark": {
     "alreadyBookmarked": "此項目已加入書籤",

@@ -11,6 +11,7 @@ import type {
   SyncStatus
 } from '../../../src/generated/bindings'
 import { bootstrapSyncDevice, expect, test as base } from '../../fixtures/sync-proxy-fixtures'
+import { invokeTest } from '../../harness/invoke-test'
 import { goOffline } from '../../harness/network-control'
 import { createNote, getNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
@@ -139,6 +140,59 @@ test('a temporary refresh refusal keeps the restored account visible during back
     signIn: false
   })
   await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+})
+
+test('Google sign-in after expiry can retry a failed launch and a refused callback', async ({
+  app,
+  page,
+  registeredDevice,
+  syncBootstrap,
+  syncProxy
+}) => {
+  await goOffline(app)
+  const draft = await createNote(page, { title: 'Draft before Google sign-in' })
+  await restart(app, () => expire(app, syncBootstrap, 'access', 'refresh'))
+  await expect.poll(async () => (await status(page)).errorCategory).toBe('auth_expired')
+  await openAccount(page)
+  const google = page.getByRole('button', { name: 'Continue with Google' })
+  const alert = page.getByRole('alert')
+  syncProxy.injectFault({
+    match: (method, path) => method === 'GET' && path === '/auth/oauth/google',
+    refuse: true,
+    maxHits: 1
+  })
+  await google.click()
+  await expect(alert).toHaveText(/Google.*try again/i)
+
+  const callback = async (code: string) => {
+    await google.click()
+    await expect(page.getByRole('button', { name: 'Use another sign-in method' })).toBeVisible()
+    const opens = await invokeTest<string[]>(app, 'e2e_os_opens')
+    const link = new URL(opens.at(-1)?.replace(/^url /, '') ?? '')
+    const redirect = link.searchParams.get('redirect_uri')
+    const state = link.searchParams.get('state')
+    if (
+      link.origin !== 'https://accounts.google.com' ||
+      !state ||
+      !redirect ||
+      !/^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(redirect)
+    ) {
+      throw new Error('Missing Google handoff or invalid loopback redirect')
+    }
+    const response = await fetch(`${redirect}?${new URLSearchParams({ state, code })}`, {
+      redirect: 'manual'
+    })
+    expect(response.status).toBe(200)
+  }
+  await callback('refused-by-google-stub')
+  await expect(alert).toHaveText(/Google.*try again/i)
+  await callback(`harness-google:${syncBootstrap.email}`)
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  expect(
+    syncProxy.requests({ pathPrefix: '/auth/oauth/google/callback' }).map((r) => r.status)
+  ).toEqual([401, 200])
+  expect((await account(page)).deviceId === registeredDevice).toBe(true)
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
 })
 
 test('genuine expiry allows reauthentication without giving another account the offline draft', async ({
