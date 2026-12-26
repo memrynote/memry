@@ -639,6 +639,8 @@ mod scratch_dirs;
 mod search_backlink_order;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
+#[path = "search_perf_regressions.rs"]
+mod search_perf_regressions;
 #[path = "search_task_writes.rs"]
 mod search_task_writes;
 #[path = "session_refresh_errors.rs"]
