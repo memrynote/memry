@@ -40,9 +40,10 @@ impl StallDetector {
         }
     }
 
-    /// The main thread answered.
-    pub fn ack(&mut self, now_ms: u64) {
-        if self.reported {
+    /// True on the first main-thread acknowledgement after a reported stall.
+    pub fn ack(&mut self, now_ms: u64) -> bool {
+        let recovered = self.reported;
+        if recovered {
             self.recovery = Some(StallReport {
                 duration_ms: now_ms.saturating_sub(self.last_ack_ms),
                 count: self.reports,
@@ -50,6 +51,7 @@ impl StallDetector {
             self.reported = false;
         }
         self.last_ack_ms = now_ms;
+        recovered
     }
 
     /// The watchdog drains the first acknowledgement of a reported stall off the main thread.
@@ -120,8 +122,8 @@ mod tests {
     fn a_new_stall_after_recovery_is_reported_again() {
         let mut d = StallDetector::new(0);
         assert!(d.poll(3500).is_some());
-        d.ack(4000);
-        d.ack(4001);
+        assert!(d.ack(4000));
+        assert!(!d.ack(4001));
         assert_eq!(
             d.take_recovery(),
             Some(StallReport {
