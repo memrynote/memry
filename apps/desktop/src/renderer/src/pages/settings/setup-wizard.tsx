@@ -161,6 +161,7 @@ export function SetupWizard({
       clearWizardError()
       verifyOtp(code)
         .then((result) => {
+          if (!result) return
           setIsLoading(false)
           if (result.needsRecoveryInput) setWizardStep('linking-choice')
           else if (result.needsRecoverySetup) setWizardStep('recovery-display')
