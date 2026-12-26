@@ -104,14 +104,14 @@ interface SignInOutcomeInput {
 
 export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element => {
   const [state, dispatch] = useReducer(authReducer, initialState)
-  const otpAttempt = useRef(0)
+  const activeVerification = useRef<symbol | null>(null)
   const cancellingOtp = useRef(false)
 
   const applySignInOutcome = useCallback(
     async (
       result: SignInOutcomeInput,
       routeWizard: boolean,
-      attempt?: number
+      verification?: symbol
     ): Promise<VerifyOtpResult | null> => {
       const { encryptionState } = result
       if (
@@ -123,7 +123,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         let billingPlan: string | null | undefined
         if (encryptionState === 'setup-needed') {
           const info = await authService.getAccountInfo().catch(() => null)
-          if (attempt !== undefined && attempt !== otpAttempt.current) return null
+          if (verification && verification !== activeVerification.current) return null
           if (info?.signedIn) billingPlan = info.plan ?? null
         }
         dispatch({
@@ -406,11 +406,12 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   const verifyOtp = useCallback(
     async (code: string): Promise<VerifyOtpResult | null> => {
       if (!state.email) throw new Error('No email set')
-      if (cancellingOtp.current) return null
-      const attempt = ++otpAttempt.current
+      if (cancellingOtp.current || activeVerification.current) return null
+      const verification = Symbol()
+      activeVerification.current = verification
       try {
         const result = await authService.verifyOtp({ email: state.email, code })
-        if (attempt !== otpAttempt.current) return null
+        if (activeVerification.current !== verification) return null
         if (!result.success) {
           throw new Error(
             extractErrorMessage(
@@ -419,9 +420,9 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             )
           )
         }
-        return await applySignInOutcome(result, false, attempt)
+        return await applySignInOutcome(result, false, verification)
       } catch (err) {
-        if (attempt !== otpAttempt.current) return null
+        if (activeVerification.current !== verification) return null
         trackRendererError('auth_otp_verify_failed', err)
         const message = extractErrorMessage(
           err,
@@ -429,6 +430,8 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         )
         dispatch({ type: 'SET_ERROR', error: message })
         throw new Error(message, { cause: err })
+      } finally {
+        if (activeVerification.current === verification) activeVerification.current = null
       }
     },
     [applySignInOutcome, state.email]
@@ -439,7 +442,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     cancellingOtp.current = true
     try {
       await authService.cancelOtp()
-      otpAttempt.current++
+      activeVerification.current = null
       dispatch({ type: 'RESET_AUTH' })
     } catch (error) {
       dispatch({
