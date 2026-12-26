@@ -23,6 +23,7 @@ import {
 import { startSyncProxy } from '../../harness/sync-proxy'
 import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 import { invoke } from '../../harness/vault-commands'
+import { readMainLog } from '../../harness/wait'
 
 const account = (page: Page) => invoke<AccountInfoView>(page, 'account_get_info')
 const status = (page: Page) => invoke<SyncStatus>(page, 'sync_get_status')
@@ -203,6 +204,79 @@ test('genuine expiry allows reauthentication without giving another account the 
   expect((await account(page)).deviceId === registeredDevice).toBe(true)
   expect((await getNote(page, draft.id))?.title).toBe(draft.title)
 })
+
+for (const outcome of ['success', 'failure']) {
+  test(`backing out of pending email verification ignores late ${outcome} and permits retry`, async ({
+    app,
+    page,
+    registeredDevice,
+    syncBootstrap,
+    syncProxy
+  }) => {
+    await goOffline(app)
+    const draft = await createNote(page, { title: 'Draft before cancellation' })
+    await restart(app, async () => {
+      await expire(app, syncBootstrap, 'access', 'refresh')
+      syncProxy.records.length = 0
+    })
+    await expect.poll(async () => (await status(page)).errorCategory).toBe('auth_expired')
+    await openAccount(page)
+    const email = page.getByLabel('Email address')
+    const code = page.getByLabel('6-digit verification code')
+    const request = async () => {
+      await email.fill(syncBootstrap.email)
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await expect(code).toBeVisible()
+      await seedOtp(syncBootstrap, syncBootstrap.email)
+    }
+    const registrations = () =>
+      syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).length
+
+    await request()
+    const gate = Promise.withResolvers<void>()
+    syncProxy.injectFault({
+      match: (method, path) => method === 'POST' && path === '/auth/otp/verify',
+      holdUntil: gate.promise,
+      maxHits: 1
+    })
+    try {
+      await code.fill(outcome === 'success' ? OTP_CODE : '000000')
+      await expect.poll(() => syncProxy.faultHits()).toBe(1)
+      await page.getByRole('button', { name: 'Use a different email' }).click()
+      await expect(email).toBeEnabled()
+    } finally {
+      gate.resolve()
+    }
+    await expect
+      .poll(() => syncProxy.countStatus(outcome === 'success' ? 200 : 401, '/auth/otp/verify'))
+      .toBe(1)
+    // The proxy sees the response before desktop handles it. Wait for the command to settle.
+    await expect
+      .poll(() => registrations() > 0 || readMainLog(app.dirs.logDir).includes('auth_verify_otp'))
+      .toBe(true)
+    expect(registrations()).toBe(0)
+    await expect(email).toBeEnabled()
+    expect(await page.getByRole('alert').count()).toBe(0)
+    expect(await invoke<AuthRefreshResult>(page, 'auth_refresh_token')).toEqual({
+      success: false,
+      sessionEnded: true
+    })
+    expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+    expect((await account(page)).deviceId === registeredDevice).toBe(true)
+
+    await request()
+    expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(2)
+    await code.fill(OTP_CODE)
+    await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+    expect(registrations()).toBe(1)
+    await restart(app, async () => {
+      syncProxy.records.length = 0
+    })
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/refresh')).toBeGreaterThan(0)
+    expect((await account(page)).deviceId === registeredDevice).toBe(true)
+    expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+  })
+}
 
 test('a locked store keeps the account visible and recovers without signing in', async ({
   app,
