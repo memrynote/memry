@@ -22,7 +22,7 @@ use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
-    HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
+    HeadlessWriterOpen, SessionError, open_headless, open_headless_domain, open_headless_writer,
 };
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::vault::config::{self, ConfigRead};
@@ -94,7 +94,7 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
     warn_config(&root);
-    match open_headless(&root).map_err(|error| CliError(error.to_string()))? {
+    match open_headless(&root).map_err(session_error)? {
         HeadlessOpen::Opened(opened) => Ok(VaultContext {
             path: vault.to_owned(),
             root,
@@ -130,7 +130,7 @@ pub fn open_writer(
         )),
         Ok(HeadlessWriterOpen::Refused(refused)) => Err(refusal(refused)),
         Err(HeadlessWriterError::Notes(error)) => Err(notes_error(error)),
-        Err(HeadlessWriterError::Session(error)) => Err(CliError(error.to_string())),
+        Err(HeadlessWriterError::Session(error)) => Err(session_error(error)),
     }
 }
 
@@ -145,7 +145,7 @@ pub fn open_domain(
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
     warn_config(&root);
-    match open_headless_domain(&root, device).map_err(|error| CliError(error.to_string()))? {
+    match open_headless_domain(&root, device).map_err(session_error)? {
         HeadlessDomainOpen::Opened(domain) => Ok((
             VaultContext {
                 path: vault.to_owned(),
@@ -199,6 +199,16 @@ pub fn storage_error(error: StorageError) -> CliError {
         DAMAGED.into()
     } else {
         CliError(error.to_string())
+    }
+}
+
+/// The message of a session open error: maps corruption and busy storage errors to [`DAMAGED`]
+/// and [`BUSY`] instead of raw SQLite strings.
+pub fn session_error(error: SessionError) -> CliError {
+    match error {
+        SessionError::Corrupt { .. } => DAMAGED.into(),
+        SessionError::Storage(error) => storage_error(error),
+        error => CliError(error.to_string()),
     }
 }
 
@@ -397,5 +407,32 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(storage_error(held), CliError(BUSY.to_owned()));
+    }
+
+    #[test]
+    fn corrupt_storage_and_session_errors_map_to_damaged() {
+        for err in [
+            StorageError::Corrupt {
+                path: "data.db".to_owned(),
+            },
+            StorageError::Failed {
+                what: "database disk image is malformed".to_owned(),
+            },
+            StorageError::Failed {
+                what: "file is not a database".to_owned(),
+            },
+        ] {
+            assert_eq!(storage_error(err.clone()), CliError(DAMAGED.to_owned()));
+            assert_eq!(
+                session_error(SessionError::Storage(err)),
+                CliError(DAMAGED.to_owned())
+            );
+        }
+        assert_eq!(
+            session_error(SessionError::Corrupt {
+                path: "data.db".to_owned(),
+            }),
+            CliError(DAMAGED.to_owned())
+        );
     }
 }

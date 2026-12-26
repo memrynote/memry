@@ -348,7 +348,10 @@ fn set_color(
     Hub::of_notes(&writer.open, &writer.notes)
         .map_err(notes_error)?
         .set_color(name, color)
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(|error| match error {
+            memry_desktop::tags::TagsError::Storage(error) => storage_error(error),
+            error => CliError(error.to_string()),
+        })?;
     listed(vault, name, color)
 }
 

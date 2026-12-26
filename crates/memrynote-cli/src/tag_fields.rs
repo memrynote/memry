@@ -8,6 +8,7 @@
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::tags::tag_key;
+use memry_desktop::notes::property_definitions::DefinitionsError;
 use memry_desktop::session::HeadlessWriter;
 use memry_desktop::tags::schema::impact::ImpactQuery;
 use memry_desktop::tags::schema::objects::{GetLinkedHereInput, SearchObjectsInput};
@@ -15,7 +16,7 @@ use memry_desktop::tags::schema::{SchemaError, Schemas};
 use memry_desktop::tags::{Hub, TagsError};
 use serde_json::{Value, json};
 
-use crate::context::{VaultContext, notes_error};
+use crate::context::{VaultContext, notes_error, storage_error};
 use crate::note_record::record;
 use crate::notes::find;
 use crate::output::print;
@@ -202,10 +203,7 @@ fn reorder(
         .get("category")
         .map(|category| (category != "none").then_some(category));
     if let Some(Some(id)) = category {
-        let live = vault
-            .vault
-            .tag_categories()
-            .map_err(|error| CliError(error.to_string()))?;
+        let live = vault.vault.tag_categories().map_err(storage_error)?;
         if !live.iter().any(|category| category.id == id) {
             return Err(CliError(format!("Tag category not found: {id}")));
         }
@@ -229,11 +227,18 @@ fn hub(writer: &HeadlessWriter) -> Result<Hub, CliError> {
 }
 
 fn schema_error(error: SchemaError) -> CliError {
-    CliError(error.to_string())
+    match error {
+        SchemaError::Storage(error)
+        | SchemaError::Definitions(DefinitionsError::Storage(error)) => storage_error(error),
+        error => CliError(error.to_string()),
+    }
 }
 
 fn tags_error(error: TagsError) -> CliError {
-    CliError(error.to_string())
+    match error {
+        TagsError::Storage(error) => storage_error(error),
+        error => CliError(error.to_string()),
+    }
 }
 
 #[cfg(test)]

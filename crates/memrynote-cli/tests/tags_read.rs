@@ -446,3 +446,99 @@ fn tags_rename_on_adopted_indexed_note_is_immediately_visible() {
     let notes = run_json(&deps, &vault, &["tags", "notes", "ModernTag"]);
     assert_eq!(notes["count"], json!(1));
 }
+
+/// Indexed (`index.db` `note_stats.header_tags`), unindexed disk fallback (`frontmatter_tags`),
+/// and `tags notes` item rendering (`tag_note_item`) must agree 100% on edge-case YAML tags:
+/// unquoted numeric list items (`tags:\n  - 2026`), scalar tags (`tags: work`), and Turkish
+/// dotted-I Unicode folding (`İş` / `iş`).
+#[test]
+fn tags_list_and_notes_match_indexed_and_unindexed_on_scalar_numeric_and_turkish_tags() {
+    let (_tmp, _app_data, vault, deps) = setup();
+    assert_eq!(run(&deps, &vault, &["vault", "status"]).0, 0);
+
+    let fixtures = [
+        (
+            "Numeric.md",
+            "Numeric",
+            "---\ntags:\n  - 2026\n  - keep\n---\nbody\n",
+            1_000,
+        ),
+        ("Scalar.md", "Scalar", "---\ntags: work\n---\nbody\n", 2_000),
+        (
+            "Turkish.md",
+            "Turkish",
+            "---\ntags:\n  - İş\n  - iş\n---\nbody\n",
+            3_000,
+        ),
+    ];
+    {
+        let memry_desktop::session::HeadlessOpen::Opened(v) =
+            memry_desktop::session::open_headless(&vault).unwrap()
+        else {
+            panic!("vault open");
+        };
+        let writer = v.notes_writer_for(&device());
+        for (rel, title, text, ts) in fixtures {
+            std::fs::write(vault.join(rel), text).unwrap();
+            let file = memry_core::domain::notes::identity::FileNote {
+                path: rel,
+                title,
+                folder_path: None,
+                body: "body\n",
+                properties: None,
+                aliases: None,
+                created_ms: ts,
+                modified_ms: ts,
+                electron_db_beside: false,
+            };
+            let Adopted::Created(id) = writer.adopt_file(file, None, None).unwrap() else {
+                panic!("adopt {rel}");
+            };
+            v.note_files()
+                .upsert_stat(NoteFileStat {
+                    note_id: id,
+                    path: rel.into(),
+                    file_type: "markdown".into(),
+                    mime_type: None,
+                    file_size: Some(text.len() as i64),
+                    content_hash: None,
+                    file_hash: None,
+                    indexed_at: ts,
+                })
+                .unwrap();
+        }
+    }
+
+    let queries: &[&[&str]] = &[
+        &["--json", "tags", "list"],
+        &["tags", "list"],
+        &["--json", "tags", "notes", "work"],
+        &["--json", "tags", "notes", "iş"],
+        &["--json", "tags", "notes", "2026"],
+        &["--json", "tags", "notes", "keep"],
+    ];
+    let before: Vec<_> = queries.iter().map(|q| run(&deps, &vault, q)).collect();
+    for (q, res) in queries.iter().zip(&before) {
+        assert_eq!(res.0, 0, "unindexed {q:?} failed: {}", res.2);
+    }
+
+    // Scalar `tags: work` must match AND render `unpinnedNotes[0].tags == ["work"]`.
+    let work_notes: Value = serde_json::from_str(&before[2].1).unwrap();
+    assert_eq!(work_notes["count"], json!(1));
+    assert_eq!(work_notes["unpinnedNotes"][0]["tags"], json!(["work"]));
+
+    // Turkish `İş`/`iş` must fold to a single tag preserving first spelling `İş`.
+    let tr_notes: Value = serde_json::from_str(&before[3].1).unwrap();
+    assert_eq!(tr_notes["count"], json!(1));
+    assert_eq!(tr_notes["unpinnedNotes"][0]["tags"], json!(["İş"]));
+
+    // Index the vault and verify every single query stays byte-for-byte identical.
+    index_vault(&vault);
+    for (q, expected) in queries.iter().zip(&before) {
+        assert_eq!(
+            &run(&deps, &vault, q),
+            expected,
+            "indexed vs unindexed mismatch on {q:?}"
+        );
+    }
+}

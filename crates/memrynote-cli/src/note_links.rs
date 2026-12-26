@@ -19,7 +19,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::CliError;
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::note_record::read_raw;
 use crate::note_tools::{existing, search};
 
@@ -74,7 +74,7 @@ pub fn unlinked_mentions(vault: &VaultContext, id_or_path: &str) -> Result<Value
     // The names `link-mention` counts mentions of, so an ordinal listed here names the same one.
     let names = search(vault)?
         .mention_names(&target.id)
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     let titles: Vec<String> = all.iter().flat_map(|loaded| loaded.links.clone()).collect();
     let targets = resolve(vault, &all, &titles)?;
     let mut out: Vec<(String, Value)> = Vec::new();
@@ -119,7 +119,7 @@ fn load_all(vault: &VaultContext) -> Result<Vec<Loaded>, CliError> {
             include_journals: true,
             ..NoteListQuery::default()
         })
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     let (notes, days): (Vec<_>, Vec<_>) = page
         .notes
         .into_iter()
@@ -183,7 +183,7 @@ fn resolve(
     distinct.dedup();
     let found = search(vault)?
         .resolve_link_titles(distinct.clone())
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(storage_error)?;
     Ok(distinct.into_iter().zip(found).collect())
 }
 

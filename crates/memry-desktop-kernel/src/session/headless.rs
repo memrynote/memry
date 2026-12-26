@@ -65,10 +65,12 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
         return Ok(HeadlessOpen::NotMigrated);
     }
     if path.join(".memry").join("data.db").is_file() {
-        match beside_electron(&data_db)? {
-            Beside::Mints => {}
-            Beside::Unrecorded => return Ok(HeadlessOpen::NotMigrated),
-            Beside::OverElectron => return Ok(HeadlessOpen::OverElectron),
+        match beside_electron(&data_db) {
+            Ok(Beside::Mints) => {}
+            Ok(Beside::Unrecorded) => return Ok(HeadlessOpen::NotMigrated),
+            Ok(Beside::OverElectron) => return Ok(HeadlessOpen::OverElectron),
+            Err(error) if error.is_corrupt() => return Ok(HeadlessOpen::Damaged),
+            Err(error) => return Err(error.into()),
         }
     }
     let core = prepare_core_dir(path, None)?;
@@ -84,7 +86,10 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
     };
     // As the app's open: a core that cannot record it was opened does not open, or a rerun of
     // the Electron import could take it for one no app opened and replace it.
-    record_origin(path, &vault)?;
+    match record_origin(path, &vault) {
+        Err(error) if error.is_corrupt() => return Ok(HeadlessOpen::Damaged),
+        recorded => recorded?,
+    }
     Ok(HeadlessOpen::Opened(vault))
 }
 
