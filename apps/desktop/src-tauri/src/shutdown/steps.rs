@@ -4,11 +4,13 @@
 //! registers in its own PR.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use memry_desktop::session::Session;
 use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, StepFn, TELEMETRY_FLUSH};
 use memry_desktop::telemetry::logship::LogShip;
-use memry_desktop::telemetry::service::FlushReason;
+use memry_desktop::telemetry::service::{FlushReason, Service};
+use memry_desktop::telemetry::ship_queue::SHUTDOWN_MAX_BATCHES;
 use tauri::{AppHandle, Manager, Wry};
 
 use super::ShutdownService;
@@ -118,27 +120,37 @@ async fn flush_telemetry(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), 
         return Ok(());
     };
     let ship = app.try_state::<Arc<LogShip>>().map(|s| s.inner().clone());
-    let flush = async {
-        match ship {
-            Some(ship) => {
-                let _ = tokio::join!(
-                    service.flush(FlushReason::Shutdown),
-                    ship.flush_with_reason(FlushReason::Shutdown),
-                );
-            }
-            None => {
-                service.flush(FlushReason::Shutdown).await;
-            }
+    flush_telemetry_queues(&service, ship.as_deref(), deadline.cap(TELEMETRY_FLUSH)).await;
+    Ok(())
+}
+
+/// Drains up to [`SHUTDOWN_MAX_BATCHES`] from both queues within `budget`.
+pub async fn flush_telemetry_queues(
+    service: &Service,
+    ship: Option<&LogShip>,
+    budget: Duration,
+) -> bool {
+    let (events, logs) = match ship {
+        Some(ship) => {
+            let (events, logs) = tokio::join!(
+                service.flush_bounded(FlushReason::Shutdown, SHUTDOWN_MAX_BATCHES, budget),
+                ship.flush_bounded(FlushReason::Shutdown, SHUTDOWN_MAX_BATCHES, budget),
+            );
+            (events, Some(logs))
         }
+        None => (
+            service
+                .flush_bounded(FlushReason::Shutdown, SHUTDOWN_MAX_BATCHES, budget)
+                .await,
+            None,
+        ),
     };
-    if tokio::time::timeout(deadline.cap(TELEMETRY_FLUSH), flush)
-        .await
-        .is_err()
-    {
+    let complete = events.success && logs.is_none_or(|result| result.success);
+    if !complete {
         tracing::warn!(
             scope = "Telemetry",
             "telemetry flush cut short; queued events ship next launch"
         );
     }
-    Ok(())
+    complete
 }

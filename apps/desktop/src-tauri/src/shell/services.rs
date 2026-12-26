@@ -31,14 +31,16 @@ use memry_desktop::seams::transport::{NoRedirectTransport, SyncTransport, app_tr
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::settings::SettingsService;
 use memry_desktop::startup_values;
-use memry_desktop::telemetry::crash::{ALIVE_INTERVAL_MS, CrashMarker};
+use memry_desktop::telemetry::crash::{
+    ALIVE_INTERVAL_MS, CrashMarker, FILE_NAME as CRASH_MARKER_FILE,
+};
 use memry_desktop::telemetry::flush_loop::{self, ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE};
 use memry_desktop::telemetry::lifecycle::{self, HEARTBEAT_SECONDS};
 use memry_desktop::telemetry::logship::{self, LOG_QUEUE_FILE};
 use memry_desktop::telemetry::service::{
     BearerFuture, BearerProvider, Context, FLUSH_INTERVAL, Sender, Service,
 };
-use memry_desktop::telemetry::sink::TelemetryFailureSink;
+use memry_desktop::telemetry::time::parse_iso;
 use memry_desktop::vault::config as vault_config;
 use memry_desktop::vault::device::Device;
 use serde_json::Value;
@@ -46,6 +48,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::commands::error::{CommandError, ErrorKind, register_sink};
 use crate::events::{SyncCertificatePinFailedEvent, broadcast};
+use crate::shell::telemetry_runtime::{self, ShellFailureSink};
 use crate::shell::vault_boot::CONFIG_FILE;
 use crate::startup::{self, Stage, StartupState, node_platform};
 
@@ -254,13 +257,25 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         Sender::new(runtime.telemetry_batch_endpoint(), transport.clone()),
         enabled,
     ));
+    let launch_kind = telemetry_runtime::resolve_launch_kind(
+        &service,
+        &version,
+        telemetry_runtime::is_migration_launch(),
+    );
+    telemetry_runtime::set_launch_kind(launch_kind);
     if enabled {
-        lifecycle::app_started(&service);
+        lifecycle::app_started_with_kind(&service, launch_kind);
     }
     lifecycle::version_check(&service, &version);
 
+    let marker_path = paths.data_dir.join(CRASH_MARKER_FILE);
+    let confirmed_dump = marker_path.exists()
+        && crate::guards::crash_dump::has_fresh_dump(
+            &paths.data_dir,
+            prior_marker_started_ms(&paths.data_dir),
+        );
     let mut marker = CrashMarker::new(&paths.data_dir, &session_id, &version);
-    if let Some(report) = marker.detect() {
+    if let Some(report) = marker.check_previous_crash_with_dump(confirmed_dump) {
         lifecycle::crashed(&service, &report);
     }
     marker.install();
@@ -275,10 +290,10 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         queue_path: paths.data_dir.join(LOG_QUEUE_FILE),
     });
 
-    register_sink(Arc::new(TelemetryFailureSink(service.clone())));
+    register_sink(Arc::new(ShellFailureSink(service.clone())));
     // The phases already marked before the service existed.
     for (phase, elapsed) in launch_timeline::global().marks() {
-        lifecycle::launch_phase(&service, phase.name(), elapsed);
+        telemetry_runtime::emit_launch_phase(&service, phase, elapsed, launch_kind);
     }
 
     app.manage(runtime);
@@ -319,15 +334,35 @@ fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::L
             }
         }
     });
+    let mem_service = service.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        if mem_service.enabled() {
+            memry_desktop::telemetry::record_memory_sample(&mem_service);
+        }
+    });
     tauri::async_runtime::spawn(async move {
         let mut tick = tokio_interval(Duration::from_secs(HEARTBEAT_SECONDS));
+        let mut ticks: u32 = 0;
         loop {
             tick.tick().await;
+            ticks = ticks.wrapping_add(1);
             if app.state::<WindowFocus>().0.load(Ordering::Relaxed) {
                 lifecycle::heartbeat(&service);
             }
+            if ticks.is_multiple_of(6) && service.enabled() {
+                memry_desktop::telemetry::record_memory_sample(&service);
+            }
         }
     });
+}
+
+fn prior_marker_started_ms(data_dir: &Path) -> Option<u64> {
+    let raw = std::fs::read_to_string(data_dir.join(CRASH_MARKER_FILE)).ok()?;
+    let json: Value = serde_json::from_str(&raw).ok()?;
+    json.get("startedAt")
+        .and_then(Value::as_str)
+        .and_then(parse_iso)
 }
 
 fn tokio_interval(period: Duration) -> tokio::time::Interval {
@@ -437,7 +472,12 @@ pub fn mark_phase(app: &AppHandle<Wry>, phase: LaunchPhase) {
         .any(|(seen, _)| *seen == phase);
     let elapsed = launch_timeline::global().mark(phase);
     if first && let Some(service) = telemetry(app) {
-        lifecycle::launch_phase(&service, phase.name(), elapsed);
+        telemetry_runtime::emit_launch_phase(
+            &service,
+            phase,
+            elapsed,
+            telemetry_runtime::launch_kind(),
+        );
     }
 }
 

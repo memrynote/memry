@@ -10,6 +10,7 @@ pub(crate) mod memo;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::embedding::voice_projector::notify_voice;
@@ -31,10 +32,11 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
-use super::error::{CommandError, ErrorKind, log_failure};
+use super::error::{CommandError, ErrorKind, log_failure, log_soft_failure};
 use super::settings::map_error;
 use crate::binary;
 use crate::events::{VoiceModelProgressEvent, broadcast};
+use crate::shell::telemetry_hooks;
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
@@ -396,18 +398,40 @@ pub async fn inbox_transcribe_audio<R: Runtime>(
     }
     let audio = body.to_vec();
     let settings = voice_settings(&app, "inbox_transcribe_audio").await?;
+    let started = Instant::now();
     let outcome = voice(&app)
         .service
         .transcribe(&settings, audio, &meta.format, progress(&app))
         .await;
+    let duration_ms = telemetry_hooks::elapsed_ms(started);
     Ok(match outcome {
-        Ok(text) => TranscribeAudioResponse {
-            success: true,
-            text,
-            error: None,
-        },
+        Ok(text) => {
+            telemetry_hooks::track_transcription_completed(
+                &app,
+                "dictation",
+                Some(duration_ms),
+                None,
+            );
+            TranscribeAudioResponse {
+                success: true,
+                text,
+                error: None,
+            }
+        }
         Err(error) => {
             tracing::warn!(scope = "Voice", "dictation was not transcribed: {error}");
+            log_soft_failure(
+                "inbox_transcribe_audio",
+                ErrorKind::Internal,
+                "transcription_failed",
+                &error,
+            );
+            telemetry_hooks::track_transcription_completed(
+                &app,
+                "dictation",
+                Some(duration_ms),
+                Some("transcription_failed"),
+            );
             TranscribeAudioResponse {
                 success: false,
                 text: String::new(),

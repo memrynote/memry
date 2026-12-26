@@ -3,11 +3,18 @@ import {
   TelemetryAuthStateSchema,
   TelemetryBuildChannelSchema,
   TelemetryPlatformSchema,
+  TelemetryRuntimeSchema,
   TelemetrySyncStateSchema
 } from './telemetry-api'
 
 const SAFE_TOKEN = /^(?!.*@)(?!.*:\/\/)(?!.*[/\\]).{1,64}$/
-const SafeToken = z.string().regex(SAFE_TOKEN)
+const UUID_SHAPED_VALUE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+const SafeToken = z
+  .string()
+  .regex(SAFE_TOKEN)
+  .refine((value) => !UUID_SHAPED_VALUE.test(value), {
+    message: 'Diagnostic tokens must not contain raw identifiers'
+  })
 // bounded record of already-redacted primitive field values.
 const SafeFields = z.record(
   z.string().max(64),
@@ -39,6 +46,7 @@ const clientMeta = {
   appVersion: z.string().min(1).max(32),
   buildChannel: TelemetryBuildChannelSchema,
   platform: TelemetryPlatformSchema,
+  runtime: TelemetryRuntimeSchema.optional(),
   arch: z.string().min(1).max(32)
 }
 

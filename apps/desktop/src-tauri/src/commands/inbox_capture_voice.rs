@@ -56,12 +56,21 @@ pub async fn inbox_capture_voice<R: Runtime>(
         track(&app, "voice", false);
         return Ok(CaptureResponse::refused(error));
     }
+    let duration_ms = (meta.duration > 0.0).then_some(meta.duration * 1000.0);
     let audio = body.to_vec();
+    let byte_count = audio.len();
     blocking("inbox_capture_voice", move || {
         let open = open_vault(&app)?;
         let items = opened(&app)?;
         let response = items.capture_voice(meta, &audio, || capture_readiness(&app));
         track(&app, "voice", response.success);
+        if response.success {
+            crate::shell::telemetry_hooks::track_voice_recording_completed(
+                &app,
+                duration_ms,
+                byte_count,
+            );
+        }
         if let Some(item) = &response.item {
             announce(&app, &items, &item.id);
             if item.transcription_status.as_deref() == Some("pending") {

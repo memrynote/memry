@@ -69,6 +69,17 @@ export const trackNoteReadable = (durationMs: number): void => {
   })
 }
 
+export const trackSurfaceReady = (tabType: string, durationMs: number): void => {
+  void trackTelemetry('app_launch_phase_completed', {
+    surface: 'app',
+    action: 'surface_usable',
+    objectType: toSafeToken(tabType, 'surface'),
+    source: 'renderer',
+    result: 'success',
+    metrics: { durationMs: Math.max(0, Math.round(durationMs)) }
+  })
+}
+
 // Chromium's notice that a ResizeObserver callback resized an observed element
 // and the follow-up notifications were deferred to the next frame. Nothing is
 // thrown and nothing is lost; the browser reports it through window.onerror

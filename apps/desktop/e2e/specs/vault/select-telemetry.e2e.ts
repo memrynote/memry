@@ -58,7 +58,7 @@ function shipped() {
   return events.map(({ id: _id, occurredAt: _occurredAt, ...event }) => event)
 }
 
-const event = (action: 'created' | 'opened', source: 'select' | 'create' | 'switch') => ({
+const event = (action: 'created' | 'opened', source: 'auto' | 'select' | 'create' | 'switch') => ({
   name: `vault_${action}`,
   surface: 'vault',
   action,
@@ -99,16 +99,19 @@ const selectTest = test.extend<{ root: string; app: TauriApp }>({
 })
 
 selectTest(
-  'first selections report creation before open, and only successful user actions count',
+  'startup reports an automatic open and first selections report creation before open',
   async ({ app, page, root }) => {
     const direct = join(root, 'Direct')
     const picked = join(root, 'Picked')
     const disabled = join(root, 'Disabled')
     for (const path of [direct, picked, disabled]) mkdirSync(path)
     await invoke(page, 'telemetry_set_enabled', { enabled: true })
-    // Restart with telemetry already enabled so a startup event cannot hide behind opt-out.
     await restart(app)
     expect((await vaultStatus(page)).isOpen).toBe(true)
+    const autoOpened = event('opened', 'auto')
+    await flushThrough(page, autoOpened)
+    expect(shipped()).toEqual([autoOpened])
+    events.length = 0
 
     expect((await select(page, join(root, 'missing'))).success).toBe(false)
     await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'OpenFolder', paths: [] })

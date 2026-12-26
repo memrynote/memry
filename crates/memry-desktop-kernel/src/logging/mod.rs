@@ -7,7 +7,8 @@ mod format;
 pub mod localtime;
 mod rotate;
 
-use std::io;
+use std::env;
+use std::io::{self, IsTerminal};
 
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
 use tracing_subscriber::filter::LevelFilter;
@@ -15,6 +16,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer};
 
+use self::format::LineFormat;
 use crate::paths::AppPaths;
 
 pub use rotate::{FILES_KEPT, MAX_BYTES};
@@ -33,6 +35,22 @@ pub struct LogGuard {
     _worker: WorkerGuard,
 }
 
+fn console_format() -> LineFormat {
+    if !io::stderr().is_terminal() || env::var_os("NO_COLOR").is_some() {
+        return LineFormat::Plain;
+    }
+    match env::var("TERM").as_deref() {
+        Ok(
+            "xterm" | "xterm-color" | "xterm-kitty" | "xterm-ghostty" | "screen" | "tmux" | "linux"
+            | "ansi" | "rxvt" | "rxvt-unicode" | "alacritty" | "foot" | "wezterm",
+        ) => LineFormat::Ansi,
+        Ok(term) if term.ends_with("-256color") || term.ends_with("-direct") => LineFormat::Ansi,
+        #[cfg(windows)]
+        Err(env::VarError::NotPresent) if env::var_os("WT_SESSION").is_some() => LineFormat::Ansi,
+        _ => LineFormat::Plain,
+    }
+}
+
 /// The one logging entry point of the app. Packaged builds write `info` to the file and `warn`
 /// to the console; debug builds write `debug` and `info`. `RUST_LOG` replaces the file level.
 pub fn init(paths: &AppPaths) -> LogGuard {
@@ -47,12 +65,12 @@ pub fn init(paths: &AppPaths) -> LogGuard {
         .unwrap_or_else(|_| EnvFilter::new(file_level.to_string()))
         .add_directive("rmcp=info".parse().expect("a static directive parses"));
     let file = tracing_subscriber::fmt::layer()
-        .event_format(format::LineFormat)
+        .event_format(LineFormat::Plain)
         .with_writer(writer)
         .with_ansi(false)
         .with_filter(file_filter);
     let console = tracing_subscriber::fmt::layer()
-        .event_format(format::LineFormat)
+        .event_format(console_format())
         .with_writer(io::stderr)
         .with_ansi(false)
         .with_filter(console_level);

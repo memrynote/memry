@@ -2,6 +2,7 @@
 //! job ([`transcriber`]), whose outcomes reach the renderer as `transcribeAudio`'s events.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
@@ -14,11 +15,12 @@ use memry_desktop::session::projection::{ProjectionEvent, feed};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::{Voice, progress, voice, voice_settings};
-use crate::commands::error::{CommandError, ErrorKind, log_failure};
+use crate::commands::error::{CommandError, ErrorKind, log_failure, log_soft_failure};
 use crate::events::{
     InboxItemChanges, InboxProcessingErrorEvent, InboxTranscriptionCompleteEvent,
     InboxUpdatedEvent, broadcast,
 };
+use crate::shell::telemetry_hooks;
 
 /// `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done.
 #[tauri::command]
@@ -62,6 +64,7 @@ pub async fn inbox_retry_transcription(
             },
         );
     }
+    let started = Instant::now();
     let result = voice(&app)
         .service
         .retry_transcription(
@@ -72,13 +75,14 @@ pub async fn inbox_retry_transcription(
             progress(&app),
         )
         .await;
+    let duration_ms = telemetry_hooks::elapsed_ms(started);
     if memo {
         let memo = TranscribeMemo {
             inbox,
             vault,
             item_id,
         };
-        announce_outcome(&app, &memo, &result).await;
+        announce_outcome(&app, &memo, &result, duration_ms).await;
     }
     Ok(result)
 }
@@ -105,6 +109,7 @@ pub(crate) fn transcriber(app: &AppHandle<Wry>) -> Option<Transcribe> {
                     ..InboxItemChanges::default()
                 },
             );
+            let started = Instant::now();
             let result = voice
                 .service
                 .on_voice_captured(
@@ -115,7 +120,7 @@ pub(crate) fn transcriber(app: &AppHandle<Wry>) -> Option<Transcribe> {
                     progress(&app),
                 )
                 .await;
-            announce_outcome(&app, &memo, &result).await;
+            announce_outcome(&app, &memo, &result, telemetry_hooks::elapsed_ms(started)).await;
             result
         })
     }))
@@ -138,6 +143,7 @@ async fn announce_outcome<R: Runtime>(
     app: &AppHandle<R>,
     memo: &TranscribeMemo,
     result: &TranscriptionResult,
+    duration_ms: f64,
 ) {
     let item_id = memo.item_id.as_str();
     if let Some(session) = app.try_state::<Session>() {
@@ -149,6 +155,7 @@ async fn announce_outcome<R: Runtime>(
         );
     }
     if result.success {
+        telemetry_hooks::track_transcription_completed(app, "voice_memo", Some(duration_ms), None);
         let transcription = result.transcription.clone().unwrap_or_default();
         // The memo name `complete_transcription` gave it.
         let (reading, id) = (memo.inbox.clone(), item_id.to_owned());
@@ -180,6 +187,18 @@ async fn announce_outcome<R: Runtime>(
             .error
             .clone()
             .unwrap_or_else(|| "Unknown transcription error".to_owned());
+        log_soft_failure(
+            "inbox_transcription_job",
+            ErrorKind::Internal,
+            "transcription_failed",
+            &error,
+        );
+        telemetry_hooks::track_transcription_completed(
+            app,
+            "voice_memo",
+            Some(duration_ms),
+            Some("transcription_failed"),
+        );
         updated(
             app,
             item_id,

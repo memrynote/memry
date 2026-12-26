@@ -14,6 +14,13 @@ pub struct HeartbeatMonitor {
 }
 
 impl HeartbeatMonitor {
+    /// Re-arm the missed-beat clock after sleep without acknowledging a renderer hang.
+    pub fn resume(&mut self, now_ms: u64) {
+        if self.last_beat_ms.is_some() {
+            self.last_beat_ms = Some(now_ms);
+        }
+    }
+
     /// A beat at `now_ms`. Returns how long the renderer was unresponsive when it recovers.
     pub fn beat(&mut self, now_ms: u64) -> Option<u64> {
         self.last_beat_ms = Some(now_ms);
@@ -47,6 +54,28 @@ mod tests {
     fn quiet_before_the_first_beat() {
         let mut m = HeartbeatMonitor::default();
         assert!(!m.poll(60_000));
+        m.resume(61_000);
+        assert!(!m.poll(70_000));
+    }
+
+    #[test]
+    fn wake_leaves_a_reported_hang_open_until_the_first_renderer_beat() {
+        let mut m = HeartbeatMonitor::default();
+        assert_eq!(m.beat(1_000), None);
+        assert!(m.poll(7_000));
+        m.resume(67_000);
+        assert_eq!(m.beat(68_000), Some(67_000));
+        assert_eq!(m.beat(70_000), None);
+    }
+
+    #[test]
+    fn sleep_without_a_hang_restarts_the_missed_beat_interval() {
+        let mut m = HeartbeatMonitor::default();
+        assert_eq!(m.beat(1_000), None);
+        m.resume(67_000);
+        assert!(!m.poll(72_999));
+        assert_eq!(m.beat(73_000), None);
+        assert!(m.poll(79_000));
     }
 
     #[test]

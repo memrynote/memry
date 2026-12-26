@@ -441,7 +441,7 @@ impl Session {
         match self.open(&path, OpenSource::Startup) {
             Ok(opened) => StartupOutcome::Opened(Box::new(opened)),
             Err(error) => {
-                tracing::error!(path = %path.display(), %error, "the last vault did not open");
+                tracing::error!("the last vault did not open");
                 // Only a vault that cannot be opened at all stops being the current one. A
                 // damaged database (recovery is offered again), a busy or unreadable one, or
                 // a stuck holder is not the vault's fault, and forgetting it would hide it.

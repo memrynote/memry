@@ -15,6 +15,12 @@ pub struct TelemetryConfig {
     path: PathBuf,
 }
 
+enum ReadOutcome {
+    Missing,
+    Loaded(Map<String, Value>),
+    CorruptOrUnreadable,
+}
+
 impl TelemetryConfig {
     pub fn new(data_dir: &Path) -> Self {
         Self {
@@ -22,26 +28,41 @@ impl TelemetryConfig {
         }
     }
 
-    /// Everything on disk, or an empty map when the file is missing or unreadable.
-    pub fn read(&self) -> Map<String, Value> {
-        let Ok(raw) = fs::read_to_string(&self.path) else {
-            return Map::new();
+    fn read_outcome(&self) -> ReadOutcome {
+        let raw = match fs::read_to_string(&self.path) {
+            Ok(raw) => raw,
+            Err(error) if error.kind() == ErrorKind::NotFound => return ReadOutcome::Missing,
+            Err(error) => {
+                tracing::warn!(
+                    scope = "TelemetryConfig",
+                    "telemetry config unreadable; failing closed: {error}"
+                );
+                return ReadOutcome::CorruptOrUnreadable;
+            }
         };
         match serde_json::from_str::<Value>(&raw) {
-            Ok(Value::Object(map)) => map,
+            Ok(Value::Object(map)) => ReadOutcome::Loaded(map),
             _ => {
                 tracing::warn!(
                     scope = "TelemetryConfig",
-                    "telemetry config unreadable; returning empty"
+                    "telemetry config corrupt; failing closed"
                 );
-                Map::new()
+                ReadOutcome::CorruptOrUnreadable
             }
+        }
+    }
+
+    /// Everything on disk, or an empty map when the file is missing or unreadable.
+    pub fn read(&self) -> Map<String, Value> {
+        match self.read_outcome() {
+            ReadOutcome::Loaded(map) => map,
+            ReadOutcome::Missing | ReadOutcome::CorruptOrUnreadable => Map::new(),
         }
     }
 
     /// The base a write merges over. A missing file is empty. A file that cannot be read is
     /// `None`, so the write is skipped and the opt-out, install id and salt survive. A file that
-    /// is not a JSON object is moved aside to `telemetry.json.bad-<ms>` first, so its bytes survive.
+    /// is not a JSON object is copied aside to `telemetry.json.bad-<ms>` first, so its bytes survive.
     fn read_for_write(&self) -> Option<Map<String, Value>> {
         let raw = match fs::read(&self.path) {
             Ok(raw) => raw,
@@ -62,21 +83,23 @@ impl TelemetryConfig {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_millis());
         let bad = PathBuf::from(format!("{}.bad-{millis}", self.path.display()));
-        if let Err(error) = fs::rename(&self.path, &bad) {
+        if let Err(error) = fs::write(&bad, raw) {
             tracing::error!(
                 scope = "TelemetryConfig",
                 path = %self.path.display(),
-                "telemetry config is damaged and could not be moved aside; not writing: {error}"
+                "telemetry config backup failed; not writing: {error}"
             );
             return None;
         }
         tracing::warn!(
             scope = "TelemetryConfig",
-            from = %self.path.display(),
-            to = %bad.display(),
-            "telemetry config is damaged; moved aside and starting empty"
+            "telemetry config is damaged; backed up and disabled automatic reporting"
         );
-        Some(Map::new())
+        // Keep the corrupt file in place until the atomic replacement succeeds.
+        Some(Map::from_iter([
+            ("enabled".into(), Value::Bool(false)),
+            ("autoSendDiagnostics".into(), Value::Bool(false)),
+        ]))
     }
 
     /// Merges `updates` over what is on disk (read, merge, write to a sibling, rename).
@@ -108,20 +131,49 @@ impl TelemetryConfig {
         self.merge(Map::from_iter([(key.to_owned(), value)]));
     }
 
+    /// `None` when the file or key is absent so the caller can apply its channel default. A
+    /// present file that is corrupt, unreadable, or holds a non-boolean fails closed (`Some(false)`)
+    /// so an opted-out user is never silently opted back in.
     pub fn enabled(&self) -> Option<bool> {
-        self.read().get("enabled").and_then(Value::as_bool)
+        match self.read_outcome() {
+            ReadOutcome::Missing => None,
+            ReadOutcome::CorruptOrUnreadable => Some(false),
+            ReadOutcome::Loaded(map) => match map.get("enabled") {
+                None => None,
+                Some(Value::Bool(enabled)) => Some(*enabled),
+                Some(_) => {
+                    tracing::warn!(
+                        scope = "TelemetryConfig",
+                        "telemetry enabled flag is not a boolean; failing closed"
+                    );
+                    Some(false)
+                }
+            },
+        }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
         self.set("enabled", Value::Bool(enabled));
     }
 
-    /// Absent means on; only an explicit `false` opts out.
+    /// Absent means on; an explicit `false`, a non-boolean value, or a corrupt/unreadable file
+    /// fails closed (`false`).
     pub fn auto_send_diagnostics(&self) -> bool {
-        self.read()
-            .get("autoSendDiagnostics")
-            .and_then(Value::as_bool)
-            != Some(false)
+        match self.read_outcome() {
+            ReadOutcome::Missing => true,
+            ReadOutcome::CorruptOrUnreadable => false,
+            ReadOutcome::Loaded(map) => match map.get("autoSendDiagnostics") {
+                None => true,
+                Some(Value::Bool(enabled)) => *enabled,
+                Some(_) => {
+                    tracing::warn!(
+                        scope = "TelemetryConfig",
+                        "autoSendDiagnostics flag is not a boolean; failing closed"
+                    );
+                    false
+                }
+            },
+        }
     }
 
     pub fn set_auto_send_diagnostics(&self, enabled: bool) {
@@ -209,10 +261,55 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_file_reads_as_empty() {
+    fn a_damaged_file_reads_as_empty_and_fails_closed() {
         let dir = tempfile::tempdir().expect("tmp");
+        let config = TelemetryConfig::new(dir.path());
+        assert_eq!(config.enabled(), None, "missing file uses caller default");
+        assert!(config.auto_send_diagnostics());
+
         fs::write(dir.path().join(FILE_NAME), "{oops").expect("bad");
-        assert!(TelemetryConfig::new(dir.path()).read().is_empty());
+        assert!(config.read().is_empty());
+        assert_eq!(config.enabled(), Some(false));
+        assert!(!config.auto_send_diagnostics());
+
+        let id = config.install_id();
+        config.diagnostics_salt();
+        config.set_last_run_version("1.0.0");
+        let restart = TelemetryConfig::new(dir.path());
+        assert_eq!(restart.install_id(), id);
+        assert_eq!(restart.enabled(), Some(false));
+        assert!(!restart.auto_send_diagnostics());
+        restart.set_enabled(true);
+        assert_eq!(restart.enabled(), Some(true));
+        assert!(!restart.auto_send_diagnostics());
+
+        fs::write(dir.path().join(FILE_NAME), "[]").expect("non-object");
+        assert_eq!(config.enabled(), Some(false));
+        assert!(!config.auto_send_diagnostics());
+
+        fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"enabled":"yes","autoSendDiagnostics":1}"#,
+        )
+        .expect("wrong types");
+        assert_eq!(config.enabled(), Some(false));
+        assert!(!config.auto_send_diagnostics());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_file_fails_closed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, r#"{"enabled":false}"#).expect("seed");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("chmod");
+        let config = TelemetryConfig::new(dir.path());
+        let enabled = config.enabled();
+        let auto_send = config.auto_send_diagnostics();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("chmod back");
+        assert_eq!(enabled, Some(false));
+        assert!(!auto_send);
     }
 
     #[cfg(unix)]

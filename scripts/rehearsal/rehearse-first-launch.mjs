@@ -3,7 +3,7 @@
 // Work "Rehearsal on real copies" and the acceptance row "Rehearsal on real vault copies").
 //
 //   node scripts/rehearsal/rehearse-first-launch.mjs --app <MemryNote binary> --out <empty dir>
-//     [--profile <dir>] [--vault <path>]... [--timeout <s>]
+//     [--profile <dir>] [--vault <path>]... [--timeout <s>] [--telemetry-endpoint <loopback-url>]
 //
 // macOS only. `--app` is the executable inside the `.app`, of a non-production build (below).
 //
@@ -249,17 +249,40 @@ function realOf(p) {
  */
 const NO_UPDATE_CHECK = { autoCheck: false, autoDownload: false }
 
-function offlineEnv(dirs) {
+/**
+ * Validates an opt-in `--telemetry-endpoint` URL. Only plain HTTP loopback endpoints are accepted
+ * so a rehearsal can never point a migrated copy at a remote server.
+ */
+export function validateLoopbackTelemetryEndpoint(rawUrl) {
+  let parsed
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new Error(`--telemetry-endpoint must be a valid loopback http:// URL: ${rawUrl}`)
+  }
+  const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
+  if (parsed.protocol !== 'http:' || !loopbackHosts.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`--telemetry-endpoint must target loopback http:// only: ${rawUrl}`)
+  }
+  return parsed.toString()
+}
+
+export function offlineEnv(dirs, { telemetryEndpoint } = {}) {
+  const validatedEndpoint = telemetryEndpoint
+    ? validateLoopbackTelemetryEndpoint(telemetryEndpoint)
+    : null
   const env = {
     ...process.env,
     MEMRY_APP_DATA_DIR: dirs.appData,
     MEMRY_ELECTRON_PROFILE_DIR: dirs.profile,
     MEMRY_TEST_LOG_DIR: dirs.logs,
     SYNC_SERVER_URL: CLOSED_PORT,
-    TELEMETRY_ENDPOINT: CLOSED_PORT,
+    TELEMETRY_ENDPOINT: validatedEndpoint ?? CLOSED_PORT,
     // Honoured in every build, production included (`config.rs` `telemetry_enabled`): no event
-    // or shipped log line leaves the probe before a production build is refused.
-    MEMRY_TELEMETRY_ENABLED: 'false',
+    // or shipped log line leaves the probe before a production build is refused. When the caller
+    // opts in with `--telemetry-endpoint`, telemetry is enabled for the rehearsal run only (while
+    // any stored `enabled: false` in `telemetry.json` still wins).
+    MEMRY_TELEMETRY_ENABLED: validatedEndpoint ? 'true' : 'false',
     // Honoured in every build (`session/startup.rs` `FORCE_VAULT_PICKER_VAR`): no vault opens, so
     // no calendar sync can push a copied, still-queued edit into Kaan's real calendars.
     MEMRY_FORCE_VAULT_PICKER: '1'
@@ -277,9 +300,13 @@ async function main(argv) {
       out: { type: 'string' },
       profile: { type: 'string' },
       vault: { type: 'string', multiple: true },
-      timeout: { type: 'string', default: '900' }
+      timeout: { type: 'string', default: '900' },
+      'telemetry-endpoint': { type: 'string' }
     }
   })
+  const telemetryEndpoint = values['telemetry-endpoint']
+    ? validateLoopbackTelemetryEndpoint(values['telemetry-endpoint'])
+    : null
   if (process.platform !== 'darwin') throw new Error('macOS only')
   if (!values.app || !values.out) throw new Error('--app and --out are required')
   if (existsSync(LEDGER)) {
@@ -391,7 +418,7 @@ async function main(argv) {
       profile: profileCopy,
       logs: path.join(out, 'logs')
     }
-    current = launch(values.app, offlineEnv(run))
+    current = launch(values.app, offlineEnv(run, { telemetryEndpoint }))
     await requireClosedPort(run.logs, current, 60)
     const deadline = Date.now() + Number(values.timeout) * 1000
     const reportFile = path.join(run.appData, REPORT)

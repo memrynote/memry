@@ -29,7 +29,8 @@ import {
   registerRendererDiagnostics,
   trackRendererError,
   trackRendererLog,
-  trackRendererReady
+  trackRendererReady,
+  trackSurfaceReady
 } from './telemetry-diagnostics'
 
 describe('renderer telemetry diagnostics', () => {
@@ -228,6 +229,19 @@ describe('renderer telemetry diagnostics', () => {
       source: 'renderer',
       result: 'success',
       metrics: { durationMs: 64 }
+    })
+  })
+
+  it('emits surface-usable launch timing for non-note landing screens', () => {
+    trackSurfaceReady('journal', 112.4)
+
+    expect(trackTelemetryMock).toHaveBeenCalledWith('app_launch_phase_completed', {
+      surface: 'app',
+      action: 'surface_usable',
+      objectType: 'journal',
+      source: 'renderer',
+      result: 'success',
+      metrics: { durationMs: 112 }
     })
   })
 })

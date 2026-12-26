@@ -34,7 +34,7 @@ use crate::events::{
     CanvasCreatedEvent, CanvasTooLargeEvent, announce_canvas_deleted, announce_canvas_updated,
     broadcast,
 };
-use crate::shell::external;
+use crate::shell::{external, telemetry_hooks};
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -154,6 +154,7 @@ pub async fn canvas_create<R: Runtime>(
     blocking("canvas_create", move || {
         let written = canvases(&app)?.create(&input, now_ms()).map_err(failed)?;
         announce_created(&app, &written);
+        telemetry_hooks::track_canvas_lifecycle(&app, "canvas_created", "created");
         Ok(written.canvas)
     })
     .await
@@ -167,7 +168,11 @@ pub async fn canvas_get<R: Runtime>(
     id: String,
 ) -> Result<Option<CanvasView>, CommandError> {
     blocking("canvas_get", move || {
-        canvases(&app)?.get(&id).map_err(failed)
+        let canvas = canvases(&app)?.get(&id).map_err(failed)?;
+        if canvas.is_some() {
+            telemetry_hooks::track_canvas_lifecycle(&app, "canvas_opened", "opened");
+        }
+        Ok(canvas)
     })
     .await
 }
@@ -230,6 +235,7 @@ pub async fn canvas_delete<R: Runtime>(
         let success = canvases(&app)?.delete(&id, now_ms()).map_err(failed)?;
         if success {
             announce_canvas_deleted(&app, id);
+            telemetry_hooks::track_canvas_lifecycle(&app, "canvas_deleted", "deleted");
         }
         Ok(CanvasDeleteResponse { success })
     })

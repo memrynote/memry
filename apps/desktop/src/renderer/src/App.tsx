@@ -120,6 +120,7 @@ import { IosBetaLaunchPrompt } from '@/components/ios-beta/ios-beta-entry-points
 import { useAppUpdaterSelector } from '@/hooks/use-app-updater'
 import { trackTelemetry } from '@/lib/telemetry'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { markLaunchSurfaceReady } from '@/lib/launch-restore'
 import type { TelemetrySurface } from '@memry/contracts/telemetry-api'
 import { createLogger } from '@/lib/logger'
 import { getStartupTheme, THEME_STORAGE_KEY } from '@/lib/startup-theme'
@@ -274,6 +275,9 @@ const AppContent = (): React.JSX.Element => {
     const surface = TAB_TYPE_TO_SURFACE[activeTab.type]
     if (!surface) return
     void trackTelemetry('page_viewed', { surface, action: 'viewed', objectType: activeTab.type })
+    if (activeTab.type !== 'note') {
+      markLaunchSurfaceReady(activeTab.type)
+    }
   }, [activeTab])
 
   // Keyboard shortcuts

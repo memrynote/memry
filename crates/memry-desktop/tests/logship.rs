@@ -162,8 +162,14 @@ async fn breadcrumbs_promote_on_error_with_redaction_origins_bearer_and_opt_out(
     let warn_req = seen.recv().await.expect("warn request");
     assert_eq!(warn_req.auth, None, "no bearer attached yet");
     let warn_body: serde_json::Value = serde_json::from_str(&warn_req.body).expect("json");
+    assert_eq!(warn_body["runtime"], "tauri");
     let warn_lines = warn_body["lines"].as_array().expect("lines");
     assert_eq!(warn_lines.len(), 1);
+    assert_eq!(
+        warn_lines[0]["fields"]["repeatCount"],
+        serde_json::json!(2.0),
+        "throttled Path A log line must preserve repeatCount"
+    );
     assert_eq!(
         (
             warn_lines[0]["level"].as_str(),

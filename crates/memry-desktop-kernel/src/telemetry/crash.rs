@@ -14,13 +14,34 @@ pub const FILE_NAME: &str = "session-marker.json";
 /// How often the shell calls [`CrashMarker::refresh`].
 pub const ALIVE_INTERVAL_MS: u64 = 60_000;
 
-/// What the next launch learned from a leftover marker.
+/// How the previous session terminated, carried as the `crash_kind` dimension on `app_crashed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CrashKind {
+    ConfirmedDump,
+    UncleanShutdown,
+    ShutdownTimeout,
+    ShutdownCleanupFailed,
+}
+
+impl CrashKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConfirmedDump => "confirmed_dump",
+            Self::UncleanShutdown => "unclean_shutdown",
+            Self::ShutdownTimeout => "shutdown_timeout",
+            Self::ShutdownCleanupFailed => "shutdown_cleanup_failed",
+        }
+    }
+}
+
+/// What the next launch learned from a leftover marker or confirmed crash dump.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrashReport {
     pub error_code: String,
     pub message: String,
     pub duration_ms: Option<u64>,
     pub prior_app_version: Option<String>,
+    pub crash_kind: CrashKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +115,31 @@ impl CrashMarker {
     /// The report for a marker left by the previous session, `None` when it quit cleanly. Call
     /// once per launch, before [`CrashMarker::install`].
     pub fn detect(&self) -> Option<CrashReport> {
-        let raw = fs::read_to_string(&self.path).ok()?;
+        self.detect_with_dump(false)
+    }
+
+    /// Alias for [`CrashMarker::detect`].
+    pub fn check_previous_crash(&self) -> Option<CrashReport> {
+        self.detect_with_dump(false)
+    }
+
+    /// Alias for [`CrashMarker::detect_with_dump`].
+    pub fn check_previous_crash_with_dump(&self, confirmed_dump: bool) -> Option<CrashReport> {
+        self.detect_with_dump(confirmed_dump)
+    }
+
+    /// Detects a previous-session crash, combining the leftover `session-marker.json` with
+    /// whether a new minidump was confirmed on disk (`confirmed_dump`).
+    pub fn detect_with_dump(&self, confirmed_dump: bool) -> Option<CrashReport> {
+        let Ok(raw) = fs::read_to_string(&self.path) else {
+            return confirmed_dump.then(|| CrashReport {
+                error_code: "CONFIRMED_CRASH_DUMP".to_owned(),
+                message: "Confirmed crash dump [marker=missing] [dump=present]".to_owned(),
+                duration_ms: None,
+                prior_app_version: None,
+                crash_kind: CrashKind::ConfirmedDump,
+            });
+        };
         let marker = match serde_json::from_str::<Value>(&raw) {
             Ok(Value::Object(map)) => Some(map),
             _ => None,
@@ -113,16 +158,25 @@ impl CrashMarker {
             _ => None,
         };
         let step = text("shutdownStep");
-        let error_code = match text("shutdownFailure") {
-            Some("timeout") => match step.filter(|s| is_step_token(s)) {
-                Some(step) => format!("SHUTDOWN_TIMEOUT_{}", step.replace('-', "_").to_uppercase()),
-                None => "SHUTDOWN_TIMEOUT".to_owned(),
-            },
-            Some("cleanup_error") => "SHUTDOWN_CLEANUP_FAILED".to_owned(),
-            _ => "UNCLEAN_SHUTDOWN".to_owned(),
+        let (crash_kind, error_code) = match text("shutdownFailure") {
+            Some("timeout") => (
+                CrashKind::ShutdownTimeout,
+                match step.filter(|s| is_step_token(s)) {
+                    Some(step) => {
+                        format!("SHUTDOWN_TIMEOUT_{}", step.replace('-', "_").to_uppercase())
+                    }
+                    None => "SHUTDOWN_TIMEOUT".to_owned(),
+                },
+            ),
+            Some("cleanup_error") => (
+                CrashKind::ShutdownCleanupFailed,
+                "SHUTDOWN_CLEANUP_FAILED".to_owned(),
+            ),
+            _ if confirmed_dump => (CrashKind::ConfirmedDump, "CONFIRMED_CRASH_DUMP".to_owned()),
+            _ => (CrashKind::UncleanShutdown, "UNCLEAN_SHUTDOWN".to_owned()),
         };
         let version = text("appVersion");
-        let message: String = [
+        let mut parts = vec![
             format!(
                 "Unclean shutdown [failure={}]",
                 field(text("shutdownFailure"), "none")
@@ -141,16 +195,17 @@ impl CrashMarker {
                     "unreadable"
                 }
             ),
-        ]
-        .join(" ")
-        .chars()
-        .take(512)
-        .collect();
+        ];
+        if confirmed_dump {
+            parts.push("[dump=present]".to_owned());
+        }
+        let message: String = parts.join(" ").chars().take(512).collect();
         Some(CrashReport {
             error_code,
             message,
             duration_ms,
             prior_app_version: version.map(str::to_owned),
+            crash_kind,
         })
     }
 
@@ -281,11 +336,38 @@ mod tests {
             .detect()
             .expect("report");
         assert_eq!(report.error_code, "UNCLEAN_SHUTDOWN");
+        assert_eq!(report.crash_kind, CrashKind::UncleanShutdown);
         assert_eq!(report.prior_app_version.as_deref(), Some("1.2.3"));
         assert!(
             report.message.contains("[prior_version=1.2.3]")
                 && report.message.contains("[marker=parsed]")
         );
+    }
+
+    #[test]
+    fn confirmed_dump_classifies_crash_kind_with_or_without_marker() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let without_marker = CrashMarker::new(dir.path(), "s2", "1.2.4")
+            .check_previous_crash_with_dump(true)
+            .expect("dump without marker");
+        assert_eq!(without_marker.crash_kind, CrashKind::ConfirmedDump);
+        assert_eq!(without_marker.error_code, "CONFIRMED_CRASH_DUMP");
+
+        let mut dead = CrashMarker::new(dir.path(), "s1", "1.2.3");
+        dead.install();
+        let with_marker = CrashMarker::new(dir.path(), "s2", "1.2.4")
+            .check_previous_crash_with_dump(true)
+            .expect("dump with marker");
+        assert_eq!(with_marker.crash_kind, CrashKind::ConfirmedDump);
+        assert_eq!(with_marker.error_code, "CONFIRMED_CRASH_DUMP");
+        assert_eq!(with_marker.prior_app_version.as_deref(), Some("1.2.3"));
+        assert!(with_marker.message.contains("[dump=present]"));
+
+        dead.mark_shutdown_failure(ShutdownFailure::CleanupError, Some("close-db"));
+        let cleanup = CrashMarker::new(dir.path(), "s2", "1.2.4")
+            .check_previous_crash_with_dump(false)
+            .expect("cleanup failure");
+        assert_eq!(cleanup.crash_kind, CrashKind::ShutdownCleanupFailed);
     }
 
     #[test]

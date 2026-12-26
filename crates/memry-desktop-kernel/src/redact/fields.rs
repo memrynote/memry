@@ -48,17 +48,33 @@ const NUMERIC: &[&str] = &[
 ];
 const IDS: &[&str] = &[
     "noteId",
+    "note_id",
     "journalId",
+    "journal_id",
     "taskId",
+    "task_id",
     "projectId",
+    "project_id",
     "attachmentId",
+    "attachment_id",
     "deviceId",
+    "device_id",
     "vaultId",
+    "vault_id",
     "signerDeviceId",
+    "signer_device_id",
     "installId",
+    "install_id",
     "sessionId",
+    "session_id",
     "blockId",
+    "block_id",
     "itemId",
+    "item_id",
+    "userId",
+    "user_id",
+    "accountId",
+    "account_id",
 ];
 
 const MESSAGE_CAP: usize = 2000;

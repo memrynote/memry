@@ -194,7 +194,8 @@ fn the_profile_state_lands_in_the_tauri_data_dir_and_the_profile_is_untouched() 
     let telemetry = tauri.json("telemetry.json");
     assert_eq!(telemetry["installId"], INSTALL_ID);
     assert_eq!(telemetry["enabled"], false);
-    assert!(telemetry.get("lastRunVersion").is_none());
+    assert_eq!(telemetry["lastRunVersion"], "2026.1.1");
+    assert!(report.telemetry.last_run_version_carried);
 
     let local = tauri.json(LOCAL_STORAGE_FILE);
     let snapshot = LocalStorageSnapshot::read(&f.profile, PACKAGED_ORIGIN, &f.scratch)
